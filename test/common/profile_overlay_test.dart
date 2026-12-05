@@ -347,7 +347,7 @@ void main() {
     expect(result['rules'], contains('DOMAIN,c.test,Next'));
   });
 
-  test('an alias follows sub-rules and tunnels', () {
+  test('an alias follows sub-rules, tunnels, listeners and providers', () {
     final result = applyCustomProxyAliases(
       const {
         'sub-rules': {
@@ -357,6 +357,22 @@ void main() {
           'tcp,127.0.0.1:1,a.test:1,A',
           {'address': '127.0.0.1:2', 'proxy': 'A'},
         ],
+        'listeners': [
+          {'name': 'in', 'type': 'mixed', 'port': 1, 'proxy': 'A'},
+        ],
+        'proxy-providers': {
+          'p': {
+            'type': 'inline',
+            'proxy': 'A',
+            'override': {'dialer-proxy': 'A'},
+            'payload': [
+              {'name': 'n', 'type': 'direct', 'dialer-proxy': 'A'},
+            ],
+          },
+        },
+        'rule-providers': {
+          'r': {'type': 'http', 'url': 'https://r.test', 'proxy': 'A'},
+        },
       },
       {'A': 'B'},
     );
@@ -365,6 +381,9 @@ void main() {
       'tcp,127.0.0.1:1,a.test:1,B',
       {'address': '127.0.0.1:2', 'proxy': 'B'},
     ]);
+    // Every field findRawOutboundReference reports follows the alias.
+    expect(findRawOutboundReference(result, 'A'), isNull);
+    expect((result['listeners'] as List).single['proxy'], 'B');
   });
 
   test('an alias never moves routing from a group onto a node', () async {

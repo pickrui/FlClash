@@ -402,19 +402,45 @@ Map<String, dynamic> applyCustomProxyAliases(
         },
     ];
   }
+  Map dialerProxy(Map row) => {
+    ...row,
+    if (row.containsKey('dialer-proxy'))
+      'dialer-proxy': target(row['dialer-proxy']),
+  };
+  // The same fields findRawOutboundReference reads; `proxy` carries a
+  // provider's own downloads.
   for (final key in ['proxy-providers', 'rule-providers']) {
     if (source[key] case final Map providers) {
       result[key] = {
         for (final entry in providers.entries)
           entry.key: switch (entry.value) {
-            final Map value when value.containsKey('dialer-proxy') => {
-              ...value,
-              'dialer-proxy': target(value['dialer-proxy']),
+            final Map value => {
+              ...dialerProxy(value),
+              if (value.containsKey('proxy')) 'proxy': target(value['proxy']),
+              if (value['override'] case final Map override)
+                'override': dialerProxy(override),
+              if (value['payload'] case final List payload)
+                'payload': [
+                  for (final node in payload)
+                    if (node is Map) dialerProxy(node) else node,
+                ],
             },
             _ => entry.value,
           },
       };
     }
+  }
+  if (source['listeners'] case final List listeners) {
+    result['listeners'] = [
+      for (final listener in listeners)
+        switch (listener) {
+          final Map row when row.containsKey('proxy') => {
+            ...row,
+            'proxy': target(row['proxy']),
+          },
+          _ => listener,
+        },
+    ];
   }
   if (!includeResolvers) return result;
   if (source['ntp'] case final Map ntp) {
