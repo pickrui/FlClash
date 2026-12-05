@@ -415,6 +415,10 @@ void main() {
       renameRuleTarget('FUTURE-RULE,payload,Old', 'Old', 'New'),
       'FUTURE-RULE,payload,Old',
     );
+    expect(
+      renameRuleTarget('REMATCH-NAME,entry/exit,Old', 'Old', 'New'),
+      'REMATCH-NAME,entry/exit,New',
+    );
   });
 
   test('adding a custom proxy group preserves existing references', () {
