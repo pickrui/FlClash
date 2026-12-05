@@ -18,7 +18,7 @@ const _awkwardStrings = [
   'geosite:cn', '+.google.com', '*.lan', 'rule-set:cn,direct', 'HK 🇭🇰 香港',
   'p\x00w\x7f\r\u0085\u2028\ufeff\uffff "q" \\', 'G\x07', 'k\x1bey',
   'a\nb', 'multi\nline \x1b\n', 'tail\n', 'two\n\n', '\nlead break', ' a\nb',
-  'a\n  \nb', 'a \nb ', 'a\n\tb', '\n', 'a\n#b\n- c\n---\n...',
+  'a\n  \nb', 'a \nb ', 'a\n\tb', '\n', 'a\n#b\n- c\n---\n...', '... a',
 ];
 
 void main() {
@@ -87,6 +87,10 @@ matrix:
     };
 
     expect(loadYaml(writeYaml(data)), data);
+    // A top-level key starts at the first column.
+    for (final text in _awkwardStrings) {
+      expect(loadYaml(writeYaml({text: text})), {text: text});
+    }
   });
 
   test('the Core config encoder reads back every string', () async {

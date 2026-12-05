@@ -44,7 +44,8 @@ String writeYaml(Object? value) {
 }
 
 final _unsafePlainKey = RegExp(
-  r'''^[\s\-?:,\[\]{}#&*!|>'"%@`]|[\t\n]|\s$|: |\s#|:$''',
+  // `... ` at the start of a line ends the document.
+  r'''^[\s\-?:,\[\]{}#&*!|>'"%@`]|^\.\.\.\s|[\t\n]|\s$|: |\s#|:$''',
 );
 
 final _nonStringPlainKey = RegExp(
