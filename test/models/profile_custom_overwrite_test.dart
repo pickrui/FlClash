@@ -432,8 +432,9 @@ void main() {
           type[1]!,
     };
     expect(types, containsAll(['DOMAIN', 'AND', 'RULE-SET']));
-    // A SUB-RULE names a rule set, and MATCH has no payload.
-    for (final type in types.difference({'SUB-RULE', 'MATCH'})) {
+    // A SUB-RULE names a rule set, and MATCH has no payload. A TAILNET rule
+    // names an outbound in its payload too, which one target cannot move.
+    for (final type in types.difference({'SUB-RULE', 'MATCH', 'TAILNET'})) {
       expect(ruleTarget('$type,payload,Target'), 'Target', reason: type);
     }
   });
