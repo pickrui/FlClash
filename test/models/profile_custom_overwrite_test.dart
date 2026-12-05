@@ -152,14 +152,16 @@ void main() {
           .emptyFallback,
       'Renamed',
     );
-    expect(
-      findRawOutboundReference({
-        'proxy-groups': [
-          {'name': 'Group', 'empty-fallback': 'Node'},
-        ],
-      }, 'Node'),
-      'proxy-groups[0].empty-fallback',
-    );
+    for (final key in ['empty-fallback', 'dialer-proxy', 'default-selected']) {
+      expect(
+        findRawOutboundReference({
+          'proxy-groups': [
+            {'name': 'Group', key: 'Node'},
+          ],
+        }, 'Node'),
+        'proxy-groups[0].$key',
+      );
+    }
   });
 
   test(
