@@ -29,6 +29,10 @@ class AppStateManager extends ConsumerStatefulWidget {
   final PeriodicTask? autoUpdateResources;
   final Duration? Function()? automaticRetryDelay;
 
+  /// A widget test's clock stops with the test, and the system DNS queue it
+  /// started on would never answer the tests that follow.
+  final Future<void> Function(bool restore)? updateSystemDns;
+
   const AppStateManager({
     super.key,
     required this.child,
@@ -36,6 +40,7 @@ class AppStateManager extends ConsumerStatefulWidget {
     @visibleForTesting this.autoUpdateProfiles,
     @visibleForTesting this.autoUpdateResources,
     @visibleForTesting this.automaticRetryDelay,
+    @visibleForTesting this.updateSystemDns,
   });
 
   @override
@@ -182,7 +187,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       if (prev == next) {
         return;
       }
-      final update = macOS?.updateDns(!(next.a && next.b));
+      final updateDns = widget.updateSystemDns ?? macOS?.updateDns;
+      final update = updateDns?.call(!(next.a && next.b));
       if (update != null) {
         unawaited(
           update.catchError((Object error, StackTrace stackTrace) {

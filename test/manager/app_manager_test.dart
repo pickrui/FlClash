@@ -58,6 +58,7 @@ void main() {
             autoUpdateResources: autoUpdateResources ?? () async {},
             autoUpdateProfiles: autoUpdateProfiles,
             automaticRetryDelay: automaticRetryDelay,
+            updateSystemDns: (_) async {},
             child: Listener(
               key: contentKey,
               behavior: HitTestBehavior.opaque,

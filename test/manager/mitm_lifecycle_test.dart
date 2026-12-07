@@ -88,6 +88,7 @@ void main() {
             : AppStateManager(
                 autoUpdateProfiles: () async {},
                 autoUpdateResources: () async {},
+                updateSystemDns: (_) async {},
                 child: const SizedBox(),
               ),
       ),
