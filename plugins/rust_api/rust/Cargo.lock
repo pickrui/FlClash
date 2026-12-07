@@ -1471,6 +1471,8 @@ dependencies = [
  "dispatch2",
  "encoding_rs",
  "flutter_rust_bridge",
+ "futures-util",
+ "gdk-pixbuf-sys",
  "gdk-sys",
  "gio-sys",
  "glib-sys",
