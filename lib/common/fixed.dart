@@ -102,3 +102,24 @@ class FixedList<T> {
       .._snapshot = _snapshot;
   }
 }
+
+/// Keeps a paused view anchored on the head [latest] trimmed off [current].
+List<T> retainTrimmedHead<T>(
+  List<T> current,
+  List<T> latest,
+  int limit, {
+  Object Function(T item)? keyOf,
+}) {
+  if (current.isEmpty || latest.isEmpty) {
+    return latest;
+  }
+  final first = latest.first;
+  final index = keyOf == null
+      ? current.indexWhere((item) => identical(item, first))
+      : current.indexWhere((item) => keyOf(item) == keyOf(first));
+  if (index == 0) {
+    return latest;
+  }
+  final head = index > 0 ? current.sublist(0, index) : current;
+  return List.unmodifiable([...head, ...latest].take(limit));
+}

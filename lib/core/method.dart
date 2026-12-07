@@ -61,6 +61,7 @@ enum CoreMethod {
   getExternalProvider('provider.get'),
   getProviderProxy('provider.proxy'),
   getProxyDefinition('proxy.definition'),
+  getRules('rule.list'),
   dumpRuleSet('ruleSet.dump'),
   previewRuleSet('ruleSet.preview'),
   compileRuleSet('ruleSet.compileContent'),
@@ -86,6 +87,7 @@ enum CoreMethod {
   mitmIssueCertificate('mitm.issueCertificate'),
   mitmRunScript('mitm.runScript'),
   mitmExchanges('mitm.exchanges'),
+  mitmQuery('mitm.query'),
   mitmExchange('mitm.exchange'),
   mitmBody('mitm.body');
 

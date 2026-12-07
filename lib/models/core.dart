@@ -181,10 +181,57 @@ abstract class MitmExchangeSummary with _$MitmExchangeSummary {
     @Default(0) @JsonKey(name: 'request-size') int requestSize,
     @Default(0) @JsonKey(name: 'response-size') int responseSize,
     @Default('') String error,
+    @Default('') String host,
+    @Default('') String path,
+    @Default('') @JsonKey(name: 'content-type') String contentType,
+    @Default('') @JsonKey(name: 'status-class') String statusClass,
+    @Default('') String kind,
+    @Default(false) bool rewritten,
+    @Default([]) @JsonKey(name: 'action-kinds') List<String> actionKinds,
+
+    /// `reject`, `redirect`, `map-local`, `script`, or empty for the server.
+    @Default('') String answer,
+    @JsonKey(name: 'connection-id', fromJson: _connectionIdOf)
+    String? connectionId,
+    MitmApp? app,
   }) = _MitmExchangeSummary;
 
   factory MitmExchangeSummary.fromJson(Map<String, Object?> json) =>
       _$MitmExchangeSummaryFromJson(json);
+}
+
+/// The Go Core names a connection by a string, the rs Core by a number.
+String? _connectionIdOf(Object? id) => id?.toString();
+
+@freezed
+abstract class MitmApp with _$MitmApp {
+  const factory MitmApp({
+    @Default('') String process,
+    @Default('') @JsonKey(name: 'process-path') String processPath,
+    int? uid,
+  }) = _MitmApp;
+
+  factory MitmApp.fromJson(Map<String, Object?> json) =>
+      _$MitmAppFromJson(json);
+}
+
+/// A page of `mitm.query`, newest first.
+@freezed
+abstract class MitmQueryPage with _$MitmQueryPage {
+  const factory MitmQueryPage({
+    @Default(false) bool capturing,
+    DateTime? since,
+    @Default(0) int version,
+    @Default(0) int oldest,
+    @Default(0) int held,
+    @Default(0) int matched,
+    @Default([]) List<MitmExchangeSummary> exchanges,
+    int? next,
+    @Default([]) List<int> unmatched,
+  }) = _MitmQueryPage;
+
+  factory MitmQueryPage.fromJson(Map<String, Object?> json) =>
+      _$MitmQueryPageFromJson(json);
 }
 
 /// Every request that started after [since] is still kept.
@@ -207,10 +254,23 @@ abstract class MitmAction with _$MitmAction {
     required String kind,
     @Default('') String phase,
     @Default('') String detail,
+    @Default('') String module,
   }) = _MitmAction;
 
   factory MitmAction.fromJson(Map<String, Object?> json) =>
       _$MitmActionFromJson(json);
+}
+
+@freezed
+abstract class MitmRoute with _$MitmRoute {
+  const factory MitmRoute({
+    @Default('') String rule,
+    @Default('') @JsonKey(name: 'rule-payload') String rulePayload,
+    @Default([]) List<String> chains,
+  }) = _MitmRoute;
+
+  factory MitmRoute.fromJson(Map<String, Object?> json) =>
+      _$MitmRouteFromJson(json);
 }
 
 @freezed
@@ -226,6 +286,7 @@ abstract class MitmExchange with _$MitmExchange {
     @Default('') @JsonKey(name: 'original-url') String originalUrl,
     @Default('') String proto,
     @Default(0) int status,
+    @Default('') String reason,
     @Default(0) @JsonKey(name: 'request-size') int requestSize,
     @Default(0) @JsonKey(name: 'response-size') int responseSize,
     @Default('') String error,
@@ -237,6 +298,7 @@ abstract class MitmExchange with _$MitmExchange {
     @JsonKey(name: 'response-header')
     Map<String, List<String>> responseHeader,
     @Default([]) List<MitmAction> actions,
+    MitmRoute? route,
   }) = _MitmExchange;
 
   factory MitmExchange.fromJson(Map<String, Object?> json) =>

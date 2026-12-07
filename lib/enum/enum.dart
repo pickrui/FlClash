@@ -91,6 +91,29 @@ extension UsedProxyExtension on UsedProxy {
 
 enum Mode { rule, global, direct }
 
+/// Why a dial failed, as the Core spells it; `handshake`: the exchange failed.
+enum ConnectionFailureKind {
+  timeout,
+  refused,
+  unreachable,
+  dns,
+  handshake,
+  other,
+}
+
+enum ConnectionEndReason {
+  local,
+  remote,
+  finished,
+  timeout,
+  reset,
+  core,
+  error,
+  failed,
+}
+
+enum DnsQueryInitiator { app, rule, direct, proxy, other }
+
 enum ConnectionCloseScope { all, group }
 
 enum ViewMode { mobile, laptop, desktop }
@@ -109,8 +132,6 @@ enum RecordFacetKind {
   cache,
   rcode,
 }
-
-enum RecordGrouping { app, host, rule, exit }
 
 extension LogLevelExt on LogLevel {
   Color? get color {
@@ -376,6 +397,8 @@ enum FunctionTag {
   vpnTip,
   autoLaunch,
   logs,
+  requests,
+  dnsQueries,
   loadedProvider,
   saveSharedFile,
   coreErrorNotifier,
@@ -632,8 +655,6 @@ enum LoadingTag {
   mitm,
   resources,
 }
-
-enum RequestFeed { recent, live }
 
 enum MitmList {
   hostname('hostname'),

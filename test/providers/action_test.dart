@@ -12,11 +12,13 @@ import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/connection.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/services/diagnostic_timeline.dart';
 import 'package:fl_clash/state.dart';
@@ -1255,7 +1257,7 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final notifier = container.read(requestsProvider.notifier);
-    notifier.value = FixedList<TrackerInfo>(10);
+    notifier.value = ConnectionLog(10);
     final ordinary = TrackerInfo(
       id: 'ordinary',
       start: DateTime(2026),
@@ -1264,14 +1266,44 @@ void main() {
       rule: 'MATCH',
       rulePayload: '',
     );
-    for (final domain in Secrets.cloudDomains) {
-      notifier.addRequest(ordinary.copyWith(metadata: Metadata(host: domain)));
-    }
-    final viaCloudNode = ordinary.copyWith(chains: const ['oixCloud', 'HK 01']);
+    Secrets.rememberResolverHosts(const ['tls://dot.example.invalid:853']);
+    addTearDown(Secrets.forgetResolverHosts);
+    final cloud = [
+      for (final (index, domain) in [
+        ...Secrets.cloudDomains,
+        'dot.example.invalid',
+      ].indexed)
+        ordinary.copyWith(
+          id: 'cloud-$index',
+          metadata: Metadata(host: domain),
+        ),
+    ];
+    final viaCloudNode = ordinary.copyWith(
+      id: 'via-node',
+      chains: const ['oixCloud', 'HK 01'],
+    );
+    cloud.forEach(notifier.addRequest);
     notifier.addRequest(viaCloudNode);
-    notifier.addRequest(ordinary);
+    final now = DateTime(2026);
+    notifier.sync(
+      [...cloud, viaCloudNode],
+      requestedAt: now,
+      lineage: container.read(requestsProvider).lineage,
+    );
+    notifier.poll(
+      pollTrackerInfos(
+        [...cloud, viaCloudNode, ordinary],
+        TrackerSamples.empty,
+        now,
+      ),
+      requestedAt: now,
+      lineage: container.read(requestsProvider).lineage,
+    );
 
-    expect(container.read(requestsProvider).list, [viaCloudNode, ordinary]);
+    expect(container.read(requestsProvider).list.map((info) => info.id), [
+      'via-node',
+      'ordinary',
+    ]);
   });
 
   test(

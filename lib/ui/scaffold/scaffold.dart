@@ -51,20 +51,12 @@ class ScaffoldKeyword {
   const ScaffoldKeyword({
     required this.key,
     required this.label,
-    this.onDeleted,
-    this.onPressed,
-    this.selected = false,
-    this.startsSection = false,
+    required this.onDeleted,
   });
 
   final Object key;
   final String label;
-  final VoidCallback? onDeleted;
-
-  final VoidCallback? onPressed;
-  final bool selected;
-
-  final bool startsSection;
+  final VoidCallback onDeleted;
 }
 
 typedef AppBarSearchStateBuilder = AppBarSearchState? Function(
@@ -103,6 +95,9 @@ class Scaffold extends StatefulWidget {
 
   /// Removable chips under the bar, kept by the page that filters by them.
   final ValueListenable<List<ScaffoldKeyword>>? keywords;
+
+  /// A bar of the page's own under the app bar, in place of [keywords].
+  final Widget? header;
   final bool? resizeToAvoidBottomInset;
   final VoidCallback? backAction;
 
@@ -128,6 +123,7 @@ class Scaffold extends StatefulWidget {
     this.menuItems = const [],
     this.confirmationAction,
     this.keywords,
+    this.header,
     this.resizeToAvoidBottomInset,
     this.canSort = false,
   });
@@ -882,6 +878,7 @@ class ScaffoldState extends State<Scaffold>
     _searchFillsBar = isCompactBar(context, ViewScope.isMobileOf(context));
     _searchDocked = form.hasDockedSearch;
     final keywords = widget.keywords;
+    final header = widget.header;
     final docked = form.dockedSearch;
     return PrismScaffold(
       bar: _buildAppBar(backAction, form),
@@ -891,7 +888,9 @@ class ScaffoldState extends State<Scaffold>
         child: SortModeScope(sorting: _sorting, child: widget.body),
       ),
       headerListenable: keywords,
-      headerBuilder: keywords == null
+      headerBuilder: header != null
+          ? (_) => header
+          : keywords == null
           ? null
           : (_) => keywords.value.isEmpty
                 ? null

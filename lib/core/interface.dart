@@ -93,6 +93,7 @@ mixin CoreInterface {
   /// Null for a group, a built-in outbound or a node the config lacks.
   Future<Map<String, dynamic>?> getProxyDefinition(String name);
 
+  Future<Map<String, dynamic>> getRules();
   Future<String> dumpRuleSet(String providerName, String path);
   Future<String> previewRuleSet(List<int> content, String behavior);
   Future<RuleSetInfo> compileRuleSet(
@@ -130,6 +131,13 @@ mixin CoreInterface {
   Future<Map<MitmList, Map<int, String>>> validateMitm(MitmRules rules);
   Future<String> issueMitmCertificate(String host);
   Future<MitmExchangeList> getMitmExchanges(String connectionId);
+
+  /// Requests from [before] down, or with [since] only those changed after.
+  Future<MitmQueryPage> queryMitmExchanges({
+    int? before,
+    int? since,
+    required int limit,
+  });
   Future<MitmExchange?> getMitmExchange(int id);
   Future<MitmBody?> getMitmBody(int id, {required bool response});
   Future<MitmScriptOutput> runMitmScript(String name);
@@ -355,6 +363,19 @@ abstract class CoreHandlerInterface with CoreInterface {
       arguments: {'id': connectionId},
     );
     return MitmExchangeList.fromJson(data);
+  }
+
+  @override
+  Future<MitmQueryPage> queryMitmExchanges({
+    int? before,
+    int? since,
+    required int limit,
+  }) async {
+    final data = await _invokeRequiredMethod<Map<String, dynamic>>(
+      method: CoreMethod.mitmQuery,
+      arguments: {'before': ?before, 'since': ?since, 'limit': limit},
+    );
+    return MitmQueryPage.fromJson(data);
   }
 
   @override
@@ -600,6 +621,10 @@ abstract class CoreHandlerInterface with CoreInterface {
     );
     return data == null ? null : ExternalProvider.fromJson(data);
   }
+
+  @override
+  Future<Map<String, dynamic>> getRules() =>
+      _invokeRequiredMethod<Map<String, dynamic>>(method: CoreMethod.getRules);
 
   @override
   Future<String> dumpRuleSet(String providerName, String path) =>

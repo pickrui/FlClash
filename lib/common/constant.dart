@@ -103,6 +103,11 @@ int normalizeTunMtu(int? value) =>
 const maxInFlightDelayTests = maxConcurrentDelayTests + 1;
 const maxConcurrentSubscriptionUpdates = 4;
 const maxConcurrentIconLoads = 8;
+
+/// The largest well an app's icon fills: a desktop detail header's.
+const appIconExtent = 52.0;
+
+const renderThrottleDuration = Duration(milliseconds: 300);
 const defaultUpdateDuration = Duration(days: 1);
 const MMDB = 'GEOIP.metadb';
 const ASN = 'ASN.mmdb';
@@ -151,6 +156,9 @@ const profilesStoreKey = PageStorageKey<String>('profiles');
 const defaultPrimaryColor = 0xFF007AFF;
 
 const maxLength = 1000;
+const maxRequestsLength = maxLength;
+const maxDnsQueriesLength = 500;
+const pausedMaxDnsQueriesLength = maxDnsQueriesLength * 2;
 
 // iOS 27's system colors but the deeper blue of earlier iOS, in the order of the
 // macOS accent colors.

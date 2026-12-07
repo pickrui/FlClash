@@ -81,6 +81,86 @@ const _$DnsModeEnumMap = {
   DnsMode.hosts: 'hosts',
 };
 
+_ConnectionFailure _$ConnectionFailureFromJson(Map<String, dynamic> json) =>
+    _ConnectionFailure(
+      kind: $enumDecode(
+        _$ConnectionFailureKindEnumMap,
+        json['kind'],
+        unknownValue: ConnectionFailureKind.other,
+      ),
+      message: json['message'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$ConnectionFailureToJson(_ConnectionFailure instance) =>
+    <String, dynamic>{
+      'kind': _$ConnectionFailureKindEnumMap[instance.kind]!,
+      'message': instance.message,
+    };
+
+const _$ConnectionFailureKindEnumMap = {
+  ConnectionFailureKind.timeout: 'timeout',
+  ConnectionFailureKind.refused: 'refused',
+  ConnectionFailureKind.unreachable: 'unreachable',
+  ConnectionFailureKind.dns: 'dns',
+  ConnectionFailureKind.handshake: 'handshake',
+  ConnectionFailureKind.other: 'other',
+};
+
+_ConnectionTiming _$ConnectionTimingFromJson(Map<String, dynamic> json) =>
+    _ConnectionTiming(
+      accepted: DateTime.parse(json['accepted'] as String),
+      dnsStart: (json['dnsStart'] as num?)?.toInt(),
+      dnsEnd: (json['dnsEnd'] as num?)?.toInt(),
+      routed: (json['routed'] as num?)?.toInt(),
+      dialStart: (json['dialStart'] as num?)?.toInt(),
+      connected: (json['connected'] as num?)?.toInt(),
+      tls: (json['tls'] as num?)?.toInt(),
+      dialEnd: (json['dialEnd'] as num?)?.toInt(),
+      decrypted: (json['decrypted'] as num?)?.toInt(),
+    );
+
+Map<String, dynamic> _$ConnectionTimingToJson(_ConnectionTiming instance) =>
+    <String, dynamic>{
+      'accepted': instance.accepted.toIso8601String(),
+      'dnsStart': instance.dnsStart,
+      'dnsEnd': instance.dnsEnd,
+      'routed': instance.routed,
+      'dialStart': instance.dialStart,
+      'connected': instance.connected,
+      'tls': instance.tls,
+      'dialEnd': instance.dialEnd,
+      'decrypted': instance.decrypted,
+    };
+
+_ConnectionEnd _$ConnectionEndFromJson(Map<String, dynamic> json) =>
+    _ConnectionEnd(
+      reason: $enumDecode(
+        _$ConnectionEndReasonEnumMap,
+        json['reason'],
+        unknownValue: ConnectionEndReason.error,
+      ),
+      endedAt: DateTime.parse(json['endedAt'] as String),
+      message: json['message'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$ConnectionEndToJson(_ConnectionEnd instance) =>
+    <String, dynamic>{
+      'reason': _$ConnectionEndReasonEnumMap[instance.reason]!,
+      'endedAt': instance.endedAt.toIso8601String(),
+      'message': instance.message,
+    };
+
+const _$ConnectionEndReasonEnumMap = {
+  ConnectionEndReason.local: 'local',
+  ConnectionEndReason.remote: 'remote',
+  ConnectionEndReason.finished: 'finished',
+  ConnectionEndReason.timeout: 'timeout',
+  ConnectionEndReason.reset: 'reset',
+  ConnectionEndReason.core: 'core',
+  ConnectionEndReason.error: 'error',
+  ConnectionEndReason.failed: 'failed',
+};
+
 _TrackerInfo _$TrackerInfoFromJson(Map<String, dynamic> json) => _TrackerInfo(
   id: json['id'] as String,
   upload: (json['upload'] as num?)?.toInt() ?? 0,
@@ -92,6 +172,24 @@ _TrackerInfo _$TrackerInfoFromJson(Map<String, dynamic> json) => _TrackerInfo(
   rulePayload: json['rulePayload'] as String,
   downloadSpeed: (json['downloadSpeed'] as num?)?.toInt(),
   uploadSpeed: (json['uploadSpeed'] as num?)?.toInt(),
+  closedAt: json['closedAt'] == null
+      ? null
+      : DateTime.parse(json['closedAt'] as String),
+  failure: json['failure'] == null
+      ? null
+      : ConnectionFailure.fromJson(json['failure'] as Map<String, dynamic>),
+  timing: json['timing'] == null
+      ? null
+      : ConnectionTiming.fromJson(json['timing'] as Map<String, dynamic>),
+  ruleIndex: (json['ruleIndex'] as num?)?.toInt(),
+  dnsQueries:
+      (json['dnsQueries'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      const [],
+  end: json['end'] == null
+      ? null
+      : ConnectionEnd.fromJson(json['end'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$TrackerInfoToJson(_TrackerInfo instance) =>
@@ -106,6 +204,12 @@ Map<String, dynamic> _$TrackerInfoToJson(_TrackerInfo instance) =>
       'rulePayload': instance.rulePayload,
       'downloadSpeed': instance.downloadSpeed,
       'uploadSpeed': instance.uploadSpeed,
+      'closedAt': instance.closedAt?.toIso8601String(),
+      'failure': instance.failure,
+      'timing': instance.timing,
+      'ruleIndex': instance.ruleIndex,
+      'dnsQueries': instance.dnsQueries,
+      'end': instance.end,
     };
 
 _Log _$LogFromJson(Map<String, dynamic> json) => _Log(
@@ -276,10 +380,14 @@ Map<String, dynamic> _$ScriptToJson(_Script instance) => <String, dynamic>{
 };
 
 _DnsQuery _$DnsQueryFromJson(Map<String, dynamic> json) => _DnsQuery(
+  id: (json['id'] as num?)?.toInt(),
   domain: json['domain'] as String,
   type: json['type'] as String,
-  time: DateTime.parse(json['time'] as String),
-  initiator: json['initiator'] as String? ?? 'other',
+  initiator: $enumDecodeNullable(
+    _$DnsQueryInitiatorEnumMap,
+    json['initiator'],
+    unknownValue: JsonKey.nullForUndefinedEnumValue,
+  ),
   upstream: json['upstream'] as String? ?? '',
   cached: json['cached'] as bool? ?? false,
   answers:
@@ -288,19 +396,29 @@ _DnsQuery _$DnsQueryFromJson(Map<String, dynamic> json) => _DnsQuery(
   rcode: json['rcode'] as String? ?? '',
   error: json['error'] as String? ?? '',
   delay: (json['delay'] as num?)?.toInt() ?? 0,
+  time: DateTime.parse(json['time'] as String),
 );
 
 Map<String, dynamic> _$DnsQueryToJson(_DnsQuery instance) => <String, dynamic>{
+  'id': instance.id,
   'domain': instance.domain,
   'type': instance.type,
-  'time': instance.time.toIso8601String(),
-  'initiator': instance.initiator,
+  'initiator': _$DnsQueryInitiatorEnumMap[instance.initiator],
   'upstream': instance.upstream,
   'cached': instance.cached,
   'answers': instance.answers,
   'rcode': instance.rcode,
   'error': instance.error,
   'delay': instance.delay,
+  'time': instance.time.toIso8601String(),
+};
+
+const _$DnsQueryInitiatorEnumMap = {
+  DnsQueryInitiator.app: 'app',
+  DnsQueryInitiator.rule: 'rule',
+  DnsQueryInitiator.direct: 'direct',
+  DnsQueryInitiator.proxy: 'proxy',
+  DnsQueryInitiator.other: 'other',
 };
 
 _ClashProvider _$ClashProviderFromJson(Map<String, dynamic> json) =>

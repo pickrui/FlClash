@@ -12,12 +12,11 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/connection_feed.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/views/connection/dns_queries.dart';
+import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/views/connection/requests.dart';
-import 'package:fl_clash/views/connection/tracker_info_table.dart';
+import 'package:fl_clash/features/connection/connection.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/widgets/record_table.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -75,14 +74,14 @@ void openDashboardFeed(BuildContext context, DashboardFeed feed) {
     builder: (_, controller) => NestedPagedSheet(
       builder: (_) => switch (feed) {
         DashboardFeed.connections => RequestsView(
-          initialFeed: RequestFeed.live,
           scrollController: controller,
+          status: ConnectionStatus.active,
         ),
-        DashboardFeed.requests => RequestsView(
+        DashboardFeed.requests => RequestsView(scrollController: controller),
+        DashboardFeed.dns => RequestsView(
           scrollController: controller,
-          initialFeed: RequestFeed.recent,
+          segment: RequestsSegment.dns,
         ),
-        DashboardFeed.dns => DnsQueriesView(scrollController: controller),
       },
     ),
   );
@@ -166,18 +165,29 @@ mixin ConnectionsPolling<T extends ConsumerStatefulWidget>
     udpCount = 0;
   }
 
-  void _publish(List<TrackerInfo> next) {
-    final sorted = [...next]..sort((a, b) => b.start.compareTo(a.start));
-    final tcp = sorted
+  void _publish(List<TrackerInfo> snapshot) {
+    final requests = ref.read(requestsProvider.notifier);
+    if (!requests.sync(
+      snapshot,
+      requestedAt: DateTime.now(),
+      lineage: requests.value.lineage,
+    )) {
+      return;
+    }
+    final next = [
+      for (final trackerInfo in requests.value.list.reversed)
+        if (trackerInfo.isActive) trackerInfo,
+    ];
+    final tcp = next
         .where((item) => item.metadata.network.toLowerCase() == 'tcp')
         .length;
-    connectionCount.value = sorted.length;
+    connectionCount.value = next.length;
     updateWhenRouteSettled(() {
       if (!mounted || !pollsConnections) return;
       setState(() {
-        connections = sorted;
+        connections = next;
         tcpCount = tcp;
-        udpCount = sorted.length - tcp;
+        udpCount = next.length - tcp;
       });
     });
   }
@@ -897,15 +907,13 @@ List<RecordColumn<DnsQuery>> _dnsColumns(BuildContext context) {
     ),
     RecordColumn(
       TableColumn('initiator', appLocalizations.initiatorShort, width: 52),
-      cell: (context, query) => _Muted(_initiatorOf(context, query)),
-      sortKey: (query) => query.initiator,
+      cell: (_, query) => _Muted(query.initiator?.label ?? '—'),
+      sortKey: (query) => query.initiator?.label ?? '',
     ),
     RecordColumn(
       TableColumn('result', appLocalizations.result, flex: 1),
       cell: (_, query) => _DnsResult(query),
-      sortKey: (query) =>
-          (query.error.isNotEmpty ? query.error : query.answers.join(', '))
-              .toLowerCase(),
+      sortKey: (query) => query.summary.toLowerCase(),
     ),
     RecordColumn(
       TableColumn('elapsed', appLocalizations.elapsed, width: 72, end: true),
@@ -914,17 +922,6 @@ List<RecordColumn<DnsQuery>> _dnsColumns(BuildContext context) {
       descendingFirst: true,
     ),
   ];
-}
-
-String _initiatorOf(BuildContext context, DnsQuery query) {
-  final appLocalizations = context.appLocalizations;
-  return switch (query.initiator) {
-    'app' => appLocalizations.dnsQueryInitiatorApp,
-    'rule' => appLocalizations.dnsQueryInitiatorRule,
-    'direct' => appLocalizations.dnsQueryInitiatorDirect,
-    'proxy' => appLocalizations.dnsQueryInitiatorProxy,
-    _ => appLocalizations.dnsQueryInitiatorOther,
-  };
 }
 
 class _DnsResult extends StatelessWidget {
@@ -938,7 +935,7 @@ class _DnsResult extends StatelessWidget {
     if (query.error.isNotEmpty) {
       return Text(query.error, style: TextStyle(color: colorScheme.error));
     }
-    if (query.rcode.isNotEmpty && query.rcode != 'NOERROR') {
+    if (query.hasFailureRcode) {
       return Text(
         query.rcode,
         style: AppTextStyle.footnote
@@ -960,7 +957,7 @@ class _DnsResult extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                context.appLocalizations.dnsQueryCached,
+                context.appLocalizations.cache,
                 style: AppTextStyle.caption2
                     .of(context, emphasized: true)
                     .copyWith(color: colorScheme.onSurfaceVariant),

@@ -12,6 +12,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
@@ -54,6 +55,7 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       }
       if (previous?.profileId != next.profileId) {
         appController.fullSetup();
+        ref.read(requestsProvider.notifier).clear();
         return;
       }
       appController.applyProfileDebounce(silence: true);
@@ -75,6 +77,11 @@ class _CoreManagerState extends ConsumerState<CoreManager>
         },
       );
     }
+    ref.listenManual(coreStatusProvider, (prev, next) {
+      if (prev == CoreStatus.connected && next != CoreStatus.connected) {
+        ref.read(requestsProvider.notifier).closeAll();
+      }
+    });
     ref.listenManual(appSettingProvider.select((state) => state.openLogs), (
       prev,
       next,
@@ -153,6 +160,12 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   void onRequestTraffic(Map<String, RequestTraffic> traffic) {
     ref.read(requestsProvider.notifier).updateTraffic(traffic);
     super.onRequestTraffic(traffic);
+  }
+
+  @override
+  void onRequestsClosed(Set<String> ids) {
+    ref.read(requestsProvider.notifier).close(ids);
+    super.onRequestsClosed(ids);
   }
 
   @override

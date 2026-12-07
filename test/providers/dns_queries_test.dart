@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +25,7 @@ void main() {
         type: 'A',
         time: DateTime.utc(2026),
         cached: true,
-        initiator: 'future',
+        initiator: DnsQueryInitiator.app,
         upstream: 'tls://192.0.2.1:853',
         answers: ['192.0.2.2'],
         delay: 42,
@@ -49,8 +50,9 @@ void main() {
           'domain': 'a',
           'type': 'A',
           'time': '2026-01-01T00:00:00Z',
+          'initiator': 'future',
         }).initiator,
-        'other',
+        isNull,
       );
     },
   );

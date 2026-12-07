@@ -89,14 +89,6 @@ _AppSettingProps _$AppSettingPropsFromJson(
         ),
       ) ??
       const {},
-  recordGroupings:
-      (json['recordGroupings'] as Map<String, dynamic>?)?.map(
-        (k, e) => MapEntry(k, e as String),
-      ) ??
-      const {},
-  requestFeed:
-      $enumDecodeNullable(_$RequestFeedEnumMap, json['requestFeed']) ??
-      RequestFeed.live,
 );
 
 Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
@@ -133,8 +125,6 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'monochromeTrayIcon': instance.monochromeTrayIcon,
       'scriptOptions': instance.scriptOptions,
       'tableColumnWidths': instance.tableColumnWidths,
-      'recordGroupings': instance.recordGroupings,
-      'requestFeed': _$RequestFeedEnumMap[instance.requestFeed]!,
     };
 
 const _$ConnectionCloseScopeEnumMap = {
@@ -156,11 +146,6 @@ const _$EditorFontSizeEnumMap = {
 const _$RestoreStrategyEnumMap = {
   RestoreStrategy.compatible: 'compatible',
   RestoreStrategy.override: 'override',
-};
-
-const _$RequestFeedEnumMap = {
-  RequestFeed.recent: 'recent',
-  RequestFeed.live: 'live',
 };
 
 const _$DashboardWidgetEnumMap = {

@@ -3671,49 +3671,31 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dnsQueries => 'DNS 쿼리';
 
   @override
+  String get recordType => '레코드 유형';
+
+  @override
+  String get answers => '응답';
+
+  @override
+  String get responseCode => '응답 코드';
+
+  @override
+  String get initiator => '요청자';
+
+  @override
+  String get cache => '캐시';
+
+  @override
+  String get clearDnsCache => 'DNS 캐시 지우기';
+
+  @override
+  String get dnsCacheCleared => 'DNS 캐시를 지웠습니다';
+
+  @override
+  String get clearDnsCacheFailed => 'DNS 캐시를 지우지 못했습니다';
+
+  @override
   String get dnsQueriesDesc => '최근 DNS 조회 500개 보기';
-
-  @override
-  String get dnsQueryCached => '캐시됨';
-
-  @override
-  String get dnsQueryUpstream => '상위 서버';
-
-  @override
-  String get dnsQueryAnswers => '응답';
-
-  @override
-  String get dnsQueryRcode => '응답 코드';
-
-  @override
-  String get dnsQueryType => '조회 유형';
-
-  @override
-  String get pauseUpdates => '새로 고침 일시 중지';
-
-  @override
-  String get resumeUpdates => '새로 고침 재개';
-
-  @override
-  String get dnsQueryAll => '모든 조회';
-
-  @override
-  String get dnsQueryFailures => '실패한 조회';
-
-  @override
-  String get dnsQueryInitiatorApp => '애플리케이션';
-
-  @override
-  String get dnsQueryInitiatorRule => '규칙 일치';
-
-  @override
-  String get dnsQueryInitiatorDirect => '직접 연결';
-
-  @override
-  String get dnsQueryInitiatorProxy => '프록시 연결';
-
-  @override
-  String get dnsQueryInitiatorOther => '기타';
 
   @override
   String get action_ruleMode => '규칙 모드';
@@ -4045,7 +4027,51 @@ class AppLocalizationsKo extends AppLocalizations {
   String get noSearchResults => '일치하는 결과 없음';
 
   @override
+  String get noActiveConnections => '활성 연결이 없습니다';
+
+  @override
+  String get noFailedConnections => '실패한 연결이 없습니다';
+
+  @override
+  String get noFailedDnsQueries => '실패한 DNS 쿼리가 없습니다';
+
+  @override
+  String get noCachedDnsQueries => '캐시에서 응답한 DNS 쿼리가 없습니다';
+
+  @override
+  String get noFailedHttpRequests => '실패한 HTTP 요청이 없습니다';
+
+  @override
+  String get noRewrittenHttpRequests => '재작성된 HTTP 요청이 없습니다';
+
+  @override
   String get proxyNode => '프록시 노드';
+
+  @override
+  String get closingTime => '종료 시간';
+
+  @override
+  String processUid(int uid) {
+    return 'UID $uid';
+  }
+
+  @override
+  String get onlyThisApp => '이 앱만 보기';
+
+  @override
+  String get onlyThisDomain => '이 도메인만 보기';
+
+  @override
+  String get hideThisHost => '이 호스트 숨기기';
+
+  @override
+  String get copyDomain => '도메인 복사';
+
+  @override
+  String get copyAnswers => '응답 복사';
+
+  @override
+  String get viewHttp => 'HTTP 보기';
 
   @override
   String get rules => '규칙';
@@ -4146,7 +4172,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get writeToSystem => '시스템에 기록';
 
   @override
-  String get writeToSystemDesc => '시스템에 기록하면 시스템 시계도 설정합니다. Android에서는 무시됩니다.';
+  String get writeToSystemDesc => '시스템에 기록은 Android에서 적용되지 않습니다.';
 
   @override
   String get basicInfo => '기본 정보';
@@ -4454,12 +4480,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get traffic => '트래픽';
 
   @override
-  String get totalDownload => '다운로드량';
-
-  @override
-  String get totalUpload => '업로드량';
-
-  @override
   String get duration => '소요 시간';
 
   @override
@@ -4473,7 +4493,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tunOverrideDesc =>
-      '여기에 추가한 항목은 모든 프로필의 TUN 설정을 대체합니다. 추가하지 않은 항목은 프로필 자체 설정을 유지합니다. 사용자 지정 프로필이 직접 추가한 항목이 우선합니다.';
+      '추가한 항목은 모든 프로필을 덮어쓰며, 사용자 지정 프로필 자체 항목이 우선합니다.';
 
   @override
   String get dnsOverrideDesc =>
@@ -4493,8 +4513,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get strictRoute => '엄격한 라우팅';
 
   @override
-  String get strictRouteDesc =>
-      '엄격한 라우팅은 DNS 등의 트래픽이 TUN을 우회하지 못하게 하며, IPv6가 꺼져 있으면 이 기기의 IPv6 연결을 차단합니다.';
+  String get strictRouteDesc => 'IPv6가 꺼져 있으면 엄격한 라우팅이 이 기기의 IPv6 연결도 차단합니다.';
 
   @override
   String get routeExcludeAddress => '라우팅 제외 주소';
@@ -4514,14 +4533,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get disableIcmpForwardingDesc =>
-      'ICMP 전달을 끄면 TUN이 ping에 직접 응답하므로 ping에 실제 지연 시간이 표시되지 않습니다.';
+      'ICMP 전달을 끄면 ping에 실제 지연 시간이 표시되지 않습니다.';
 
   @override
   String get includeInterface => '포함할 인터페이스';
 
   @override
-  String get includeInterfaceDesc =>
-      '포함할 인터페이스로 들어오는 트래픽만 TUN을 거치며, 제외할 인터페이스는 더 이상 적용되지 않습니다.';
+  String get includeInterfaceDesc => '설정하면 제외할 인터페이스는 더 이상 적용되지 않습니다.';
 
   @override
   String get excludeInterface => '제외할 인터페이스';
@@ -4597,7 +4615,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get profileTunSettingsDesc =>
-      '이 프로필에만 적용되며 네트워크 설정의 TUN 덮어쓰기 항목보다 우선합니다.';
+      '이 프로필에만 적용되며 네트워크 설정의 TUN 덮어쓰기보다 우선합니다.';
 
   @override
   String get settingEntries => '설정';
@@ -4779,6 +4797,204 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get liveConnections => '실시간 연결';
+
+  @override
+  String get speed => '속도';
+
+  @override
+  String get closeActiveConnections => '활성 연결 모두 닫기';
+
+  @override
+  String closeActiveConnectionsTip(int count) {
+    return '활성 연결 $count개를 모두 닫을까요? 사용 중인 앱은 스스로 다시 연결하지만 진행 중인 다운로드나 통화는 끊길 수 있습니다.';
+  }
+
+  @override
+  String get connectionsAll => '전체';
+
+  @override
+  String get connectionsActive => '활성';
+
+  @override
+  String get connectionsFailed => '실패';
+
+  @override
+  String get connectionsDecrypted => '복호화됨';
+
+  @override
+  String get connectionRuleGlobal => '전역 모드';
+
+  @override
+  String get connectionRuleNone => '규칙 없음';
+
+  @override
+  String get failureRefused => '거부됨';
+
+  @override
+  String get failureUnreachable => '도달 불가';
+
+  @override
+  String get failureDns => 'DNS 확인 실패';
+
+  @override
+  String get dnsNoSuchDomain => '도메인이 존재하지 않음';
+
+  @override
+  String get dnsServerFailure => '업스트림 오류';
+
+  @override
+  String get dnsRefused => '업스트림이 거부함';
+
+  @override
+  String get dnsTimedOut => '쿼리 시간 초과';
+
+  @override
+  String get dnsBlockedByRule => '규칙으로 차단됨';
+
+  @override
+  String get failureHandshake => '핸드셰이크 실패';
+
+  @override
+  String get failureOther => '기타 오류';
+
+  @override
+  String get connectionClosed => '종료됨';
+
+  @override
+  String get timeline => '타임라인';
+
+  @override
+  String get connectionInfo => '정보';
+
+  @override
+  String get decryption => '복호화';
+
+  @override
+  String connectionRuleIndex(Object number) {
+    return '$number번째';
+  }
+
+  @override
+  String get handshake => '핸드셰이크';
+
+  @override
+  String get now => '지금';
+
+  @override
+  String get mitmCertificateRefused => '클라이언트가 인증서를 거부함';
+
+  @override
+  String get connectionEndLocal => '로컬에서 닫힘';
+
+  @override
+  String get connectionEndRemote => '원격에서 닫힘';
+
+  @override
+  String get connectionEndFinished => '종료됨';
+
+  @override
+  String get connectionEndReset => '재설정됨';
+
+  @override
+  String get connectionEndCore => '코어가 닫음';
+
+  @override
+  String get fakeIpMapping => 'fake-ip 매핑';
+
+  @override
+  String get dnsFromHosts => 'hosts에서';
+
+  @override
+  String get condition => '조건';
+
+  @override
+  String get addCondition => '조건 추가';
+
+  @override
+  String get conditionField => '필드';
+
+  @override
+  String get conditionContains => '포함';
+
+  @override
+  String get conditionEquals => '같음';
+
+  @override
+  String get conditionTip =>
+      '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다. 검색창도 같은 형식을 씁니다. 예: host:github.com -app:chrome';
+
+  @override
+  String get conditionNotContains => '포함 안 함';
+
+  @override
+  String get conditionNotEquals => '같지 않음';
+
+  @override
+  String get editCondition => '조건 편집';
+
+  @override
+  String conditionValuesIn(String field) {
+    return '현재 연결의 $field';
+  }
+
+  @override
+  String conditionShows(String count) {
+    return '연결 $count개로 좁혀집니다';
+  }
+
+  @override
+  String get conditionRows => '같은 줄은 하나만, 모든 줄은 모두 충족';
+
+  @override
+  String get clearAll => '모두 지우기';
+
+  @override
+  String get conditionOr => '또는';
+
+  @override
+  String get selectConnection => '연결을 선택하세요';
+
+  @override
+  String get selectConnectionHint => '타임라인, HTTP 요청, 연결 정보가 여기에 표시됩니다';
+
+  @override
+  String get selectDnsQuery => '쿼리를 선택하세요';
+
+  @override
+  String get selectDnsQueryHint => '응답, 업스트림, 관련 연결이 여기에 표시됩니다';
+
+  @override
+  String get relatedConnections => '관련 연결';
+
+  @override
+  String get upstream => '업스트림';
+
+  @override
+  String get dnsQueryFields => '쿼리';
+
+  @override
+  String dnsQueryAskedBy(String initiator) {
+    return '$initiator에서 요청';
+  }
+
+  @override
+  String get dnsConditionTip => '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
+
+  @override
+  String dnsConditionValuesIn(String field) {
+    return '현재 쿼리의 $field';
+  }
+
+  @override
+  String dnsConditionShows(String count) {
+    return '쿼리 $count개로 좁혀집니다';
+  }
+
+  @override
+  String get connectionPath => '경로';
+
+  @override
+  String get processPath => '프로세스 경로';
 
   @override
   String get memoryInfoDesc => '앱과 코어가 사용하는 메모리';
@@ -5208,15 +5424,6 @@ class AppLocalizationsKo extends AppLocalizations {
       '프로필을 복호화하지 못했습니다. age 비밀 키를 확인한 후 다시 시도하세요.';
 
   @override
-  String get resetDns => 'DNS 초기화';
-
-  @override
-  String get resetDnsSuccess => 'DNS 상태를 초기화했습니다';
-
-  @override
-  String get resetDnsFailed => 'DNS를 초기화하지 못했습니다. 코어 연결을 확인하고 다시 시도하세요.';
-
-  @override
   String resourceSizeLimitTip(Object limit) {
     return '리소스가 $limit를 초과합니다';
   }
@@ -5296,11 +5503,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get generalOverrideDesc =>
-      '여기에 추가한 항목은 모든 프로필의 해당 설정을 대체합니다. 추가하지 않은 항목은 프로필 자체 설정을 유지하며, 프로필에 없으면 코어 기본값을 사용합니다.';
-
-  @override
-  String get groupBy => '분류';
+  String get generalOverrideDesc => '추가한 항목은 모든 프로필의 해당 설정을 대체합니다.';
 
   @override
   String get copyHost => '호스트 복사';
@@ -5327,26 +5530,35 @@ class AppLocalizationsKo extends AppLocalizations {
   String get httpCapture => 'HTTP 캡처';
 
   @override
-  String get httpCaptureDesc =>
-      '호스트 이름에 나열한 호스트의 요청을 기록하며, 연결 세부 정보에서 볼 수 있습니다. 기록은 메모리에만 보관됩니다.';
-
-  @override
-  String get httpCaptureNoHosts =>
-      '나열된 호스트가 없어 아무것도 기록되지 않습니다. MITM 페이지의 호스트 이름이나 연결 세부 정보에서 추가하세요.';
+  String get httpCaptureNoHosts => '호스트 이름에 호스트를 추가할 때까지 아무것도 기록되지 않습니다.';
 
   @override
   String get httpCaptureLimit => '최대 기록 수';
 
   @override
-  String httpCaptureLimitDesc(Object memory, Object body) {
-    return '이 개수에 도달하거나 메모리 $memory를 채우면 가장 오래된 기록부터 삭제됩니다. 본문은 앞부분 $body만 보관합니다.';
-  }
+  String get httpCaptureMemoryOnly => '메모리에만 보관';
 
   @override
   String get httpRequests => 'HTTP 요청';
 
   @override
+  String httpRequestCount(int count) {
+    return 'HTTP 요청 $count개';
+  }
+
+  @override
+  String latestHttpRequest(String request) {
+    return '최근 $request';
+  }
+
+  @override
   String get httpRequestsMissing => '캡처를 켜기 전에 보냈거나 이미 지워진 요청은 표시되지 않습니다.';
+
+  @override
+  String get noHttpRequests => '아직 요청이 없습니다';
+
+  @override
+  String get noHttpRequestsHint => '이 연결은 복호화되었으며, 그 위의 HTTP 요청이 여기에 표시됩니다';
 
   @override
   String get httpRequestCleared => '이 요청의 기록은 지워졌습니다';
@@ -5364,7 +5576,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get originalUrl => '원래 URL';
 
   @override
-  String get timeToFirstByte => '첫 바이트까지 시간';
+  String get httpTiming => '소요 시간';
+
+  @override
+  String get httpWaiting => '응답 대기';
+
+  @override
+  String get httpReceiving => '수신';
 
   @override
   String get requestBody => '요청 본문';
@@ -5488,8 +5706,7 @@ class AppLocalizationsKo extends AppLocalizations {
       '사용자 인증서를 신뢰하는 앱(주로 브라우저)만 복호화됩니다.';
 
   @override
-  String get mitmAndroidRootDesc =>
-      '루팅하지 않으면 사용자 인증서를 신뢰하는 앱(주로 브라우저)만 복호화할 수 있습니다. 루팅하면 모든 앱을 복호화할 수 있습니다.';
+  String get mitmAndroidRootDesc => '루팅하지 않으면 사용자 인증서를 신뢰하는 앱만 복호화됩니다.';
 
   @override
   String get mitmCertificateLinuxTip => 'Flatpak 브라우저에는 내보낸 인증서를 직접 가져와야 합니다.';
@@ -5650,11 +5867,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mitmIgnoredLines => '무시된 줄';
 
   @override
-  String get mitmModuleRulesDesc => '라우팅 규칙은 프로필 자체 규칙보다 앞에 적용됩니다.';
+  String get mitmModuleRulesDesc => '프로필 자체 규칙보다 먼저 적용됩니다.';
 
   @override
   String get mitmRequestRulesDesc =>
-      '이 모듈의 URL-REGEX 및 USER-AGENT 규칙은 URL 재작성으로 바뀌어 요청마다 판단됩니다. 평문 HTTP는 모든 요청이, HTTPS는 MITM 호스트 이름 목록에 있는 연결만 대상입니다.';
+      'URL-REGEX 및 USER-AGENT 규칙은 URL 재작성으로 동작하며, HTTPS는 목록의 호스트에만 적용됩니다.';
 
   @override
   String mitmModuleSystemTip(Object system) {
@@ -5675,8 +5892,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mitmModuleRiskTitle => '이 모듈을 켤까요?';
 
   @override
-  String get mitmNetworkRisk =>
-      '구성을 생성할 때 아래 네트워크 설정을 변경하며, FlClash에서 같은 항목에 한 설정보다 우선합니다. 모듈을 끄거나 삭제하면 원래대로 돌아갑니다.';
+  String get mitmNetworkRisk => '켜져 있는 동안 아래 네트워크 설정을 덮어씁니다.';
 
   @override
   String mitmSkipVerifyRisk(Object hosts) {
@@ -5690,7 +5906,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get mitmClientSourceTunTip =>
-      'TUN이 켜져 있으면 이 기기의 앱은 TUN 주소에서 연결합니다. 목록에 그 주소가 없으면 앱의 트래픽은 복호화되지 않습니다.';
+      'TUN이 켜져 있으면 이 기기의 앱을 복호화하려면 TUN 주소를 포함하세요.';
 
   @override
   String get mitmNetworkChanges => '네트워크 설정';
@@ -5988,4 +6204,57 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get vpnServiceStartFailed => 'VPN 서비스를 시작하지 못했습니다.';
+
+  @override
+  String get requestPath => '경로';
+
+  @override
+  String get statusCode => '상태 코드';
+
+  @override
+  String get contentKind => '유형';
+
+  @override
+  String get httpRewritten => '재작성됨';
+
+  @override
+  String get httpAnswerReject => '거부됨';
+
+  @override
+  String get httpAnswerRedirect => '리디렉션';
+
+  @override
+  String get httpAnswerScript => '스크립트 응답';
+
+  @override
+  String get httpBodyText => '텍스트';
+
+  @override
+  String get httpBodyImage => '이미지';
+
+  @override
+  String get regexReplace => '정규식 치환';
+
+  @override
+  String get owningConnection => '소속 연결';
+
+  @override
+  String get selectHttpRequest => '요청을 선택하세요';
+
+  @override
+  String get selectHttpRequestHint => '요청, 응답, 소요 시간이 여기에 표시됩니다';
+
+  @override
+  String httpConditionShows(String count) {
+    return '요청 $count개로 좁혀집니다';
+  }
+
+  @override
+  String httpConditionValuesIn(String field) {
+    return '현재 요청의 $field';
+  }
+
+  @override
+  String get httpConditionTip =>
+      '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
 }

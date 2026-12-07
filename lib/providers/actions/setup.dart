@@ -251,7 +251,6 @@ extension SetupControllerExt on AppController {
     clearDelay();
     _coreLifecycleOperations.detached(() => applyProfile(force: true));
     _ref.read(logsProvider.notifier).value = createLogBuffer(maxLength);
-    _ref.read(requestsProvider.notifier).value = FixedList(maxLength);
     _ref.read(dnsQueriesProvider.notifier).clear();
     _ref.read(dnsQueryCountProvider.notifier).value = 0;
     _ref.read(requestCountProvider.notifier).value = 0;
@@ -1277,6 +1276,7 @@ extension SetupControllerExt on AppController {
     _appliedRuntimeConfigDigest = runtimeConfigDigest;
     _setAppliedSetupState(setupState);
     _ref.read(appliedConfigCountsProvider.notifier).applied(profileId, config);
+    if (!adopted) _ref.read(pushedConfigRevisionProvider.notifier).pushed();
     if (appliedDigest != null) {
       _androidSetupPersistence.stage(appliedDigest);
     }

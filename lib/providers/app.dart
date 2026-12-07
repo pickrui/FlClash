@@ -84,44 +84,9 @@ class Logs extends _$Logs with NotifierMixin<FixedList<Log>> {
 }
 
 @Riverpod(keepAlive: true)
-class Requests extends _$Requests with NotifierMixin<FixedList<TrackerInfo>> {
-  @override
-  FixedList<TrackerInfo> build() {
-    return FixedList(0);
-  }
-
-  void addRequest(TrackerInfo value) {
-    if (value.shouldSuppressOutput) return;
-    state = state.copyWith()..add(value);
-  }
-
-  void updateTraffic(Map<String, RequestTraffic> traffic) {
-    final pending = Map.of(traffic);
-    final updated = <int, TrackerInfo>{};
-    for (
-      var index = state.length - 1;
-      index >= 0 && pending.isNotEmpty;
-      index--
-    ) {
-      final request = state[index];
-      final item = pending.remove(request.id);
-      if (item != null) {
-        updated[index] = request.copyWith(
-          upload: item.upload,
-          download: item.download,
-        );
-      }
-    }
-    if (updated.isNotEmpty) {
-      state = state.copyWith()..replace(updated);
-    }
-  }
-}
-
-@Riverpod(keepAlive: true)
 class DnsQueries extends _$DnsQueries {
   @override
-  FixedList<DnsQuery> build() => FixedList(500);
+  FixedList<DnsQuery> build() => FixedList(maxDnsQueriesLength);
 
   void addQuery(DnsQuery value) {
     if (value.shouldSuppressOutput) return;
@@ -742,7 +707,6 @@ List<Override> buildAppStateOverrides(AppState appState) {
     runTimeProvider.overrideWithBuild((_, _) => appState.runTime),
     providersProvider.overrideWithBuild((_, _) => appState.providers),
     localIpProvider.overrideWithBuild((_, _) => appState.localIp),
-    requestsProvider.overrideWithBuild((_, _) => appState.requests),
     versionProvider.overrideWithBuild((_, _) => appState.version),
     logsProvider.overrideWithBuild((_, _) => appState.logs),
     trafficsProvider.overrideWithBuild((_, _) => appState.traffics),
@@ -796,6 +760,17 @@ typedef AppliedConfigCounts = ({
   int proxies,
   int rules,
 });
+
+/// Bumped whenever a config reaches the Core, so state read from it refreshes.
+final pushedConfigRevisionProvider =
+    NotifierProvider<PushedConfigRevision, int>(PushedConfigRevision.new);
+
+class PushedConfigRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void pushed() => state++;
+}
 
 final appliedConfigCountsProvider =
     NotifierProvider<AppliedConfigStatistics, AppliedConfigCounts?>(

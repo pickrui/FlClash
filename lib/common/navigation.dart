@@ -62,6 +62,7 @@ class Navigation {
   List<NavigationItem> getItems({
     bool openLogs = false,
     bool hasProxies = false,
+    bool capturing = false,
   }) {
     return [
       NavigationItem(
@@ -76,6 +77,13 @@ class Navigation {
             : [],
       ),
       NavigationItem(
+        label: PageLabel.requests,
+        builder: (context) => _buildPage(context, PageLabel.requests),
+        modes: capturing
+            ? [NavigationItemMode.desktop, NavigationItemMode.mobile]
+            : [NavigationItemMode.desktop, NavigationItemMode.more],
+      ),
+      NavigationItem(
         label: PageLabel.profiles,
         builder: (context) => _buildPage(context, PageLabel.profiles),
       ),
@@ -85,16 +93,6 @@ class Navigation {
         modes: [NavigationItemMode.mobile, NavigationItemMode.desktop],
       ),
       NavigationItem(
-        label: PageLabel.requests,
-        builder: (context) => _buildPage(context, PageLabel.requests),
-        modes: [NavigationItemMode.desktop, NavigationItemMode.more],
-      ),
-      NavigationItem(
-        label: PageLabel.dnsQueries,
-        builder: (context) => _buildPage(context, PageLabel.dnsQueries),
-        modes: [NavigationItemMode.desktop, NavigationItemMode.more],
-      ),
-      NavigationItem(
         label: PageLabel.resources,
         builder: (context) => _buildPage(context, PageLabel.resources),
         modes: [NavigationItemMode.more],
@@ -102,9 +100,7 @@ class Navigation {
       NavigationItem(
         label: PageLabel.logs,
         builder: (context) => _buildPage(context, PageLabel.logs),
-        modes: openLogs
-            ? [NavigationItemMode.desktop, NavigationItemMode.more]
-            : [],
+        modes: openLogs ? [NavigationItemMode.more] : [],
       ),
       NavigationItem(
         label: PageLabel.tools,

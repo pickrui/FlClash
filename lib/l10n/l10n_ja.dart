@@ -3631,49 +3631,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dnsQueries => 'DNS クエリ';
 
   @override
+  String get recordType => 'レコードタイプ';
+
+  @override
+  String get answers => '応答';
+
+  @override
+  String get responseCode => '応答コード';
+
+  @override
+  String get initiator => '発信元';
+
+  @override
+  String get cache => 'キャッシュ';
+
+  @override
+  String get clearDnsCache => 'DNSキャッシュをクリア';
+
+  @override
+  String get dnsCacheCleared => 'DNSキャッシュをクリアしました';
+
+  @override
+  String get clearDnsCacheFailed => 'DNSキャッシュのクリアに失敗しました';
+
+  @override
   String get dnsQueriesDesc => '最新 500 件の名前解決クエリを表示';
-
-  @override
-  String get dnsQueryCached => 'キャッシュ';
-
-  @override
-  String get dnsQueryUpstream => '上流リゾルバー';
-
-  @override
-  String get dnsQueryAnswers => '応答';
-
-  @override
-  String get dnsQueryRcode => '応答コード';
-
-  @override
-  String get dnsQueryType => 'クエリの種類';
-
-  @override
-  String get pauseUpdates => '更新を一時停止';
-
-  @override
-  String get resumeUpdates => '更新を再開';
-
-  @override
-  String get dnsQueryAll => 'すべてのクエリ';
-
-  @override
-  String get dnsQueryFailures => '失敗したクエリ';
-
-  @override
-  String get dnsQueryInitiatorApp => 'アプリ';
-
-  @override
-  String get dnsQueryInitiatorRule => 'ルール判定';
-
-  @override
-  String get dnsQueryInitiatorDirect => '直接接続';
-
-  @override
-  String get dnsQueryInitiatorProxy => 'プロキシ接続';
-
-  @override
-  String get dnsQueryInitiatorOther => 'その他';
 
   @override
   String get action_ruleMode => 'ルールモード';
@@ -3993,7 +3975,51 @@ class AppLocalizationsJa extends AppLocalizations {
   String get noSearchResults => '一致する結果はありません';
 
   @override
+  String get noActiveConnections => 'アクティブな接続はありません';
+
+  @override
+  String get noFailedConnections => '失敗した接続はありません';
+
+  @override
+  String get noFailedDnsQueries => '失敗したDNSクエリはありません';
+
+  @override
+  String get noCachedDnsQueries => 'キャッシュから応答したDNSクエリはありません';
+
+  @override
+  String get noFailedHttpRequests => '失敗した HTTP リクエストはありません';
+
+  @override
+  String get noRewrittenHttpRequests => '書き換えられた HTTP リクエストはありません';
+
+  @override
   String get proxyNode => 'プロキシノード';
+
+  @override
+  String get closingTime => '終了時刻';
+
+  @override
+  String processUid(int uid) {
+    return 'UID $uid';
+  }
+
+  @override
+  String get onlyThisApp => 'このアプリのみ表示';
+
+  @override
+  String get onlyThisDomain => 'このドメインのみ表示';
+
+  @override
+  String get hideThisHost => 'このホストを非表示';
+
+  @override
+  String get copyDomain => 'ドメインをコピー';
+
+  @override
+  String get copyAnswers => '応答をコピー';
+
+  @override
+  String get viewHttp => 'HTTP を表示';
 
   @override
   String get rules => 'ルール';
@@ -4408,12 +4434,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get traffic => '通信量';
 
   @override
-  String get totalDownload => 'ダウンロード量';
-
-  @override
-  String get totalUpload => 'アップロード量';
-
-  @override
   String get duration => '経過時間';
 
   @override
@@ -4701,6 +4721,204 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get liveConnections => 'リアルタイム接続';
+
+  @override
+  String get speed => '速度';
+
+  @override
+  String get closeActiveConnections => 'アクティブな接続をすべて閉じる';
+
+  @override
+  String closeActiveConnectionsTip(int count) {
+    return 'アクティブな接続 $count 件をすべて閉じますか？使用中のアプリは自動で再接続しますが、進行中のダウンロードや通話は途切れることがあります';
+  }
+
+  @override
+  String get connectionsAll => 'すべて';
+
+  @override
+  String get connectionsActive => 'アクティブ';
+
+  @override
+  String get connectionsFailed => '失敗';
+
+  @override
+  String get connectionsDecrypted => '復号済み';
+
+  @override
+  String get connectionRuleGlobal => 'グローバルモード';
+
+  @override
+  String get connectionRuleNone => 'ルールなし';
+
+  @override
+  String get failureRefused => '拒否されました';
+
+  @override
+  String get failureUnreachable => '到達不能';
+
+  @override
+  String get failureDns => 'DNS 解決に失敗';
+
+  @override
+  String get dnsNoSuchDomain => 'ドメインが存在しません';
+
+  @override
+  String get dnsServerFailure => 'アップストリームのエラー';
+
+  @override
+  String get dnsRefused => 'アップストリームが拒否しました';
+
+  @override
+  String get dnsTimedOut => 'クエリがタイムアウトしました';
+
+  @override
+  String get dnsBlockedByRule => 'ルールでブロックされました';
+
+  @override
+  String get failureHandshake => 'ハンドシェイクに失敗';
+
+  @override
+  String get failureOther => 'その他のエラー';
+
+  @override
+  String get connectionClosed => '終了済み';
+
+  @override
+  String get timeline => 'タイムライン';
+
+  @override
+  String get connectionInfo => '情報';
+
+  @override
+  String get decryption => '復号';
+
+  @override
+  String connectionRuleIndex(Object number) {
+    return '$number 番目';
+  }
+
+  @override
+  String get handshake => 'ハンドシェイク';
+
+  @override
+  String get now => '現在';
+
+  @override
+  String get mitmCertificateRefused => 'クライアントが証明書を拒否';
+
+  @override
+  String get connectionEndLocal => 'ローカル側で終了';
+
+  @override
+  String get connectionEndRemote => '相手側で終了';
+
+  @override
+  String get connectionEndFinished => '完了';
+
+  @override
+  String get connectionEndReset => 'リセット';
+
+  @override
+  String get connectionEndCore => 'コアが終了';
+
+  @override
+  String get fakeIpMapping => 'fake-ip マッピング';
+
+  @override
+  String get dnsFromHosts => 'hosts から';
+
+  @override
+  String get condition => '条件';
+
+  @override
+  String get addCondition => '条件を追加';
+
+  @override
+  String get conditionField => 'フィールド';
+
+  @override
+  String get conditionContains => '含む';
+
+  @override
+  String get conditionEquals => '等しい';
+
+  @override
+  String get conditionTip =>
+      '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します。検索欄でも同じ書き方が使えます（例：host:github.com -app:chrome）';
+
+  @override
+  String get conditionNotContains => '含まない';
+
+  @override
+  String get conditionNotEquals => '等しくない';
+
+  @override
+  String get editCondition => '条件を編集';
+
+  @override
+  String conditionValuesIn(String field) {
+    return '現在の接続の$field';
+  }
+
+  @override
+  String conditionShows(String count) {
+    return '$count 件の接続に絞り込みます';
+  }
+
+  @override
+  String get conditionRows => '同じ行はいずれか、各行はすべて一致';
+
+  @override
+  String get clearAll => 'すべてクリア';
+
+  @override
+  String get conditionOr => 'または';
+
+  @override
+  String get selectConnection => '接続を選択';
+
+  @override
+  String get selectConnectionHint => 'タイムライン、HTTP リクエスト、接続情報がここに表示されます';
+
+  @override
+  String get selectDnsQuery => 'クエリを選択';
+
+  @override
+  String get selectDnsQueryHint => '応答、アップストリーム、関連する接続がここに表示されます';
+
+  @override
+  String get relatedConnections => '関連する接続';
+
+  @override
+  String get upstream => 'アップストリーム';
+
+  @override
+  String get dnsQueryFields => 'クエリ';
+
+  @override
+  String dnsQueryAskedBy(String initiator) {
+    return '$initiatorから問い合わせ';
+  }
+
+  @override
+  String get dnsConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します';
+
+  @override
+  String dnsConditionValuesIn(String field) {
+    return '現在のクエリの$field';
+  }
+
+  @override
+  String dnsConditionShows(String count) {
+    return '$count 件のクエリに絞り込みます';
+  }
+
+  @override
+  String get connectionPath => '経路';
+
+  @override
+  String get processPath => 'プロセスのパス';
 
   @override
   String get memoryInfoDesc => 'アプリとコアが使用するメモリ';
@@ -5088,15 +5306,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ageDecryptFailedTip => '設定を復号できませんでした。age 秘密鍵を確認して再試行してください。';
 
   @override
-  String get resetDns => 'DNS をリセット';
-
-  @override
-  String get resetDnsSuccess => 'DNS の状態をクリアしました';
-
-  @override
-  String get resetDnsFailed => 'DNS をリセットできませんでした。コアの接続を確認して、もう一度お試しください。';
-
-  @override
   String resourceSizeLimitTip(Object limit) {
     return 'リソースが $limit を超えています';
   }
@@ -5179,9 +5388,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'ここで追加した項目は、すべてのプロファイルの該当設定を上書きします。追加していない項目はプロファイル自身の設定のままで、プロファイルにない場合はコアの既定値を使います';
 
   @override
-  String get groupBy => '分類';
-
-  @override
   String get copyHost => 'ホストをコピー';
 
   @override
@@ -5206,26 +5412,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get httpCapture => 'HTTP キャプチャ';
 
   @override
-  String get httpCaptureDesc =>
-      'ホスト名に記載したホストへのリクエストを記録し、接続の詳細で確認できます。記録はメモリ上にのみ保持されます。';
-
-  @override
-  String get httpCaptureNoHosts =>
-      'ホストが記載されていないため、何も記録されません。MITM ページの「ホスト名」または接続の詳細から追加してください。';
+  String get httpCaptureNoHosts => '「ホスト名」にホストを追加するまで何も記録されません';
 
   @override
   String get httpCaptureLimit => '最大記録数';
 
   @override
-  String httpCaptureLimitDesc(Object memory, Object body) {
-    return 'この件数に達するか、メモリを $memory 使い切ると、古い記録から削除されます。本文は先頭の $body のみ保持されます。';
-  }
+  String get httpCaptureMemoryOnly => 'メモリにのみ保存';
 
   @override
   String get httpRequests => 'HTTP リクエスト';
 
   @override
+  String httpRequestCount(int count) {
+    return 'HTTP リクエスト $count 件';
+  }
+
+  @override
+  String latestHttpRequest(String request) {
+    return '直近 $request';
+  }
+
+  @override
   String get httpRequestsMissing => 'キャプチャをオンにする前のリクエストや、消去済みのリクエストは表示されません。';
+
+  @override
+  String get noHttpRequests => 'リクエストはまだありません';
+
+  @override
+  String get noHttpRequestsHint => 'この接続は復号済みです。その上の HTTP リクエストがここに表示されます';
 
   @override
   String get httpRequestCleared => 'このリクエストの記録は消去されました';
@@ -5243,7 +5458,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get originalUrl => '元の URL';
 
   @override
-  String get timeToFirstByte => '最初のバイトまでの時間';
+  String get httpTiming => '所要時間';
+
+  @override
+  String get httpWaiting => '応答待ち';
+
+  @override
+  String get httpReceiving => '受信';
 
   @override
   String get requestBody => 'リクエストボディ';
@@ -5529,7 +5750,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mitmIgnoredLines => '無視された行';
 
   @override
-  String get mitmModuleRulesDesc => 'ルーティングルールはプロファイル自身のルールより前に入ります。';
+  String get mitmModuleRulesDesc => 'プロファイル自身のルールより先に照合されます';
 
   @override
   String get mitmRequestRulesDesc =>
@@ -5865,4 +6086,56 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get vpnServiceStartFailed => 'VPN サービスを起動できませんでした';
+
+  @override
+  String get requestPath => 'パス';
+
+  @override
+  String get statusCode => 'ステータスコード';
+
+  @override
+  String get contentKind => '種類';
+
+  @override
+  String get httpRewritten => '書き換え済み';
+
+  @override
+  String get httpAnswerReject => '拒否';
+
+  @override
+  String get httpAnswerRedirect => 'リダイレクト';
+
+  @override
+  String get httpAnswerScript => 'スクリプト応答';
+
+  @override
+  String get httpBodyText => 'テキスト';
+
+  @override
+  String get httpBodyImage => '画像';
+
+  @override
+  String get regexReplace => '正規表現で置換';
+
+  @override
+  String get owningConnection => '所属する接続';
+
+  @override
+  String get selectHttpRequest => 'リクエストを選択';
+
+  @override
+  String get selectHttpRequestHint => 'リクエスト、レスポンス、所要時間がここに表示されます';
+
+  @override
+  String httpConditionShows(String count) {
+    return '$count 件のリクエストに絞り込みます';
+  }
+
+  @override
+  String httpConditionValuesIn(String field) {
+    return '現在のリクエストの$field';
+  }
+
+  @override
+  String get httpConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します';
 }

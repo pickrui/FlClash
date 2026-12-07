@@ -42,10 +42,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final button = find.byTooltip(appLocalizations.exportLogs);
-    await tester.tap(button);
-    await tester.tap(button);
+    Future<void> export() async {
+      await tester.tap(find.byTooltip(appLocalizations.more));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(appLocalizations.exportLogs));
+      await tester.pumpAndSettle();
+    }
+
+    await export();
+    await export();
     expect(action.calls, 1);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
     showLogs.value = false;
     await tester.pump();
     expect(find.byType(LogsView), findsNothing);
@@ -95,11 +103,19 @@ void main() {
           .map((row) => row.log.payload)
           .toList();
       expect(shown(), hasLength(3));
-      await tester.tap(find.widgetWithText(Chip, 'warning'));
-      await tester.pumpAndSettle();
+      Future<void> pick(String level) async {
+        await tester.tap(find.byTooltip(appLocalizations.filter));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(level).last);
+        await tester.pumpAndSettle();
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
+
+      await pick('warning');
       expect(shown(), ['alpha warning']);
-      await tester.tap(find.widgetWithText(Chip, 'error'));
-      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Chip, 'warning'), findsOneWidget);
+      await pick('error');
       expect(shown(), containsAll(['alpha warning', 'beta failure']));
       expect(shown(), hasLength(2));
       await tester.tap(find.byTooltip('Search'));
@@ -131,6 +147,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text(LogLevel.info.name).first);
+    await tester.pumpAndSettle();
 
     final margin = tester.element(find.byType(LogsView)).listInsets.margin;
     expect(margin, isNot(16));
@@ -146,6 +164,31 @@ void main() {
     expect(card.left - view.left, margin);
     expect(view.right - card.right, margin);
     expect(tester.getRect(find.byType(Chip).first).left - view.left, margin);
+  });
+
+  testWidgets('the menu sets the Core log level', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        viewSizeProvider.overrideWithBuild((_, _) => const Size(1200, 800)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(locale: Locale('en'), child: LogsView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(appLocalizations.more));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(appLocalizations.logLevel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LogLevel.debug.name).last);
+    await tester.pumpAndSettle();
+
+    expect(container.read(patchClashConfigProvider).logLevel, LogLevel.debug);
   });
 
   testWidgets(

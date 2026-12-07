@@ -152,6 +152,7 @@ void main() {
       CoreMethod.mitmIssueCertificate: 'mitm.issueCertificate',
       CoreMethod.mitmRunScript: 'mitm.runScript',
       CoreMethod.mitmExchanges: 'mitm.exchanges',
+      CoreMethod.mitmQuery: 'mitm.query',
       CoreMethod.mitmExchange: 'mitm.exchange',
       CoreMethod.mitmBody: 'mitm.body',
     };

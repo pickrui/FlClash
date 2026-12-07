@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -114,6 +115,51 @@ abstract class Metadata with _$Metadata {
 }
 
 @freezed
+abstract class ConnectionFailure with _$ConnectionFailure {
+  const factory ConnectionFailure({
+    @JsonKey(unknownEnumValue: ConnectionFailureKind.other)
+    required ConnectionFailureKind kind,
+    @Default('') String message,
+  }) = _ConnectionFailure;
+
+  factory ConnectionFailure.fromJson(Map<String, Object?> json) =>
+      _$ConnectionFailureFromJson(json);
+}
+
+/// Each step's time in microseconds after [accepted], null for a step not taken.
+@freezed
+abstract class ConnectionTiming with _$ConnectionTiming {
+  const factory ConnectionTiming({
+    required DateTime accepted,
+    int? dnsStart,
+    int? dnsEnd,
+    int? routed,
+    int? dialStart,
+    int? connected,
+    int? tls,
+    int? dialEnd,
+    int? decrypted,
+  }) = _ConnectionTiming;
+
+  factory ConnectionTiming.fromJson(Map<String, Object?> json) =>
+      _$ConnectionTimingFromJson(json);
+}
+
+@freezed
+abstract class ConnectionEnd with _$ConnectionEnd {
+  const factory ConnectionEnd({
+    @JsonKey(unknownEnumValue: ConnectionEndReason.error)
+    required ConnectionEndReason reason,
+    required DateTime endedAt,
+    @Default('') String message,
+  }) = _ConnectionEnd;
+
+  factory ConnectionEnd.fromJson(Map<String, Object?> json) =>
+      _$ConnectionEndFromJson(json);
+}
+
+/// A connection whose dial failed carries [failure] and arrives closed.
+@freezed
 abstract class TrackerInfo with _$TrackerInfo {
   const factory TrackerInfo({
     required String id,
@@ -126,6 +172,15 @@ abstract class TrackerInfo with _$TrackerInfo {
     required String rulePayload,
     int? downloadSpeed,
     int? uploadSpeed,
+    DateTime? closedAt,
+    ConnectionFailure? failure,
+    ConnectionTiming? timing,
+
+    int? ruleIndex,
+
+    /// [DnsQuery.id]s of the queries that gave its address.
+    @Default([]) List<int> dnsQueries,
+    ConnectionEnd? end,
   }) = _TrackerInfo;
 
   factory TrackerInfo.fromJson(Map<String, Object?> json) =>
@@ -135,6 +190,11 @@ abstract class TrackerInfo with _$TrackerInfo {
 typedef RequestTraffic = ({int upload, int download});
 
 extension TrackerInfoExt on TrackerInfo {
+  bool get isActive => closedAt == null;
+
+  /// The Core's end time for a closed connection, else when the app saw it go.
+  DateTime? get endedAt => closedAt == null ? null : end?.endedAt ?? closedAt;
+
   bool get shouldSuppressOutput => hasCloudDestination(Secrets.isCloudHost);
 
   bool hasCloudDestination(bool Function(String value) isCloudHost) =>
@@ -171,6 +231,12 @@ extension TrackerInfoExt on TrackerInfo {
 
   String get ruleText => rulePayload.isNotEmpty ? '$rule($rulePayload)' : rule;
 
+  /// Of the routes the core names no rule for, only the Global mode shows.
+  bool get isGlobalRouted =>
+      rule.isEmpty &&
+      metadata.specialProxy.isEmpty &&
+      chains.lastOrNull == GroupName.GLOBAL.name;
+
   List<String> get searchFields => [
     metadata.network,
     metadata.host,
@@ -187,8 +253,18 @@ extension TrackerInfoExt on TrackerInfo {
     metadata.specialRules,
     rule,
     rulePayload,
+    if (rule.isEmpty) trackerRuleText(currentAppLocalizations, this),
     ...chains,
   ];
+}
+
+String trackerRuleText(AppLocalizations l, TrackerInfo trackerInfo) {
+  if (trackerInfo.rule.isNotEmpty) {
+    return trackerInfo.ruleText;
+  }
+  return trackerInfo.isGlobalRouted
+      ? l.connectionRuleGlobal
+      : l.connectionRuleNone;
 }
 
 String _logDateTime(dynamic _) {
@@ -232,33 +308,6 @@ extension LogsStateExt on LogsState {
           search,
           (log) => [log.payload, log.logLevel.name],
           texts: _logSearchTexts,
-        )
-        .toList();
-  }
-}
-
-@freezed
-abstract class TrackerInfosState with _$TrackerInfosState {
-  const factory TrackerInfosState({
-    @Default([]) List<TrackerInfo> trackerInfos,
-    @Default('') String query,
-    @Default(true) bool autoScrollToEnd,
-  }) = _TrackerInfosState;
-}
-
-final _trackerInfoSearchTexts = Expando<String>();
-
-extension TrackerInfosStateExt on TrackerInfosState {
-  bool get isSearching => SearchQuery(query).isNotEmpty;
-
-  List<TrackerInfo> get list {
-    final search = SearchQuery(query);
-    if (search.isEmpty) return trackerInfos;
-    return trackerInfos
-        .whereMatches(
-          search,
-          (info) => info.searchFields,
-          texts: _trackerInfoSearchTexts,
         )
         .toList();
   }
@@ -624,16 +673,18 @@ abstract class UpdatingMessage with _$UpdatingMessage {
 @freezed
 abstract class DnsQuery with _$DnsQuery {
   const factory DnsQuery({
+    int? id,
     required String domain,
     required String type,
-    required DateTime time,
-    @Default('other') String initiator,
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+    DnsQueryInitiator? initiator,
     @Default('') String upstream,
     @Default(false) bool cached,
     @Default([]) List<String> answers,
     @Default('') String rcode,
     @Default('') String error,
     @Default(0) int delay,
+    required DateTime time,
   }) = _DnsQuery;
 
   factory DnsQuery.fromJson(Map<String, Object?> json) =>
@@ -641,19 +692,42 @@ abstract class DnsQuery with _$DnsQuery {
 }
 
 extension DnsQueryExt on DnsQuery {
-  bool get isFailed =>
-      error.isNotEmpty || (rcode.isNotEmpty && rcode != 'NOERROR');
-  Iterable<String> get searchFields => [
+  bool get hasFailureRcode => rcode.isNotEmpty && rcode != 'NOERROR';
+
+  bool get isFailed => error.isNotEmpty || hasFailureRcode;
+
+  String get summary => error.isNotEmpty
+      ? error
+      : hasFailureRcode
+      ? rcode
+      : answers.join(', ');
+
+  List<String> get tags => [type, for (final (_, value) in resultTags) value];
+
+  List<(RecordFacetKind, String)> get resultTags => [
+    if (initiator case final initiator?)
+      (RecordFacetKind.initiator, initiator.label),
+    if (cached) (RecordFacetKind.cache, currentAppLocalizations.cache),
+    if (hasFailureRcode) (RecordFacetKind.rcode, rcode),
+  ];
+
+  List<String> get searchFields => [
+    domain,
+    ...tags,
+    rcode,
+    upstream,
+    error,
+    ...answers,
+  ];
+
+  bool get shouldSuppressOutput => [
     domain,
     type,
-    initiator,
     upstream,
     rcode,
     error,
     ...answers,
-  ];
-  bool get shouldSuppressOutput =>
-      searchFields.any(Secrets.shouldSuppressOutput);
+  ].any(Secrets.shouldSuppressOutput);
 }
 
 @freezed

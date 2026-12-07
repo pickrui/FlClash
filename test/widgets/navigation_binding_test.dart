@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/application.dart';
 import 'package:fl_clash/common/navigation.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,5 +32,37 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  test('requests follow proxies and join the phone dock only while '
+      'capturing, and logs open from Tools', () {
+    List<PageLabel> labels({
+      NavigationItemMode? mode,
+      bool capturing = false,
+    }) => [
+      for (final item in navigation.getItems(
+        openLogs: true,
+        hasProxies: true,
+        capturing: capturing,
+      ))
+        if (mode == null || item.modes.contains(mode)) item.label,
+    ];
+
+    final all = labels();
+    expect(all.indexOf(PageLabel.requests), all.indexOf(PageLabel.proxies) + 1);
+    expect(all, isNot(contains(PageLabel.dnsQueries)));
+    expect(
+      labels(mode: NavigationItemMode.mobile),
+      isNot(contains(PageLabel.requests)),
+    );
+    expect(
+      labels(mode: NavigationItemMode.mobile, capturing: true),
+      contains(PageLabel.requests),
+    );
+    expect(labels(mode: NavigationItemMode.more), contains(PageLabel.logs));
+    expect(
+      labels(mode: NavigationItemMode.desktop),
+      isNot(contains(PageLabel.logs)),
+    );
   });
 }

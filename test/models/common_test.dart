@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:convert';
 
+import 'package:fl_clash/models/connection.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -202,7 +203,11 @@ void main() {
         rule: 'DomainSuffix',
         rulePayload: 'example.com',
       );
-      final state = TrackerInfosState(trackerInfos: [info]);
+      List<TrackerInfo> searched(List<TrackerInfo> infos, String query) {
+        final matches = trackerInfoQueryMatcher(query);
+        return matches == null ? infos : infos.where(matches).toList();
+      }
+
       for (final query in [
         '443 192.0.2.1',
         '54321 /applications/browser',
@@ -210,19 +215,16 @@ void main() {
         'DOMAINsuffix example.com',
         'remote.example special extra-rule',
       ]) {
-        expect(state.copyWith(query: '$query proxy browser').list, [info]);
+        expect(searched([info], '$query proxy browser'), [info]);
       }
-      expect(state.copyWith(query: 'example missing').list, isEmpty);
-      expect(state.copyWith(query: '  \t ').isSearching, isFalse);
-      expect(state.copyWith(query: 'proxy').isSearching, isTrue);
+      expect(searched([info], 'example missing'), isEmpty);
+      expect(trackerInfoQueryMatcher('  \t '), isNull);
+      expect(trackerInfoQueryMatcher('proxy'), isNotNull);
       final updated = info.copyWith(
         metadata: info.metadata.copyWith(host: 'changed.test'),
       );
-      expect(
-        state.copyWith(trackerInfos: [updated], query: 'changed.test').list,
-        [updated],
-      );
-      expect(state.copyWith(query: 'changed.test').list, isEmpty);
+      expect(searched([updated], 'changed.test'), [updated]);
+      expect(searched([info], 'changed.test'), isEmpty);
     },
   );
 

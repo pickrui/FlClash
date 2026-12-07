@@ -308,59 +308,6 @@ abstract class _$Logs extends $Notifier<FixedList<Log>> {
   }
 }
 
-@ProviderFor(Requests)
-final requestsProvider = RequestsProvider._();
-
-final class RequestsProvider
-    extends $NotifierProvider<Requests, FixedList<TrackerInfo>> {
-  RequestsProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'requestsProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$requestsHash();
-
-  @$internal
-  @override
-  Requests create() => Requests();
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(FixedList<TrackerInfo> value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<FixedList<TrackerInfo>>(value),
-    );
-  }
-}
-
-String _$requestsHash() => r'b3b90aee164b05e3719b08038f24b7d39c927660';
-
-abstract class _$Requests extends $Notifier<FixedList<TrackerInfo>> {
-  FixedList<TrackerInfo> build();
-  @$mustCallSuper
-  @override
-  WhenComplete runBuild() {
-    final ref =
-        this.ref as $Ref<FixedList<TrackerInfo>, FixedList<TrackerInfo>>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<FixedList<TrackerInfo>, FixedList<TrackerInfo>>,
-              FixedList<TrackerInfo>,
-              Object?,
-              Object?
-            >;
-    return element.handleCreate(ref, build);
-  }
-}
-
 @ProviderFor(DnsQueries)
 final dnsQueriesProvider = DnsQueriesProvider._();
 
@@ -393,7 +340,7 @@ final class DnsQueriesProvider
   }
 }
 
-String _$dnsQueriesHash() => r'72ddb432c26d43fc2aba24224969447d32897ba4';
+String _$dnsQueriesHash() => r'b55657c92f3be129fe60d4ff8e2c3d2f77a38e3b';
 
 abstract class _$DnsQueries extends $Notifier<FixedList<DnsQuery>> {
   FixedList<DnsQuery> build();

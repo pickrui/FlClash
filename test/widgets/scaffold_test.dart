@@ -88,60 +88,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'page-owned filter chips toggle and remove without remounting the body',
-    (tester) async {
-      final keywords = ValueNotifier<List<ScaffoldKeyword>>([]);
-      addTearDown(keywords.dispose);
-      var selected = false;
-      void update() {
-        keywords.value = [
-          ScaffoldKeyword(
-            key: 'tcp',
-            label: 'TCP',
-            selected: selected,
-            onPressed: () {
-              selected = !selected;
-              update();
-            },
-          ),
-          ScaffoldKeyword(
-            key: 'app',
-            label: 'curl',
-            startsSection: true,
-            onDeleted: () => keywords.value = keywords.value.take(1).toList(),
-          ),
-        ];
-      }
-
-      const bodyKey = Key('retained-body');
-      await tester.pumpWidget(
-        TestApp(
-          child: Scaffold(
-            title: 'Requests',
-            keywords: keywords,
-            body: const SizedBox.expand(key: bodyKey),
-          ),
+  testWidgets('page-owned filter chips remove without remounting the body', (
+    tester,
+  ) async {
+    final keywords = ValueNotifier<List<ScaffoldKeyword>>([]);
+    addTearDown(keywords.dispose);
+    const bodyKey = Key('retained-body');
+    await tester.pumpWidget(
+      TestApp(
+        child: Scaffold(
+          title: 'Requests',
+          keywords: keywords,
+          body: const SizedBox.expand(key: bodyKey),
         ),
-      );
-      final body = tester.element(find.byKey(bodyKey));
-      update();
-      await tester.pump();
-      await tester.tap(find.text('TCP'));
-      await tester.pump();
-      expect(
-        tester.widget<Chip>(find.widgetWithText(Chip, 'TCP')).selected,
-        isTrue,
-      );
-      await tester.tap(find.text('curl'));
-      await tester.pump();
-      expect(find.text('curl'), findsNothing);
-      keywords.value = [];
-      await tester.pump();
-      expect(find.text('TCP'), findsNothing);
-      expect(tester.element(find.byKey(bodyKey)), same(body));
-    },
-  );
+      ),
+    );
+    final body = tester.element(find.byKey(bodyKey));
+    keywords.value = [
+      ScaffoldKeyword(key: 'tcp', label: 'TCP', onDeleted: () {}),
+      ScaffoldKeyword(
+        key: 'app',
+        label: 'curl',
+        onDeleted: () => keywords.value = keywords.value.take(1).toList(),
+      ),
+    ];
+    await tester.pump();
+    await tester.tap(find.text('curl'));
+    await tester.pump();
+    expect(find.text('curl'), findsNothing);
+    expect(find.text('TCP'), findsOneWidget);
+    keywords.value = [];
+    await tester.pump();
+    expect(find.text('TCP'), findsNothing);
+    expect(tester.element(find.byKey(bodyKey)), same(body));
+  });
 
   testWidgets('search opens, forwards queries and exits on back', (
     tester,

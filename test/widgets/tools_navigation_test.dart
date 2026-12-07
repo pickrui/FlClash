@@ -55,7 +55,7 @@ void main() {
                   navigationItems: [
                     for (final label in [
                       PageLabel.requests,
-                      PageLabel.dnsQueries,
+                      PageLabel.logs,
                       PageLabel.resources,
                     ])
                       NavigationItem(

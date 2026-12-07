@@ -289,6 +289,16 @@ class ListItem<T> extends StatelessWidget {
   /// What the chevron glyph leaves beside its stroke.
   static const chevronInset = 6.0;
 
+  /// A row's padding when it ends in a chevron, whose stroke then meets the
+  /// margin the row's other ends keep.
+  static EdgeInsetsDirectional chevronPaddingOf(BuildContext context) {
+    final insets = context.listInsets;
+    return EdgeInsetsDirectional.only(
+      start: insets.leading,
+      end: insets.trailing - chevronInset,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final position = ItemPositionProvider.of(context)?.position;

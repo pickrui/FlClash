@@ -1222,21 +1222,15 @@
   "delayTestQueued": "Queued",
   "delayTestRunning": "Testing",
   "dnsQueries": "DNS queries",
+  "recordType": "Record type",
+  "answers": "Answers",
+  "responseCode": "Response code",
+  "initiator": "Initiator",
+  "cache": "Cache",
+  "clearDnsCache": "Clear DNS cache",
+  "dnsCacheCleared": "DNS cache cleared",
+  "clearDnsCacheFailed": "Failed to clear DNS cache",
   "dnsQueriesDesc": "View the latest 500 resolver queries",
-  "dnsQueryCached": "Cached",
-  "dnsQueryUpstream": "Upstream",
-  "dnsQueryAnswers": "Answers",
-  "dnsQueryRcode": "Response code",
-  "dnsQueryType": "Query type",
-  "pauseUpdates": "Pause updates",
-  "resumeUpdates": "Resume updates",
-  "dnsQueryAll": "All queries",
-  "dnsQueryFailures": "Failed queries",
-  "dnsQueryInitiatorApp": "Application",
-  "dnsQueryInitiatorRule": "Rule matching",
-  "dnsQueryInitiatorDirect": "Direct connection",
-  "dnsQueryInitiatorProxy": "Proxy connection",
-  "dnsQueryInitiatorOther": "Other",
   "action_ruleMode": "Rule mode",
   "action_globalMode": "Global mode",
   "action_directMode": "Direct mode",
@@ -1361,7 +1355,28 @@
   "rulesCount": "{count, plural, =1{1 rule} other{{count} rules}}",
   "back": "Back",
   "noSearchResults": "No matching results",
+  "noActiveConnections": "No active connections",
+  "noFailedConnections": "No failed connections",
+  "noFailedDnsQueries": "No failed DNS queries",
+  "noCachedDnsQueries": "No DNS queries answered from cache",
+  "noFailedHttpRequests": "No failed HTTP requests",
+  "noRewrittenHttpRequests": "No rewritten HTTP requests",
   "proxyNode": "Proxy node",
+  "closingTime": "Closed at",
+  "processUid": "UID {uid}",
+  "@processUid": {
+    "placeholders": {
+      "uid": {
+        "type": "int"
+      }
+    }
+  },
+  "onlyThisApp": "Only this app",
+  "onlyThisDomain": "Only this domain",
+  "hideThisHost": "Hide this host",
+  "copyDomain": "Copy domain",
+  "copyAnswers": "Copy answers",
+  "viewHttp": "View HTTP",
   "rules": "Rules",
   "addOverrideEntry": "Add override entry",
   "batchAdd": "Batch add",
@@ -1508,8 +1523,6 @@
   "outboundExit": "Exit",
   "protocol": "Protocol",
   "traffic": "Traffic",
-  "totalDownload": "Downloaded",
-  "totalUpload": "Uploaded",
   "duration": "Duration",
   "initiatorShort": "From",
   "result": "Result",
@@ -1608,6 +1621,109 @@
   "groupTimeoutCount": "{count} timed out",
   "ipType": "Type",
   "liveConnections": "Live connections",
+  "speed": "Speed",
+  "closeActiveConnections": "Close all active connections",
+  "closeActiveConnectionsTip": "{count, plural, =1{1 active connection will close.} other{{count} active connections will close.}} Apps using them reconnect on their own, though downloads and calls in progress may drop.",
+  "@closeActiveConnectionsTip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionsAll": "All",
+  "connectionsActive": "Active",
+  "connectionsFailed": "Failed",
+  "connectionsDecrypted": "Decrypted",
+  "connectionRuleGlobal": "Global mode",
+  "connectionRuleNone": "No rule",
+  "failureRefused": "Refused",
+  "failureUnreachable": "Unreachable",
+  "failureDns": "DNS failed",
+  "dnsNoSuchDomain": "No such domain",
+  "dnsServerFailure": "The upstream failed",
+  "dnsRefused": "Refused by the upstream",
+  "dnsTimedOut": "Query timed out",
+  "dnsBlockedByRule": "Blocked by a rule",
+  "failureHandshake": "Handshake failed",
+  "failureOther": "Other error",
+  "connectionClosed": "Closed",
+  "timeline": "Timeline",
+  "connectionInfo": "Info",
+  "decryption": "Decryption",
+  "connectionRuleIndex": "#{number}",
+  "handshake": "Handshake",
+  "now": "Now",
+  "mitmCertificateRefused": "Certificate refused",
+  "connectionEndLocal": "Closed locally",
+  "connectionEndRemote": "Closed by the remote",
+  "connectionEndFinished": "Finished",
+  "connectionEndReset": "Reset",
+  "connectionEndCore": "Closed by the Core",
+  "fakeIpMapping": "fake-ip mapping",
+  "dnsFromHosts": "From hosts",
+  "condition": "Condition",
+  "addCondition": "Add condition",
+  "conditionField": "Field",
+  "conditionContains": "Contains",
+  "conditionEquals": "Equals",
+  "conditionTip": "Conditions on one field match any of them, on different fields all. Search takes the same form, as in host:github.com -app:chrome.",
+  "conditionNotContains": "Excludes",
+  "conditionNotEquals": "Not equal",
+  "editCondition": "Edit condition",
+  "conditionValuesIn": "{field} in the list",
+  "@conditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "conditionShows": "Connections shown: {count}",
+  "@conditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "conditionRows": "Any in a row, every row",
+  "clearAll": "Clear all",
+  "conditionOr": "or",
+  "selectConnection": "Select a connection",
+  "selectConnectionHint": "Its timeline, HTTP requests and connection details appear here",
+  "selectDnsQuery": "Select a query",
+  "selectDnsQueryHint": "Its answers, upstream and related connections appear here",
+  "relatedConnections": "Related connections",
+  "upstream": "Upstream",
+  "dnsQueryFields": "Query",
+  "dnsQueryAskedBy": "Asked by {initiator}",
+  "@dnsQueryAskedBy": {
+    "placeholders": {
+      "initiator": {
+        "type": "String"
+      }
+    }
+  },
+  "dnsConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "dnsConditionValuesIn": "{field} in the list",
+  "@dnsConditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "dnsConditionShows": "Queries shown: {count}",
+  "@dnsConditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionPath": "Path",
+  "processPath": "Process path",
   "memoryInfoDesc": "Memory the app and the core use",
   "networkTakeover": "Traffic takeover",
   "notRunning": "Not running",
@@ -1730,9 +1846,6 @@
   "ageSecretKey": "Age secret key",
   "ageSecretKeyRequiredTip": "This profile is encrypted with age and needs an age secret key to decrypt",
   "ageDecryptFailedTip": "Could not decrypt the profile. Check the age secret key and try again.",
-  "resetDns": "Reset DNS",
-  "resetDnsSuccess": "DNS state cleared",
-  "resetDnsFailed": "Could not reset DNS. Check that the core is connected and try again.",
   "resourceSizeLimitTip": "The resource exceeds {limit}",
   "ruleSetDetect": "Detect format and behavior",
   "ruleSetConvert": "Convert to MRS",
@@ -1762,8 +1875,7 @@
   "addToLocalProxies": "Add to custom nodes",
   "addedToLocalProxies": "Added {name} to custom nodes",
   "alreadyInLocalProxies": "{name} is already in custom nodes",
-  "generalOverrideDesc": "Entries added here replace the setting of every profile; anything not added keeps the profile's own setting, or the core default when the profile has none.",
-  "groupBy": "Group by",
+  "generalOverrideDesc": "Added entries replace every profile’s own setting.",
   "copyHost": "Copy host",
   "copyDestination": "Copy destination",
   "closeConnection": "Close connection",
@@ -1772,24 +1884,37 @@
   "mitm": "MITM",
   "httpsDecryption": "HTTPS decryption",
   "httpCapture": "HTTP capture",
-  "httpCaptureDesc": "Records requests to the hosts listed under Hostname, to view in connection details. Records stay in memory only.",
-  "httpCaptureNoHosts": "No host is listed, so nothing is recorded. Add hosts under Hostname on the MITM page, or from the details of a connection.",
+  "httpCaptureNoHosts": "Nothing is recorded until hosts are added under Hostname.",
   "httpCaptureLimit": "Maximum records",
-  "httpCaptureLimitDesc": "The oldest records go first once this many are kept or they fill {memory} of memory. Each body keeps its first {body}.",
-  "@httpCaptureLimitDesc": {
+  "httpCaptureMemoryOnly": "Kept in memory only",
+  "httpRequests": "HTTP requests",
+  "httpRequestCount": "{count, plural, =1{1 HTTP request} other{{count} HTTP requests}}",
+  "@httpRequestCount": {
     "placeholders": {
-      "memory": {},
-      "body": {}
+      "count": {
+        "type": "int"
+      }
     }
   },
-  "httpRequests": "HTTP requests",
+  "latestHttpRequest": "Latest {request}",
+  "@latestHttpRequest": {
+    "placeholders": {
+      "request": {
+        "type": "String"
+      }
+    }
+  },
   "httpRequestsMissing": "Requests made before capture was on, or since cleared, are not listed.",
+  "noHttpRequests": "No requests yet",
+  "noHttpRequestsHint": "This connection is decrypted, and the HTTP requests on it will appear here",
   "httpRequestCleared": "This request is no longer kept",
   "httpCaptureOff": "Capture is off",
   "inProgress": "In progress",
   "method": "Method",
   "originalUrl": "Original URL",
-  "timeToFirstByte": "Time to first byte",
+  "httpTiming": "Timing",
+  "httpWaiting": "Waiting",
+  "httpReceiving": "Receiving",
   "requestBody": "Request body",
   "response": "Response",
   "responseBody": "Response body",
@@ -1827,7 +1952,7 @@
   "mitmTrustNotInstalled": "Not installed",
   "mitmTrustChecking": "Checking…",
   "mitmCertificateAndroidReadyTip": "Only apps that trust user certificates, mostly browsers, are decrypted.",
-  "mitmAndroidRootDesc": "Without root, only apps that trust user certificates, mostly browsers, can be decrypted. With root, every app can.",
+  "mitmAndroidRootDesc": "Without root, only apps that trust user certificates are decrypted.",
   "mitmCertificateLinuxTip": "Flatpak browsers need the exported certificate imported by hand.",
   "mitmCertutilMissing": "Chrome and Firefox keep their own certificate stores, which need certutil: {command}",
   "mitmMissingStores": "Not yet in: {stores}",
@@ -1871,16 +1996,16 @@
   "arguments": "Arguments",
   "mitmRoutingRules": "Routing rules",
   "mitmIgnoredLines": "Ignored lines",
-  "mitmModuleRulesDesc": "Routing rules go in front of the profile’s own.",
-  "mitmRequestRulesDesc": "The module’s URL-REGEX and USER-AGENT rules became URL rewrites, judged request by request: on every plain HTTP request, and on HTTPS only for hosts in the MITM hostname list.",
+  "mitmModuleRulesDesc": "Matched before the profile’s rules.",
+  "mitmRequestRulesDesc": "URL-REGEX and USER-AGENT rules run as URL rewrites, on HTTPS only for listed hosts.",
   "mitmModuleSystemTip": "Written for {system}; some lines may not match apps on this device.",
   "mitmModuleRequirementTip": "The module requires {requirement}, which this device does not meet; it may not work as intended.",
   "mitmExitModules": "From modules: {modules}",
   "mitmModuleRiskTitle": "Turn on this module?",
-  "mitmNetworkRisk": "When the config is generated, it changes the network settings below, ahead of what you set for the same ones in FlClash. Turning the module off or deleting it undoes this.",
+  "mitmNetworkRisk": "While on, it overrides these network settings.",
   "mitmSkipVerifyRisk": "Turning it on stops checking the certificates of these hosts' servers, so a server posing as one of them goes unnoticed: {hosts}",
   "mitmClientSourceRisk": "It decrypts only for these clients: {addresses}. With TUN on, this device's apps reach FlClash from the TUN's address, so they may be left out.",
-  "mitmClientSourceTunTip": "With TUN on, this device's apps come from the TUN's address; a list that leaves it out leaves their traffic undecrypted.",
+  "mitmClientSourceTunTip": "With TUN on, include its address to decrypt this device’s apps.",
   "mitmNetworkChanges": "Network settings",
   "mitmChangeReplace": "Replaced with {values}",
   "mitmChangeInsert": "Adds {values} first",
@@ -1997,5 +2122,35 @@
   "coreStoppedDesc": "The app lost its connection to the core",
   "coreStoppedWithReason": "The app lost its connection to the core: {reason}",
   "vpnPermissionNotGranted": "VPN permission was not granted, so the VPN did not start. An always-on VPN set for another app also blocks it.",
-  "vpnServiceStartFailed": "The VPN service could not start."
+  "vpnServiceStartFailed": "The VPN service could not start.",
+  "requestPath": "Path",
+  "statusCode": "Status code",
+  "contentKind": "Type",
+  "httpRewritten": "Rewritten",
+  "httpAnswerReject": "Rejected",
+  "httpAnswerRedirect": "Redirected",
+  "httpAnswerScript": "Script response",
+  "httpBodyText": "Text",
+  "httpBodyImage": "Image",
+  "regexReplace": "Regex replace",
+  "owningConnection": "Connection",
+  "selectHttpRequest": "Select a request",
+  "selectHttpRequestHint": "Its request, response and timing appear here",
+  "httpConditionShows": "Requests shown: {count}",
+  "@httpConditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "httpConditionValuesIn": "{field} in the list",
+  "@httpConditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "httpConditionTip": "Conditions on one field match any of them, on different fields all."
 }

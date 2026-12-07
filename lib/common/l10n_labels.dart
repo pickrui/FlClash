@@ -127,13 +127,57 @@ extension LocaleL10n on Locale {
   }
 }
 
+extension ConnectionFailureKindL10n on ConnectionFailureKind {
+  String get label {
+    final l = appLocalizations;
+    return switch (this) {
+      ConnectionFailureKind.timeout => l.timeout,
+      ConnectionFailureKind.refused => l.failureRefused,
+      ConnectionFailureKind.unreachable => l.failureUnreachable,
+      ConnectionFailureKind.dns => l.failureDns,
+      ConnectionFailureKind.handshake => l.failureHandshake,
+      ConnectionFailureKind.other => l.failureOther,
+    };
+  }
+}
+
+extension ConnectionEndReasonL10n on ConnectionEndReason {
+  /// Null for [ConnectionEndReason.failed], which the failure itself names.
+  String? get label {
+    final l = appLocalizations;
+    return switch (this) {
+      ConnectionEndReason.local => l.connectionEndLocal,
+      ConnectionEndReason.remote => l.connectionEndRemote,
+      ConnectionEndReason.finished => l.connectionEndFinished,
+      ConnectionEndReason.timeout => l.timeout,
+      ConnectionEndReason.reset => l.connectionEndReset,
+      ConnectionEndReason.core => l.connectionEndCore,
+      ConnectionEndReason.error => l.error,
+      ConnectionEndReason.failed => null,
+    };
+  }
+}
+
+extension DnsQueryInitiatorL10n on DnsQueryInitiator {
+  String get label {
+    final l = appLocalizations;
+    return switch (this) {
+      DnsQueryInitiator.app => l.app,
+      DnsQueryInitiator.rule => l.rule,
+      DnsQueryInitiator.direct => l.direct,
+      DnsQueryInitiator.proxy => l.proxies,
+      DnsQueryInitiator.other => l.other,
+    };
+  }
+}
+
 extension RecordFacetKindL10n on RecordFacetKind {
   String? get title {
     final l = appLocalizations;
     return switch (this) {
       RecordFacetKind.network => l.protocol,
       RecordFacetKind.rule => l.rule,
-      RecordFacetKind.level => l.logLevel,
+      RecordFacetKind.level => l.filter,
       RecordFacetKind.mitm ||
       RecordFacetKind.app ||
       RecordFacetKind.proxy ||
@@ -141,18 +185,6 @@ extension RecordFacetKindL10n on RecordFacetKind {
       RecordFacetKind.initiator ||
       RecordFacetKind.cache ||
       RecordFacetKind.rcode => null,
-    };
-  }
-}
-
-extension RecordGroupingL10n on RecordGrouping {
-  String get label {
-    final l = appLocalizations;
-    return switch (this) {
-      RecordGrouping.app => l.app,
-      RecordGrouping.host => l.host,
-      RecordGrouping.rule => l.rule,
-      RecordGrouping.exit => l.outboundExit,
     };
   }
 }

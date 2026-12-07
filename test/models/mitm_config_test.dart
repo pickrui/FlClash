@@ -133,8 +133,6 @@ void main() {
         );
         expect(defaultMitm.captureLimit(isAndroid: false), 2000);
         expect(defaultMitm.captureLimit(isAndroid: true), 500);
-        expect(mitmCaptureBytes(isAndroid: true), 16 << 20);
-        expect(mitmMaxBodySize(isAndroid: true), 2 << 20);
         expect(mitmCaptureOptions(isAndroid: true), [
           200,
           500,

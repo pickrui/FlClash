@@ -30,23 +30,6 @@ import 'package:url_launcher/url_launcher.dart';
 part 'general/port_form.dart';
 part 'general/overrides.dart';
 
-class LogLevelItem extends ConsumerWidget {
-  const LogLevelItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    return ConfigOptionsItem<LogLevel>(
-      title: (l) => l.logLevel,
-      options: LogLevel.values,
-      textBuilder: (logLevel) => logLevel.name,
-      selector: patchClashConfigProvider.select((state) => state.logLevel),
-      onChanged: (ref, value) => ref
-          .read(patchClashConfigProvider.notifier)
-          .update((state) => state.copyWith(logLevel: value)),
-    );
-  }
-}
-
 class UaItem extends ConsumerWidget {
   const UaItem({super.key});
 
@@ -622,7 +605,7 @@ class GeneralView extends ConsumerWidget {
           ),
           generateSection(
             title: appLocalizations.logsAndDiagnostics,
-            items: const [LogLevelItem(), OpenLogsItem()],
+            items: const [OpenLogsItem()],
             footer: appLocalizations.logcatDesc,
             last: true,
           ),
