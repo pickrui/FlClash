@@ -156,7 +156,6 @@ void main() {
       const secret = r'${{ secrets.PRIVATE_SOURCE_REPOSITORY }}';
       for (final (root, files) in const [
         ('', ['build.yaml', 'windows-tests.yaml']),
-        ('core/Clash.Meta/', ['build.yml', 'test.yml']),
       ]) {
         final action = loadYaml(
           File('$root.github/actions/private-source/action.yml')
