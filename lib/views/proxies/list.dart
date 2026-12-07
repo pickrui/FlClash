@@ -23,7 +23,6 @@ import 'unfold.dart';
 
 const _headerInset = 10.0;
 const _headerButtonInset = 4.0;
-const _groupInset = 16.0;
 const _liftDistance = 16.0;
 const _groupMinWidth = 360.0;
 const _groupMaxColumns = 3;
@@ -211,7 +210,8 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
           child: WidthBuilder(
             builder: (_, maxWidth) {
               final gap = cardSpacingOf(context, viewMode);
-              final width = max(maxWidth - _groupInset * 2, 0.0);
+              final margin = context.listInsets.margin;
+              final width = max(maxWidth - margin * 2, 0.0);
               final groupColumns = viewMode == ViewMode.mobile
                   ? 1
                   : ((width + gap) / (_groupMinWidth + gap)).floor().clamp(
@@ -254,7 +254,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                       ),
                       SliverPadding(
                         padding: EdgeInsets.symmetric(
-                          horizontal: groupColumns == 1 ? _groupInset : 0,
+                          horizontal: groupColumns == 1 ? margin : 0,
                         ),
                         sliver: SliverMainAxisGroup(
                           slivers: [
@@ -277,7 +277,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
 
               if (groupColumns == 1) return buildColumn(0);
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: _groupInset),
+                padding: EdgeInsets.symmetric(horizontal: margin),
                 child: Row(
                   children: [
                     for (var column = 0; column < groupColumns; column++) ...[

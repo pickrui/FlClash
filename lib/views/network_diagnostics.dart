@@ -207,11 +207,9 @@ class _NetworkDiagnosticsPageState
           title: l.inbound,
           body: Builder(
             builder: (context) => ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                context.sectionsTopPadding,
-                16,
-                24 + context.bottomInset,
+              padding: context.listInsets.page(
+                top: context.sectionsTopPadding,
+                bottom: 24 + context.bottomInset,
               ),
               children: [
                 generateSection(
@@ -320,11 +318,9 @@ class _NetworkDiagnosticsPageState
               onPressed: _busy ? null : _run,
             ),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          context.contentTopPadding,
-          16,
-          24 + context.bottomInset,
+        padding: context.listInsets.page(
+          top: context.contentTopPadding,
+          bottom: 24 + context.bottomInset,
         ),
         children: [
           Padding(

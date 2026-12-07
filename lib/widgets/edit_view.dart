@@ -265,11 +265,9 @@ abstract class _EditViewState<W extends ConsumerStatefulWidget, T>
             label: appLocalizations.noData,
           ),
           child: PrismReorderableListView(
-            padding: EdgeInsets.only(
-              bottom: 16 + context.bottomInset,
+            padding: context.listInsets.page(
               top: context.contentTopPadding,
-              left: 16,
-              right: 16,
+              bottom: 16 + context.bottomInset,
             ),
             itemCount: _entries.length,
             itemBuilder: (context, index) {

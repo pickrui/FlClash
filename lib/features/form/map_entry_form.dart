@@ -190,6 +190,7 @@ class _MapEntryFormState extends State<MapEntryForm> {
             onChanged: (_) => setState(() {
               _parsed = null;
             }),
+            last: true,
           )
         else
           generateSection(

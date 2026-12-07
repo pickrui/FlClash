@@ -39,4 +39,70 @@ void main() {
     await gesture.cancel();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('an open list item builds its page only once it opens', (
+    tester,
+  ) async {
+    var built = 0;
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: material.Scaffold(
+          body: generateSection(
+            items: [
+              ListItem<void>.open(
+                title: const Text('Lazy'),
+                builder: (_) {
+                  built++;
+                  return const Text('Page');
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(built, 0);
+
+    await tester.tap(find.text('Lazy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page'), findsOneWidget);
+    expect(built, greaterThan(0));
+  });
+
+  testWidgets('a grouped list item keeps the padding and alignment it is '
+      'given, as one standing alone does', (tester) async {
+    Widget item(String name) => ListItem<void>(
+      leading: SizedBox(key: ValueKey('$name leading'), width: 24, height: 10),
+      title: Text('$name title'),
+      subtitle: const Text('one\ntwo\nthree'),
+      minVerticalPadding: 30,
+      alignment: ListRowAlignment.top,
+    );
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: material.Scaffold(
+          body: Column(
+            children: [
+              item('alone'),
+              generateGroup([item('grouped')]),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Offset inRow(Finder part) =>
+        tester.getTopLeft(part) -
+        tester.getTopLeft(
+          find.ancestor(of: part, matching: find.byType(ListItem<void>)),
+        );
+    expect(
+      inRow(find.byKey(const ValueKey('grouped leading'))),
+      inRow(find.byKey(const ValueKey('alone leading'))),
+    );
+    expect(inRow(find.text('grouped title')), inRow(find.text('alone title')));
+  });
 }

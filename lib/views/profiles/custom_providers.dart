@@ -101,7 +101,7 @@ class CustomProvidersView extends ConsumerWidget {
           illustration: NullStatusIllustration.proxies,
         ),
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+          padding: context.listInsets.page().copyWith(
             top: context.sectionsTopPadding,
             bottom: 16 + context.bottomInset,
           ),
@@ -234,7 +234,13 @@ class _ProxyProviderItem extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     return DecorationListItem(
       invalid: invalid,
-      contentPadding: const EdgeInsets.only(left: 16, right: 8),
+      contentPadding: EdgeInsetsDirectional.only(
+        start: context.listInsets.leading,
+        end: invalid
+            ? context.listInsets.trailing -
+                  MinIconButtonTheme.edgeInsetOf(context)
+            : context.listInsets.trailing,
+      ),
       onPressed: invalid ? null : () => _handleEdit(context, ref),
       title: TooltipText(
         text: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -275,7 +281,13 @@ class _RuleProviderItem extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     Widget item([FileInfo? info]) => DecorationListItem(
       invalid: invalid,
-      contentPadding: const EdgeInsets.only(left: 16, right: 8),
+      contentPadding: EdgeInsetsDirectional.only(
+        start: context.listInsets.leading,
+        end: invalid
+            ? context.listInsets.trailing -
+                  MinIconButtonTheme.edgeInsetOf(context)
+            : context.listInsets.leading,
+      ),
       title: TooltipText(
         text: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),

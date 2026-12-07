@@ -879,11 +879,9 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
           builder: (context) => AbsorbPointer(
             absorbing: _saving || _switching,
             child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                context.contentTopPadding,
-                16,
-                20 + context.bottomInset,
+              padding: context.listInsets.page(
+                top: context.contentTopPadding,
+                bottom: 20 + context.bottomInset,
               ),
               children: [
                 SegmentedControl<int>(

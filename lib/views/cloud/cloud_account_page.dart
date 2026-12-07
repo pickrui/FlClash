@@ -460,11 +460,9 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
       child: Builder(
         builder: (context) => SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.contentTopPadding,
-            16,
-            20 + context.bottomInset,
+          padding: context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 20 + context.bottomInset,
           ),
           child: CloudContentWidth(
             child: Column(

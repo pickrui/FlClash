@@ -285,7 +285,10 @@ class _CloudNodeFilterPageState extends ConsumerState<CloudNodeFilterPage> {
   }
 
   Widget _buildOnePane(BuildContext context, double width) {
-    final side = math.max(16.0, (width - cloudContentMaxWidth) / 2);
+    final side = math.max(
+      context.listInsets.margin,
+      (width - cloudContentMaxWidth) / 2,
+    );
     final level = context.raisedSurfaceLevel;
     final nodes = _previewNodes;
     return CustomScrollView(
@@ -358,7 +361,12 @@ class _CloudNodeFilterPageState extends ConsumerState<CloudNodeFilterPage> {
             Expanded(
               flex: 11,
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(16, top, 8, bottom),
+                padding: EdgeInsets.fromLTRB(
+                  context.listInsets.margin,
+                  top,
+                  8,
+                  bottom,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: _buildFilters(context),
@@ -368,7 +376,12 @@ class _CloudNodeFilterPageState extends ConsumerState<CloudNodeFilterPage> {
             Expanded(
               flex: 9,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(8, top, 16, bottom),
+                padding: EdgeInsets.fromLTRB(
+                  8,
+                  top,
+                  context.listInsets.margin,
+                  bottom,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

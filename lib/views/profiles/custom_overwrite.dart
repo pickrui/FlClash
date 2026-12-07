@@ -677,11 +677,9 @@ class _CustomRulesViewState extends ConsumerState<CustomRulesView> {
       ],
       body: Builder(
         builder: (context) {
-          final padding = EdgeInsets.fromLTRB(
-            16,
-            context.contentTopPadding,
-            16,
-            24 + context.bottomInset,
+          final padding = context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 24 + context.bottomInset,
           );
           return NullStatusSwitcher(
             isEmpty: visible.isEmpty,

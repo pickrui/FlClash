@@ -120,7 +120,10 @@ class _StorePurchaseSheetState extends State<StorePurchaseSheet> {
     return AdaptiveSheetScaffold(
       title: appLocalizations.confirmPurchase,
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + context.bottomInset),
+        padding: context.listInsets.page(
+          top: 8,
+          bottom: 24 + context.bottomInset,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -277,7 +280,10 @@ class _StoreRechargeSheetState extends State<StoreRechargeSheet> {
     return AdaptiveSheetScaffold(
       title: appLocalizations.recharge,
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + context.bottomInset),
+        padding: context.listInsets.page(
+          top: 8,
+          bottom: 24 + context.bottomInset,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -299,7 +305,9 @@ class _StoreRechargeSheetState extends State<StoreRechargeSheet> {
             ),
             if (note != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.listInsets.leading,
+                ).copyWith(top: 8),
                 child: Text(
                   note,
                   style: context.listCaptionStyle.copyWith(

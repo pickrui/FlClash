@@ -178,7 +178,8 @@ class _RoutingTargetPickerState extends State<RoutingTargetPicker> {
   }
 
   Widget _header(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    padding: EdgeInsets.symmetric(horizontal: context.listInsets.leading)
+        .copyWith(top: 12, bottom: 4),
     child: Text(
       label,
       style: AppTextStyle.subheadline.of(context, emphasized: true),

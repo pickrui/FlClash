@@ -58,7 +58,7 @@ class _CustomProxyGroupsViewState extends ConsumerState<CustomProxyGroupsView> {
         builder: (context) => CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+              padding: context.listInsets.page(
                 top: context.contentTopPadding,
                 bottom: 24 + context.bottomInset,
               ),
@@ -582,7 +582,10 @@ class _ProxyGroupItem extends StatelessWidget {
       invalid: issues.isNotEmpty,
       isSelected: isSelected,
       onPressed: isEditing ? onSelected : onPressed,
-      contentPadding: const EdgeInsets.only(left: 16),
+      contentPadding: EdgeInsetsDirectional.only(
+        start: context.listInsets.leading,
+        end: context.listInsets.trailing - Checkbox.edgeInset,
+      ),
       leading: SizedBox.square(
         dimension: 32,
         child: IconTheme.merge(

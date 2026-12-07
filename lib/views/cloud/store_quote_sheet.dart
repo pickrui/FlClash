@@ -271,7 +271,10 @@ class _StoreQuoteSheetState extends ConsumerState<StoreQuoteSheet> {
     return AdaptiveSheetScaffold(
       title: widget.title,
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + context.bottomInset),
+        padding: context.listInsets.page(
+          top: 8,
+          bottom: 24 + context.bottomInset,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

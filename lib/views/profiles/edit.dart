@@ -488,11 +488,8 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
                         builder: (context) => CustomScrollView(
                           slivers: [
                             SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                context.sectionsTopPadding,
-                                16,
-                                0,
+                              padding: context.listInsets.page(
+                                top: context.sectionsTopPadding,
                               ),
                               sliver: SliverList.list(
                                 children: [
@@ -503,9 +500,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
                             ),
                             if (providers.isNotEmpty)
                               SliverPadding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
+                                padding: context.listInsets.page(),
                                 sliver: ExternalProvidersSliver(
                                   providers: providers,
                                 ),
@@ -663,7 +658,9 @@ class _ProfileFileItem extends StatelessWidget {
     return ContextMenuRegion(
       menuItems: _menuItems(context),
       child: DecorationListItem(
-        contentPadding: const EdgeInsets.only(left: 16),
+        contentPadding: EdgeInsetsDirectional.only(
+          start: context.listInsets.leading,
+        ),
         title: Text(appLocalizations.profile),
         subtitle: fileInfo == null
             ? Text(appLocalizations.noData, style: style)

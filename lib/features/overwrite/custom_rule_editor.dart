@@ -744,6 +744,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
     final l10n = context.appLocalizations;
     return generateSection(
       footer: l10n.customRuleRawHint,
+      last: widget.rule == null || widget.onDelete == null,
       items: [
         DecorationListItem(
           invalid: invalid == const Key('custom-rule-raw'),
@@ -799,7 +800,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
           child: Builder(
             builder: (context) => ListView(
               controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+              padding: context.listInsets.page().copyWith(
                 top: context.sectionsTopPadding,
                 bottom: 20 + context.bottomInset,
               ),
@@ -813,7 +814,9 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
                 ),
                 if (_failedCandidate != null && issue == null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.listInsets.leading,
+                    ).copyWith(bottom: 16),
                     child: Text(
                       l10n.routingDraftHint,
                       style: context.listCaptionStyle,

@@ -153,7 +153,7 @@ class _RulePresetSheetState extends State<RulePresetSheet> {
         body: ListView(
           controller: _scroll,
           shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+          padding: context.listInsets.page().copyWith(
             top: context.sectionsTopPadding,
             bottom: 20 + context.bottomInset,
           ),
@@ -161,6 +161,7 @@ class _RulePresetSheetState extends State<RulePresetSheet> {
             ErrorBanner(message: _error, sectioned: true),
             generateSection(
               footer: l10n.rulePresetInsertHint,
+              last: true,
               items: [
                 for (final preset in RulePreset.values)
                   DecorationListItem(

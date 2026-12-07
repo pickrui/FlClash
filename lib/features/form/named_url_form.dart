@@ -235,6 +235,7 @@ class _NamedUrlFormState extends State<_NamedUrlForm> {
               _cachedBatch = null;
               _batchAttempted = false;
             }),
+            last: true,
           )
         else
           generateSection(

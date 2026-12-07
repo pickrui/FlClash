@@ -257,11 +257,9 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
     );
   }
 
-  EdgeInsets _listPadding(BuildContext context) => EdgeInsets.fromLTRB(
-    16,
-    context.contentTopPadding,
-    16,
-    24 + context.bottomInset,
+  EdgeInsets _listPadding(BuildContext context) => context.listInsets.page(
+    top: context.contentTopPadding,
+    bottom: 24 + context.bottomInset,
   );
 
   /// Reuses each row it builds, so the list settling on its own rebuilds none.

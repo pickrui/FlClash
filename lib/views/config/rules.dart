@@ -122,11 +122,9 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
     );
   }
 
-  EdgeInsets _listPadding(BuildContext context) => EdgeInsets.fromLTRB(
-    16,
-    context.contentTopPadding,
-    16,
-    16 + context.bottomInset,
+  EdgeInsets _listPadding(BuildContext context) => context.listInsets.page(
+    top: context.contentTopPadding,
+    bottom: 16 + context.bottomInset,
   );
 
   @override

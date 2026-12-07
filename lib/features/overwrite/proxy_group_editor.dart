@@ -1098,7 +1098,9 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
             position: position,
             child: DecorationListItem(
               invalid: !isValid,
-              contentPadding: const EdgeInsets.only(left: 16),
+              contentPadding: EdgeInsetsDirectional.only(
+                start: context.listInsets.leading,
+              ),
               leading: EntryButton.remove(
                 onPressed: () => _removeMember(index),
               ),
@@ -1289,11 +1291,8 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
             controller: _scrollController,
             slivers: [
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  context.sectionsTopPadding,
-                  16,
-                  0,
+                padding: context.listInsets.page(
+                  top: context.sectionsTopPadding,
                 ),
                 sliver: SliverToBoxAdapter(
                   child: Column(
@@ -1302,7 +1301,9 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
                       ErrorBanner(message: _bannerMessage, sectioned: true),
                       if (_canSaveDraft && !_saving)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: context.listInsets.leading,
+                          ).copyWith(bottom: 16),
                           child: Text(
                             appLocalizations.routingDraftHint,
                             style: context.listCaptionStyle,
@@ -1359,15 +1360,12 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: context.listInsets.page(),
                 sliver: _buildMembers(invalid.contains(_Field.members)),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  20 + context.bottomInset,
+                padding: context.listInsets.page(
+                  bottom: 20 + context.bottomInset,
                 ),
                 sliver: SliverList.list(
                   children: [
@@ -1533,11 +1531,9 @@ class _MemberPickerState extends State<_MemberPicker> {
             child: CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    context.sectionsTopPadding,
-                    16,
-                    16 + context.bottomInset,
+                  padding: context.listInsets.page(
+                    top: context.sectionsTopPadding,
+                    bottom: 16 + context.bottomInset,
                   ),
                   sliver: SliverMainAxisGroup(
                     slivers: [

@@ -38,9 +38,10 @@ String _pathOf(String url) {
   return uri.hasQuery ? '$path?${uri.query}' : path;
 }
 
-EdgeInsets _detailPadding(BuildContext context) => const EdgeInsets.symmetric(
-  horizontal: 16,
-).copyWith(bottom: 20 + context.bottomInset, top: context.sectionsTopPadding);
+EdgeInsets _detailPadding(BuildContext context) => context.listInsets.page(
+  top: context.sectionsTopPadding,
+  bottom: 20 + context.bottomInset,
+);
 
 String _statusText(
   AppLocalizations appLocalizations, {

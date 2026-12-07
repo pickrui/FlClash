@@ -50,7 +50,7 @@ class FormPage extends StatelessWidget {
       body: ListView(
         controller: scrollController,
         shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+        padding: context.listInsets.page().copyWith(
           top: sectioned
               ? context.sectionsTopPadding
               : context.contentTopPadding,

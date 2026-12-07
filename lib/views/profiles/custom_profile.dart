@@ -456,8 +456,9 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
               ),
               const RulesRequireRuleModeHint(),
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16)
-                    .copyWith(bottom: 24 + context.bottomInset),
+                padding: context.listInsets.page(
+                  bottom: 24 + context.bottomInset,
+                ),
                 sliver: SliverMainAxisGroup(
                   slivers: [
                     SliverToBoxAdapter(child: _Overview(widget.profileId)),
@@ -656,7 +657,7 @@ class _MoreSectionsView extends ConsumerWidget {
     return Scaffold(
       title: appLocalizations.more,
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+        padding: context.listInsets.page().copyWith(
           top: context.sectionsTopPadding,
           bottom: 16 + context.bottomInset,
         ),

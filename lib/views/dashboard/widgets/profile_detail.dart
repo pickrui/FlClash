@@ -104,7 +104,7 @@ class ProfileDetailSheet extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+            padding: context.listInsets.page().copyWith(
               top: context.contentTopPadding,
               bottom: 20 + context.bottomInset,
             ),
@@ -215,7 +215,7 @@ class _StatsGrid extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: infoSectionContentGap),
       child: Column(
         spacing: _statSpacing,
         children: [rowOf(tiles.take(2)), rowOf(tiles.skip(2))],
@@ -234,7 +234,10 @@ class _StatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.listInsets.leading,
+        vertical: listRowVerticalPadding,
+      ),
       decoration: ShapeDecoration(
         color: context.raisedSurfaceLevel.colorOf(colorScheme),
         shape: AppShape.all(AppCorner.lg),

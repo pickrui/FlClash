@@ -415,7 +415,9 @@ class _ClashProvidersViewState extends ConsumerState<ClashProvidersView> {
         child: ItemPositionProvider(
           position: ItemPosition.get(index, items.length),
           child: DecorationListItem(
-            contentPadding: const EdgeInsets.only(left: 16),
+            contentPadding: EdgeInsetsDirectional.only(
+              start: context.listInsets.leading,
+            ),
             title: _buildTitle(item),
             subtitle: Text(
               item.isRemote ? l.remote : l.local,
@@ -424,7 +426,9 @@ class _ClashProvidersViewState extends ConsumerState<ClashProvidersView> {
             // Inset here, not in the row, so the sort handle that replaces it
             // sits flush.
             trailing: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
+              padding: EdgeInsetsDirectional.only(
+                end: context.listInsets.trailing,
+              ),
               child: item.kind == ProviderKind.rule
                   ? Text(item.format.name, style: context.listCaptionStyle)
                   : const SizedBox.shrink(),
@@ -512,12 +516,7 @@ class _ClashProvidersViewState extends ConsumerState<ClashProvidersView> {
         builder: (context) => Column(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                context.contentTopPadding,
-                16,
-                0,
-              ),
+              padding: context.listInsets.page(top: context.contentTopPadding),
               child: SegmentedControl<ProviderKind>(
                 segments: [
                   (ProviderKind.proxy, l.proxyProviders),
@@ -548,11 +547,9 @@ class _ClashProvidersViewState extends ConsumerState<ClashProvidersView> {
                         label: l.nullTip(l.providers),
                       ),
                       child: PrismReorderableListView(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          16,
-                          16,
-                          16 + context.bottomInset,
+                        padding: context.listInsets.page(
+                          top: 16,
+                          bottom: 16 + context.bottomInset,
                         ),
                         itemCount: visible.length,
                         itemBuilder: (_, index) => _buildItem(visible, index),

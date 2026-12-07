@@ -30,6 +30,7 @@ Widget _list(int rows) {
           ListItem(
             title: Text('row $index'),
             minTileHeight: _rowHeight,
+            minVerticalPadding: 0,
             onTap: () {},
           ),
       ],

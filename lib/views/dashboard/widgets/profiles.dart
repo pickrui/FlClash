@@ -474,11 +474,9 @@ class _ProfilePickerSheet extends ConsumerWidget {
         title: context.appLocalizations.switchProfile,
         body: PrismListView(
           shrinkWrap: true,
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.contentTopPadding,
-            16,
-            88 + context.bottomInset,
+          padding: context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 88 + context.bottomInset,
           ),
           itemCount: profiles.length,
           itemBuilder: (context, index) {

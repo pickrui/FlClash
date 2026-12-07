@@ -40,7 +40,7 @@ class _DetailTabsState extends State<DetailTabs> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: context.listInsets.page(),
                   child: SegmentedControl<int>(
                     segments: [
                       for (final (index, (label, _)) in tabs.indexed)

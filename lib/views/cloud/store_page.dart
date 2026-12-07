@@ -154,11 +154,9 @@ class _CloudStorePageState extends ConsumerState<CloudStorePage> {
             ? const Center(child: ActivityIndicator.page())
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  context.contentTopPadding,
-                  16,
-                  32 + context.bottomInset,
+                padding: context.listInsets.page(
+                  top: context.contentTopPadding,
+                  bottom: 32 + context.bottomInset,
                 ),
                 children: [
                   CloudContentWidth(
@@ -619,11 +617,9 @@ class _PlanPickerSheet extends StatelessWidget {
         title: title,
         body: ListView(
           shrinkWrap: true,
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.sectionsTopPadding,
-            16,
-            24 + context.bottomInset,
+          padding: context.listInsets.page(
+            top: context.sectionsTopPadding,
+            bottom: 24 + context.bottomInset,
           ),
           children: [
             generateSection(

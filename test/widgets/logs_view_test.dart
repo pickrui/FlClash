@@ -13,6 +13,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/logs.dart';
+import 'package:fl_clash/widgets/record.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Chip, TextField;
@@ -109,6 +110,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the logs and their filters stand at the list margin', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        viewSizeProvider.overrideWithBuild((_, _) => const Size(1200, 800)),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(logsProvider.notifier).value = FixedList<Log>(
+      10,
+      list: const [Log(dateTime: '10:00:00', payload: 'alpha info')],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(locale: Locale('en'), child: LogsView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final margin = tester.element(find.byType(LogsView)).listInsets.margin;
+    expect(margin, isNot(16));
+    final view = tester.getRect(find.byType(LogsView));
+    final card = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(RecordListItem).first,
+            matching: find.byType(PressSurface),
+          )
+          .first,
+    );
+    expect(card.left - view.left, margin);
+    expect(view.right - card.right, margin);
+    expect(tester.getRect(find.byType(Chip).first).left - view.left, margin);
+  });
 
   testWidgets(
     'logs view refresh survives replacement and is cancelled on disposal',

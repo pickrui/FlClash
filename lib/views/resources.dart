@@ -233,11 +233,10 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
               child: CustomScrollView(
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16)
-                        .copyWith(
-                          top: context.sectionsTopPadding,
-                          bottom: 16 + context.bottomInset,
-                        ),
+                    padding: context.listInsets.page(
+                      top: context.sectionsTopPadding,
+                      bottom: 16 + context.bottomInset,
+                    ),
                     sliver: SliverMainAxisGroup(
                       slivers: [
                         SliverToBoxAdapter(

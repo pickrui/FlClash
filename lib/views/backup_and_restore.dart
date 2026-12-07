@@ -230,11 +230,9 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
       title: appLocalizations.backupAndRestore,
       body: Builder(
         builder: (context) => ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.sectionsTopPadding,
-            16,
-            16 + context.bottomInset,
+          padding: context.listInsets.page(
+            top: context.sectionsTopPadding,
+            bottom: 16 + context.bottomInset,
           ),
           children: [
             generateSection(

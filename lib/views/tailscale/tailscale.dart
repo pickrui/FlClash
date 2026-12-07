@@ -151,11 +151,9 @@ class _TailscaleViewState extends ConsumerState<TailscaleView>
       body: networks.isEmpty
           ? _buildEmpty(l)
           : ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                context.sectionsTopPadding,
-                16,
-                20 + context.bottomInset,
+              padding: context.listInsets.page(
+                top: context.sectionsTopPadding,
+                bottom: 20 + context.bottomInset,
               ),
               children: [
                 generateSection(
@@ -217,11 +215,9 @@ class TailscaleGuidePage extends StatelessWidget {
     return Scaffold(
       title: l.tailscaleGuide,
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          context.contentTopPadding,
-          16,
-          24 + context.bottomInset,
+        padding: context.listInsets.page(
+          top: context.contentTopPadding,
+          bottom: 24 + context.bottomInset,
         ),
         children: [
           for (final (title, text) in sections) ...[

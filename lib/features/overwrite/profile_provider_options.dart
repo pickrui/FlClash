@@ -439,7 +439,7 @@ class _ProfileProviderOptionsDialogState
           locked: _saving,
           child: Builder(
             builder: (context) => ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+              padding: context.listInsets.page().copyWith(
                 top: context.sectionsTopPadding,
                 bottom: 20 + context.bottomInset,
               ),

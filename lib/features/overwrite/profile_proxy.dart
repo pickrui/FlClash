@@ -236,7 +236,10 @@ class OverwriteEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
+      margin: EdgeInsets.symmetric(
+        vertical: 4,
+        horizontal: context.listInsets.margin,
+      ),
       color: Colors.transparent,
       child: Card(
         padding: EdgeInsets.zero,

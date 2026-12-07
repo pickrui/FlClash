@@ -346,7 +346,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView> {
       key: ValueKey(ssid),
       index: index,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: context.listInsets.page(),
         child: ItemPositionProvider(
           position: ItemPosition.get(index, ssids.length),
           child: SelectedDecorationListItem(
@@ -368,7 +368,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView> {
   Widget _buildList(List<String> ssids, Set<String> selected) {
     if (ssids.isEmpty) {
       return SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(top: 12),
+        padding: context.listInsets.page().copyWith(top: 12),
         sliver: SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
@@ -407,8 +407,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView> {
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16)
-                .copyWith(top: context.sectionsTopPadding),
+            padding: context.listInsets.page(top: context.sectionsTopPadding),
             sliver: SliverToBoxAdapter(
               child: _isAndroid || _isMacOS || _isWindows
                   ? _buildPrerequisites()
@@ -416,15 +415,14 @@ class _OnDemandViewState extends ConsumerState<OnDemandView> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: context.listInsets.page(),
             sliver: SliverToBoxAdapter(child: _buildHeader(ssids, selected)),
           ),
           _buildList(ssids, selected),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16)
-                .copyWith(bottom: 16 + context.bottomInset),
+            padding: context.listInsets.page(bottom: 16 + context.bottomInset),
             sliver: SliverToBoxAdapter(
-              child: ListFooter(text: l.excludeSsidsDesc),
+              child: ListFooter(text: l.excludeSsidsDesc, last: true),
             ),
           ),
         ],

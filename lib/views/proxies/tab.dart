@@ -289,11 +289,7 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
           key: PageStorageKey<String>(widget.storageKey),
           controller: _controller,
           scrollCacheExtent: cacheExtent,
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            bottom: 16 + context.bottomInset,
-          ),
+          padding: context.listInsets.page(bottom: 16 + context.bottomInset),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: widget.columns,
             mainAxisSpacing: proxyGridSpacing,

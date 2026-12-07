@@ -476,11 +476,8 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
               builder: (context) => Column(
                 children: [
                   Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      context.contentTopPadding,
-                      16,
-                      0,
+                    padding: context.listInsets.page(
+                      top: context.contentTopPadding,
                     ),
                     child: SegmentedControl<DnsQueryFilter>(
                       segments: [
@@ -557,7 +554,7 @@ class DnsQueryDetailView extends StatelessWidget {
       (appLocalizations.delay, '${query.delay} ms'),
     ];
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+      padding: context.listInsets.page().copyWith(
         bottom: 20 + context.bottomInset,
         top: context.sectionsTopPadding,
       ),

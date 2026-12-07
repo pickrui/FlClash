@@ -178,7 +178,7 @@ class _ProvidersViewState extends ConsumerState<ProvidersView> {
     if (providers.isEmpty) return const [];
     return [
       SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: context.listInsets.page(),
         sliver: SliverToBoxAdapter(
           child: ListHeader(
             title: title,
@@ -187,7 +187,7 @@ class _ProvidersViewState extends ConsumerState<ProvidersView> {
         ),
       ),
       SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: context.listInsets.page(),
         sliver: SliverPrismList(
           itemCount: providers.length,
           itemBuilder: (_, index) => ItemPositionProvider(

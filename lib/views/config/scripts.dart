@@ -258,7 +258,9 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
         child: ItemPositionProvider(
           position: ItemPosition.get(index, scripts.length),
           child: DecorationListItem(
-            contentPadding: const EdgeInsets.only(left: 16),
+            contentPadding: EdgeInsetsDirectional.only(
+              start: context.listInsets.leading,
+            ),
             title: Text(
               script.label,
               maxLines: 1,
@@ -342,7 +344,7 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
                 label: l.nullTip(l.script),
               ),
               child: PrismReorderableListView(
-                padding: const EdgeInsets.all(16).copyWith(
+                padding: context.listInsets.page(
                   top: context.contentTopPadding,
                   bottom: 16 + context.bottomInset,
                 ),
@@ -371,7 +373,7 @@ class _ScriptTrailing extends StatelessWidget {
   Widget build(BuildContext context) {
     // Inset here, not in the row, so the sort handle that replaces it sits flush.
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 16),
+      padding: EdgeInsetsDirectional.only(end: context.listInsets.trailing),
       child: AnimatedSwitcher(
         duration: context.motionDuration(commonDuration),
         layoutBuilder: (current, previous) => Stack(
@@ -531,7 +533,7 @@ class _ScriptOptionsPageState extends ConsumerState<ScriptOptionsPage> {
                 illustration: NullStatusIllustration.scripts,
               )
             : ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+                padding: context.listInsets.page(
                   top: context.sectionsTopPadding,
                   bottom: 16 + context.bottomInset,
                 ),

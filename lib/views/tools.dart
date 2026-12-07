@@ -147,11 +147,9 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         builder: (context) => ListView(
           key: toolsStoreKey,
           controller: _controller,
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.sectionsTopPadding,
-            16,
-            20 + context.bottomInset,
+          padding: context.listInsets.page(
+            top: context.sectionsTopPadding,
+            bottom: 20 + context.bottomInset,
           ),
           children: items,
         ),

@@ -428,7 +428,8 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
 
   Widget _footnote(String text, {Color? color}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: EdgeInsets.symmetric(horizontal: context.listInsets.leading)
+          .copyWith(top: 8),
       child: Text(text, style: context.listCaptionStyle.copyWith(color: color)),
     );
   }
@@ -665,7 +666,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           ),
           if (exitOptions.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.listInsets.leading,
+              ).copyWith(top: 10),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -851,11 +854,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              context.sectionsTopPadding,
-              16,
-              24 + context.bottomInset,
+            padding: context.listInsets.page(
+              top: context.sectionsTopPadding,
+              bottom: 24 + context.bottomInset,
             ),
             sliver: SliverMainAxisGroup(
               slivers: [

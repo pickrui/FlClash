@@ -249,7 +249,10 @@ class ExternalControllerConfigItem extends ConsumerWidget {
       ),
     );
     return ListItem(
-      padding: const EdgeInsets.only(left: 16, right: 8),
+      padding: EdgeInsetsDirectional.only(
+        start: context.listInsets.leading,
+        end: context.listInsets.trailing - IconButton.edgeInsetOf(context),
+      ),
       title: Text('${appLocalizations.address} / ${appLocalizations.password}'),
       subtitle: Text(resolveExternalControllerAddress(address)),
       onTap: () {
@@ -574,7 +577,7 @@ class GeneralView extends ConsumerWidget {
     return BaseScaffold(
       title: appLocalizations.general,
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+        padding: context.listInsets.page().copyWith(
           top: context.sectionsTopPadding,
           bottom: 16 + context.bottomInset,
         ),
@@ -621,6 +624,7 @@ class GeneralView extends ConsumerWidget {
             title: appLocalizations.logsAndDiagnostics,
             items: const [LogLevelItem(), OpenLogsItem()],
             footer: appLocalizations.logcatDesc,
+            last: true,
           ),
         ],
       ),
