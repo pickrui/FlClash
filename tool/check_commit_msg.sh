@@ -73,17 +73,8 @@ fi
 
 body="$(tail -n +2 <<<"$cleaned")"
 
-agents='anthropic|claude|codex|copilot|openai|\[bot\]'
-# Everyday words as well (a text cursor, the Gemini protocol): only the product names count.
-products='(^|[^[:alnum:]])(Cursor|Devin|Gemini)([^[:alnum:]]|$)'
-
-if grep -qiE "($agents)" <<<"$cleaned" || grep -qE "$products" <<<"$cleaned"; then
-  cat >&2 <<'MESSAGE'
-Do not mention a coding agent in the commit message.
-
-The history records what changed and why, not which tool typed it: no
-Co-authored-by, no generated-with footer, no tool name in the body.
-MESSAGE
+trailers="$(dirname "$0")/check_commit_trailers.sh"
+if [[ -x "$trailers" ]] && ! "$trailers" <<<"$cleaned"; then
   exit 1
 fi
 

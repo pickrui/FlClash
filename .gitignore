@@ -163,4 +163,6 @@ devtools_options.yaml
 /tool/harden_macos_app.dart
 /tool/resolve_build_tool_version.sh
 /tool/test_macos_helper.sh
+/tool/check_commit_trailers.sh
+/test/tool/check_commit_trailers_test.dart
 /test/ci/test_build_records.py

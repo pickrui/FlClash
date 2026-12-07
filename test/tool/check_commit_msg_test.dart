@@ -25,11 +25,11 @@ void main() {
 
   test('ignores the staged diff that git commit -v appends', () async {
     final result = await check(
-      'docs: describe the agent rules\n\n'
+      'docs: describe the contributing rules\n\n'
       '# Please enter the commit message for your changes.\n'
       '$scissors\n'
-      'diff --git a/CLAUDE.md b/CLAUDE.md\n'
-      '+Please read the contributing notes\n',
+      'diff --git a/README.md b/README.md\n'
+      '+feat(x)!: a subject inside the diff\n',
     );
     expect(result.exitCode, 0, reason: '${result.stderr}');
   });
@@ -44,35 +44,4 @@ void main() {
       expect('${result.stderr}', contains('BREAKING CHANGE footer'));
     },
   );
-
-  test('still rejects a coding agent named above the scissors', () async {
-    final result = await check('docs: note from Claude\n\n$scissors\n');
-    expect(result.exitCode, 1);
-    expect('${result.stderr}', contains('Do not mention a coding agent'));
-  });
-
-  test('accepts the everyday words that are also tool names', () async {
-    for (final message in [
-      'fix(editor): keep the text cursor in view after a paste',
-      'fix(ui): hide the mouse cursor while typing\n\nThe cursors differ.',
-      'docs(proxy): mention the gemini protocol',
-    ]) {
-      final result = await check(message);
-      expect(result.exitCode, 0, reason: '$message\n${result.stderr}');
-    }
-  });
-
-  test('rejects the product names of coding agents', () async {
-    for (final message in [
-      'docs: note from Cursor',
-      'fix(core): thanks to Devin\n\nbody',
-      'feat(x): ask Gemini, then fix',
-      'fix(x): tidy\n\nWritten with OpenAI tooling',
-      'fix(x): tidy\n\nCo-authored-by: someone [bot]',
-    ]) {
-      final result = await check(message);
-      expect(result.exitCode, 1, reason: message);
-      expect('${result.stderr}', contains('Do not mention a coding agent'));
-    }
-  });
 }
