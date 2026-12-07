@@ -390,7 +390,7 @@ void main() {
       await tester.tap(find.text('Add nodes'));
       await tester.pumpAndSettle();
       expect(find.text('Subscription A'), findsNothing);
-      await tester.tap(find.text('Proxy providers (1)'));
+      await tester.tap(find.text('Proxy providers 1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Subscription B'));
       await tester.pumpAndSettle();
@@ -459,7 +459,7 @@ void main() {
     expect(find.text('Test when used'), findsOneWidget);
     await tester.tap(find.text('Add nodes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Basic strategies (1)'));
+    await tester.tap(find.text('Basic strategies 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('DIRECT'));
     await tester.tap(find.byTooltip('Confirm'));
@@ -606,7 +606,7 @@ void main() {
     expect(_field('Proxy filter'), findsNothing);
     await tester.tap(find.text('Add nodes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Proxy providers (1)'));
+    await tester.tap(find.text('Proxy providers 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Subscription A'));
     await tester.pumpAndSettle();

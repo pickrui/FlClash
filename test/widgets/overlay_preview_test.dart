@@ -105,7 +105,7 @@ void main() {
           await tester.pumpAndSettle();
           final confirm = find.byTooltip(currentAppLocalizations.confirm);
           _expectReachable(tester, confirm, scenario.size, scenario.keyboard);
-          await tester.tap(find.text('${currentAppLocalizations.proxies} (2)'));
+          await tester.tap(find.text('${currentAppLocalizations.proxies} 2'));
           await tester.pumpAndSettle();
           final entry = find.text('US Seattle - Residential broadband');
           await _reveal(tester, entry);

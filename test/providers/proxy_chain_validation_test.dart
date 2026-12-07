@@ -16,6 +16,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
+import 'package:fl_clash/services/diagnostic_timeline.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,6 +53,8 @@ void main() {
   });
   tearDownAll(() async {
     if (previousPackage != null) globalState.packageInfo = previousPackage!;
+    // Validation traces leave their diagnostic writes queued in the directory.
+    await diagnosticTimeline.read();
     await directory.delete(recursive: true);
   });
 

@@ -344,9 +344,7 @@ class _TestApp extends StatelessWidget {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) {
-        return AlertScope(presenter: const AppAlertPresenter(), child: child!);
-      },
+      builder: (context, child) => wrapAppScopes(context, child!),
       home: child,
     );
   }

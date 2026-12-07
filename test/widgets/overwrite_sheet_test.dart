@@ -93,7 +93,7 @@ void main() {
       await tester.ensureVisible(find.text(currentAppLocalizations.addNodes));
       await tester.tap(find.text(currentAppLocalizations.addNodes));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('${currentAppLocalizations.proxies} (1)'));
+      await tester.tap(find.text('${currentAppLocalizations.proxies} 1'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Japan'));
       await tester.pumpAndSettle();
@@ -134,9 +134,7 @@ void main() {
       }
 
       await members();
-      await tester.tap(
-        find.text('${currentAppLocalizations.basicStrategy} (1)'),
-      );
+      await tester.tap(find.text('${currentAppLocalizations.basicStrategy} 1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('DIRECT'));
       await tester.pumpAndSettle();

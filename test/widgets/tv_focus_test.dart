@@ -10,6 +10,8 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/test_app.dart';
+
 void main() {
   testWidgets('segmented control supports selection and boundary exit', (
     tester,
@@ -52,6 +54,7 @@ void main() {
     var activations = 0;
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => wrapAppScopes(context, child!),
         home: material.Scaffold(
           body: DecorationListItem(
             title: const Text('Rule'),

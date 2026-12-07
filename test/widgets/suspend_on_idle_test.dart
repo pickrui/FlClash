@@ -99,15 +99,16 @@ Future<ProviderContainer> _showSetting(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [networkSettingProvider.overrideWithBuild((_, _) => initial)],
-      child: const MaterialApp(
-        locale: Locale('en'),
-        localizationsDelegates: [
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
           appLocalizationsDelegate,
           AppUiLocalizations.delegate,
           ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        home: material.Scaffold(body: SuspendOnIdleItem()),
+        builder: (context, child) => wrapAppScopes(context, child!),
+        home: const material.Scaffold(body: SuspendOnIdleItem()),
       ),
     ),
   );

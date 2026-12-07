@@ -16,6 +16,8 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:material_ui/material_ui.dart' hide Scaffold, TextButton;
 import 'package:material_ui/material_ui.dart' as material show Scaffold;
 
+import '../helpers/test_app.dart';
+
 /// Collects what the dialog answers, one entry per time it is closed.
 Future<List<LinuxPackageFormat?>> _openDialog(
   WidgetTester tester,
@@ -35,8 +37,7 @@ Future<List<LinuxPackageFormat?>> _openDialog(
           ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) =>
-            AlertScope(presenter: const AppAlertPresenter(), child: child!),
+        builder: (context, child) => wrapAppScopes(context, child!),
         home: material.Scaffold(
           body: Builder(
             builder: (context) => TextButton(
