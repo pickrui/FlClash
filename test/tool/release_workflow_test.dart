@@ -155,7 +155,7 @@ void main() {
     () async {
       const secret = r'${{ secrets.PRIVATE_SOURCE_REPOSITORY }}';
       for (final (root, files) in const [
-        ('', ['build.yaml', 'go-deep-tests.yaml', 'windows-tests.yaml']),
+        ('', ['build.yaml', 'windows-tests.yaml']),
         ('core/Clash.Meta/', ['build.yml', 'test.yml']),
       ]) {
         final action = loadYaml(
@@ -293,20 +293,12 @@ void main() {
     },
   );
 
-  test('deep checks run only on schedule or manual dispatch', () {
-    final workflow = loadYaml(
-      File('.github/workflows/go-deep-tests.yaml').readAsStringSync(),
-    ) as YamlMap;
+  test('a release waits for a vulnerability scan of the Core', () {
+    final steps = (jobs['go-test']['steps'] as YamlList).cast<YamlMap>();
     expect(
-      (workflow['on'] as YamlMap).keys,
-      unorderedEquals(['workflow_dispatch', 'schedule']),
+      steps.map((step) => '${step['run']}'),
+      contains(contains('golang.org/x/vuln/cmd/govulncheck@')),
     );
-    expect(workflow['on']['schedule'], isNotEmpty);
-    expect(
-      (workflow['jobs'] as YamlMap).keys,
-      containsAll(['go-deep-test', 'go-deep-deps-test']),
-    );
-    expect(jobs.containsKey('deep-tests'), isFalse);
   });
 
   test('the public symbol lookup reads its inputs only from the env', () {

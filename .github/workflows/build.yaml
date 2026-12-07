@@ -214,6 +214,11 @@ jobs:
           go test -tags "$GO_TAGS" ./...
           cd Clash.Meta
           go test -tags "$GO_TAGS" ./component/mmdb ./component/updater ./component/process ./tunnel
+      - name: Scan the Core for known vulnerabilities
+        working-directory: core
+        env:
+          CGO_ENABLED: '0'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags "$GO_TAGS" ./...
       - name: Check native callback and file ownership races
         working-directory: core
         run: |

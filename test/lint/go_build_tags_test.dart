@@ -53,12 +53,10 @@ void main() {
       _single('core/Clash.Meta/go.mod', r'^toolchain go([^\s]+)'),
       toolchain,
     );
-    for (final workflow in ['build.yaml', 'go-deep-tests.yaml']) {
-      expect(
-        _single('.github/workflows/$workflow', r"GO_VERSION: '([^']+)'"),
-        toolchain,
-      );
-    }
+    expect(
+      _single('.github/workflows/build.yaml', r"GO_VERSION: '([^']+)'"),
+      toolchain,
+    );
     expect(
       _single('.github/workflows/windows-tests.yaml', r"go-version: '([^']+)'"),
       toolchain,
