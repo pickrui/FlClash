@@ -109,7 +109,7 @@ void main() {
     test('the Core section takes every list, hostnames included, from the '
         'rules', () {
       const rules = MitmRules(
-        hostname: ['-own.a.com', 'a.com'],
+        hostname: ['-own.a.test', 'a.test'],
         urlRewrite: ['u'],
         headerRewrite: ['h'],
         bodyRewrite: ['b'],
@@ -117,7 +117,7 @@ void main() {
         script: ['s'],
       );
 
-      final json = const Mitm(hostname: ['ignored.com']).coreJson(rules);
+      final json = const Mitm(hostname: ['ignored.test']).coreJson(rules);
 
       for (final list in MitmList.values) {
         expect(json[list.key], rules.linesOf(list));

@@ -160,7 +160,7 @@ hostname = %APPEND% example.com
 name: Inline
 http:
   script:
-    - match: ^https?://a\.com
+    - match: ^https?://a\.test
       name: inline
       type: response
 script-providers:
