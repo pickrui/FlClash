@@ -12,6 +12,7 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/component/proxydialer"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/tunnel"
@@ -43,13 +44,22 @@ func init() {
 			return
 		}
 		if query := newDnsQuery(record); query != nil {
+			query.Id = currentDnsTrail.note(record)
 			sendMessage(Message{Type: DnsMessage, Data: query})
 		}
 	})
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
-		sendMessage(requestMessage(c))
 		if hasEventListener() {
+			sendMessage(requestMessage(c))
 			watchRequestTraffic(c)
+		}
+	}
+	tunnel.DefaultDialFailureNotify = func(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err error) {
+		if !hasEventListener() {
+			return
+		}
+		if request := newFailedRequest(metadata, rule, proxy, err, time.Now()); request != nil {
+			sendMessage(Message{Type: RequestMessage, Data: request})
 		}
 	}
 	executor.DefaultProviderLoadedHook = func(providerName string) {

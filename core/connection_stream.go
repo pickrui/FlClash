@@ -61,7 +61,7 @@ func (s *connectionStreams) sample(id string, sub *connectionSubscriber, reset b
 		traffic := connectionTraffic{tracker.ID(), info.UploadTotal.Load(), info.DownloadTotal.Load()}
 		previous, exists := sub.previous[traffic.ID]
 		if reset || !exists {
-			encoded, err := json.Marshal(info)
+			encoded, err := json.Marshal(newListedConnection(info))
 			if err != nil {
 				return true
 			}

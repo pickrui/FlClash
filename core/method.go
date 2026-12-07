@@ -482,6 +482,8 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 			return
 		}
 		response.success(text)
+	case getRulesMethod:
+		response.success(handleGetRules())
 	case dumpRuleSetMethod:
 		params := struct {
 			Name string `json:"name"`

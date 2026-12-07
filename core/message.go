@@ -34,7 +34,7 @@ func init() {
 
 // Request events need metadata and live counters, not the underlying connection.
 func requestMessage(tracker statistic.Tracker) Message {
-	return Message{Type: RequestMessage, Data: tracker.Info()}
+	return Message{Type: RequestMessage, Data: newRequestInfo(tracker)}
 }
 
 func sendMessage(message Message) {

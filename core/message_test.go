@@ -61,7 +61,7 @@ func (tracker *messageTestTracker) Info() *statistic.TrackerInfo { return tracke
 func TestRequestMessagePreservesJSONWithoutRetainingConnection(t *testing.T) {
 	tracker := &messageTestTracker{TrackerInfo: &statistic.TrackerInfo{Rule: "MATCH"}}
 	message := requestMessage(tracker)
-	if message.Data != tracker.Info() {
+	if data, ok := message.Data.(requestInfo); !ok || data.TrackerInfo != tracker.Info() {
 		t.Fatal("request event retains more than connection information")
 	}
 	tracker.UploadTotal.Add(123)

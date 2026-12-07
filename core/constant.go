@@ -169,6 +169,7 @@ const (
 	getExternalProviderMethod      CoreMethod = "provider.get"
 	getProviderProxyMethod         CoreMethod = "provider.proxy"
 	getProxyDefinitionMethod       CoreMethod = "proxy.definition"
+	getRulesMethod                 CoreMethod = "rule.list"
 	dumpRuleSetMethod              CoreMethod = "ruleSet.dump"
 	previewRuleSetMethod           CoreMethod = "ruleSet.preview"
 	compileRuleSetMethod           CoreMethod = "ruleSet.compileContent"
