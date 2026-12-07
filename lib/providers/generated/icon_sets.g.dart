@@ -33,7 +33,7 @@ final class IconSetsProvider
   IconSets create() => IconSets();
 }
 
-String _$iconSetsHash() => r'49cba315d0e98fd6f825b8223e98515a189a4472';
+String _$iconSetsHash() => r'4ebdc2ee49e1f335f1483da78bbe215bcb6e4742';
 
 abstract class _$IconSets extends $StreamNotifier<List<IconSet>> {
   Stream<List<IconSet>> build();

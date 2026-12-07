@@ -150,8 +150,9 @@ class _Writes {
 
   _Writes(this._reread);
 
+  bool get idle => _pending == 0;
+
   bool admit() {
-    final idle = _pending == 0;
     _missed |= !idle;
     return idle;
   }
@@ -191,8 +192,13 @@ mixin _SettledWrites<T> on AsyncNotifierMixin<T> {
   void _reread() {
     final revision = _writes.revision;
     _query?.call().then((rows) {
-      if (ref.mounted && revision == _writes.revision && _writes.admit()) {
+      if (!ref.mounted) {
+        return;
+      }
+      if (_writes.admit() && revision == _writes.revision) {
         value = rows;
+      } else if (_writes.idle) {
+        _reread();
       }
     }, onError: _reportReread);
   }
@@ -211,13 +217,36 @@ mixin _SettledWrites<T> on AsyncNotifierMixin<T> {
   }
 }
 
+Future<List<ProfileProxy>> _readCustomProxies(Database db) =>
+    db.customProxiesDao.all().get();
+
+Future<List<Rule>> _readGlobalRules(Database db) =>
+    db.rulesDao.allGlobalAddedRules().get();
+
+Future<List<Rule>> Function(Database) _profileAddedRulesReader(int profileId) =>
+    (db) => db.rulesDao.allProfileAddedRules(profileId).get();
+
+Future<List<int>> Function(Database) _disabledRuleIdsReader(int profileId) =>
+    (db) => db.rulesDao
+        .allProfileDisabledRules(profileId)
+        .map((rule) => rule.id)
+        .get();
+
+Future<List<Rule>> Function(Database) _addedRulesReader(int profileId) =>
+    (db) => db.rulesDao.allAddedRules(profileId).get();
+
+Stream<T> _watchRules<T>(Future<T> Function(Database) read) =>
+    database.watchApart([database.rules, database.profileRuleLinks], read);
+
 @Riverpod(keepAlive: true)
 class CustomProxies extends _$CustomProxies
     with AsyncNotifierMixin, _SettledWrites {
   @override
   Stream<List<ProfileProxy>> build() {
-    final query = database.customProxiesDao.all();
-    return _settled(query.watch(), query.get);
+    return _settled(
+      database.watchApart([database.customProxies], _readCustomProxies),
+      () => database.readApart(_readCustomProxies),
+    );
   }
 
   @override
@@ -241,7 +270,7 @@ Stream<List<Profile>> profilesStream(Ref ref) {
 
 @riverpod
 Stream<List<Rule>> addedRuleStream(Ref ref, int profileId) {
-  return database.rulesDao.allAddedRules(profileId).watch();
+  return _watchRules(_addedRulesReader(profileId));
 }
 
 @Riverpod(keepAlive: true)
@@ -637,8 +666,10 @@ class GlobalRules extends _$GlobalRules
     with AsyncNotifierMixin, _SettledWrites {
   @override
   Stream<List<Rule>> build() {
-    final query = database.rulesDao.allGlobalAddedRules();
-    return _settled(query.watch(), query.get);
+    return _settled(
+      _watchRules(_readGlobalRules),
+      () => database.readApart(_readGlobalRules),
+    );
   }
 
   @override
@@ -693,8 +724,8 @@ class ProfileAddedRules extends _$ProfileAddedRules
     with AsyncNotifierMixin, _SettledWrites {
   @override
   Stream<List<Rule>> build(int profileId) {
-    final query = database.rulesDao.allProfileAddedRules(profileId);
-    return _settled(query.watch(), query.get);
+    final read = _profileAddedRulesReader(profileId);
+    return _settled(_watchRules(read), () => database.readApart(read));
   }
 
   @override
@@ -756,10 +787,8 @@ class ProfileDisabledRuleIds extends _$ProfileDisabledRuleIds
 
   @override
   Stream<List<int>> build(int profileId) {
-    final query = database.rulesDao
-        .allProfileDisabledRules(profileId)
-        .map((item) => item.id);
-    return _settled(query.watch(), query.get);
+    final read = _disabledRuleIdsReader(profileId);
+    return _settled(_watchRules(read), () => database.readApart(read));
   }
 
   void _put(int ruleId) {

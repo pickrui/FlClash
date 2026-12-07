@@ -33,7 +33,7 @@ final class CustomProxiesProvider
   CustomProxies create() => CustomProxies();
 }
 
-String _$customProxiesHash() => r'b6c4c76de70de38b67ffbddf1c84d4146129df49';
+String _$customProxiesHash() => r'542e48b7cebaf749499af11a79a62c9e71d06795';
 
 abstract class _$CustomProxies extends $StreamNotifier<List<ProfileProxy>> {
   Stream<List<ProfileProxy>> build();
@@ -147,7 +147,7 @@ final class AddedRuleStreamProvider
   }
 }
 
-String _$addedRuleStreamHash() => r'491968ce795e56d4516a95676fcf46d575b3495f';
+String _$addedRuleStreamHash() => r'e9daa785c3b9aceca586c0988bc5cb8f26b79763';
 
 final class AddedRuleStreamFamily extends $Family
     with $FunctionalFamilyOverride<Stream<List<Rule>>, int> {
@@ -332,7 +332,7 @@ final class GlobalRulesProvider
   GlobalRules create() => GlobalRules();
 }
 
-String _$globalRulesHash() => r'63051370e304897313de9b53e994845f03a1c14c';
+String _$globalRulesHash() => r'c8f5bff637892cb3dd1e81ef7e08ebd86d888a81';
 
 abstract class _$GlobalRules extends $StreamNotifier<List<Rule>> {
   Stream<List<Rule>> build();
@@ -393,7 +393,7 @@ final class ProfileAddedRulesProvider
   }
 }
 
-String _$profileAddedRulesHash() => r'0f48fb2d3baed8ded0b04b4034b381e777b2a845';
+String _$profileAddedRulesHash() => r'85ca8c2efc7e7ddf85f50844d7dc9dcd8708f703';
 
 final class ProfileAddedRulesFamily extends $Family
     with
@@ -484,7 +484,7 @@ final class ProfileDisabledRuleIdsProvider
 }
 
 String _$profileDisabledRuleIdsHash() =>
-    r'fed8c899ff9ceeb67ade2086c57f45c4a7fdb941';
+    r'3acabf5a0b727db4004b5866f70d633f94592f22';
 
 final class ProfileDisabledRuleIdsFamily extends $Family
     with

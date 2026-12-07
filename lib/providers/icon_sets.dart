@@ -19,10 +19,13 @@ part 'generated/icon_sets.g.dart';
 
 const maxIconSetBytes = 4 * 1024 * 1024;
 
+Future<List<IconSet>> _readIconSets(Database db) => db.iconSetsDao.all().get();
+
 @Riverpod(keepAlive: true)
 class IconSets extends _$IconSets {
   @override
-  Stream<List<IconSet>> build() => database.iconSetsDao.all().watch();
+  Stream<List<IconSet>> build() =>
+      database.watchApart([database.iconSets], _readIconSets);
 
   Future<void> rename(int id, String name) => storageLock.synchronized(
     () => runExclusiveDatabaseOperation(
