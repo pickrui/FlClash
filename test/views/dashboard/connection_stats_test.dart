@@ -149,9 +149,9 @@ void main() {
     await teardownCard(tester);
   });
 
-  testWidgets('the request and DNS counts follow on the throttled cadence', (
-    tester,
-  ) async {
+  testWidgets('stopped, the request and DNS counts follow on the throttled '
+      'cadence', (tester) async {
+    container.read(runTimeProvider.notifier).value = null;
     await pumpCard(tester);
 
     container.read(requestCountProvider.notifier).value = 284;
@@ -163,6 +163,53 @@ void main() {
 
     expect(find.text('284'), findsOneWidget);
     expect(find.text('42'), findsOneWidget);
+
+    await teardownCard(tester);
+  });
+
+  Future<void> holdCounts(WidgetTester tester) async {
+    container.read(runTimeProvider.notifier).value = 1000;
+    await pumpCard(tester);
+    container.read(requestCountProvider.notifier).value = 7;
+    await tester.pump();
+    expect(find.text('7'), findsOneWidget);
+
+    container.read(requestCountProvider.notifier).value = 1284;
+    container.read(dnsQueryCountProvider.notifier).value = 42;
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('1,284'), findsNothing);
+  }
+
+  void expectHeldCountsShown() {
+    expect(find.text('1,284'), findsOneWidget);
+    expect(find.text('42'), findsOneWidget);
+  }
+
+  testWidgets('while running, the counts after the first wait for the next '
+      'traffic sample', (tester) async {
+    await holdCounts(tester);
+    container.read(trafficsProvider.notifier).addTraffic(const Traffic());
+    await tester.pump();
+    expectHeldCountsShown();
+
+    await teardownCard(tester);
+  });
+
+  testWidgets('held counts show once the run stops', (tester) async {
+    await holdCounts(tester);
+    container.read(runTimeProvider.notifier).value = null;
+    await tester.pump();
+    expectHeldCountsShown();
+
+    await teardownCard(tester);
+  });
+
+  testWidgets('held counts show when no traffic sample comes', (tester) async {
+    await holdCounts(tester);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text('1,284'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 100));
+    expectHeldCountsShown();
 
     await teardownCard(tester);
   });

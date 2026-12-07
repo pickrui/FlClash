@@ -375,7 +375,7 @@ extension CoreControllerExt on AppController {
       _coreLifecycleOperations.runExternal(() async {
         if (!system.isAndroid || !_ref.read(initProvider)) return;
         final changed = await globalState.syncServiceRunState(
-          tasks: [updateRunTime, updateTraffic],
+          tasks: runningTasks,
         );
         if (changed) addCheckIp();
       });

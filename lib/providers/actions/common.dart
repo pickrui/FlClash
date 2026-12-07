@@ -50,6 +50,22 @@ class CommonAction extends _$CommonAction {
   );
 }
 
+/// Moves the shown run time by exactly one second a tick, so the clock skips
+/// no second, and from the elapsed time again once it drifts a second away.
+@visibleForTesting
+int nextRunTime(int? shown, int elapsed) {
+  final rounded = (elapsed / 1000).round() * 1000;
+  if (shown == null) {
+    return rounded;
+  }
+  final next = shown + 1000;
+  if ((next - elapsed).abs() > 1000) {
+    return rounded;
+  }
+  // Starting shows the time just before the first tick reads the traffic.
+  return next - elapsed > 500 ? shown : next;
+}
+
 extension CommonControllerExt on AppController {
   void toPage(PageLabel pageLabel) {
     _ref.read(currentPageLabelProvider.notifier).value = pageLabel;
@@ -109,12 +125,19 @@ extension CommonControllerExt on AppController {
     });
   }
 
+  // The run time waits for its tick's traffic, so both redraw in one frame.
+  UpdateTasks get runningTasks => [updateTraffic, updateRunTime];
+
   void updateRunTime() {
     if (!globalState.isUiVisible &&
         globalState.isStart == (_ref.read(runTimeProvider) != null)) {
       return;
     }
-    _ref.read(runTimeProvider.notifier).value = globalState.runTime;
+    final elapsed = globalState.runTime;
+    final runTime = _ref.read(runTimeProvider.notifier);
+    runTime.value = elapsed == null
+        ? null
+        : nextRunTime(runTime.value, elapsed);
   }
 
   Future<void> updateTraffic() async {

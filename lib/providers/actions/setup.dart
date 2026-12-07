@@ -198,7 +198,7 @@ extension SetupControllerExt on AppController {
     return _listenerStartFuture ??= startCoreWithPortRecovery(
       shouldContinue: shouldContinue,
       start: () async {
-        await globalState.handleStart([updateRunTime, updateTraffic]);
+        await globalState.handleStart(runningTasks);
         if (globalState.startTime == null) {
           throw const _CoreStartCancelledException();
         }

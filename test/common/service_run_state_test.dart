@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/providers/action.dart' show nextRunTime;
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/models/models.dart';
@@ -73,6 +74,13 @@ void main() {
       expect(container.read(runTimeProvider), 0);
     },
   );
+
+  test('the run time moves a second a tick once the start has shown', () {
+    expect(nextRunTime(null, 1400), 1000);
+    expect(nextRunTime(5, 12), 5);
+    expect(nextRunTime(5, 1020), 1005);
+    expect(nextRunTime(1005, 3600), 4000);
+  });
 
   test('clearing a crashed run also clears its traffic', () {
     const traffic = Traffic(up: 100, down: 200);

@@ -127,6 +127,49 @@ void main() {
     });
   }
 
+  testWidgets('the page a switch leaves draws from its snapshot from the '
+      'frame the switch starts', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        viewSizeProvider.overrideWithBuild((_, _) => const Size(400, 800)),
+        _items(const [PageLabel.dashboard, PageLabel.tools]),
+        profilesProvider.overrideWithValue([]),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    bool snapshots(String page) => tester
+        .widget<SnapshotWidget>(
+          find
+              .ancestor(
+                of: find.textContaining('$page:'),
+                matching: find.byType(SnapshotWidget),
+              )
+              .first,
+        )
+        .controller
+        .allowSnapshotting;
+    expect(snapshots('dashboard'), isFalse);
+
+    container.read(currentPageLabelProvider.notifier).value = PageLabel.tools;
+    await tester.pump();
+    expect(tester.getTopLeft(find.textContaining('dashboard:')).dx, 0);
+    expect(snapshots('dashboard'), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(snapshots('tools'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a page that leaves the navigation falls back to the first tab', (
     tester,
   ) async {

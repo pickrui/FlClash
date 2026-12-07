@@ -300,7 +300,7 @@ extension InitControllerExt on AppController {
     }
     if (startupRecovery.automaticSetupPaused) {
       if (globalState.isStart) {
-        await globalState.startUpdateTasks([updateRunTime, updateTraffic]);
+        await globalState.startUpdateTasks(runningTasks);
       }
       return;
     }

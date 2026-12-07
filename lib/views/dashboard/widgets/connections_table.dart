@@ -38,7 +38,7 @@ const _headerHeight = 32.0;
 const _minRows = 3;
 
 /// The cadence the feeds' own lists repaint at.
-const _repaintThrottle = Duration(milliseconds: 300);
+const feedRepaintThrottle = Duration(milliseconds: 300);
 
 double _tabHeightOf(DashboardDensity density) => density.isCompact ? 32 : 36;
 
@@ -214,7 +214,7 @@ class _ThrottledCountState extends ConsumerState<ThrottledCount> {
       if (!_active || !_pageActive) {
         return;
       }
-      _repaint ??= Timer(_repaintThrottle, _showLatest);
+      _repaint ??= Timer(feedRepaintThrottle, _showLatest);
     });
   }
 
@@ -307,7 +307,7 @@ class _ConnectionsTableCardState extends ConsumerState<ConnectionsTableCard>
 
   void _scheduleSnapshot(DashboardFeed feed) {
     if (feed != _shown) return;
-    _snapshot ??= Timer(_repaintThrottle, () {
+    _snapshot ??= Timer(feedRepaintThrottle, () {
       _snapshot = null;
       if (mounted) updateWhenRouteSettled(() => setState(_takeSnapshot));
     });
