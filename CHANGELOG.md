@@ -20,7 +20,7 @@
 
 新增功能：手机上点按日志可查看完整内容并复制；配置编辑器补全 Shadowsocks 入站多用户和 mieru 入站空闲超时
 
-内核更新：升级至 mihomo v1.19.34；Android 网络切换后 WireGuard、Hysteria2 和 TUIC 自动重连，VPN 启动前建立的内核连接同样受保护；HTTPUpgrade 节点分享链接按 httpupgrade 类型导出
+内核更新：升级至 mihomo v1.19.34；Android 网络切换后 WireGuard、Hysteria2 和 TUIC 自动重连，VPN 启动前建立的内核连接同样受保护；HTTPUpgrade 节点分享链接按 httpupgrade 类型导出；修复 Hysteria2 入站在多个监听地址上启用 Realm 时内核退出、KcpTun 节点连接数超出范围时内核退出，以及重载配置后 KcpTun 连接不释放的问题
 
 渲染调整：Windows 与 macOS 13 及以上的 Intel Mac 改用 Impeller 渲染
 
