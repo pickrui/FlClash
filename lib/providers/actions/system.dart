@@ -209,7 +209,10 @@ extension SystemControllerExt on AppController {
       }
       await tray?.update(trayState: state);
     } catch (error) {
-      commonPrint.log('Tray update failed: $error', logLevel: LogLevel.warning);
+      commonPrint.log(
+        'Tray update failed: ${compactError(error)}',
+        logLevel: LogLevel.error,
+      );
     }
   }
 
