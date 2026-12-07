@@ -22,11 +22,10 @@ import com.oixcloud.clash.common.startForeground
 import com.oixcloud.clash.common.tickerFlow
 import com.oixcloud.clash.common.ensureNotificationChannel
 import com.oixcloud.clash.common.toPendingIntent
-import com.oixcloud.clash.core.Core
 import com.oixcloud.clash.service.R
+import com.oixcloud.clash.service.SpeedTextReader
 import com.oixcloud.clash.service.State
 import com.oixcloud.clash.service.models.NotificationParams
-import com.oixcloud.clash.service.models.getSpeedTrafficText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -42,15 +41,16 @@ data class ExtendedNotificationParams(
     val showStopAction: Boolean = true,
 )
 
-val NotificationParams.extended: ExtendedNotificationParams
-    get() = ExtendedNotificationParams(
-        title, stopText, onlyStatisticsProxy, Core.getSpeedTrafficText(onlyStatisticsProxy), showStopAction
-    )
-
 class NotificationModule(private val service: Service) : Module() {
     private val scope = CoroutineScope(Dispatchers.Default)
     private val lock = Any()
     private var installed = false
+    private val speedTexts = SpeedTextReader()
+
+    private val NotificationParams.extended: ExtendedNotificationParams
+        get() = ExtendedNotificationParams(
+            title, stopText, onlyStatisticsProxy, speedTexts.read(onlyStatisticsProxy), showStopAction
+        )
 
     override fun onInstall() {
         synchronized(lock) {

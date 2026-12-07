@@ -113,4 +113,29 @@ class NotificationSamplerTest {
         assertEquals(listOf(1, 1), updates)
         job.cancelAndJoin()
     }
+
+    @Test fun idleTunnelStopsAskingTheCoreUntilItsCountersMove() {
+        var millis = 0L
+        var bytes = 0L
+        var coreText = idleSpeedText
+        var coreReads = 0
+        val reader = SpeedTextReader(
+            uidBytes = { bytes },
+            readText = { coreReads++; coreText },
+            clock = { millis },
+        )
+        fun tick(): String {
+            millis += 1_000
+            return reader.read(false)
+        }
+
+        reader.read(false)
+        repeat(5) { assertEquals(idleSpeedText, tick()) }
+        assertEquals(2, coreReads)
+
+        bytes += 4096
+        coreText = "4.0KB/s↑  0B/s↓"
+        assertEquals(coreText, tick())
+        assertEquals(3, coreReads)
+    }
 }
