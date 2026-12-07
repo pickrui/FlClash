@@ -27,7 +27,9 @@ class RustBuilder {
     required this.notice,
     this.harnessInputs = const [],
     required this.buildToolVersion,
-  });
+    this.cargo = runCommandStream,
+    Map<String, String>? environment,
+  }) : _environment = environment ?? Platform.environment;
 
   final String rootDir;
   final BuildConfig config;
@@ -35,8 +37,11 @@ class RustBuilder {
   final BuildNotice notice;
   final List<String> harnessInputs;
   final String? buildToolVersion;
+  final StreamedCommand cargo;
+  final Map<String, String> _environment;
 
   String get _helperPath => p.join(rootDir, config.helperDir);
+  String get _targetDir => cargoTargetDir(_helperPath, _environment);
   String get _outputPath => p.join(rootDir, config.outputDir);
 
   Future<BuildExecution> build(Target target, String coreSha256) async {
@@ -76,8 +81,7 @@ class RustBuilder {
     };
 
     final srcPath = p.join(
-      _helperPath,
-      'target',
+      _targetDir,
       triple,
       'release',
       'helper${target.executableExtension}',
@@ -101,7 +105,7 @@ class RustBuilder {
       build: () async {
         _log.info('Building Rust helper: $target');
 
-        await runCommandStream(
+        await cargo(
           'rustup',
           ['run', '--install', _helperToolchain, 'cargo', ...args],
           workingDirectory: _helperPath,
