@@ -19,7 +19,8 @@ class SyntaxHighlighter {
       lineText.length > maxHighlightedLineLength;
 
   static const _maxCachedLines = 8000;
-  static const _maxInlineBatchChars = 2000;
+  static const _maxInlineBatchLines = 2;
+  static const _maxInlineBatchChars = 256;
 
   final Mode language;
   final Map<String, TextStyle> editorTheme;
@@ -30,6 +31,7 @@ class SyntaxHighlighter {
     _resolveTheme(editorTheme),
     baseTextStyle,
   );
+  var _highlightsInline = false;
   Future<void>? _pending;
 
   SyntaxHighlighter({
@@ -44,6 +46,7 @@ class SyntaxHighlighter {
   TextSpan? lineSpan(String lineText) {
     if (isPlain(lineText)) return null;
     if (_spans.containsKey(lineText)) return _spans[lineText];
+    _highlightsInline = true;
     return _remember(lineText, _grammar.highlight(lineText));
   }
 
@@ -181,8 +184,13 @@ class SyntaxHighlighter {
       for (final line in lines)
         if (getLineText(line) case final text when !hasLineSpan(text)) text,
     }.toList();
+    if (pending.isEmpty) {
+      return;
+    }
     final chars = pending.fold(0, (sum, text) => sum + text.length);
-    if (chars < _maxInlineBatchChars) {
+    if (_highlightsInline &&
+        pending.length <= _maxInlineBatchLines &&
+        chars < _maxInlineBatchChars) {
       for (final text in pending) {
         lineSpan(text);
       }
@@ -192,6 +200,8 @@ class SyntaxHighlighter {
     for (final (index, text) in pending.indexed) {
       _remember(text, spans[index]);
     }
+    // Only the opening batch keeps building the grammar off this isolate.
+    _highlightsInline = true;
   }
 
   void dispose() => _spans.clear();
