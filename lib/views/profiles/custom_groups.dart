@@ -466,7 +466,7 @@ class _CustomProxyGroupsSectionState
     final visibleGroups = {for (final (_, group) in visible) group};
     final selected = _selected.intersection(visibleGroups);
     final sorting = _sorting && widget.query.isEmpty;
-    final extent = MeasureScope.of(context).listTwoLineRowHeight;
+    final extent = MeasureScope.of(context).listTwoLineRowHeight();
     Widget itemAt(int index) {
       final (sourceIndex, group) = visible[index];
       final position = ItemPosition.get(index, visible.length);

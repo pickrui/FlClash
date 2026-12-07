@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'card.dart';
 import 'common.dart';
 import 'pages.dart';
+import 'unfold.dart';
 
 const _headerInset = 10.0;
 const _headerButtonInset = 4.0;
@@ -332,7 +333,6 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     vsync: this,
     value: ref.read(unfoldSetProvider).contains(widget.group.name) ? 1 : 0,
   );
-  late final _unfold = UnfoldEntryTransition.curveOf(_controller);
 
   @override
   void initState() {
@@ -346,110 +346,94 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
 
   @override
   void dispose() {
-    _unfold.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   void _handleUnfold(bool isExpand) {
-    _controller.duration = context.motionDuration(
-      UnfoldEntryTransition.duration,
+    UnfoldMotion.run(
+      _controller,
+      open: isExpand,
+      animate: !context.disableAnimations,
     );
-    isExpand ? _controller.forward() : _controller.reverse();
   }
 
-  Widget _buildCell(NodePages pages, int index) {
+  Widget _buildCell(BuildContext context, Widget child) => SurfaceScope(
+    level: context.raisedSurfaceLevel,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: proxyGridSpacing),
+      child: child,
+    ),
+  );
+
+  Widget _buildCard(Proxy proxy) {
     final group = widget.group;
-    final groupName = group.name;
-    final proxy = pages.at(index);
-    if (proxy == null) {
-      return NodePagePlaceholder(pages: pages, index: index);
-    }
-    return ProxyCard(
-      testUrl: group.testUrl,
-      dialerProxy: group.dialerProxy,
-      type: widget.cardType,
-      groupType: group.type,
-      key: ValueKey('$groupName.${proxy.name}'),
-      proxy: proxy,
-      groupName: groupName,
-    );
-  }
-
-  Widget _buildRow(BuildContext context, NodePages pages, int row) {
-    final columns = widget.columns;
-    final count = _nodeCountOf(pages);
-    final itemHeight = getItemHeight(widget.cardType);
-    return SurfaceScope(
-      level: context.raisedSurfaceLevel,
-      child: Padding(
-        padding: const EdgeInsets.only(
-          left: _headerInset,
-          right: _headerInset,
-          bottom: proxyGridSpacing,
-        ),
-        child: Row(
-          children: [
-            for (var column = 0; column < columns; column++) ...[
-              if (column > 0) const SizedBox(width: 8),
-              Expanded(
-                child: row * columns + column < count
-                    ? SizedBox(
-                        height: itemHeight,
-                        child: _buildCell(pages, row * columns + column),
-                      )
-                    : const SizedBox(),
-              ),
-            ],
-          ],
+    final cardType = widget.cardType;
+    return MemoBuilder(
+      inputs: [
+        proxy,
+        group.name,
+        group.type,
+        group.testUrl,
+        group.dialerProxy,
+        cardType,
+      ],
+      builder: (context) => _buildCell(
+        context,
+        ProxyCard(
+          key: ValueKey('${group.name}.${proxy.name}'),
+          testUrl: group.testUrl,
+          dialerProxy: group.dialerProxy,
+          type: cardType,
+          groupType: group.type,
+          proxy: proxy,
+          groupName: group.name,
         ),
       ),
     );
   }
 
-  /// The card reaches up behind the header's rounded bottom corners, so the
-  /// two read as one while the rows unfold or fold.
-  Widget _buildUnfoldingRows(
-    NodePages pages,
-    int rowCount,
-    double extent,
-    ShapeDecoration decoration,
-  ) {
-    final visible = min(
-      rowCount.toDouble(),
-      MediaQuery.sizeOf(context).height / extent,
-    );
-    final count = min(rowCount, visible.floor() + 1);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          top: -AppCorner.xl.ap(context),
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: DecoratedBox(decoration: decoration),
+  /// Rows past the [count] the unfolding shows stay hidden until it settles,
+  /// and build one after another behind the ones it shows.
+  Widget _buildRows(
+    NodePages pages, {
+    required int nodeCount,
+    required double extent,
+    required double unfoldingExtent,
+    required int count,
+  }) {
+    final columns = widget.columns;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: _headerInset),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 8,
+          mainAxisExtent: extent,
         ),
-        SizeTransition(
-          sizeFactor: _unfold,
-          alignment: Alignment.topCenter,
-          child: Column(
-            children: [
-              for (var index = 0; index < count; index++)
-                UnfoldEntryTransition(
-                  animation: _unfold,
-                  index: index,
-                  visibleCount: visible,
-                  child: SizedBox(
-                    height: extent,
-                    child: _buildRow(context, pages, index),
-                  ),
-                ),
-              if (count == rowCount) const SizedBox(height: _lastRowGrowth),
-            ],
-          ),
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            final row = index ~/ columns;
+            final proxy = pages.at(index);
+            return UnfoldRow(
+              key: proxy == null ? null : ProxyKey(proxy.name, index),
+              motion: _controller,
+              buildAfter: row < count
+                  ? max(0.0, 1 - (row + 1) * extent / unfoldingExtent)
+                  : min(0.6 + 0.1 * (row - count), 0.95),
+              builder: (context) => proxy == null
+                  ? _buildCell(
+                      context,
+                      NodePagePlaceholder(pages: pages, index: index),
+                    )
+                  : _buildCard(proxy),
+            );
+          },
+          childCount: nodeCount,
+          addAutomaticKeepAlives: false,
+          findChildIndexCallback: proxyIndexFinder(pages),
         ),
-      ],
+      ),
     );
   }
 
@@ -469,41 +453,42 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
             )),
           );
     final columns = widget.columns;
-    final rowCount = pages == null
-        ? 0
-        : (_nodeCountOf(pages) + columns - 1) ~/ columns;
+    final nodeCount = pages == null ? 0 : _nodeCountOf(pages);
+    final rowCount = (nodeCount + columns - 1) ~/ columns;
     final extent = getRowExtent(widget.cardType);
     Widget? rows;
     if (pages != null && rowCount > 0) {
-      final decoration = ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
-        shape: AppShape.vertical(
-          top: AppCorner.none,
-          bottom: AppCorner.xl.ap(context),
+      final visible = min(
+        rowCount.toDouble(),
+        MediaQuery.sizeOf(context).height / extent,
+      );
+      final count = min(rowCount, visible.floor() + 1);
+      final unfoldingExtent =
+          count * extent + (count == rowCount ? _lastRowGrowth : 0);
+      rows = UnfoldSliver(
+        motion: _controller,
+        unfoldingExtent: unfoldingExtent,
+        reach: AppCorner.xl.ap(context),
+        decoration: ShapeDecoration(
+          color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+          shape: AppShape.vertical(
+            top: AppCorner.none,
+            bottom: AppCorner.xl.ap(context),
+          ),
+        ),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            _buildRows(
+              pages,
+              nodeCount: nodeCount,
+              extent: extent,
+              unfoldingExtent: unfoldingExtent,
+              count: count,
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: _lastRowGrowth)),
+          ],
         ),
       );
-      rows = unfolded
-          ? DecoratedSliver(
-              decoration: decoration,
-              sliver: SliverMainAxisGroup(
-                slivers: [
-                  SliverFixedExtentList(
-                    itemExtent: extent,
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => _buildRow(context, pages, index),
-                      childCount: rowCount,
-                      addAutomaticKeepAlives: false,
-                    ),
-                  ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: _lastRowGrowth),
-                  ),
-                ],
-              ),
-            )
-          : SliverToBoxAdapter(
-              child: _buildUnfoldingRows(pages, rowCount, extent, decoration),
-            );
     }
     Widget buildHeader({double floating = 0, double lift = 0}) => SizedBox(
       height: listHeaderHeight,
@@ -515,6 +500,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         key: ValueKey(groupName),
         isExpand: isExpand,
         unfolded: unfolded,
+        unfold: _controller,
         group: widget.group,
         onChange: widget.onChange,
       ),
@@ -525,6 +511,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         slivers: [
           _buildPinnedHeader(
             isExpand: isExpand,
+            coversRows: pages != null,
             rowsExtent: isExpand && unfolded
                 ? _rowsExtent(rowCount, extent)
                 : 0.0,
@@ -544,6 +531,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
   /// out on every pass, so one beyond the cache area builds nothing.
   Widget _buildPinnedHeader({
     required bool isExpand,
+    required bool coversRows,
     required double rowsExtent,
     required double groupExtent,
     required Widget Function({double floating, double lift}) buildHeader,
@@ -584,13 +572,14 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned(
-                  top: -cover,
-                  left: 0,
-                  right: 0,
-                  height: cover + listHeaderHeight / 2,
-                  child: ColoredBox(color: pageColor),
-                ),
+                if (coversRows)
+                  Positioned(
+                    top: -cover,
+                    left: 0,
+                    right: 0,
+                    height: cover + listHeaderHeight / 2,
+                    child: ColoredBox(color: pageColor),
+                  ),
                 buildHeader(floating: floating, lift: lift),
               ],
             ),
@@ -620,6 +609,9 @@ class ListHeader extends ConsumerWidget {
   /// The shadow that lifts the header off the rows under it.
   final double lift;
 
+  /// Turns the chevron with the rows; without it the chevron rests.
+  final Animation<double>? unfold;
+
   const ListHeader({
     super.key,
     this.enterAnimated = true,
@@ -630,6 +622,7 @@ class ListHeader extends ConsumerWidget {
     required this.onScrollToSelected,
     required this.isExpand,
     required this.unfolded,
+    this.unfold,
   });
 
   @override
@@ -651,6 +644,7 @@ class ListHeader extends ConsumerWidget {
       enterAnimated: enterAnimated,
       key: key,
       radius: radius - _headerButtonInset,
+      fill: const Color(0x00000000),
       child: Padding(
         padding: const EdgeInsets.all(_headerInset - _headerButtonInset),
         child: Row(
@@ -667,6 +661,11 @@ class ListHeader extends ConsumerWidget {
             const SizedBox(width: 8),
             _GroupActions(
               isExpand: isExpand,
+              unfold:
+                  unfold ??
+                  (isExpand
+                      ? kAlwaysCompleteAnimation
+                      : kAlwaysDismissedAnimation),
               isDelayTesting: isDelayTesting,
               groupType: group.type.name,
               onScrollToSelected: () {
@@ -864,6 +863,7 @@ class _SelectedProxyName extends ConsumerWidget {
 class _GroupActions extends StatelessWidget {
   const _GroupActions({
     required this.isExpand,
+    required this.unfold,
     required this.isDelayTesting,
     required this.groupType,
     required this.onScrollToSelected,
@@ -872,6 +872,7 @@ class _GroupActions extends StatelessWidget {
   });
 
   final bool isExpand;
+  final Animation<double> unfold;
   final bool isDelayTesting;
   final String groupType;
   final VoidCallback onScrollToSelected;
@@ -917,7 +918,10 @@ class _GroupActions extends StatelessWidget {
                   ? context.appLocalizations.collapseList
                   : context.appLocalizations.expandList,
               onPressed: onToggle,
-              icon: ExpandIcon(expand: isExpand),
+              icon: RotationTransition(
+                turns: unfold.drive(UnfoldMotion.chevronTurns),
+                child: const GlyphIcon(Glyphs.caretDown, fill: 1),
+              ),
             ),
           ),
         ],

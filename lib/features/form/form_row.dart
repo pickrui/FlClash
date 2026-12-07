@@ -127,7 +127,7 @@ class FormRow extends StatelessWidget {
                     ),
                     child: Container(
                       alignment: Alignment.centerRight,
-                      height: MeasureScope.of(context).listRowHeight,
+                      height: MeasureScope.of(context).listRowHeight(),
                       child: DefaultTextStyle.merge(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

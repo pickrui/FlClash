@@ -32,7 +32,7 @@ void main() {
               child: Builder(
                 builder: (context) {
                   current = Theme.of(context);
-                  measured = MeasureScope.of(context).listTitleHeight;
+                  measured = MeasureScope.of(context).listTitleHeight();
                   return Text(
                     'Shared theme',
                     style: AppTextStyle.body.of(context),
