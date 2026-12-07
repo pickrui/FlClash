@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/main.dart' show initFailureApp;
 import 'package:flutter/services.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/pages/error.dart';
@@ -120,5 +121,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('启动失败'), findsOneWidget);
     expect(find.text('Bad state: early startup failure'), findsOneWidget);
+  });
+
+  test('a startup failure is logged with its stack trace', () {
+    final printed = <String>[];
+    final original = debugPrint;
+    debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
+    addTearDown(() => debugPrint = original);
+    final error = StateError('boot failed');
+    final stack = StackTrace.fromString(
+      '#0 boot (package:fl_clash/main.dart:1)',
+    );
+
+    final app = initFailureApp(error, stack);
+
+    expect(app, isA<InitErrorApp>().having((app) => app.error, 'error', error));
+    expect(printed, [
+      allOf(
+        startsWith('[APP] Startup failed: $error'),
+        contains('package:fl_clash/main.dart:1'),
+      ),
+    ]);
   });
 }

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ffi' show Abi;
 
 import 'package:fl_clash/common/preferences_store.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/common/render_binding.dart';
 import 'package:fl_clash/pages/error.dart';
@@ -26,7 +27,7 @@ import 'package:fl_clash/views/cloud/node_filter_page.dart';
 import 'package:fl_clash/views/cloud/store_page.dart';
 import 'package:fl_clash/views/tailscale/tailscale.dart';
 import 'package:fl_clash/views/tools.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kReleaseMode, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/app.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,16 +106,20 @@ Future<void> main(List<String> arguments) async {
   } catch (e, s) {
     startupDiagnostics.record('aborted error=${errorLabel(e)}');
     render?.resume();
-    runApp(
-      InitErrorApp(
-        error: e,
-        stack: s,
-        diagnostics: startupDiagnostics.text,
-        onExit: () async => exit(0),
-      ),
-    );
+    runApp(initFailureApp(e, s));
     await window?.showInitFailure(onExit: () => exit(0));
   }
+}
+
+@visibleForTesting
+Widget initFailureApp(Object error, StackTrace stack) {
+  commonPrint.log('Startup failed: $error\n$stack', logLevel: LogLevel.error);
+  return InitErrorApp(
+    error: error,
+    stack: stack,
+    diagnostics: startupDiagnostics.text,
+    onExit: () async => exit(0),
+  );
 }
 
 Future<Map<String, Object?>?> _loadStartupConfig() async {
