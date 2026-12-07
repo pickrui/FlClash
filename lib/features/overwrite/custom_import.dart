@@ -408,10 +408,7 @@ class _Importer {
         continue;
       }
       rule = renamedRuleSetReferences(rule, renamedRuleSets);
-      if (renamedProxies[ruleTarget(rule)] case final target?) {
-        rule = renameRuleTarget(rule, ruleTarget(rule)!, target);
-      }
-      rules.add(rule);
+      rules.add(renameRuleOutbounds(rule, renamedProxies));
     }
     final overrides = _importOverrides(
       document,

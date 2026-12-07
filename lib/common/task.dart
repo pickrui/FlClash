@@ -310,12 +310,6 @@ void _migrateLegacyProviderFile({
   } on FileSystemException catch (_) {}
 }
 
-String _renameCustomProxyRule(String rule, Map<String, String> aliases) {
-  final target = ruleTarget(rule);
-  final next = aliases[target];
-  return next == null ? rule : renameRuleTarget(rule, target!, next);
-}
-
 /// The form a node took when its name was already held by a different node.
 bool isProxyNameCopy(String name, String copy) =>
     copy.startsWith('$name (') && copy.endsWith(')');
@@ -368,7 +362,7 @@ Map<String, dynamic> applyCustomProxyAliases(
   if (source['rules'] case final List rules) {
     result['rules'] = [
       for (final rule in rules)
-        if (rule is String) _renameCustomProxyRule(rule, aliases) else rule,
+        if (rule is String) renameRuleOutbounds(rule, aliases) else rule,
     ];
   }
   if (source['sub-rules'] case final Map subRules) {
@@ -377,10 +371,7 @@ Map<String, dynamic> applyCustomProxyAliases(
         entry.key: switch (entry.value) {
           final List rules => [
             for (final rule in rules)
-              if (rule is String)
-                _renameCustomProxyRule(rule, aliases)
-              else
-                rule,
+              if (rule is String) renameRuleOutbounds(rule, aliases) else rule,
           ],
           _ => entry.value,
         },
@@ -531,7 +522,7 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
         rule
       else
         rule.copyWith(
-          value: _renameCustomProxyRule(
+          value: renameRuleOutbounds(
             rule.value,
             data.globalRuleIds.contains(rule.id)
                 ? globalRuleAliases

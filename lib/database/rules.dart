@@ -36,6 +36,12 @@ class Rules extends Table {
 class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
   RulesDao(super.attachedDatabase);
 
+  /// A TAILNET rule also names the node it finds its routes by; the parse that
+  /// stores a rule keeps that node as the rule's content.
+  Expression<bool> _names($RulesTable rule, Iterable<String> names) =>
+      rule.ruleTarget.isIn(names) |
+      (rule.value.like('TAILNET,%') & rule.content.isIn(names));
+
   /// Null when no stored rule routes to [target]; a global rule, listed
   /// first, has no profile.
   Future<({int? profileId})?> findRuleTarget(String target) async {
@@ -47,7 +53,7 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
             ),
           ])
           ..addColumns([profileRuleLinks.profileId])
-          ..where(rules.ruleTarget.equals(target) & rules.customExit.not())
+          ..where(_names(rules, [target]) & rules.customExit.not())
           ..orderBy([OrderingTerm.asc(profileRuleLinks.profileId)])
           ..limit(1);
     final row = await query.getSingleOrNull();
@@ -60,7 +66,7 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     final applied = await allAddedRules(profileId).get();
     return {
       for (final rule in applied)
-        if (!rule.customExit) ?ruleTarget(rule.value),
+        if (!rule.customExit) ...ruleOutbounds(rule.value),
     };
   }
 
@@ -93,9 +99,9 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     await _rewriteTargets(
       names,
       (rule) =>
-          rule.ruleTarget.isIn(names.keys) &
+          _names(rule, names.keys) &
           rule.id.isNotInQuery(owned) &
-          (rule.ruleTarget.isNotIn(keptNames) | rule.id.isNotInQuery(global)),
+          (_names(rule, keptNames).not() | rule.id.isNotInQuery(global)),
     );
   }
 
@@ -112,7 +118,7 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
       );
     await _rewriteTargets(
       names,
-      (rule) => rule.ruleTarget.isIn(names.keys) & rule.id.isInQuery(owned),
+      (rule) => _names(rule, names.keys) & rule.id.isInQuery(owned),
     );
   }
 
@@ -123,12 +129,14 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     final query = select(rules)
       ..where((rule) => filter(rule) & rule.customExit.not());
     for (final row in await query.get()) {
-      final next = names[row.ruleTarget];
-      if (next == null) continue;
+      final value = renameRuleOutbounds(row.value, names);
+      if (value == row.value) continue;
+      final parsed = ParsedRule.parseString(value);
       await (update(rules)..whereSamePrimaryKey(row)).write(
         RulesCompanion(
-          value: Value(renameRuleTarget(row.value, row.ruleTarget!, next)),
-          ruleTarget: Value(next),
+          value: Value(value),
+          content: Value(parsed.content),
+          ruleTarget: Value(parsed.ruleTarget),
         ),
       );
     }

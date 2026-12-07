@@ -110,6 +110,11 @@ void main() {
       const Rule(id: 2, value: 'IP-CIDR,192.168.30.0/24,Home,no-resolve'),
     );
     expect(await database.rulesDao.findRuleTarget('Home'), (profileId: null));
+    await database.rulesDao.putProfileAddedRule(
+      1,
+      const Rule(id: 3, value: 'TAILNET,Tail,DIRECT'),
+    );
+    expect(await database.rulesDao.findRuleTarget('Tail'), (profileId: 1));
   });
 
   test('added rules follow profile then global UI order', () async {

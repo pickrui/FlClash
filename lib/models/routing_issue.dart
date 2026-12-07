@@ -166,7 +166,6 @@ RoutingIssues inspectCustomRouting(
     final subRules = keys('sub-rules');
     for (final rule in profile.customRules) {
       final parts = rule.value.split(',').map((part) => part.trim()).toList();
-      final target = ruleTarget(rule.value);
       final issues = <RoutingIssue>[
         if (parts.first == 'RULE-SET' &&
             parts.length >= 3 &&
@@ -176,8 +175,9 @@ RoutingIssues inspectCustomRouting(
             parts.length >= 3 &&
             !subRules.contains(parts.last))
           RoutingIssue(RoutingIssueKind.missingSubRule, [parts.last]),
-        if (target != null && !targets.contains(target))
-          RoutingIssue(RoutingIssueKind.missingTarget, [target]),
+        for (final target in ruleOutbounds(rule.value))
+          if (!targets.contains(target))
+            RoutingIssue(RoutingIssueKind.missingTarget, [target]),
       ];
       if (issues.isNotEmpty) ruleIssues[rule.id] = issues;
     }

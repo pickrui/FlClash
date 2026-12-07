@@ -104,6 +104,9 @@ void main() {
       const rule = Rule(id: 90, value: 'DOMAIN,example.test,Home');
       await db.rulesDao.putGlobalRule(rule);
       await db.rulesDao.putDisabledLink(2, rule.id);
+      await db.rulesDao.putGlobalRule(
+        const Rule(id: 91, value: 'TAILNET,Home,DIRECT'),
+      );
 
       await db.rulesDao.renameRuleTargets(
         {'Home': 'Away'},
@@ -111,8 +114,8 @@ void main() {
       );
 
       expect(
-        (await db.rulesDao.allGlobalAddedRules().get()).single.value,
-        'DOMAIN,example.test,Away',
+        (await db.rulesDao.allGlobalAddedRules().get()).map((r) => r.value),
+        unorderedEquals(['DOMAIN,example.test,Away', 'TAILNET,Away,DIRECT']),
       );
     },
   );

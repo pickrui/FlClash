@@ -429,6 +429,23 @@ void main() {
     );
   });
 
+  test('a TAILNET rule holds its node as well as its target', () {
+    expect(
+      renameRuleTarget('TAILNET, TS ,TS', 'TS', 'New'),
+      'TAILNET, New ,New',
+    );
+    expect(
+      renameRuleOutbounds('TAILNET,A,B', {'A': 'B', 'B': 'C'}),
+      'TAILNET,B,C',
+    );
+    expect(
+      findRawOutboundReference({
+        'rules': ['TAILNET,TS,DIRECT'],
+      }, 'TS'),
+      'rules[0]',
+    );
+  });
+
   test('reads the outbound of every rule type the Core parses', () {
     Set<String> typesIn(String path) => {
       for (final line in RegExp(
@@ -442,8 +459,8 @@ void main() {
     final commaPayload = typesIn('core/Clash.Meta/rules/common/base.go');
     expect(types, containsAll(['DOMAIN', 'AND', 'RULE-SET']));
     expect(commaPayload, containsAll(['AND', 'DOMAIN-REGEX']));
-    // A SUB-RULE names a rule set; TAILNET's payload is an outbound as well.
-    for (final type in types.difference({'SUB-RULE', 'MATCH', 'TAILNET'})) {
+    // A SUB-RULE names a rule set, and MATCH has no payload.
+    for (final type in types.difference({'SUB-RULE', 'MATCH'})) {
       final rule = commaPayload.contains(type)
           ? '$type,a,b,Target'
           : '$type,payload,Target,no-resolve';
