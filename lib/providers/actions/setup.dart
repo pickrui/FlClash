@@ -261,15 +261,24 @@ extension SetupControllerExt on AppController {
     bool isStart, {
     bool isInit = false,
     bool resume = false,
+  }) {
+    final task = _updateStatus(isStart, isInit: isInit, resume: resume);
+    if (isInit || _initialRun.isRequested && !_ref.read(initProvider)) {
+      _initialRun.track(task);
+    }
+    return task;
+  }
+
+  Future<void> _updateStatus(
+    bool isStart, {
+    required bool isInit,
+    required bool resume,
   }) async {
     _resumeRunOnCoreRestart = false;
     if (isStart) {
       final generation = _startIntentGeneration;
-      if (isInit) {
-        globalState.needInitStatus = false;
-      } else if (!_ref.read(initProvider)) {
-        return;
-      } else {
+      if (!isInit) {
+        if (!_ref.read(initProvider)) return;
         startupRecovery.resumeAutomaticSetup();
       }
       final conflictProbe = _probeProxyConflicts();

@@ -332,6 +332,28 @@ void main() {
     expect(stages.last, BootStage.failed);
   });
 
+  test('bootstrap readiness waits for runs asked for before it finished, '
+      'not the service state', () async {
+    final initialRun = InitialRun();
+    final start = Completer<void>();
+    final stop = Completer<void>();
+    var restored = false;
+    var ready = false;
+    initialRun.track(start.future);
+    final settling = initialRun
+        .settle(() async => restored = true)
+        .then((_) => ready = true);
+    await pumpEventQueue();
+    initialRun.track(stop.future);
+    start.complete();
+    await pumpEventQueue();
+    expect(ready, isFalse);
+
+    stop.completeError(StateError('stop failed'));
+    await settling;
+    expect(restored, isFalse);
+  });
+
   test('interactive core readiness recovers only when needed', () async {
     var recoveryCalls = 0;
 

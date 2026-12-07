@@ -153,6 +153,27 @@ Future<void> runBootAttempt(
   }
 }
 
+/// A run asked for during bootstrap decides the state, not the service.
+@visibleForTesting
+class InitialRun {
+  Future<void>? _run;
+
+  bool get isRequested => _run != null;
+
+  void track(Future<void> transition) {
+    _run = transition.then<void>((_) {}, onError: (Object _) {});
+  }
+
+  Future<void> settle(Future<void> Function() restore) async {
+    if (_run == null) await restore();
+    Future<void>? joined;
+    while (!identical(joined, _run)) {
+      joined = _run;
+      await joined;
+    }
+  }
+}
+
 extension InitControllerExt on AppController {
   Future<void> _init() async {
     FlutterError.onError = (details) {
@@ -266,17 +287,18 @@ extension InitControllerExt on AppController {
     await handleExit();
   }
 
-  Future<void> _initStatus() async {
-    if (!globalState.needInitStatus) {
-      commonPrint.log('init status cancel');
-      return;
-    }
+  Future<void> _initStatus() {
+    if (_initialRun.isRequested) commonPrint.log('init status cancel');
+    return _initialRun.settle(_restoreStatus);
+  }
+
+  Future<void> _restoreStatus() async {
     commonPrint.log('init status');
     if (system.isAndroid) {
       await globalState.updateStartTime();
+      if (_initialRun.isRequested) return;
     }
     if (startupRecovery.automaticSetupPaused) {
-      globalState.needInitStatus = false;
       if (globalState.isStart) {
         await globalState.startUpdateTasks([updateRunTime, updateTraffic]);
       }
