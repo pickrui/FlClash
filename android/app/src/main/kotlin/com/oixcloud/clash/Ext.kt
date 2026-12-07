@@ -24,9 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
-
-private const val ICON_TTL_DAYS = 1L
+import java.io.IOException
 
 val Application.sharedState: SharedState
     get() {
@@ -55,18 +53,26 @@ fun Application.showToast(text: String?) {
 
 }
 
+private val packageIconDir by lazy {
+    val cacheDir = GlobalState.application.cacheDir
+    val flatIconsOfEarlierReleases = File(cacheDir, "icons")
+    flatIconsOfEarlierReleases.deleteRecursively()
+    File(cacheDir, "package_icons")
+}
+
 suspend fun PackageManager.getPackageIconPath(packageName: String): String =
     withContext(Dispatchers.IO) {
-        val cacheDir = GlobalState.application.cacheDir
-        val iconDir = File(cacheDir, "icons").apply { mkdirs() }
+        val iconDir = packageIconDir.apply { mkdirs() }
         return@withContext try {
             val pkgInfo = getPackageInfo(packageName, 0)
             val lastUpdateTime = pkgInfo.lastUpdateTime
-            val iconFile = File(iconDir, "${packageName}_${lastUpdateTime}.webp")
-            if (iconFile.exists() && !isExpired(iconFile)) {
+            val packageDir = File(iconDir, packageName)
+            val iconFile = File(packageDir, "$lastUpdateTime.webp")
+            if (iconFile.exists()) {
                 return@withContext iconFile.absolutePath
             }
-            iconDir.listFiles { f -> f.name.startsWith("${packageName}_") }?.forEach(File::delete)
+            packageDir.deleteRecursively()
+            packageDir.mkdirs()
 
             val icon = getApplicationIcon(packageName)
             saveDrawableToFile(icon, iconFile)
@@ -84,6 +90,8 @@ private suspend fun saveDrawableToFile(drawable: Drawable, file: File) {
     val bitmap = withContext(Dispatchers.Default) {
         drawable.toBitmap(width = 128, height = 128)
     }
+    // Callers trust any file that exists, so only a complete one may take its name.
+    val partial = File.createTempFile(file.name, ".tmp", file.parentFile)
     try {
         val format = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
@@ -94,18 +102,16 @@ private suspend fun saveDrawableToFile(drawable: Drawable, file: File) {
                 Bitmap.CompressFormat.WEBP
             }
         }
-        FileOutputStream(file).use { fos ->
+        val written = FileOutputStream(partial).use { fos ->
             bitmap.compress(format, 90, fos)
         }
+        if (!written || !partial.renameTo(file)) {
+            throw IOException("could not write ${file.name}")
+        }
     } finally {
+        partial.delete()
         if (!bitmap.isRecycled) bitmap.recycle()
     }
-}
-
-private fun isExpired(file: File): Boolean {
-    val now = System.currentTimeMillis()
-    val age = now - file.lastModified()
-    return age > TimeUnit.DAYS.toMillis(ICON_TTL_DAYS)
 }
 
 inline fun <reified T : FlutterPlugin> FlutterEngine.plugin(): T? {
