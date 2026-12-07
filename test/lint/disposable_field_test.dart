@@ -28,6 +28,8 @@ const _allowed = {
   'lib/plugins/app.dart#_iconChanges',
   'lib/plugins/battery.dart#_changes',
   'lib/plugins/app.dart#floatingKeyboard',
+  // The desktop window singleton tracks whether it is shown for the whole run.
+  'lib/common/window.dart#_shown',
 };
 
 final _declaration = RegExp(

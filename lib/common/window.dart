@@ -33,6 +33,9 @@ class Window implements WindowPort {
       );
 
   WindowProps? _pendingInitialPosition;
+  final _shown = ValueNotifier(false);
+  var _visible = false;
+  var _screensSeen = true;
 
   Window._internal();
 
@@ -260,6 +263,14 @@ class Window implements WindowPort {
     await attempt('focus', desktopWindow.focus);
   }
 
+  ValueListenable<bool> get shown => _shown;
+
+  void updateVisibility({bool? visible, bool? screensSeen}) {
+    _visible = visible ?? _visible;
+    _screensSeen = screensSeen ?? _screensSeen;
+    globalState.setUpdateVisibility(windowVisible: _visible && _screensSeen);
+  }
+
   @override
   Future<void> show() => _visibility.show();
 
@@ -272,7 +283,10 @@ class Window implements WindowPort {
   Future<void> _showWindow() async {
     await desktopWindow.ensureInitialized().timeout(const Duration(seconds: 3));
     render?.resume();
-    await desktopWindow.show().timeout(const Duration(seconds: 3));
+    await _turn(
+      true,
+      () => desktopWindow.show().timeout(const Duration(seconds: 3)),
+    );
     final initialPosition = _pendingInitialPosition;
     if (initialPosition != null) {
       await _windowPosition(initialPosition)
@@ -280,13 +294,28 @@ class Window implements WindowPort {
       _pendingInitialPosition = null;
     }
     await desktopWindow.focus().timeout(const Duration(seconds: 3));
-    globalState.setUpdateVisibility(windowVisible: true);
+    updateVisibility(visible: true);
   }
 
   Future<void> _hideWindow() async {
-    await desktopWindow.hide().timeout(const Duration(seconds: 3));
+    await _turn(
+      false,
+      () => desktopWindow.hide().timeout(const Duration(seconds: 3)),
+    );
     render?.pause();
-    globalState.setUpdateVisibility(windowVisible: false);
+    updateVisibility(visible: false);
+  }
+
+  /// Moves [shown] ahead of the platform, so focus leaves before the window.
+  Future<void> _turn(bool shown, Future<void> Function() platform) async {
+    final was = _shown.value;
+    _shown.value = shown;
+    try {
+      await platform();
+    } catch (_) {
+      _shown.value = was;
+      rethrow;
+    }
   }
 
   Future<bool> _isWindowVisible() async {

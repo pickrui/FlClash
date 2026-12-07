@@ -10,7 +10,6 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/config.dart';
-import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -99,8 +98,18 @@ class _WindowManagerState extends ConsumerState<WindowManager>
   @override
   void onWindowFocus() {
     super.onWindowFocus();
-    globalState.setUpdateVisibility(windowVisible: true);
+    window?.updateVisibility(visible: true);
     render?.resume();
+  }
+
+  @override
+  void onWindowScreensUnseen() {
+    window?.updateVisibility(screensSeen: false);
+  }
+
+  @override
+  void onWindowScreensSeen() {
+    window?.updateVisibility(screensSeen: true);
   }
 
   /// Another launch, or a Dock reopen, asked for the window; showing it from
@@ -194,14 +203,14 @@ class _WindowManagerState extends ConsumerState<WindowManager>
   void onWindowMinimize() {
     _invalidateWindowGeometryCapture();
     ref.read(storeActionProvider.notifier).savePreferencesDebounce();
-    globalState.setUpdateVisibility(windowVisible: false);
+    window?.updateVisibility(visible: false);
     render?.pause();
     super.onWindowMinimize();
   }
 
   @override
   void onWindowRestore() {
-    globalState.setUpdateVisibility(windowVisible: true);
+    window?.updateVisibility(visible: true);
     render?.resume();
     super.onWindowRestore();
     _scheduleWindowGeometryCapture();
@@ -217,6 +226,86 @@ class _WindowManagerState extends ConsumerState<WindowManager>
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// On Windows the engine's SetFocus activates even a hidden window, taking the
+/// foreground and dropping a full-screen game in front out of full screen.
+class HiddenWindowFocusGuard extends StatefulWidget {
+  final ValueListenable<bool> shown;
+  final Widget child;
+
+  const HiddenWindowFocusGuard({
+    super.key,
+    required this.shown,
+    required this.child,
+  });
+
+  @override
+  State<HiddenWindowFocusGuard> createState() => _HiddenWindowFocusGuardState();
+}
+
+class _HiddenWindowFocusGuardState extends State<HiddenWindowFocusGuard> {
+  final _node = FocusNode(
+    debugLabel: 'HiddenWindowFocusGuard',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  FocusNode? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.shown.addListener(_onShownChanged);
+  }
+
+  @override
+  void didUpdateWidget(HiddenWindowFocusGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shown != widget.shown) {
+      oldWidget.shown.removeListener(_onShownChanged);
+      widget.shown.addListener(_onShownChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.shown.removeListener(_onShownChanged);
+    _node.dispose();
+    super.dispose();
+  }
+
+  void _onShownChanged() {
+    if (!widget.shown.value) {
+      _held = _node.hasFocus ? FocusManager.instance.primaryFocus : null;
+    } else {
+      // The framework's restore on resume can precede the frame lifting the
+      // exclusion and be refused.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restore());
+    }
+    setState(() {});
+  }
+
+  void _restore() {
+    final held = _held;
+    _held = null;
+    if (!mounted || !widget.shown.value || held == null) {
+      return;
+    }
+    if (held.context != null) {
+      held.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.shown.value;
+    return Focus(
+      focusNode: _node,
+      descendantsAreFocusable: shown,
+      descendantsAreTraversable: shown,
+      child: widget.child,
+    );
+  }
 }
 
 class WindowHeaderContainer extends StatelessWidget {

@@ -156,6 +156,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('shown follows the last show or hide the platform accepted', (
+    tester,
+  ) async {
+    final refused = <String>{};
+    fakeWindow.responder = (call) {
+      if (refused.contains(call.method)) {
+        throw StateError('${call.method} refused');
+      }
+      return null;
+    };
+    final window = Window.test();
+
+    await window.show();
+    expect(window.shown.value, isTrue);
+
+    refused.add('hide');
+    await expectLater(window.hide(), throwsStateError);
+    expect(window.shown.value, isTrue);
+
+    refused.clear();
+    await window.hide();
+    expect(window.shown.value, isFalse);
+
+    refused.add('show');
+    await expectLater(window.show(), throwsStateError);
+    expect(window.shown.value, isFalse);
+
+    refused
+      ..clear()
+      ..add('focus');
+    await expectLater(window.show(), throwsStateError);
+    expect(window.shown.value, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   test('close asks the platform to close the window', () async {
     await Window().close();
 

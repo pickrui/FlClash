@@ -347,6 +347,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('dark screens count a shown window out of sight until they '
+      'light up', (tester) async {
+    final listener = await pumpWindowManager(tester);
+    globalState.setUpdateVisibility(appVisible: true, trayTraffic: false);
+    listener.onWindowFocus();
+    expect(globalState.isUiVisible, isTrue);
+
+    fakeWindow.emit(WindowEvent.screensUnseen);
+    expect(globalState.isUiVisible, isFalse);
+    listener.onWindowFocus();
+    expect(globalState.isUiVisible, isFalse);
+    fakeWindow.emit(WindowEvent.screensSeen);
+    expect(globalState.isUiVisible, isTrue);
+
+    listener.onWindowMinimize();
+    fakeWindow
+      ..emit(WindowEvent.screensUnseen)
+      ..emit(WindowEvent.screensSeen);
+    expect(globalState.isUiVisible, isFalse);
+    listener.onWindowRestore();
+    await settleWindowGeometry(tester);
+    expect(globalState.isUiVisible, isTrue);
+  });
+
   testWidgets('an activate request shows the window through the port', (
     tester,
   ) async {
@@ -449,6 +473,44 @@ void main() {
       container.read(windowSettingProvider),
       const WindowProps(width: 1200, height: 900, left: 80, top: 64),
     );
+  });
+
+  testWidgets('a hidden window keeps focus out of the app and gives back '
+      'what it held once shown again', (tester) async {
+    final shown = ValueNotifier(false);
+    addTearDown(shown.dispose);
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    final other = FocusNode();
+    addTearDown(other.dispose);
+    await tester.pumpWidget(
+      HiddenWindowFocusGuard(
+        shown: shown,
+        child: Column(
+          children: [
+            Focus(focusNode: other, child: const SizedBox()),
+            Focus(focusNode: node, child: const SizedBox()),
+          ],
+        ),
+      ),
+    );
+
+    node.requestFocus();
+    await tester.pump();
+    expect(node.hasFocus, isFalse);
+
+    shown.value = true;
+    await tester.pump();
+    node.requestFocus();
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
+
+    shown.value = false;
+    await tester.pump();
+    expect(node.hasFocus, isFalse);
+    shown.value = true;
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
   });
 
   group('WindowHeaderContainer', () {

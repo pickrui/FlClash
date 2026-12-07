@@ -197,7 +197,7 @@ class ApplicationState extends ConsumerState<Application> {
           appSettingProvider.select((state) => state.locale),
         );
         final themeProps = ref.watch(themeSettingProvider);
-        return PrismApp(
+        final prismApp = PrismApp(
           debugShowCheckedModeBanner: false,
           navigatorKey: globalState.navigatorKey,
           localizationsDelegates: const [
@@ -245,6 +245,10 @@ class ApplicationState extends ConsumerState<Application> {
             builder: (_) => KeyboardInsetHold(child: child!),
           ),
         );
+        final appWindow = window;
+        return appWindow == null
+            ? prismApp
+            : HiddenWindowFocusGuard(shown: appWindow.shown, child: prismApp);
       },
       child: const HomePage(),
     );
