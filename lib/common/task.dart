@@ -407,8 +407,7 @@ Map<String, dynamic> applyCustomProxyAliases(
     if (row.containsKey('dialer-proxy'))
       'dialer-proxy': target(row['dialer-proxy']),
   };
-  // The same fields findRawOutboundReference reads; `proxy` carries a
-  // provider's own downloads.
+  // Mirrors findRawOutboundReference; `proxy` carries a provider's downloads.
   for (final key in ['proxy-providers', 'rule-providers']) {
     if (source[key] case final Map providers) {
       result[key] = {

@@ -152,7 +152,7 @@ void main() {
           .emptyFallback,
       'Renamed',
     );
-    for (final key in ['empty-fallback', 'dialer-proxy', 'default-selected']) {
+    for (final key in ['empty-fallback', 'dialer-proxy']) {
       expect(
         findRawOutboundReference({
           'proxy-groups': [
@@ -162,6 +162,14 @@ void main() {
         'proxy-groups[0].$key',
       );
     }
+    expect(
+      findRawOutboundReference({
+        'proxy-groups': [
+          {'name': 'Group', 'default-selected': 'Node'},
+        ],
+      }, 'Node'),
+      isNull,
+    );
   });
 
   test(
@@ -422,20 +430,24 @@ void main() {
   });
 
   test('reads the outbound of every rule type the Core parses', () {
-    final parser = File('core/Clash.Meta/rules/parser.go').readAsStringSync();
-    final types = {
+    Set<String> typesIn(String path) => {
       for (final line in RegExp(
         r'^\s*case\s+(.+):',
         multiLine: true,
-      ).allMatches(parser))
+      ).allMatches(File(path).readAsStringSync()))
         for (final type in RegExp(r'"([A-Z0-9-]+)"').allMatches(line[1]!))
           type[1]!,
     };
+    final types = typesIn('core/Clash.Meta/rules/parser.go');
+    final commaPayload = typesIn('core/Clash.Meta/rules/common/base.go');
     expect(types, containsAll(['DOMAIN', 'AND', 'RULE-SET']));
-    // A SUB-RULE names a rule set, and MATCH has no payload. A TAILNET rule
-    // names an outbound in its payload too, which one target cannot move.
+    expect(commaPayload, containsAll(['AND', 'DOMAIN-REGEX']));
+    // A SUB-RULE names a rule set; TAILNET's payload is an outbound as well.
     for (final type in types.difference({'SUB-RULE', 'MATCH', 'TAILNET'})) {
-      expect(ruleTarget('$type,payload,Target'), 'Target', reason: type);
+      final rule = commaPayload.contains(type)
+          ? '$type,a,b,Target'
+          : '$type,payload,Target,no-resolve';
+      expect(ruleTarget(rule), 'Target', reason: rule);
     }
   });
 

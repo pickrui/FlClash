@@ -381,9 +381,20 @@ void main() {
       'tcp,127.0.0.1:1,a.test:1,B',
       {'address': '127.0.0.1:2', 'proxy': 'B'},
     ]);
-    // Every field findRawOutboundReference reports follows the alias.
-    expect(findRawOutboundReference(result, 'A'), isNull);
-    expect((result['listeners'] as List).single['proxy'], 'B');
+    expect(result['listeners'], [
+      {'name': 'in', 'type': 'mixed', 'port': 1, 'proxy': 'B'},
+    ]);
+    expect(result['proxy-providers'], {
+      'p': {
+        'type': 'inline',
+        'proxy': 'B',
+        'override': {'dialer-proxy': 'B'},
+        'payload': [
+          {'name': 'n', 'type': 'direct', 'dialer-proxy': 'B'},
+        ],
+      },
+    });
+    expect((result['rule-providers'] as Map)['r']['proxy'], 'B');
   });
 
   test('an alias never moves routing from a group onto a node', () async {
