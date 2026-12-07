@@ -41,32 +41,12 @@ Widget _switcher({
 }
 
 void main() {
-  testWidgets('a first load done within a route transition shows no status', (
-    tester,
-  ) async {
+  testWidgets('a first load shows its loading status at once', (tester) async {
     await tester.pumpWidget(
       _switcher(isEmpty: true, isLoading: true, loadingLabel: 'Loading'),
     );
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.byType(NullStatus), findsNothing);
-
-    await tester.pumpWidget(_switcher(isEmpty: false, loadingLabel: 'Loading'));
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(find.byType(NullStatus), findsNothing);
-    expect(find.byKey(const ValueKey('content')), findsOneWidget);
-  });
-
-  testWidgets('a first load that outlasts a route transition shows its '
-      'loading status until the content arrives', (tester) async {
-    await tester.pumpWidget(
-      _switcher(isEmpty: true, isLoading: true, loadingLabel: 'Loading'),
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('Loading'), findsNothing);
-
-    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Loading'), findsOneWidget);
+    expect(find.byType(ArrivalHold), findsNothing);
     expect(find.byKey(const ValueKey('content')), findsNothing);
 
     await tester.pumpWidget(_switcher(isEmpty: false, loadingLabel: 'Loading'));

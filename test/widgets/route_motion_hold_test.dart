@@ -105,7 +105,7 @@ void main() {
     );
     navigator.currentState!.push(route);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 30));
     expect(route.animation!.value, 0);
     final feed = tester.state<_FeedState>(find.byType(_Feed).last);
     source.value = 5;

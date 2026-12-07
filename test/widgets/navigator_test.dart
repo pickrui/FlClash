@@ -137,9 +137,8 @@ void main() {
     expect(route.animation!.value, closeTo(0.5 + 1 / 60 / 0.2, 0.01));
   });
 
-  testWidgets('the initial content holds the route until ready', (
-    tester,
-  ) async {
+  testWidgets('a first load pushes at once behind a spinner and shows its '
+      'content once the route has settled', (tester) async {
     final navigatorKey = GlobalKey<NavigatorState>();
     final loading = ValueNotifier(true);
     addTearDown(loading.dispose);
@@ -162,16 +161,18 @@ void main() {
     );
     unawaited(navigatorKey.currentState!.push(route));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(route.animation!.value, 0);
-    expect(find.text('loaded page'), findsNothing);
+    expect(find.byType(ActivityIndicator, skipOffstage: false), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(route.animation!.value, greaterThan(0));
+
     loading.value = false;
     await tester.pump();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(route.animation!.value, greaterThan(0));
-    expect(find.text('loaded page'), findsOneWidget);
+    expect(find.text('loaded page'), findsNothing);
+    expect(find.byType(ActivityIndicator), findsOneWidget);
+
     await tester.pumpAndSettle();
+    expect(find.text('loaded page'), findsOneWidget);
+    expect(find.byType(ActivityIndicator), findsNothing);
   });
 
   testWidgets('initial content cannot hold a route beyond the arrival limit', (

@@ -503,7 +503,6 @@ class _LiveFeedState extends ConsumerState<_LiveFeed>
         final connections = widget.filters.apply(state.list);
         return NullStatusSwitcher(
           isLoading: !_loaded,
-          loadingStatus: const Center(child: ActivityIndicator.page()),
           isEmpty: connections.isEmpty,
           isSearching: state.isSearching || widget.filters.isFiltering,
           nullStatus: NullStatus(

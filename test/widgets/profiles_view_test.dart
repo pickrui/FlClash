@@ -593,9 +593,8 @@ void main() {
     );
   }
 
-  testWidgets('custom profile builds groups before its arrival starts', (
-    tester,
-  ) async {
+  testWidgets('custom profile builds groups a frame after its overview '
+      'without holding its arrival', (tester) async {
     final profile = Profile.custom(label: 'Custom').copyWith(id: 9);
     await tester.pumpWidget(
       TestApp(
@@ -618,11 +617,11 @@ void main() {
     await tester.pump();
     expect(find.byType(CustomProfileView), findsOneWidget);
     expect(find.byType(CustomProxyGroupsSection), findsNothing);
-    expect(route.animation!.value, 0);
 
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(CustomProxyGroupsSection), findsOneWidget);
-    expect(route.animation!.value, 0);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(route.animation!.value, greaterThan(0));
     await tester.pumpAndSettle();
     expect(route.animation!.value, 1);
     expect(tester.takeException(), isNull);

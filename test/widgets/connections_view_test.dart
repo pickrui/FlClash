@@ -401,9 +401,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('the first connections show while the page is pushed in', (
-    tester,
-  ) async {
+  testWidgets('a pushed page shows a spinner until its route settles, then '
+      'its first connections', (tester) async {
     tester.view.physicalSize = const Size(600, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -436,6 +435,11 @@ void main() {
 
     final route = ModalRoute.of(tester.element(find.byType(RequestsView)))!;
     expect(route.animation!.isAnimating, isTrue);
+    expect(find.byType(ActivityIndicator), findsOneWidget);
+    expect(find.byType(TrackerInfoItem), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.byType(ActivityIndicator), findsNothing);
     expect(find.byType(TrackerInfoItem), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -888,6 +892,7 @@ void main() {
     tester,
   ) async {
     final stream = await pumpConnections(tester, () => buildConnections(1));
+    await tester.pumpAndSettle();
     final handler = stream.handler;
     final failed = Completer<bool>();
     when(() => handler.closeConnections()).thenAnswer((_) => failed.future);

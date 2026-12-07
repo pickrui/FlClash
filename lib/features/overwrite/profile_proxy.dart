@@ -377,14 +377,17 @@ class _CustomProxiesViewState extends State<CustomProxiesView> {
       onSearch: (query) => setState(() => _query = query),
     ),
     body: Builder(
-      builder: (context) => CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(height: context.contentTopPadding),
-          ),
-          ProfileProxiesContent(query: _query),
-          SliverToBoxAdapter(child: SizedBox(height: context.bottomInset)),
-        ],
+      builder: (context) => ArrivalCacheExtentBuilder(
+        builder: (cacheExtent) => CustomScrollView(
+          scrollCacheExtent: cacheExtent,
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(height: context.contentTopPadding),
+            ),
+            ProfileProxiesContent(query: _query),
+            SliverToBoxAdapter(child: SizedBox(height: context.bottomInset)),
+          ],
+        ),
       ),
     ),
   );

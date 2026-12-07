@@ -149,8 +149,6 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
   late final ProfileAction _profileAction;
   late final String? _initialLabel;
   late final _groups = CustomProxyGroupsSection(profileId: widget.profileId);
-  var _groupsScheduled = false;
-  var _groupsShown = false;
   var _discardOnDispose = false;
   var _importing = false;
 
@@ -408,78 +406,66 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(profileProvider(widget.profileId));
-    _showGroupsNextFrame();
-    return ArrivalHold(
-      ready: _groupsShown,
-      child: PopGuard(
-        onPop: widget.isNew ? _nameBeforeLeaving : null,
-        child: Scaffold(
-          title: profile?.realLabel ?? appLocalizations.customProfile,
-          titleMenuItems: [
-            if (profile != null) ...[
-              PopupMenuItem(
-                glyph: AppGlyphs.textShort,
-                label: appLocalizations.rename,
-                onPressed: () => showRenameProfileDialog(context, ref, profile),
-              ),
-              PopupMenuItem(
-                glyph: AppGlyphs.eye,
-                label: appLocalizations.runtimeConfig,
-                onPressed: previewRouting,
-              ),
-            ],
-          ],
-          isLoading: previewing || _importing,
-          iconActions: [
-            IconButtonData(
-              glyph: AppGlyphs.rules,
-              tooltip: appLocalizations.checkRouting,
-              isLoading: checking,
-              onPressed: checking ? null : checkAndApplyRouting,
+    return PopGuard(
+      onPop: widget.isNew ? _nameBeforeLeaving : null,
+      child: Scaffold(
+        title: profile?.realLabel ?? appLocalizations.customProfile,
+        titleMenuItems: [
+          if (profile != null) ...[
+            PopupMenuItem(
+              glyph: AppGlyphs.textShort,
+              label: appLocalizations.rename,
+              onPressed: () => showRenameProfileDialog(context, ref, profile),
+            ),
+            PopupMenuItem(
+              glyph: AppGlyphs.eye,
+              label: appLocalizations.runtimeConfig,
+              onPressed: previewRouting,
             ),
           ],
-          actions: [
-            PopupAnchor(
-              targetBuilder: (open) => FilledButton(
-                onPressed: profile == null || _importing ? null : () => open(),
-                child: Text(appLocalizations.import),
-              ),
-              popupBuilder: (_) => PopupMenu(
-                items: customImportMenuItems(appLocalizations, _import),
-              ),
-            ),
-          ],
-          body: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: context.sectionsTopPadding),
-              ),
-              const RulesRequireRuleModeHint(),
-              SliverPadding(
-                padding: context.listInsets.page(
-                  bottom: 24 + context.bottomInset,
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(child: _Overview(widget.profileId)),
-                    if (_groupsShown) _groups,
-                    const SliverToBoxAdapter(child: _Resources()),
-                  ],
-                ),
-              ),
-            ],
+        ],
+        isLoading: previewing || _importing,
+        iconActions: [
+          IconButtonData(
+            glyph: AppGlyphs.rules,
+            tooltip: appLocalizations.checkRouting,
+            isLoading: checking,
+            onPressed: checking ? null : checkAndApplyRouting,
           ),
+        ],
+        actions: [
+          PopupAnchor(
+            targetBuilder: (open) => FilledButton(
+              onPressed: profile == null || _importing ? null : () => open(),
+              child: Text(appLocalizations.import),
+            ),
+            popupBuilder: (_) => PopupMenu(
+              items: customImportMenuItems(appLocalizations, _import),
+            ),
+          ),
+        ],
+        body: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(height: context.sectionsTopPadding),
+            ),
+            const RulesRequireRuleModeHint(),
+            SliverPadding(
+              padding: context.listInsets.page(
+                bottom: 24 + context.bottomInset,
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(child: _Overview(widget.profileId)),
+                  NextFrame.sliver(child: _groups),
+                  const SliverToBoxAdapter(child: _Resources()),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
-  }
-
-  void _showGroupsNextFrame() {
-    if (_groupsScheduled) return;
-    _groupsScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _groupsShown = true);
-    });
   }
 
   @override
@@ -714,14 +700,19 @@ class _ProfileProxiesView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       title: context.appLocalizations.proxyChainCustomNodes,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(height: context.sectionsTopPadding),
-          ),
-          ProfileProxiesContent(profileId: profileId),
-          SliverToBoxAdapter(child: SizedBox(height: 24 + context.bottomInset)),
-        ],
+      body: ArrivalCacheExtentBuilder(
+        builder: (cacheExtent) => CustomScrollView(
+          scrollCacheExtent: cacheExtent,
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(height: context.sectionsTopPadding),
+            ),
+            ProfileProxiesContent(profileId: profileId),
+            SliverToBoxAdapter(
+              child: SizedBox(height: 24 + context.bottomInset),
+            ),
+          ],
+        ),
       ),
     );
   }
