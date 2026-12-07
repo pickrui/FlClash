@@ -292,6 +292,23 @@ void main() {
     },
   );
 
+  test('only the Intel macOS build renders with Skia', () {
+    final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
+    final skia = steps.indexWhere(
+      (step) => step['name'] == 'Disable Impeller on Intel macOS',
+    );
+    expect(skia, greaterThan(0));
+    expect(skia, lessThan(steps.indexWhere((step) => step['id'] == 'build')));
+    expect(
+      steps[skia]['if'],
+      "matrix.platform == 'macos' && matrix.arch == 'amd64'",
+    );
+    expect(
+      steps[skia]['run'],
+      'plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist',
+    );
+  });
+
   test('a release waits for a vulnerability scan of the Core', () {
     final steps = (jobs['go-test']['steps'] as YamlList).cast<YamlMap>();
     expect(

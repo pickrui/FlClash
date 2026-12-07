@@ -511,6 +511,12 @@ jobs:
           flutter --version
           flutter pub get
 
+      # On Intel GPUs of the first macOS Metal family the app hangs before its window
+      # shows while Metal compiles Impeller's shaders; Apple Silicon keeps Impeller.
+      - name: Disable Impeller on Intel macOS
+        if: matrix.platform == 'macos' && matrix.arch == 'amd64'
+        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+
       - name: Setup macOS Signing
         if: matrix.platform == 'macos'
         env:
