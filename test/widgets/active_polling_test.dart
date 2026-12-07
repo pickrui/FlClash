@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:fl_clash/widgets/active_polling.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -183,6 +184,29 @@ void main() {
     await mount(tester, isPageActive: false);
     await tick(tester, 3);
     expect(polls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a page made active again polls after the frame, not inside '
+      'the build that made it so', (tester) async {
+    setLifecycle(tester, AppLifecycleState.resumed);
+    final phases = <SchedulerPhase>[];
+    Widget page({required bool active}) => PageActivityScope(
+      isActive: active,
+      child: _Poller(
+        onPoll: (_) => phases.add(SchedulerBinding.instance.schedulerPhase),
+      ),
+    );
+
+    await tester.pumpWidget(page(active: true));
+    await tester.pump();
+    expect(phases, hasLength(1));
+
+    await tester.pumpWidget(page(active: false));
+    await tester.pumpWidget(page(active: true));
+    expect(phases, hasLength(2));
+    expect(phases.last, isNot(SchedulerPhase.persistentCallbacks));
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
