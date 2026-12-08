@@ -136,11 +136,12 @@ void main() {
     expect(horizontal.position.maxScrollExtent, 0);
 
     vertical.jumpTo(140 * editorLineHeight);
-    await settle(tester, 2);
+    const wide = _gutterWidth + 100 * _glyphWidth - 400;
+    // Lines are measured within a wall-clock budget per frame.
+    for (var i = 0; i < 20 && horizontal.position.maxScrollExtent < wide; i++) {
+      await settle(tester, 1);
+    }
 
-    expect(
-      horizontal.position.maxScrollExtent,
-      greaterThanOrEqualTo(_gutterWidth + 100 * _glyphWidth - 400),
-    );
+    expect(horizontal.position.maxScrollExtent, greaterThanOrEqualTo(wide));
   });
 }
