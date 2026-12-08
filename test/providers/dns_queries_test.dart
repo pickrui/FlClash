@@ -70,11 +70,11 @@ void main() {
       );
       notifier.addQuery(query);
       final previous = container.read(dnsQueriesProvider);
-      for (var i = 0; i < 510; i++) {
+      for (var i = 0; i < maxDnsQueriesLength + 10; i++) {
         notifier.addQuery(query.copyWith(domain: '$i.example.test'));
       }
       expect(previous.list, [query]);
-      expect(container.read(dnsQueriesProvider).length, 500);
+      expect(container.read(dnsQueriesProvider).length, maxDnsQueriesLength);
       expect(container.read(dnsQueriesProvider)[0].domain, '10.example.test');
       final before = container.read(dnsQueriesProvider);
       for (final private in [
