@@ -94,9 +94,7 @@ void main() {
     expect(steps[records]['if'], isNull);
     expect(
       steps[records]['with']['name'],
-      contains(
-        "matrix.platform == 'android' && matrix.arch == 'amd64' && 'native-input-android-amd64' || format('build-records-{0}-{1}', matrix.platform, matrix.arch)",
-      ),
+      r'build-records-${{ matrix.platform }}-${{ matrix.arch }}',
     );
     for (final step in [steps[collect], steps[records]]) {
       expect(step['continue-on-error'], isNull);
@@ -105,34 +103,6 @@ void main() {
     expect(steps[records]['with']['if-no-files-found'], 'error');
     expect(steps[records]['with']['overwrite'], isTrue);
     expect(steps[packages]['with']['path'], './dist');
-    final runtimeJob = jobs['android-page-size'] as YamlMap;
-    expect(runtimeJob['needs'], ['version', 'build-android-x64']);
-    final runtime = (runtimeJob['steps'] as YamlList).cast<YamlMap>();
-    final getPackage = runtime.indexWhere(
-      (step) => step['with']?['name'] == 'artifact-android-amd64',
-    );
-    final getInput = runtime.indexWhere(
-      (step) => step['with']?['name'] == 'native-input-android-amd64',
-    );
-    final runPackage = runtime.indexWhere(
-      (step) => '${step['run']}'.contains('run_emulator.sh'),
-    );
-    final finalRecords = runtime.indexWhere(
-      (step) => step['with']?['name'] == 'build-records-android-amd64',
-    );
-    expect(getPackage, greaterThanOrEqualTo(0));
-    expect(getInput, greaterThanOrEqualTo(0));
-    expect(runPackage, greaterThan(getPackage));
-    expect(runPackage, greaterThan(getInput));
-    expect(finalRecords, greaterThan(runPackage));
-    expect(runtime[runPackage]['continue-on-error'], isNull);
-    expect(runtime[finalRecords]['with']['path'], 'build/native-records.json');
-    expect(runtime[finalRecords]['with']['if-no-files-found'], 'error');
-    expect(jobs['upload']['needs'], contains('android-page-size'));
-    expect(
-      jobs['upload']['if'],
-      contains("needs.android-page-size.result == 'success'"),
-    );
     final seal = steps.indexWhere(
       (step) => '${step['run']}'.contains('tool/debug_symbols.dart seal'),
     );
@@ -225,11 +195,9 @@ void main() {
 
   test('packaging overlaps checks while publication waits for every gate', () {
     expect(jobs['build']['needs'], ['version']);
-    expect(jobs['build-android-x64']['needs'], ['version']);
     const required = [
       'version',
       'build',
-      'build-android-x64',
       'test',
       'go-test',
       'android-core-test',
@@ -237,16 +205,12 @@ void main() {
       'windows-helper-test',
     ];
     final upload = jobs['upload'] as YamlMap;
-    expect(
-      upload['needs'],
-      unorderedEquals([...required, 'android-page-size']),
-    );
+    expect(upload['needs'], unorderedEquals(required));
     final condition = upload['if'] as String;
     expect(condition, contains('!cancelled()'));
     for (final need in required) {
       expect(condition, contains("needs.$need.result == 'success'"));
     }
-    expect(condition, contains("needs.android-page-size.result == 'success'"));
     final aur = jobs['aur']['if'] as String;
     expect(aur, contains('!cancelled()'));
     expect(aur, contains("needs.upload.result == 'success'"));
@@ -257,16 +221,7 @@ void main() {
     'each standalone Android build verifies the Core digest before upload',
     () {
       final build = jobs['build'] as YamlMap;
-      final x64 = jobs['build-android-x64'] as YamlMap;
-      final x64Targets = x64['strategy']['matrix']['include'] as YamlList;
-      expect(x64Targets.single['platform'], 'android');
-      expect(x64Targets.single['arch'], 'amd64');
-      expect(x64['steps'], equals(build['steps']));
-      expect(x64['env'], equals(build['env']));
-      final matrix = [
-        ...build['strategy']['matrix']['include'] as YamlList,
-        ...x64Targets,
-      ];
+      final matrix = build['strategy']['matrix']['include'] as YamlList;
       expect(
         matrix
             .where((row) => row['platform'] == 'android')

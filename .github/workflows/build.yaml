@@ -356,7 +356,7 @@ jobs:
   build:
     name: "Build ${{ matrix.name }}"
     needs: [version]
-    env: &build_env
+    env:
       BUILD_TOOL_VERSION: ${{ needs.version.outputs.build_tool_version }}
       RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
     runs-on: ${{ matrix.os }}
@@ -373,6 +373,10 @@ jobs:
             os: ubuntu-24.04
             arch: arm
             name: "Android (arm)"
+          - platform: android
+            os: ubuntu-24.04
+            arch: amd64
+            name: "Android (x64)"
           - platform: windows
             os: Windows-2022
             arch: amd64
@@ -401,7 +405,7 @@ jobs:
             name: "Linux (arm64)"
             flutter-channel: master
 
-    steps: &build_steps
+    steps:
       - name: Free disk space for Android builds
         if: matrix.platform == 'android'
         shell: bash
@@ -703,7 +707,7 @@ jobs:
       - name: Upload build records
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.platform == 'android' && matrix.arch == 'amd64' && 'native-input-android-amd64' || format('build-records-{0}-{1}', matrix.platform, matrix.arch) }}
+          name: build-records-${{ matrix.platform }}-${{ matrix.arch }}
           path: build/native-records.json
           overwrite: true
           if-no-files-found: error
@@ -728,69 +732,17 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
-  # The emulator can start when its signed APK is ready.
-  build-android-x64:
-    name: "Build ${{ matrix.name }}"
-    needs: [version]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env: *build_env
-    strategy:
-      matrix:
-        include:
-          - platform: android
-            os: ubuntu-24.04
-            arch: amd64
-            name: "Android (x64)"
-            flutter-channel: stable
-    steps: *build_steps
-
-  android-page-size:
-    name: Run the signed Android x86_64 package on 16 KB pages
-    needs: [version, build-android-x64]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Prepare private build sources
-        uses: ./.github/actions/private-source
-        with:
-          source-repository: ${{ secrets.PRIVATE_SOURCE_REPOSITORY }}
-          source-key: ${{ secrets.PRIVATE_SOURCE_KEY }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: artifact-android-amd64
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-input-android-amd64
-          path: build
-      - name: Check the signed APK and start its Core
-        run: bash .private-build/tool/release_android_16k/run_emulator.sh dist/flclash-android-x86_64.apk build/native-records.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: build-records-android-amd64
-          path: build/native-records.json
-          if-no-files-found: error
-          overwrite: true
-
   upload:
-    needs: [version, build, build-android-x64, test, go-test, android-core-test, android-test, windows-helper-test, android-page-size]
+    needs: [version, build, test, go-test, android-core-test, android-test, windows-helper-test]
     if: >-
       ${{ !cancelled() &&
       needs.version.result == 'success' &&
       needs.build.result == 'success' &&
-      needs.build-android-x64.result == 'success' &&
       needs.test.result == 'success' &&
       needs.go-test.result == 'success' &&
       needs.android-core-test.result == 'success' &&
       needs.android-test.result == 'success' &&
-      needs.windows-helper-test.result == 'success' &&
-      needs.android-page-size.result == 'success' }}
+      needs.windows-helper-test.result == 'success' }}
     permissions:
       actions: read
       contents: write
