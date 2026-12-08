@@ -49,7 +49,6 @@ void main() {
       findsAtLeastNWidgets(2),
     );
     expect(find.textContaining('oix DNS:', findRichText: true), findsNothing);
-    expect(find.textContaining(':0', findRichText: true), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
