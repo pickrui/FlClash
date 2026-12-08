@@ -929,6 +929,67 @@ void main() {
     );
   }
 
+  testWidgets(
+    'a restart asks for TUN authorization before it stops the Core and '
+    'forgets the grant when the restart fails',
+    (tester) async {
+      loadAppLocalizations(const Locale('en'));
+      final previous = system.runProcess;
+      final previousReadiness = system.macOSHelperReadiness;
+      final helperDir = Directory.systemTemp.createTempSync('flclash-helper');
+      system.macOSHelperPath = '${helperDir.path}/FlClashHelperService';
+      File(system.macOSHelperPath!).writeAsStringSync('');
+      final calls = <String>[];
+      system.macOSHelperReadiness = (_, _) async => calls.contains('prompt')
+          ? HelperReadiness.ready
+          : HelperReadiness.notReady;
+      system.runProcess = (executable, arguments) async {
+        if (executable == 'id') {
+          return ProcessResult(
+            1,
+            0,
+            arguments.contains('-u') ? '501' : 'user staff admin',
+            '',
+          );
+        }
+        expectSync(executable, 'osascript');
+        calls.add('prompt');
+        return ProcessResult(1, 0, '', '');
+      };
+      addTearDown(() {
+        system.runProcess = previous;
+        system.macOSHelperReadiness = previousReadiness;
+        system.macOSHelperPath = null;
+        helperDir.deleteSync(recursive: true);
+      });
+      final handler = _CoreHandler();
+      when(() => handler.isConnected).thenReturn(true);
+      when(handler.shutdown).thenAnswer((_) async {
+        calls.add('shutdown');
+        return true;
+      });
+      when(handler.preload).thenAnswer((_) async => throw StateError('bind'));
+      late ProviderContainer container;
+      final controller = await pumpController(
+        tester,
+        Future.value(appliedState),
+        handler: handler,
+        onCreated: (value) => container = value,
+      );
+      container.listen(patchClashConfigProvider, (_, _) {});
+      container.listen(realTunEnableProvider, (_, _) {});
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: true));
+
+      await expectLater(controller.restartCore(), throwsStateError);
+
+      expect(calls, ['prompt', 'shutdown']);
+      expect(container.read(realTunEnableProvider), isFalse);
+    },
+    skip: !Platform.isMacOS || safeModeBuild,
+  );
+
   for (final throws in [false, true]) {
     testWidgets('failed reconnect resets Core status (throws: $throws)', (
       tester,

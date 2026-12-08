@@ -260,6 +260,7 @@ extension CoreControllerExt on AppController {
   Future<AuthorizeCode> _requestAdmin(
     bool enableTun, {
     required bool Function() shouldContinue,
+    bool restartOnGrant = true,
   }) async {
     // Android's VpnService needs no elevation, and a TUN flag restored from a
     // desktop backup must not turn into an authorization failure.
@@ -276,7 +277,14 @@ extension CoreControllerExt on AppController {
       switch (code) {
         case AuthorizeCode.success:
           _ref.read(realTunEnableProvider.notifier).value = enableTun;
-          await restartCore();
+          if (restartOnGrant) {
+            try {
+              await restartCore();
+            } catch (_) {
+              _ref.read(realTunEnableProvider.notifier).value = false;
+              rethrow;
+            }
+          }
           return code;
         case AuthorizeCode.none:
           break;
@@ -315,6 +323,19 @@ extension CoreControllerExt on AppController {
     }
     final startGeneration = _startIntentGeneration;
     await _serializeCoreLifecycle(() async {
+      var authorizedNow = false;
+      (Object, StackTrace)? tunFailure;
+      try {
+        authorizedNow =
+            await _requestAdmin(
+              _ref.read(patchClashConfigProvider).tun.enable,
+              shouldContinue: () => true,
+              restartOnGrant: false,
+            ) ==
+            AuthorizeCode.success;
+      } catch (error, stackTrace) {
+        tunFailure = (error, stackTrace);
+      }
       await restartCoreOrStop(
         restart: () async {
           _ref.read(coreStatusProvider.notifier).value =
@@ -332,6 +353,9 @@ extension CoreControllerExt on AppController {
             if (!await _connectCore()) throw _coreDisconnectedMessage;
             await _initCore();
           } catch (error) {
+            if (authorizedNow) {
+              _ref.read(realTunEnableProvider.notifier).value = false;
+            }
             _recordCoreStopReason(error);
             rethrow;
           }
@@ -344,6 +368,10 @@ extension CoreControllerExt on AppController {
         await updateStatus(true, isInit: true);
       } else {
         await applyProfile(force: true);
+      }
+      // A refused grant turned TUN off; the Core still restarts without it.
+      if (tunFailure case (final error, final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
       }
     });
   }
