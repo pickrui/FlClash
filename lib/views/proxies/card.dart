@@ -473,8 +473,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
 
   @override
   Widget build(BuildContext context) {
-    final measure = globalState.measure;
-    final size = measure.textHeight(AppTextStyle.caption2);
+    final size = globalState.measure.textHeight(AppTextStyle.footnote);
     final delay = ref.watch(
       getDelayProvider(proxyName: widget.proxy.name, testUrl: widget.testUrl),
     );
