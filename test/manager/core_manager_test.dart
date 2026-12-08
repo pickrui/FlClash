@@ -7,11 +7,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/function.dart';
+import 'package:fl_clash/common/secrets.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/core_manager.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/state.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -114,5 +118,35 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(action.snapshots, 2);
     expect(action.groups, 1);
+  });
+
+  testWidgets('hidden requests and DNS queries stay out of the counts', (
+    tester,
+  ) async {
+    Secrets.rememberResolverHosts(['resolver.example']);
+    addTearDown(Secrets.forgetResolverHosts);
+    final listener = await mount(tester, _ProxiesAction());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CoreManager)),
+    );
+    TrackerInfo request(String id, String host) => TrackerInfo(
+      id: id,
+      start: DateTime.utc(2026),
+      metadata: Metadata(network: 'tcp', host: host, destinationPort: '853'),
+      chains: const ['DIRECT'],
+      rule: 'MATCH',
+      rulePayload: '',
+    );
+    DnsQuery query(String domain) =>
+        DnsQuery(domain: domain, type: 'A', time: DateTime.utc(2026));
+
+    listener
+      ..onRequest(request('hidden', 'resolver.example'))
+      ..onRequest(request('shown', 'example.com'))
+      ..onDnsQuery(query('resolver.example'))
+      ..onDnsQuery(query('example.com'));
+
+    expect(container.read(requestCountProvider), 1);
+    expect(container.read(dnsQueryCountProvider), 1);
   });
 }
