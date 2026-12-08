@@ -192,3 +192,16 @@ func TestAHostIsLinkedToItsLookupsWhateverItsCaseAndFinalDot(t *testing.T) {
 		}
 	}
 }
+
+func TestALaterCoreNumbersItsQueriesPastAnEarlierOnes(t *testing.T) {
+	query := answeredQuery("a.test", D.TypeA, resolver.InitiatorApp, time.Now(), "192.0.2.1")
+	earlier := newDnsTrail()
+	last := earlier.note(query)
+	for range 100 {
+		last = earlier.note(query)
+	}
+	time.Sleep(time.Millisecond)
+	if first := newDnsTrail().note(query); first <= last {
+		t.Fatalf("a later Core's first query %d does not follow the earlier Core's last %d", first, last)
+	}
+}

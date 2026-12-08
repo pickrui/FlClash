@@ -86,6 +86,8 @@ var currentDnsTrail = newDnsTrail()
 
 func newDnsTrail() *dnsTrail {
 	return &dnsTrail{
+		// The app keeps a restarted desktop Core's earlier queries, so a new process must not reuse their IDs.
+		nextID: uint64(time.Now().UnixMicro()),
 		byHost: lru.New[string, *hostLookups](lru.WithSize[string, *hostLookups](dnsTrailHosts)),
 		byIP:   lru.New[netip.Addr, appQuery](lru.WithSize[netip.Addr, appQuery](dnsTrailIPs)),
 	}
