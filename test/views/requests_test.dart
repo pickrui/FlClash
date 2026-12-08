@@ -116,6 +116,7 @@ void main() {
     Size size = _tableSize,
     Future<List<TrackerInfo>> Function()? connectionsReader,
     bool hotKeys = false,
+    ConnectionStatus status = ConnectionStatus.all,
   }) async {
     container.read(viewSizeProvider.notifier).update((_) => size);
     tester.view.physicalSize = size;
@@ -124,7 +125,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final app = TestApp(
-      child: RequestsView(connectionsReader: connectionsReader),
+      child: RequestsView(connectionsReader: connectionsReader, status: status),
     );
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -296,6 +297,22 @@ void main() {
     expect(find.text('No Connections yet'), findsNothing);
     expect(targetOf('alpha.test'), findsWidgets);
     expect(targetOf('beta.test'), findsWidgets);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('a page opened on a status shows only that status', (
+    tester,
+  ) async {
+    seedRequests([
+      _tracker(id: 'a', host: 'alpha.test'),
+      _failed(id: 'f', host: 'failed.test'),
+    ]);
+
+    await pumpRequests(tester, status: ConnectionStatus.active);
+
+    expect(targetOf('alpha.test'), findsWidgets);
+    expect(targetOf('failed.test'), findsNothing);
 
     await teardownView(tester);
   });

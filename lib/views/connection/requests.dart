@@ -108,6 +108,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     _filters
       ..status = widget.status
       ..addListener(_showWhere);
+    if (_filters.isFiltering) _showWhere();
     if (_segment == RequestsSegment.http &&
         !_showsHttp(ref.read(patchClashConfigProvider))) {
       _segment = RequestsSegment.connections;
