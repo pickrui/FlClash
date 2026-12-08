@@ -274,6 +274,11 @@ SharedState sharedState(Ref ref) {
       suspendOnIdle: suspendOnIdle,
     ),
     vpnOptions: ref.watch(vpnOptionsProvider),
+    mitm:
+        mitmFeature &&
+        ref.watch(
+          patchClashConfigProvider.select((config) => config.mitm.enable),
+        ),
   );
 }
 

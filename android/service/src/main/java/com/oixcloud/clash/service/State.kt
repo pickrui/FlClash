@@ -19,6 +19,7 @@ object State {
     var notificationParamsFlow: MutableStateFlow<NotificationParams?> = MutableStateFlow(
         NotificationParams()
     )
+    val mitm = MutableStateFlow(false)
 
     val runLock = Mutex()
     @Volatile

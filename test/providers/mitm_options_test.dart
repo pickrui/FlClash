@@ -16,37 +16,44 @@ import 'package:riverpod/riverpod.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final enabled in [false, true]) {
-    test(
-      'capture follows its setting only with feature enabled=$enabled',
-      () async {
-        final previous = mitmFeature;
-        mitmFeature = enabled;
-        addTearDown(() => mitmFeature = previous);
-        loadAppLocalizations(const Locale('en'));
-        final container = ProviderContainer(
-          overrides: [currentProfileProvider.overrideWith((_) => null)],
+    test('capture and the service MITM switch follow their settings only with '
+        'feature enabled=$enabled', () async {
+      final previous = mitmFeature;
+      mitmFeature = enabled;
+      addTearDown(() => mitmFeature = previous);
+      loadAppLocalizations(const Locale('en'));
+      final container = ProviderContainer(
+        overrides: [currentProfileProvider.overrideWith((_) => null)],
+      );
+      addTearDown(container.dispose);
+      final live = container.listen(updateParamsProvider, (_, _) {});
+      final shared = container.listen(sharedStateProvider, (_, _) {});
+      addTearDown(live.close);
+      addTearDown(shared.close);
+      for (final capture in [false, true, false]) {
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith.mitm(capture: capture));
+        final expected = enabled && capture;
+        expect(container.read(coreOptionsProvider).mitmCapture, expected);
+        final update = jsonDecode(
+          jsonEncode(container.read(updateParamsProvider)),
         );
-        addTearDown(container.dispose);
-        final live = container.listen(updateParamsProvider, (_, _) {});
-        final shared = container.listen(sharedStateProvider, (_, _) {});
-        addTearDown(live.close);
-        addTearDown(shared.close);
-        for (final capture in [false, true, false]) {
-          container
-              .read(patchClashConfigProvider.notifier)
-              .update((state) => state.copyWith.mitm(capture: capture));
-          final expected = enabled && capture;
-          expect(container.read(coreOptionsProvider).mitmCapture, expected);
-          final update = jsonDecode(
-            jsonEncode(container.read(updateParamsProvider)),
-          );
-          final startup = jsonDecode(
-            jsonEncode(container.read(sharedStateProvider)),
-          );
-          expect(update['options']['mitm-capture'], expected);
-          expect(startup['setupParams']['options']['mitm-capture'], expected);
-        }
-      },
-    );
+        final startup = jsonDecode(
+          jsonEncode(container.read(sharedStateProvider)),
+        );
+        expect(update['options']['mitm-capture'], expected);
+        expect(startup['setupParams']['options']['mitm-capture'], expected);
+      }
+      for (final on in [true, false]) {
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith.mitm(enable: on));
+        expect(
+          jsonDecode(jsonEncode(container.read(sharedStateProvider)))['mitm'],
+          enabled && on,
+        );
+      }
+    });
   }
 }

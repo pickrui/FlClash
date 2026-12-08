@@ -18,4 +18,5 @@ interface IRemoteInterface {
     void updateExcludeSSIDs(in String[] ssids, in String[] networks);
     void invokeMethodChunk(in String requestId, in byte[] data, boolean isLast, in ICallbackInterface callback);
     String getRunState();
+    void updateMitm(boolean enabled);
 }

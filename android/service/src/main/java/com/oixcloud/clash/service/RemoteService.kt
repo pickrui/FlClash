@@ -284,6 +284,10 @@ class RemoteService : Service(),
             State.notificationParamsFlow.tryEmit(params)
         }
 
+        override fun updateMitm(enabled: Boolean) {
+            State.mitm.value = enabled
+        }
+
 
         override fun startService(
             options: VpnOptions,

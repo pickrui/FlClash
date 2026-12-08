@@ -16,6 +16,7 @@ data class SharedState(
     val stopText: String = "Stop",
     val onlyStatisticsProxy: Boolean = false,
     val showNotificationStopAction: Boolean = true,
+    val mitm: Boolean = false,
     val vpnOptions: VpnOptions? = null,
     val setupParams: JsonObject? = null,
 )

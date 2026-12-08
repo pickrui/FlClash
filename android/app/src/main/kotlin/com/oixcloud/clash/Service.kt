@@ -357,6 +357,8 @@ object Service {
         }
     }
 
+    suspend fun updateMitm(enabled: Boolean) = delegate.useService { it.updateMitm(enabled) }
+
     private suspend fun awaitIResultInterface(
         block: (IResultInterface) -> Unit
     ): Long = suspendCancellableCoroutine { continuation ->

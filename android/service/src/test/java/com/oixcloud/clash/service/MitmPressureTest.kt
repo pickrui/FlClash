@@ -92,7 +92,7 @@ class MitmPressureTest {
         assertEquals(0, PressureCoreShadow.collections)
     }
 
-    @Test fun stoppingTheModuleCancelsItsPeriodicChecks() {
+    @Test fun theModulePollsOnlyWhileMitmIsOnAndStopsWithTheService() {
         val service = Robolectric.buildService(CommonService::class.java).get()
         shadowOf(service.getSystemService<ActivityManager>()!!).setMemoryInfo(
             ActivityManager.MemoryInfo().apply {
@@ -105,15 +105,24 @@ class MitmPressureTest {
         val mainLooper = shadowOf(Looper.getMainLooper())
         try {
             module.install()
+            mainLooper.idleFor(Duration.ofSeconds(45))
+            assertEquals(emptyList<Int>(), PressureCoreShadow.pressure)
+            State.mitm.value = true
             mainLooper.idle()
             assertEquals(listOf(1), PressureCoreShadow.pressure)
             mainLooper.idleFor(Duration.ofSeconds(15))
             assertEquals(listOf(1, 1), PressureCoreShadow.pressure)
+            State.mitm.value = false
+            mainLooper.idleFor(Duration.ofSeconds(45))
+            assertEquals(listOf(1, 1), PressureCoreShadow.pressure)
+            State.mitm.value = true
+            mainLooper.idle()
             module.uninstall()
             assertFalse(scope.isActive)
             mainLooper.idleFor(Duration.ofSeconds(30))
-            assertEquals(listOf(1, 1), PressureCoreShadow.pressure)
+            assertEquals(listOf(1, 1, 1), PressureCoreShadow.pressure)
         } finally {
+            State.mitm.value = false
             module.uninstall()
         }
     }

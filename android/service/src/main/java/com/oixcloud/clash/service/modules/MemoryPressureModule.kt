@@ -9,14 +9,16 @@ import android.app.ActivityManager
 import android.app.Service
 import androidx.core.content.getSystemService
 import com.oixcloud.clash.service.MitmPressure
+import com.oixcloud.clash.service.State
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-private const val POLL_INTERVAL_MS = 15_000L
+internal const val MEMORY_POLL_INTERVAL_MS = 15_000L
 
 // Stands in for the running trim levels Android 14 stopped delivering.
 internal class MemoryPressureModule(
@@ -25,15 +27,23 @@ internal class MemoryPressureModule(
 ) : Module() {
     override fun onInstall() {
         val activityManager = service.getSystemService<ActivityManager>() ?: return
+        val info = ActivityManager.MemoryInfo()
         scope.launch {
-            val info = ActivityManager.MemoryInfo()
-            while (isActive) {
+            pollWhile(State.mitm) {
                 activityManager.getMemoryInfo(info)
                 MitmPressure.onMemoryInfo(info)
-                delay(POLL_INTERVAL_MS)
             }
         }
     }
 
     override fun onUninstall() = scope.cancel()
 }
+
+// Only MITM acts on the pressure, so the poll sleeps while it is off.
+internal suspend fun pollWhile(enabled: Flow<Boolean>, poll: () -> Unit) =
+    enabled.collectLatest { on ->
+        while (on) {
+            poll()
+            delay(MEMORY_POLL_INTERVAL_MS)
+        }
+    }

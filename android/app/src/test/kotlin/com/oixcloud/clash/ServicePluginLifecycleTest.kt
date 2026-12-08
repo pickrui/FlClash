@@ -323,5 +323,6 @@ class ServicePluginLifecycleTest {
             requestId: String, data: ByteArray, isLast: Boolean, callback: ICallbackInterface?,
         ) {}
         override fun getRunState() = "{}"
+        override fun updateMitm(enabled: Boolean) {}
     }
 }
