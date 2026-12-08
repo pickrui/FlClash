@@ -54,10 +54,14 @@ func TestCloseProvider(t *testing.T) {
 	if !provider.closed {
 		t.Fatal("closeProvider() did not close the provider")
 	}
+	useRules(t, [3]string{"MATCH", "", "DIRECT"})
 	closeCurrentProviders()
 	closeCurrentProviders()
 	if len(tunnel.Providers()) != 0 || len(tunnel.RuleProviders()) != 0 {
 		t.Fatal("closeCurrentProviders() did not clear provider maps")
+	}
+	if len(currentRuleTable.rules) != 0 || len(currentRuleTable.byRule) != 0 {
+		t.Fatal("closeCurrentProviders() kept the closed rules indexed")
 	}
 }
 
