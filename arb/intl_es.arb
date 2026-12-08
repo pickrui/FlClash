@@ -1727,6 +1727,7 @@
   "generalOverrideDesc": "Las entradas añadidas sustituyen el ajuste de cada perfil.",
   "copyHost": "Copiar host",
   "copyDestination": "Copiar destino",
+  "copySummary": "Copiar resumen",
   "closeConnection": "Cerrar conexión",
   "recentRequests": "Solicitudes recientes",
   "root": "Root",

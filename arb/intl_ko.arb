@@ -1727,6 +1727,7 @@
   "generalOverrideDesc": "추가한 항목은 모든 프로필의 해당 설정을 대체합니다.",
   "copyHost": "호스트 복사",
   "copyDestination": "대상 주소 복사",
+  "copySummary": "요약 복사",
   "closeConnection": "연결 닫기",
   "recentRequests": "최근 요청",
   "root": "Root",

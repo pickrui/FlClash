@@ -5734,6 +5734,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get copyDestination => 'Копировать адрес назначения';
 
   @override
+  String get copySummary => 'Копировать сводку';
+
+  @override
   String get closeConnection => 'Закрыть соединение';
 
   @override

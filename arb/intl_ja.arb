@@ -1727,6 +1727,7 @@
   "generalOverrideDesc": "ここで追加した項目は、すべてのプロファイルの該当設定を上書きします。追加していない項目はプロファイル自身の設定のままで、プロファイルにない場合はコアの既定値を使います",
   "copyHost": "ホストをコピー",
   "copyDestination": "宛先をコピー",
+  "copySummary": "概要をコピー",
   "closeConnection": "接続を閉じる",
   "recentRequests": "最近のリクエスト",
   "root": "Root",

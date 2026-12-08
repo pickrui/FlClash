@@ -5306,6 +5306,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyDestination => '复制目标地址';
 
   @override
+  String get copySummary => '复制摘要';
+
+  @override
   String get closeConnection => '关闭连接';
 
   @override

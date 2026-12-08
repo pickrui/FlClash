@@ -10014,6 +10014,12 @@ abstract class AppLocalizations {
   /// **'Copy destination'**
   String get copyDestination;
 
+  /// No description provided for @copySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy summary'**
+  String get copySummary;
+
   /// No description provided for @closeConnection.
   ///
   /// In en, this message translates to:

@@ -1878,6 +1878,7 @@
   "generalOverrideDesc": "Added entries replace every profile’s own setting.",
   "copyHost": "Copy host",
   "copyDestination": "Copy destination",
+  "copySummary": "Copy summary",
   "closeConnection": "Close connection",
   "recentRequests": "Recent requests",
   "root": "Root",

@@ -5728,6 +5728,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyDestination => 'Copy destination';
 
   @override
+  String get copySummary => 'Copy summary';
+
+  @override
   String get closeConnection => 'Close connection';
 
   @override

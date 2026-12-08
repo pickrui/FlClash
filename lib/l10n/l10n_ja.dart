@@ -5394,6 +5394,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get copyDestination => '宛先をコピー';
 
   @override
+  String get copySummary => '概要をコピー';
+
+  @override
   String get closeConnection => '接続を閉じる';
 
   @override

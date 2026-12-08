@@ -5512,6 +5512,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get copyDestination => '대상 주소 복사';
 
   @override
+  String get copySummary => '요약 복사';
+
+  @override
   String get closeConnection => '연결 닫기';
 
   @override

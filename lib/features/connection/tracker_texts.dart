@@ -189,6 +189,40 @@ List<({String text, bool failed})> trackerHeadlineLabels(
     (text: appLocalizations.connectionClosed, failed: false),
 ];
 
+String trackerSummaryText(
+  AppLocalizations appLocalizations,
+  TrackerInfo trackerInfo,
+) {
+  final metadata = trackerInfo.metadata;
+  final failure = trackerInfo.failure;
+  return [
+    trackerInfo.title,
+    trackerHeadline(
+      appLocalizations,
+      trackerInfo,
+      trackerLifetimeText(trackerInfo, DateTime.now()),
+    ),
+    for (final (label, value) in [
+      (
+        appLocalizations.source,
+        trackerEndpointText(metadata.sourceIP, metadata.sourcePort),
+      ),
+      (
+        appLocalizations.destination,
+        trackerEndpointText(metadata.destinationIP, metadata.destinationPort),
+      ),
+      (appLocalizations.processPath, metadata.processPath),
+      (appLocalizations.rule, trackerInfo.ruleText),
+      (
+        appLocalizations.connectionPath,
+        trackerInfo.chains.reversed.join(' → '),
+      ),
+      if (failure != null) (failure.kind.label, failure.message),
+    ])
+      if (value.isNotEmpty) '$label: $value',
+  ].join('\n');
+}
+
 String trackerLifetimeText(TrackerInfo trackerInfo, DateTime now) {
   final endedAt = trackerInfo.endedAt;
   if (endedAt != null) {

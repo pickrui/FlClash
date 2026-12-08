@@ -5797,6 +5797,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get copyDestination => 'Copier la destination';
 
   @override
+  String get copySummary => 'Copier le résumé';
+
+  @override
   String get closeConnection => 'Fermer la connexion';
 
   @override

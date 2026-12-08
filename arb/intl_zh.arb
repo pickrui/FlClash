@@ -1727,6 +1727,7 @@
   "generalOverrideDesc": "添加的项会覆写所有配置的对应设置，未添加的项沿用配置自身的设置，配置未设置时使用内核默认值",
   "copyHost": "复制主机",
   "copyDestination": "复制目标地址",
+  "copySummary": "复制摘要",
   "closeConnection": "关闭连接",
   "recentRequests": "最近请求",
   "root": "Root",

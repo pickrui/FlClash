@@ -61,6 +61,10 @@ List<PopupMenuItem> trackerDetailMenuItems(
       copyMenuItem(appLocalizations.copyHost, metadata.host),
     if (destination.isNotEmpty)
       copyMenuItem(appLocalizations.copyDestination, destination),
+    copyMenuItem(
+      appLocalizations.copySummary,
+      trackerSummaryText(appLocalizations, trackerInfo),
+    ),
     if (mitmFeature && mitmChange != null)
       PopupMenuItem(
         glyph: AppGlyphs.lock,

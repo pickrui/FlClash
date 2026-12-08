@@ -1727,6 +1727,7 @@
   "generalOverrideDesc": "Добавленные параметры заменяют настройки всех профилей.",
   "copyHost": "Копировать хост",
   "copyDestination": "Копировать адрес назначения",
+  "copySummary": "Копировать сводку",
   "closeConnection": "Закрыть соединение",
   "recentRequests": "Последние запросы",
   "root": "Root",

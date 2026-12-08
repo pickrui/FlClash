@@ -1199,10 +1199,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final label in ['Copy host', 'Copy destination']) {
+    for (final label in ['Copy host', 'Copy destination', 'Copy summary']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Copy summary'), findsNothing);
     expect(find.text('Only this app'), findsNothing);
     expect(find.text('Hide this host'), findsNothing);
 
