@@ -14,6 +14,7 @@ import 'package:fl_clash/manager/core_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,13 +141,25 @@ void main() {
     DnsQuery query(String domain) =>
         DnsQuery(domain: domain, type: 'A', time: DateTime.utc(2026));
 
+    final shown = request('shown', 'example.com');
+    final requests = container.read(requestsProvider.notifier);
+    requests.sync(
+      [shown],
+      requestedAt: shown.start,
+      lineage: requests.value.lineage,
+    );
     listener
       ..onRequest(request('hidden', 'resolver.example'))
-      ..onRequest(request('shown', 'example.com'))
+      ..onRequest(shown)
       ..onDnsQuery(query('resolver.example'))
       ..onDnsQuery(query('example.com'));
 
     expect(container.read(requestCountProvider), 1);
     expect(container.read(dnsQueryCountProvider), 1);
+    expect(requests.value.list, [shown]);
+    expect(
+      container.read(dnsQueriesProvider).list.single.domain,
+      'example.com',
+    );
   });
 }

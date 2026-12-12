@@ -48,7 +48,14 @@ void main() {
 
   test('the traffic of requests reaches the listeners by id', () async {
     final received = <Map<String, RequestTraffic>>[];
-    final listener = _Listener(requestTraffic: received.add);
+    final closed = <Set<String>>[];
+    final listener = _Listener(
+      requestTraffic: received.add,
+      requestsClosed: (ids) {
+        expect(received, hasLength(1));
+        closed.add(ids);
+      },
+    );
     coreEventManager.addListener(listener);
     addTearDown(() => coreEventManager.removeListener(listener));
 
@@ -56,7 +63,7 @@ void main() {
       'type': 'requestTraffic',
       'data': [
         {'id': 'a', 'upload': 460, 'download': 257835},
-        {'id': 'b', 'upload': 0, 'download': 12},
+        {'id': 'b', 'upload': 0, 'download': 12, 'closed': true},
       ],
     }).forEach(coreEventManager.sendEvent);
     await pumpEventQueue();
@@ -64,6 +71,7 @@ void main() {
     expect(received, [
       {'a': (upload: 460, download: 257835), 'b': (upload: 0, download: 12)},
     ]);
+    expect(closed.single, {'b'});
   });
 
   test(
@@ -103,10 +111,16 @@ void main() {
 }
 
 class _Listener with CoreEventListener {
-  _Listener({this.loaded, this.crash, this.requestTraffic});
+  _Listener({
+    this.loaded,
+    this.crash,
+    this.requestTraffic,
+    this.requestsClosed,
+  });
   final void Function(String)? loaded;
   final FutureOr<void> Function(String)? crash;
   final void Function(Map<String, RequestTraffic>)? requestTraffic;
+  final void Function(Set<String>)? requestsClosed;
 
   @override
   void onLoaded(String providerName) => loaded?.call(providerName);
@@ -117,4 +131,7 @@ class _Listener with CoreEventListener {
   @override
   void onRequestTraffic(Map<String, RequestTraffic> traffic) =>
       requestTraffic?.call(traffic);
+
+  @override
+  void onRequestsClosed(Set<String> ids) => requestsClosed?.call(ids);
 }

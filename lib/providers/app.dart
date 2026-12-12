@@ -88,9 +88,10 @@ class DnsQueries extends _$DnsQueries {
   @override
   FixedList<DnsQuery> build() => FixedList(maxDnsQueriesLength);
 
-  void addQuery(DnsQuery value) {
-    if (value.shouldSuppressOutput) return;
+  bool addQuery(DnsQuery value) {
+    if (value.shouldSuppressOutput) return false;
     state = state.copyWith()..add(value);
+    return true;
   }
 
   void clear() => state = FixedList(state.maxLength);

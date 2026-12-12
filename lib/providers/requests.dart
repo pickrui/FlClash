@@ -24,17 +24,21 @@ class Requests extends _$Requests with NotifierMixin<ConnectionLog> {
     return ConnectionLog(maxRequestsLength);
   }
 
-  void _apply(ConnectionLog Function(ConnectionLog log) change) {
-    if (!ref.mounted) {
-      return;
+  bool _apply(
+    ConnectionLog Function(ConnectionLog log) change, {
+    Object? lineage,
+  }) {
+    if (!ref.mounted ||
+        (lineage != null && !identical(state.lineage, lineage))) {
+      return false;
     }
     state = change(state);
+    return true;
   }
 
-  void addRequest(TrackerInfo value) {
-    if (value.shouldSuppressOutput) return;
-    _apply((log) => log.open([value]));
-  }
+  /// Count the opening event even when a snapshot already placed the row.
+  bool addRequest(TrackerInfo value) =>
+      !value.shouldSuppressOutput && _apply((log) => log.open([value]));
 
   void updateTraffic(Map<String, RequestTraffic> traffic) =>
       _apply((log) => log.updateTraffic(traffic));
@@ -52,46 +56,36 @@ class Requests extends _$Requests with NotifierMixin<ConnectionLog> {
     List<TrackerInfo> open, {
     required DateTime requestedAt,
     required Object lineage,
-  }) => _applyWithin(
-    lineage,
+  }) => _apply(
     (log) => log.sync([
       for (final trackerInfo in open)
         if (!trackerInfo.shouldSuppressOutput) trackerInfo,
     ], requestedAt),
+    lineage: lineage,
   );
 
   bool poll(
     ConnectionPoll poll, {
     required DateTime requestedAt,
     required Object lineage,
-  }) => _applyWithin(
-    lineage,
+  }) => _apply(
     (log) => log.poll(_withoutSuppressed(poll), requestedAt),
+    lineage: lineage,
   );
-
-  bool _applyWithin(
-    Object lineage,
-    ConnectionLog Function(ConnectionLog log) change,
-  ) {
-    if (!ref.mounted || !identical(state.lineage, lineage)) {
-      return false;
-    }
-    state = change(state);
-    return true;
-  }
 }
 
-/// A dropped connection keeps no slot, so each later poll drops it again.
 ConnectionPoll _withoutSuppressed(ConnectionPoll poll) {
-  if (!poll.fresh.any((trackerInfo) => trackerInfo.shouldSuppressOutput)) {
-    return poll;
-  }
-  final fresh = <TrackerInfo>[];
-  final freshAt = <int>[];
-  for (final (index, trackerInfo) in poll.fresh.indexed) {
-    if (!trackerInfo.shouldSuppressOutput) {
-      fresh.add(trackerInfo);
-      freshAt.add(poll.freshAt[index]);
+  final first = poll.fresh.indexWhere((info) => info.shouldSuppressOutput);
+  if (first < 0) return poll;
+  final fresh = poll.fresh.sublist(0, first);
+  final freshAt = poll.freshAt.take(first).toList();
+  for (var index = first; index < poll.fresh.length; index++) {
+    final at = poll.freshAt[index];
+    if (index == first || poll.fresh[index].shouldSuppressOutput) {
+      poll.samples.slots[at] = -1;
+    } else {
+      fresh.add(poll.fresh[index]);
+      freshAt.add(at);
     }
   }
   return (

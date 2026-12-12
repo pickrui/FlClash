@@ -6,9 +6,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/connection_feed.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/views/connection/connection_poller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> tracker(String id) => jsonDecode(
@@ -31,7 +35,36 @@ Map<String, dynamic> snapshot(String id, String trackerId) => {
   'added': [tracker(trackerId)],
 };
 
+class _PendingCore extends Fake implements CoreController {
+  final first = Completer<Map<String, dynamic>>();
+  final opened = <String>[];
+
+  @override
+  Future<T?> connectionStream<T>(CoreMethod method, String subscription) async {
+    if (method != CoreMethod.startConnections) return null;
+    opened.add(subscription);
+    if (opened.length == 1) return await first.future as T;
+    return snapshot(subscription, 'current') as T;
+  }
+}
+
 void main() {
+  test(
+    'a resumed page is independent of its outstanding connection read',
+    () async {
+      final core = _PendingCore();
+      final reader = FeedConnectionReader(core);
+      addTearDown(reader.stop);
+      final old = reader.read();
+      reader.stop();
+      final current = await reader.read();
+      core.first.complete(snapshot(core.opened.first, 'old'));
+      expect(await old, isNull);
+      expect(current?.$1.single.id, 'current');
+      expect(core.opened.toSet(), hasLength(2));
+    },
+  );
+
   for (final outcome in ['apply', 'stop', 'overflow', 'failure']) {
     test(
       'snapshot decoding preserves ownership and queued deltas: $outcome',
@@ -126,13 +159,19 @@ void main() {
     );
     addTearDown(feed.stop);
     await feed.maintain();
-    feed.onConnections({
-      'subscription': '1',
-      'sequence': 1,
-      'updated': [
-        {'id': 'first', 'upload': 4096, 'download': 32},
-      ],
-    });
+    coreEventManager.sendEvent(
+      const CoreEvent(
+        type: CoreEventType.connections,
+        data: {
+          'subscription': '1',
+          'sequence': 1,
+          'updated': [
+            {'id': 'first', 'upload': 4096, 'download': 32},
+          ],
+        },
+      ),
+    );
+    await pumpEventQueue();
     expect(snapshots.last.single.upload, 4096);
     expect(snapshots.last.single.metadata.host, 'fixture.test');
     expect(snapshots.last.single.chains, ['group', 'node']);
@@ -155,6 +194,38 @@ void main() {
     });
     expect(snapshots.last, isEmpty);
   });
+
+  test(
+    'a malformed delta cannot publish a partial update on the next tick',
+    () async {
+      var serial = 0;
+      final snapshots = <List<TrackerInfo>>[];
+      final feed = ConnectionFeed(
+        newId: () => '${++serial}',
+        onSnapshot: snapshots.add,
+        invoke: (method, id) async => method == CoreMethod.startConnections
+            ? snapshot(id, 'live-$id')
+            : true,
+      );
+      addTearDown(feed.stop);
+      await feed.maintain();
+      expect(
+        () => feed.onConnections({
+          'subscription': '1',
+          'sequence': 1,
+          'added': [tracker('partial')],
+          'updated': [
+            {'id': 'live-1', 'upload': 8},
+          ],
+        }),
+        throwsA(isA<TypeError>()),
+      );
+      feed.onConnections({'subscription': '1', 'sequence': 2});
+      expect(snapshots, hasLength(1));
+      await feed.maintain();
+      expect(snapshots.last.single.id, 'live-2');
+    },
+  );
 
   test('events preceding the initial response are applied and late responses cannot revive a hidden page', () async {
     var serial = 0;

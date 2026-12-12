@@ -370,12 +370,14 @@ void main() {
     final log = ConnectionLog(1)
         .open([_connection('a'), _connection('b', second: 1)]);
 
-    final next = log
-        .updateTraffic({'b': (upload: 1, download: 2)})
-        .close(['a'], _t0)
-        .open([_connection('c', second: 2)])
-        .close(['b'], _t0);
+    final traffic = log.updateTraffic({'b': (upload: 1, download: 2)});
+    final closed = traffic.close(['a'], _t0);
+    final next = closed.open([_connection('c', second: 2)]).close(['b'], _t0);
 
+    expect(traffic.changesSince(log.revision), isEmpty);
+    expect(closed.changesSince(log.revision), [
+      (kind: ConnectionChangeKind.closed, id: 'a'),
+    ]);
     expect(next.changesSince(log.revision), [
       (kind: ConnectionChangeKind.closed, id: 'a'),
       (kind: ConnectionChangeKind.opened, id: 'c'),

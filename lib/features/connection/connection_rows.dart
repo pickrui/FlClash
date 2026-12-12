@@ -170,6 +170,7 @@ class ConnectionRows extends ChangeNotifier implements MinuteRows<String> {
       return;
     }
     final placing = changes.length <= _placedOneByOne;
+    var rebuild = !placing && (_shows != null || _repeatKeyOf != null);
     for (final (:kind, :id) in changes) {
       switch (kind) {
         case ConnectionChangeKind.opened when holdsNew:
@@ -180,6 +181,7 @@ class ConnectionRows extends ChangeNotifier implements MinuteRows<String> {
           }
         case ConnectionChangeKind.opened:
           _open(log, id, placing: placing);
+          if (!placing) rebuild = true;
         case ConnectionChangeKind.changed || ConnectionChangeKind.closed:
           final held = _held[id];
           if (held != null) {
@@ -192,14 +194,14 @@ class ConnectionRows extends ChangeNotifier implements MinuteRows<String> {
           if (held != null && _following) {
             if (placing) {
               _hide(held);
+            } else {
+              rebuild = true;
             }
             _unhold(held);
           }
       }
     }
-    if (!placing) {
-      _reshow();
-    }
+    if (rebuild) _reshow();
     notifyListeners();
   }
 
@@ -241,10 +243,12 @@ class ConnectionRows extends ChangeNotifier implements MinuteRows<String> {
     if (_waiting.isEmpty) {
       return;
     }
+    final placing = _waiting.length <= _placedOneByOne;
     for (final id in _waiting) {
-      _open(log, id, placing: true);
+      _open(log, id, placing: placing);
     }
     _waiting.clear();
+    if (!placing) _reshow();
     notifyListeners();
   }
 

@@ -33,12 +33,14 @@ class FeedConnectionReader {
       },
     );
     await feed.maintain();
+    if (!identical(feed, _feed)) return null;
     final reportedAt = _reportedAt;
     return reportedAt == null ? null : (_open, reportedAt);
   }
 
   void stop() {
     _feed?.stop();
+    _feed = null;
     _open = const [];
     _reportedAt = null;
   }

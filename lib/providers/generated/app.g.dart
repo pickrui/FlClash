@@ -340,7 +340,7 @@ final class DnsQueriesProvider
   }
 }
 
-String _$dnsQueriesHash() => r'b55657c92f3be129fe60d4ff8e2c3d2f77a38e3b';
+String _$dnsQueriesHash() => r'11fbf45dc1d2ceb72cb4e8c00d887a62d13eb965';
 
 abstract class _$DnsQueries extends $Notifier<FixedList<DnsQuery>> {
   FixedList<DnsQuery> build();

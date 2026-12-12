@@ -60,7 +60,7 @@ class _Entries {
 
   var failed = 0;
 
-  final changes = Queue<(int, ConnectionChange)>();
+  final changes = ListQueue<(int, ConnectionChange)>();
 
   var changesFrom = 0;
   var changeCount = 0;
@@ -148,10 +148,18 @@ class ConnectionLog {
     if (revision < _entries.changesFrom || revision > this.revision) {
       return null;
     }
-    return [
-      for (final (at, change) in _entries.changes)
-        if (at > revision && at <= this.revision) change,
-    ];
+    final changes = _entries.changes;
+    var first = changes.length;
+    while (first > 0 && changes.elementAt(first - 1).$1 > revision) {
+      first--;
+    }
+    final result = <ConnectionChange>[];
+    for (var i = first; i < changes.length; i++) {
+      final (at, change) = changes.elementAt(i);
+      if (at > this.revision) break;
+      result.add(change);
+    }
+    return result;
   }
 
   TrackerInfo _infoOf(_Entry entry) {

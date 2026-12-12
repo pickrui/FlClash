@@ -27,6 +27,8 @@ List<CoreEvent> coreEventsFromData(Object? data) {
 }
 
 abstract mixin class CoreEventListener {
+  bool acceptsEvent(CoreEventType type) => true;
+
   void onLog(Log log) {}
 
   void onDelay(Delay delay) {}
@@ -72,6 +74,7 @@ class CoreEventManager {
             if (!_listeners.contains(listener)) continue;
             try {
               if (!(delivery.isCurrent?.call() ?? true)) break;
+              if (!listener.acceptsEvent(event.type)) continue;
               switch (event.type) {
                 case CoreEventType.log:
                   listener.onLog(Log.fromJson(event.data));
@@ -83,21 +86,18 @@ class CoreEventManager {
                   listener.onRequest(TrackerInfo.fromJson(event.data));
                   break;
                 case CoreEventType.requestTraffic:
-                  final items = (event.data as List).cast<Map>();
-                  listener.onRequestTraffic({
-                    for (final item in items)
-                      item['id'] as String: (
-                        upload: (item['upload'] as num).toInt(),
-                        download: (item['download'] as num).toInt(),
-                      ),
-                  });
-                  final closed = {
-                    for (final item in items)
-                      if (item['closed'] == true) item['id'] as String,
-                  };
-                  if (closed.isNotEmpty) {
-                    listener.onRequestsClosed(closed);
+                  final traffic = <String, RequestTraffic>{};
+                  final closed = <String>{};
+                  for (final item in (event.data as List).cast<Map>()) {
+                    final id = item['id'] as String;
+                    traffic[id] = (
+                      upload: (item['upload'] as num).toInt(),
+                      download: (item['download'] as num).toInt(),
+                    );
+                    if (item['closed'] == true) closed.add(id);
                   }
+                  listener.onRequestTraffic(traffic);
+                  if (closed.isNotEmpty) listener.onRequestsClosed(closed);
                   break;
                 case CoreEventType.connections:
                   listener.onConnections(

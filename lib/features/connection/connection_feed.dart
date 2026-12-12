@@ -9,6 +9,7 @@ import 'dart:isolate';
 
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
 FutureOr<Map<String, TrackerInfo>> decodeConnectionSnapshot(
@@ -178,17 +179,26 @@ class ConnectionFeed with CoreEventListener {
   }
 
   bool _accept(Map<String, dynamic> delta) {
+    if (_needsReset) return false;
     final sequence = delta['sequence'] as int;
-    if (_needsReset || sequence <= _sequence) return false;
+    if (sequence <= _sequence) return false;
     if (sequence != _sequence + 1) {
       _needsReset = true;
       return false;
     }
+    try {
+      _apply(delta);
+    } catch (_) {
+      _needsReset = true;
+      rethrow;
+    }
     _sequence = sequence;
     _receivedAt = _now();
-    _apply(delta);
     return !_needsReset;
   }
+
+  @override
+  bool acceptsEvent(CoreEventType type) => type == CoreEventType.connections;
 
   @override
   void onConnections(Map<String, dynamic> delta) {

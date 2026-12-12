@@ -1367,6 +1367,45 @@ void main() {
     ]);
   });
 
+  test('a newly hidden destination stops updating its previous poll slot', () {
+    Secrets.rememberResolverHosts(const ['resolver.example']);
+    addTearDown(Secrets.forgetResolverHosts);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final requests = container.read(requestsProvider.notifier);
+    final start = DateTime.utc(2026);
+    final pending = TrackerInfo(
+      id: 'pending',
+      start: start,
+      metadata: const Metadata(network: 'tcp'),
+      chains: const ['DIRECT'],
+      rule: 'MATCH',
+      rulePayload: '',
+    );
+    var samples = TrackerSamples.empty;
+    void poll(int second, List<TrackerInfo> open) {
+      final now = start.add(Duration(seconds: second));
+      final next = pollTrackerInfos(open, samples, now);
+      requests.poll(next, requestedAt: now, lineage: requests.value.lineage);
+      samples = next.samples;
+    }
+
+    poll(0, [pending]);
+    final hidden = pending.copyWith(
+      metadata: pending.metadata.copyWith(host: 'resolver.example'),
+      download: 500,
+    );
+    poll(2, [
+      pending.copyWith(id: 'before'),
+      hidden,
+      pending.copyWith(id: 'after'),
+    ]);
+    expect(requests.value['pending']!.isActive, isFalse);
+    expect(requests.value['pending']!.download, 0);
+    expect(requests.value.activeCount, 2);
+    expect(samples.slots[1], -1);
+  });
+
   test(
     'clears the DNS cache on a network change only while connected',
     () async {

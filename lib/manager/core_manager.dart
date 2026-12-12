@@ -101,6 +101,9 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   }
 
   @override
+  bool acceptsEvent(CoreEventType type) => type != CoreEventType.connections;
+
+  @override
   void onDelay(Delay delay) {
     super.onDelay(delay);
     appController.setDelay(delay);
@@ -151,8 +154,7 @@ class _CoreManagerState extends ConsumerState<CoreManager>
 
   @override
   void onRequest(TrackerInfo trackerInfo) {
-    if (!trackerInfo.shouldSuppressOutput) {
-      ref.read(requestsProvider.notifier).addRequest(trackerInfo);
+    if (ref.read(requestsProvider.notifier).addRequest(trackerInfo)) {
       ref.read(requestCountProvider.notifier).update((count) => count + 1);
     }
     super.onRequest(trackerInfo);
@@ -172,9 +174,9 @@ class _CoreManagerState extends ConsumerState<CoreManager>
 
   @override
   void onDnsQuery(DnsQuery query) {
-    if (query.shouldSuppressOutput) return;
-    ref.read(dnsQueriesProvider.notifier).addQuery(query);
-    ref.read(dnsQueryCountProvider.notifier).update((count) => count + 1);
+    if (ref.read(dnsQueriesProvider.notifier).addQuery(query)) {
+      ref.read(dnsQueryCountProvider.notifier).update((count) => count + 1);
+    }
   }
 
   @override

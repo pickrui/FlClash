@@ -333,7 +333,7 @@ void main() {
     });
   });
 
-  void expectFreshRows({required int most}) {
+  void expectFreshRows({required int most, bool hover = false}) {
     final random = Random(7);
     for (var round = 0; round < 40; round++) {
       final rows = ConnectionRows();
@@ -350,6 +350,7 @@ void main() {
         ..follow(log)
         ..showWhere(shows, repeatKeyOf: repeatKeyOf);
       for (var step = 0; step < 30; step++) {
+        if (hover && step == 15) rows.hovered = true;
         final open = [
           for (final info in log.list)
             if (info.isActive) info.id,
@@ -380,6 +381,7 @@ void main() {
         }
         rows.update(log);
       }
+      rows.hovered = false;
       final fresh = ConnectionRows()
         ..follow(log)
         ..showWhere(shows, repeatKeyOf: repeatKeyOf);
@@ -408,6 +410,11 @@ void main() {
     'changes taken hundreds at a time leave the rows a fresh read of the '
     'log would show',
     () => expectFreshRows(most: 300),
+  );
+
+  test(
+    'releasing a batch held under the pointer matches a fresh filtered list',
+    () => expectFreshRows(most: 300, hover: true),
   );
 
   test('closing thousands of connections at once costs about what placing '
