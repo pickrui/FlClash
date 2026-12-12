@@ -42,9 +42,9 @@
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | `arm64-v8a`、`armeabi-v7a`、`x86_64` 三种 APK | 绝大多数手机选 `arm64-v8a` |
+| Android 9 及以上 | `arm64-v8a`、`armeabi-v7a`、`x86_64` 三种 APK | 绝大多数手机选 `arm64-v8a` |
 | Windows 10 及以上 | 安装版（`.exe`）或便携版（`.zip`），分 x64 与 ARM64 | 骁龙等 ARM 架构笔记本选 ARM64 |
-| macOS 12 及以上 | Apple Silicon 与 Intel 两种 DMG | 按 Mac 的芯片类型选择 |
+| macOS 13 及以上 | Apple Silicon 与 Intel 两种 DMG | 按 Mac 的芯片类型选择 |
 | Linux | `.deb`、`.rpm` 和 AppImage，分 x64 与 ARM64 | Arch Linux 安装方式见下方 |
 
 <p>
