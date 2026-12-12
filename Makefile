@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 include tool/go_build_tags.env
 # The release harness builds with this toolchain; GOTOOLCHAIN=local overrides it.
-GOTOOLCHAIN ?= go1.27.4
+GOTOOLCHAIN ?= go1.27.5
 
 ##> FLUTTER_TEST_ARGS=... test: tool/run_tests.dart arguments; "--plain test/x_test.dart" runs one program per file
 ##> APP=path              test-macos-isolated: the SAFE_MODE .app to launch

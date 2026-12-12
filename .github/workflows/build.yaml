@@ -10,7 +10,7 @@ on:
 env:
   IS_STABLE: ${{ !contains(github.ref, '-') }}
   FLUTTER_VERSION: '3.50.1'
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   MSYS_NO_PATHCONV: 1
 
 permissions:
@@ -381,6 +381,7 @@ jobs:
             os: Windows-2022
             arch: amd64
             name: "Windows (x64)"
+            flutter-channel: master
           - platform: windows
             os: windows-11-arm
             arch: arm64
@@ -463,8 +464,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          # Stable publishes no Windows or Linux arm64 archive; master makes the action
-          # clone the SDK at the pinned tag and fetch the host's own Dart SDK.
+          # Clone the pinned tag on Windows (no unzip) and Linux arm64 (no stable archive).
           channel: ${{ matrix.flutter-channel || 'stable' }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
           # The repository cache is capped at 10 GB. Flutter SDK caches (1-2 GB each,

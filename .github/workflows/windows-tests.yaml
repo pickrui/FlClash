@@ -42,7 +42,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: false
       - name: Check Windows TCP Fast Open compatibility
         working-directory: core
@@ -62,7 +62,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          channel: stable
+          channel: master
           flutter-version: ${{ inputs.flutter-version }}
           cache: false
       - run: flutter pub get

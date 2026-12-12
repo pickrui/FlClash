@@ -124,7 +124,7 @@ void main() {
       expect(File(coreOutput).existsSync(), isTrue);
       final buildInfo = Process.runSync('go', ['version', '-m', coreOutput]);
       expect(buildInfo.exitCode, 0, reason: buildInfo.stderr.toString());
-      expect(buildInfo.stdout, contains('go1.27.4'));
+      expect(buildInfo.stdout, contains('go1.27.5'));
       expect(first.inputs, contains(core.path));
       expect(first.inputs, isNot(contains(root.path)));
       expect(first.inputs, isNot(contains(p.join(root.path, '.dart_tool'))));
