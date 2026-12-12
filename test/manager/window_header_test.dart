@@ -48,11 +48,10 @@ List<Finder> get _captionIcons => [
   _glyph(CaptionGlyph.close),
 ];
 
-bool _hostShowsHeader({required int version, required bool isMobileView}) {
+bool _hostShowsHeader({required bool isMobileView}) {
   return showsWindowHeader(
     isDesktop: system.isDesktop,
     isMacOS: system.isMacOS,
-    version: version,
     isMobileView: isMobileView,
   );
 }
@@ -65,61 +64,34 @@ void main() {
   });
 
   group('showsWindowHeader', () {
-    test('Windows always draws its own header, at every width and build', () {
-      for (final version in [10, 11]) {
-        for (final isMobileView in [true, false]) {
-          expect(
-            showsWindowHeader(
-              isDesktop: true,
-              isMacOS: false,
-              version: version,
-              isMobileView: isMobileView,
-            ),
-            isTrue,
-            reason: 'windows $version mobileView=$isMobileView',
-          );
-        }
+    test('Windows and Linux draw their own header at every width', () {
+      for (final isMobileView in [true, false]) {
+        expect(
+          showsWindowHeader(
+            isDesktop: true,
+            isMacOS: false,
+            isMobileView: isMobileView,
+          ),
+          isTrue,
+          reason: 'mobileView=$isMobileView',
+        );
       }
     });
 
     test('macOS keeps its native title bar unless the view is narrow', () {
       expect(
-        showsWindowHeader(
-          isDesktop: true,
-          isMacOS: true,
-          version: 15,
-          isMobileView: false,
-        ),
+        showsWindowHeader(isDesktop: true, isMacOS: true, isMobileView: false),
         isFalse,
       );
       expect(
-        showsWindowHeader(
-          isDesktop: true,
-          isMacOS: true,
-          version: 15,
-          isMobileView: true,
-        ),
+        showsWindowHeader(isDesktop: true, isMacOS: true, isMobileView: true),
         isTrue,
-      );
-      expect(
-        showsWindowHeader(
-          isDesktop: true,
-          isMacOS: true,
-          version: 10,
-          isMobileView: true,
-        ),
-        isFalse,
       );
     });
 
     test('a phone never draws a window header', () {
       expect(
-        showsWindowHeader(
-          isDesktop: false,
-          isMacOS: false,
-          version: 34,
-          isMobileView: true,
-        ),
+        showsWindowHeader(isDesktop: false, isMacOS: false, isMobileView: true),
         isFalse,
       );
     });
@@ -144,38 +116,30 @@ void main() {
   });
 
   group('windowControlsOverSidebar', () {
-    test('only macOS 11 and later draw the traffic lights over it', () {
-      expect(
-        windowControlsOverSidebar(isMacOS: true, version: 15),
-        macOSTrafficLightsArea,
-      );
-      expect(windowControlsOverSidebar(isMacOS: true, version: 10), Size.zero);
-      expect(windowControlsOverSidebar(isMacOS: false, version: 11), Size.zero);
+    test('only macOS draws the traffic lights over it', () {
+      expect(windowControlsOverSidebar(isMacOS: true), macOSTrafficLightsArea);
+      expect(windowControlsOverSidebar(isMacOS: false), Size.zero);
     });
   });
 
   group('windowControlsOverPage', () {
     test('a wide macOS window meets the traffic lights at its top left', () {
       expect(
-        windowControlsOverPage(isMacOS: true, version: 15, isMobileView: false),
+        windowControlsOverPage(isMacOS: true, isMobileView: false),
         macOSTrafficLightsArea,
       );
     });
 
-    test('a window header or a native title bar keeps them off the page', () {
-      for (final (isMacOS, version, isMobileView) in [
-        (true, 15, true),
-        (true, 10, false),
-        (false, 11, false),
+    test('a window header keeps the controls off the page', () {
+      for (final (isMacOS, isMobileView) in [
+        (true, true),
+        (false, true),
+        (false, false),
       ]) {
         expect(
-          windowControlsOverPage(
-            isMacOS: isMacOS,
-            version: version,
-            isMobileView: isMobileView,
-          ),
+          windowControlsOverPage(isMacOS: isMacOS, isMobileView: isMobileView),
           Size.zero,
-          reason: 'macOS=$isMacOS $version mobileView=$isMobileView',
+          reason: 'macOS=$isMacOS mobileView=$isMobileView',
         );
       }
     });
@@ -739,14 +703,10 @@ void main() {
 
     Future<void> pumpContainer(
       WidgetTester tester, {
-      required int version,
       required Size viewSize,
     }) async {
       container = ProviderContainer(
-        overrides: [
-          versionProvider.overrideWithBuild((_, _) => version),
-          viewSizeProvider.overrideWithBuild((_, _) => viewSize),
-        ],
+        overrides: [viewSizeProvider.overrideWithBuild((_, _) => viewSize)],
       );
       addTearDown(container.dispose);
       container.listen(overlayTopOffsetProvider, (_, _) {});
@@ -780,9 +740,9 @@ void main() {
     });
 
     testWidgets('a narrow desktop window carries the header', (tester) async {
-      await pumpContainer(tester, version: 15, viewSize: const Size(420, 800));
+      await pumpContainer(tester, viewSize: const Size(420, 800));
 
-      final shows = _hostShowsHeader(version: 15, isMobileView: true);
+      final shows = _hostShowsHeader(isMobileView: true);
       expect(find.byType(WindowHeader), shows ? findsOneWidget : findsNothing);
       expect(
         tester.getTopLeft(find.byKey(_contentKey)).dy,
@@ -793,9 +753,9 @@ void main() {
     testWidgets('a wide window follows the same rule as the offset', (
       tester,
     ) async {
-      await pumpContainer(tester, version: 15, viewSize: const Size(1200, 800));
+      await pumpContainer(tester, viewSize: const Size(1200, 800));
 
-      final shows = _hostShowsHeader(version: 15, isMobileView: false);
+      final shows = _hostShowsHeader(isMobileView: false);
       expect(find.byType(WindowHeader), shows ? findsOneWidget : findsNothing);
       expect(
         tester.getTopLeft(find.byKey(_contentKey)).dy,
@@ -807,15 +767,11 @@ void main() {
       tester,
     ) async {
       for (final viewSize in [const Size(420, 800), const Size(1200, 800)]) {
-        await pumpContainer(tester, version: 15, viewSize: viewSize);
-
-        final shows = _hostShowsHeader(
-          version: 15,
-          isMobileView: viewSize.width <= maxMobileWidth,
-        );
+        await pumpContainer(tester, viewSize: viewSize);
+        final contentTop = tester.getTopLeft(find.byKey(_contentKey)).dy;
         expect(
           container.read(overlayTopOffsetProvider),
-          bannerBarClearance + (shows ? kHeaderHeight : 0),
+          bannerBarClearance + contentTop,
           reason: 'view size $viewSize',
         );
       }

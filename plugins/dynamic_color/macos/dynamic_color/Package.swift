@@ -10,7 +10,7 @@ import PackageDescription
 let package = Package(
     name: "dynamic_color",
     platforms: [
-        .macOS("10.14")
+        .macOS(.v13)
     ],
     products: [
         .library(name: "dynamic-color", targets: ["dynamic_color"])

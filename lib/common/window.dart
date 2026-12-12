@@ -47,7 +47,7 @@ class Window implements WindowPort {
     return _instance!;
   }
 
-  Future<void> init(int version, WindowProps props) async {
+  Future<void> init(WindowProps props) async {
     Future<T> step<T>(Future<T> operation) async {
       final value = await operation;
       startupDiagnostics.ensureActive();
@@ -73,9 +73,7 @@ class Window implements WindowPort {
     );
     await step(desktopWindow.setMinimumSize(const Size(380, 400)));
     await step(desktopWindow.setSize(props.savedSize ?? await _defaultSize()));
-    if (!system.isMacOS || version > 10) {
-      await step(desktopWindow.setTitleBarStyle(TitleBarStyle.hidden));
-    }
+    await step(desktopWindow.setTitleBarStyle(TitleBarStyle.hidden));
     // On Linux the compositor only honors positioning after the window is shown;
     // elsewhere position it pre-show to avoid a visible jump.
     if (system.isLinux) {

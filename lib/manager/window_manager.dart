@@ -318,11 +318,9 @@ class WindowHeaderContainer extends StatelessWidget {
     return Consumer(
       builder: (_, ref, child) {
         final isMobileView = ref.watch(isMobileViewProvider);
-        final version = ref.watch(versionProvider);
         final showsHeader = showsWindowHeader(
           isDesktop: system.isDesktop,
           isMacOS: system.isMacOS,
-          version: version,
           isMobileView: isMobileView,
         );
         if (!showsHeader) {

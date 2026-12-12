@@ -253,6 +253,7 @@ void main() {
           'AppPublisher=oixCloud\n',
           'OutputBaseFilename=flclash-windows-${arch.name}-setup\n',
           'PrivilegesRequired=admin\n',
+          'MinVersion=10.0\n',
           'ArchitecturesAllowed=$architectures\n',
           'ArchitecturesInstallIn64BitMode=$architectures\n',
           '[Languages]\nName: "chineseSimplified"; MessagesFile: "',

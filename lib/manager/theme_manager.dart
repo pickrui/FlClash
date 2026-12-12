@@ -125,7 +125,6 @@ class AppViewScope extends ConsumerWidget {
       isMobile: isMobile,
       windowControls: windowControlsOverPage(
         isMacOS: system.isMacOS,
-        version: ref.watch(versionProvider),
         isMobileView: isMobile,
       ),
       child: child,

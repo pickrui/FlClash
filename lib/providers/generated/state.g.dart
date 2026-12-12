@@ -1050,7 +1050,7 @@ final class OverlayTopOffsetProvider
   }
 }
 
-String _$overlayTopOffsetHash() => r'5be7e2a65878514bc6ecd6531efc503cb10a9387';
+String _$overlayTopOffsetHash() => r'b240340db32dcb086245c106f631dbc7b1f0db42';
 
 @ProviderFor(currentGroupsState)
 final currentGroupsStateProvider = CurrentGroupsStateProvider._();

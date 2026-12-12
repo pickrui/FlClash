@@ -16,20 +16,15 @@ public class DynamicColorPlugin: NSObject, FlutterPlugin {
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "getAccentColor":
-      if #available(macOS 10.14, *) {
-        if let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
-          var r: CGFloat = 0
-          var g: CGFloat = 0
-          var b: CGFloat = 0
-          var a: CGFloat = 0
-          color.getRed(&r, green: &g, blue: &b, alpha: &a)
-          result(Int(a * 255) << 24 + Int(r * 255) << 16 + Int(g * 255) << 8 + Int(b * 255))
-        } else {
-          result(nil)
-        }
-      } else {
+      guard let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) else {
         result(nil)
+        return
       }
+      let a = Int(color.alphaComponent * 255)
+      let r = Int(color.redComponent * 255)
+      let g = Int(color.greenComponent * 255)
+      let b = Int(color.blueComponent * 255)
+      result((a << 24) | (r << 16) | (g << 8) | b)
     default:
       result(FlutterMethodNotImplemented)
     }

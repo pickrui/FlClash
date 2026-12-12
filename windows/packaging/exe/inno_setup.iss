@@ -22,6 +22,7 @@ RedirectionGuard=yes
 SetupIconFile={{SETUP_ICON_FILE}}
 WizardStyle=modern
 PrivilegesRequired=admin
+MinVersion=10.0
 ArchitecturesAllowed={{ARCHITECTURES}}
 ArchitecturesInstallIn64BitMode={{ARCHITECTURES}}
 

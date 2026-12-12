@@ -8,7 +8,7 @@ Pod::Spec.new do |s|
   s.source           = { :http => 'https://github.com/material-foundation/flutter-packages/tree/main/packages/dynamic_color' }
   s.source_files = 'dynamic_color/Sources/dynamic_color/**/*.swift'
   s.dependency 'FlutterMacOS'
-  s.platform = :osx, '10.14'
+  s.platform = :osx, '13.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.swift_version = '5.0'
   s.resource_bundles = {'dynamic_color_macos_privacy' => ['dynamic_color/Sources/dynamic_color/PrivacyInfo.xcprivacy']}

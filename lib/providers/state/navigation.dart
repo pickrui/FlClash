@@ -106,12 +106,10 @@ MoreToolsSelectorState moreToolsSelectorState(Ref ref) {
 
 @riverpod
 double overlayTopOffset(Ref ref) {
-  final isMobileView = ref.watch(isMobileViewProvider);
-  final version = ref.watch(versionProvider);
-  ref.watch(viewSizeProvider);
-  double top = kHeaderHeight;
-  if ((version <= 10 || !isMobileView) && system.isMacOS || !system.isDesktop) {
-    top = 0;
-  }
-  return bannerBarClearance + top;
+  final showsHeader = showsWindowHeader(
+    isDesktop: system.isDesktop,
+    isMacOS: system.isMacOS,
+    isMobileView: ref.watch(isMobileViewProvider),
+  );
+  return bannerBarClearance + (showsHeader ? kHeaderHeight : 0);
 }

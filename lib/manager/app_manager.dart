@@ -333,7 +333,6 @@ class AppSidebarContainer extends ConsumerWidget {
     final currentIndex = navigationState.currentIndex;
     final showLabel = ref.watch(appSettingProvider).showLabel;
     final canExpand = navigationState.viewMode == ViewMode.desktop;
-    final version = ref.watch(versionProvider);
     final backdropOpacity = ref.watch(windowBlurProvider);
     void selectDestination(int index) {
       final focus = FocusManager.instance.primaryFocus;
@@ -382,7 +381,6 @@ class AppSidebarContainer extends ConsumerWidget {
                   : null,
               windowControls: windowControlsOverSidebar(
                 isMacOS: system.isMacOS,
-                version: version,
               ),
             ),
           ),
