@@ -661,16 +661,8 @@ extension on List<Rule> {
   }
 }
 
-@riverpod
-class GlobalRules extends _$GlobalRules
-    with AsyncNotifierMixin, _SettledWrites {
-  @override
-  Stream<List<Rule>> build() {
-    return _settled(
-      _watchRules(_readGlobalRules),
-      () => database.readApart(_readGlobalRules),
-    );
-  }
+mixin _RuleEdits on _SettledWrites<List<Rule>> {
+  int? get _ruleProfileId;
 
   @override
   List<Rule> get value => state.value ?? [];
@@ -684,64 +676,15 @@ class GlobalRules extends _$GlobalRules
   }
 
   void delAll(Iterable<int> ruleIds) {
-    value = List<Rule>.from(value.where((item) => !ruleIds.contains(item.id)));
-    _queueWrite(() => database.rulesDao.delRules(ruleIds));
+    final ids = ruleIds.toSet();
+    value = value.where((item) => !ids.contains(item.id)).toList();
+    _queueWrite(() => database.rulesDao.delRules(ids));
   }
 
   Future<void> addPresets(Iterable<Rule> rules) {
     final added = value.keyedForPrepend(rules);
     if (added.isEmpty) return Future.value();
-    value = [...added, ...value];
-    return _queueWrite(
-      () => database.rulesDao.addPresets(added),
-      reportOnWait: false,
-    );
-  }
-
-  void put(Rule rule) {
-    final keyed = value.keyedForPut(rule);
-    value = value.copyAndPut(keyed);
-    _queueWrite(() => database.rulesDao.putGlobalRule(keyed));
-  }
-
-  void order(int oldIndex, int newIndex) {
-    final nextItems = List<Rule>.from(value);
-    final item = nextItems.removeAt(oldIndex);
-    nextItems.insert(newIndex, item);
-    final preOrder = nextItems.safeGet(newIndex - 1)?.order;
-    final nextOrder = nextItems.safeGet(newIndex + 1)?.order;
-    final newOrder = indexing.generateKeyBetween(nextOrder, preOrder)!;
-    nextItems[newIndex] = item.copyWith(order: newOrder);
-    value = nextItems;
-    _queueWrite(
-      () => database.rulesDao.orderGlobalRule(ruleId: item.id, order: newOrder),
-    );
-  }
-}
-
-@riverpod
-class ProfileAddedRules extends _$ProfileAddedRules
-    with AsyncNotifierMixin, _SettledWrites {
-  @override
-  Stream<List<Rule>> build(int profileId) {
-    final read = _profileAddedRulesReader(profileId);
-    return _settled(_watchRules(read), () => database.readApart(read));
-  }
-
-  @override
-  List<Rule> get value => state.value ?? [];
-
-  @override
-  bool updateShouldNotify(
-    AsyncValue<List<Rule>> previous,
-    AsyncValue<List<Rule>> next,
-  ) {
-    return _asyncListChanged(previous, next, ruleListEquality);
-  }
-
-  Future<void> addPresets(Iterable<Rule> rules) {
-    final added = value.keyedForPrepend(rules);
-    if (added.isEmpty) return Future.value();
+    final profileId = _ruleProfileId;
     value = [...added, ...value];
     return _queueWrite(
       () => database.rulesDao.addPresets(added, profileId: profileId),
@@ -751,13 +694,13 @@ class ProfileAddedRules extends _$ProfileAddedRules
 
   void put(Rule rule) {
     final keyed = value.keyedForPut(rule);
+    final profileId = _ruleProfileId;
     value = value.copyAndPut(keyed);
-    _queueWrite(() => database.rulesDao.putProfileAddedRule(profileId, keyed));
-  }
-
-  void delAll(Iterable<int> ruleIds) {
-    value = List<Rule>.from(value.where((item) => !ruleIds.contains(item.id)));
-    _queueWrite(() => database.rulesDao.delRules(ruleIds));
+    _queueWrite(
+      () => profileId == null
+          ? database.rulesDao.putGlobalRule(keyed)
+          : database.rulesDao.putProfileAddedRule(profileId, keyed),
+    );
   }
 
   void order(int oldIndex, int newIndex) {
@@ -768,14 +711,45 @@ class ProfileAddedRules extends _$ProfileAddedRules
     final nextOrder = nextItems.safeGet(newIndex + 1)?.order;
     final newOrder = indexing.generateKeyBetween(nextOrder, preOrder)!;
     nextItems[newIndex] = item.copyWith(order: newOrder);
+    final profileId = _ruleProfileId;
     value = nextItems;
     _queueWrite(
-      () => database.rulesDao.orderProfileAddedRule(
-        profileId,
-        ruleId: item.id,
-        order: newOrder,
-      ),
+      () => profileId == null
+          ? database.rulesDao.orderGlobalRule(ruleId: item.id, order: newOrder)
+          : database.rulesDao.orderProfileAddedRule(
+              profileId,
+              ruleId: item.id,
+              order: newOrder,
+            ),
     );
+  }
+}
+
+@riverpod
+class GlobalRules extends _$GlobalRules
+    with AsyncNotifierMixin, _SettledWrites, _RuleEdits {
+  @override
+  int? get _ruleProfileId => null;
+
+  @override
+  Stream<List<Rule>> build() {
+    return _settled(
+      _watchRules(_readGlobalRules),
+      () => database.readApart(_readGlobalRules),
+    );
+  }
+}
+
+@riverpod
+class ProfileAddedRules extends _$ProfileAddedRules
+    with AsyncNotifierMixin, _SettledWrites, _RuleEdits {
+  @override
+  int get _ruleProfileId => profileId;
+
+  @override
+  Stream<List<Rule>> build(int profileId) {
+    final read = _profileAddedRulesReader(profileId);
+    return _settled(_watchRules(read), () => database.readApart(read));
   }
 }
 

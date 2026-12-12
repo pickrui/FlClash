@@ -332,7 +332,7 @@ final class GlobalRulesProvider
   GlobalRules create() => GlobalRules();
 }
 
-String _$globalRulesHash() => r'c8f5bff637892cb3dd1e81ef7e08ebd86d888a81';
+String _$globalRulesHash() => r'c343ba4b2d469fa7d87226a4d4f82c1a14366d6d';
 
 abstract class _$GlobalRules extends $StreamNotifier<List<Rule>> {
   Stream<List<Rule>> build();
@@ -393,7 +393,7 @@ final class ProfileAddedRulesProvider
   }
 }
 
-String _$profileAddedRulesHash() => r'85ca8c2efc7e7ddf85f50844d7dc9dcd8708f703';
+String _$profileAddedRulesHash() => r'e9306af04dc1c6bf5e79cf807f6ad062e8287a30';
 
 final class ProfileAddedRulesFamily extends $Family
     with

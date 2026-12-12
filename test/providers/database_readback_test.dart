@@ -268,6 +268,39 @@ void main() {
   );
 
   for (final profileId in [null, 1]) {
+    test('queued rule deletion snapshots the selection: $profileId', () async {
+      const rule = Rule(id: 1, value: 'DOMAIN,one.test,DIRECT');
+      final selected = {rule.id};
+      final dao = database.rulesDao;
+      await database.putProfile(
+        const Profile(id: 1, autoUpdateDuration: Duration(hours: 1)),
+      );
+      if (profileId == null) {
+        await dao.putGlobalRule(rule);
+        container.listen(globalRulesProvider, (_, _) {});
+        await container.read(globalRulesProvider.future);
+      } else {
+        await dao.putProfileAddedRule(profileId, rule);
+        container.listen(profileAddedRulesProvider(profileId), (_, _) {});
+        await container.read(profileAddedRulesProvider(profileId).future);
+      }
+      unawaited(databaseWriteQueue.add(() => releaseWrite.future));
+      if (profileId == null) {
+        container.read(globalRulesProvider.notifier).delAll(selected);
+      } else {
+        container
+            .read(profileAddedRulesProvider(profileId).notifier)
+            .delAll(selected);
+      }
+      selected.clear();
+      releaseWrite.complete();
+      await waitForPendingDatabaseWrites();
+      final query = profileId == null
+          ? dao.allGlobalAddedRules()
+          : dao.allProfileAddedRules(profileId);
+      expect(await query.get(), isEmpty);
+    });
+
     test(
       '${profileId == null ? 'global' : 'profile'} rule reads wait for queued edits',
       () async {
