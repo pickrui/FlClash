@@ -6,6 +6,7 @@
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart' show App;
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/config/network.dart';
@@ -39,6 +40,7 @@ void main() {
       await tester.pumpAndSettle();
       final idle = find.byType(SuspendOnIdleItem);
       if (platform == TargetPlatform.android) {
+        expect(find.byType(StartOnBootItem).hitTestable(), findsOneWidget);
         expect(idle.hitTestable(), findsOneWidget);
         final toggle = find.descendant(of: idle, matching: find.byType(Switch));
         expect(tester.widget<Switch>(toggle).value, isFalse);
@@ -51,11 +53,80 @@ void main() {
           isTrue,
         );
       } else {
+        expect(find.byType(StartOnBootItem), findsNothing);
         expect(idle, findsNothing);
       }
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'boot switch reads the device setting without changing auto run',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final channel = App().methodChannel;
+      var enabled = false;
+      final calls = <bool?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'startOnBoot');
+        final next = call.arguments['enabled'] as bool?;
+        calls.add(next);
+        return enabled = next ?? enabled;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      Future<void> show() async {
+        await tester.pumpWidget(
+          const TestApp(
+            wrapInProviderScope: true,
+            locale: Locale('zh', 'CN'),
+            child: GeneralView(platform: TargetPlatform.android),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final item = find.byType(StartOnBootItem);
+      final toggle = find.descendant(of: item, matching: find.byType(Switch));
+      await show();
+      final scope = ProviderScope.containerOf(tester.element(item));
+      final before = scope.read(appSettingProvider);
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      await tester.tap(find.text('开机自启'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      expect(scope.read(appSettingProvider), before);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await show();
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(enabled, isFalse);
+      expect(calls, [null, true, null, false]);
+    },
+  );
+
+  testWidgets('failed boot status can be retried without toggling it', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final channel = App().methodChannel;
+    var reads = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.arguments, isEmpty);
+      return ++reads == 1 ? null : true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      const TestApp(locale: Locale('zh', 'CN'), child: StartOnBootItem()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Switch), findsNothing);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
 
   testWidgets('switch and row taps update the setting in both directions', (
     tester,

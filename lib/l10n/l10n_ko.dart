@@ -146,6 +146,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get silentLaunchDesc => '백그라운드에서 시작';
 
   @override
+  String get startOnBoot => '부팅 시 자동 연결';
+
+  @override
+  String get startOnBootDesc =>
+      '먼저 한 번 수동으로 연결하세요. 기기를 다시 시작한 후 잠금을 해제하면 자동으로 연결됩니다.';
+
+  @override
   String get autoRun => '자동 시작';
 
   @override
@@ -3036,7 +3043,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get diagProxyGuideMacos =>
-      '시스템 설정 → 네트워크 → 활성 Wi-Fi 또는 이더넷 서비스 → 세부사항 → 프록시\nmacOS 12: 시스템 환경설정 → 네트워크 → 활성 서비스 → 고급 → 프록시\n다른 앱이 남긴 자동 설정을 더 이상 사용하지 않는다면 자동 프록시 검색과 자동 프록시 구성을 끄세요.\n웹 프록시(HTTP)와 보안 웹 프록시(HTTPS)를 켜세요. 둘 다 아래 주소와 포트를 입력한 후 저장하세요. 네트워크에 필요한 우회 항목은 유지하세요.';
+      '시스템 설정 → 네트워크 → 활성 Wi-Fi 또는 이더넷 서비스 → 세부사항 → 프록시\n다른 앱이 남긴 자동 설정을 더 이상 사용하지 않는다면 자동 프록시 검색과 자동 프록시 구성을 끄세요.\n웹 프록시(HTTP)와 보안 웹 프록시(HTTPS)를 켜세요. 둘 다 아래 주소와 포트를 입력한 후 저장하세요. 네트워크에 필요한 우회 항목은 유지하세요.';
 
   @override
   String get diagProxyGuideLinux =>

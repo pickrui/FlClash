@@ -9,6 +9,7 @@ import 'package:fl_clash/features/form/form_page.dart';
 import 'package:fl_clash/features/form/form_row.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart' show App;
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -29,6 +30,17 @@ import 'package:url_launcher/url_launcher.dart';
 
 part 'general/port_form.dart';
 part 'general/overrides.dart';
+
+Future<bool> _confirmReset(BuildContext context) async {
+  final l = context.appLocalizations;
+  final route = ModalRoute.of(context);
+  final confirmed = await globalState.showMessage(
+    message: TextSpan(text: l.resetTip),
+    destructive: true,
+    confirmText: l.reset,
+  );
+  return confirmed == true && route?.isActive != false;
+}
 
 class UaItem extends ConsumerWidget {
   const UaItem({super.key});
@@ -360,16 +372,7 @@ class _ExternalControllerFormState
   }
 
   Future<void> _handleReset() async {
-    final appLocalizations = context.appLocalizations;
-    final route = ModalRoute.of(context);
-    final res = await globalState.showMessage(
-      message: TextSpan(text: appLocalizations.resetTip),
-      destructive: true,
-      confirmText: appLocalizations.reset,
-    );
-    if (!mounted || route?.isActive == false || res != true) {
-      return;
-    }
+    if (!await _confirmReset(context) || !mounted) return;
     ref
         .read(patchClashConfigProvider.notifier)
         .update(
@@ -448,6 +451,56 @@ ConfigToggleItem _clashToggle({
   );
 }
 
+class StartOnBootItem extends StatefulWidget {
+  const StartOnBootItem({super.key});
+
+  @override
+  State<StartOnBootItem> createState() => _StartOnBootItemState();
+}
+
+class _StartOnBootItemState extends State<StartOnBootItem> {
+  bool? _enabled;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  Future<void> _sync([bool? enabled]) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      _enabled = await App().startOnBoot(enabled: enabled);
+    } catch (_) {
+      if (mounted && enabled != null) {
+        context.showNotifier(context.appLocalizations.operationFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    if (_enabled == null && !_busy) {
+      return ListItem(
+        title: Text(l.startOnBoot),
+        subtitle: Text(l.operationFailed),
+        trailing: Text(l.retry),
+        onTap: _sync,
+      );
+    }
+    return ListItem.toggle(
+      title: Text(l.startOnBoot),
+      value: _enabled ?? false,
+      onChanged: _busy ? null : _sync,
+    );
+  }
+}
+
 class GeneralView extends ConsumerWidget {
   const GeneralView({super.key, this.platform});
 
@@ -462,6 +515,7 @@ class GeneralView extends ConsumerWidget {
   }) {
     return [
       if (isDesktop) ...const [AutoLaunchItem(), SilentLaunchItem()],
+      if (isAndroid && !safeModeBuild) const StartOnBootItem(),
       const AutoRunItem(),
       if (isAndroid) const SuspendOnIdleItem(),
       ListItem.open(
@@ -576,6 +630,7 @@ class GeneralView extends ConsumerWidget {
             ),
             footer: [
               if (isDesktop) appLocalizations.silentLaunchDesc,
+              if (isAndroid && !safeModeBuild) appLocalizations.startOnBootDesc,
               appLocalizations.autoRunDesc,
               if (isAndroid) appLocalizations.suspendOnIdleDesc,
               appLocalizations.onDemandDesc,

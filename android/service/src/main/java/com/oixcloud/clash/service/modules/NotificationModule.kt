@@ -122,7 +122,7 @@ class NotificationModule(private val service: Service) : Module() {
 
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
 
-    private fun update(params: ExtendedNotificationParams) = synchronized(lock) {
+    private fun update(params: ExtendedNotificationParams): Unit = synchronized(lock) {
         if (!installed) return
         service.startForeground(
             with(notificationBuilder) {
@@ -139,10 +139,6 @@ class NotificationModule(private val service: Service) : Module() {
     override fun onUninstall() = synchronized(lock) {
         installed = false
         scope.cancel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            service.stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            service.stopForeground(true)
-        }
+        service.stopForeground(STOP_FOREGROUND_REMOVE)
     }
 }

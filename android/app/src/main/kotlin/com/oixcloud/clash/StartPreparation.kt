@@ -15,12 +15,18 @@ import kotlin.coroutines.resumeWithException
 internal class StartPreparation {
     private val lock = Any()
     private val requests = RunIntentArbiter()
+    private val initial = requests.current()
     private var pending: (() -> Unit)? = null
 
     val isWaiting: Boolean
         get() = synchronized(lock) { pending != null }
 
     fun begin(): RunIntentArbiter.Token = request(true)
+
+    // A delayed boot broadcast must not override an explicit start or stop.
+    fun beginBoot(): RunIntentArbiter.Token? = synchronized(lock) {
+        if (requests.isCurrent(initial)) requests.request(true) else null
+    }
 
     fun stop() { request(false) }
 

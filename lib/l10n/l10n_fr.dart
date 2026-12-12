@@ -146,6 +146,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get silentLaunchDesc => 'Démarrer en arrière-plan';
 
   @override
+  String get startOnBoot => 'Lancer au démarrage';
+
+  @override
+  String get startOnBootDesc =>
+      'Connectez-vous d’abord manuellement. Après un redémarrage, la connexion se fera au déverrouillage de l’appareil.';
+
+  @override
   String get autoRun => 'Démarrage automatique';
 
   @override
@@ -3185,7 +3192,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get diagProxyGuideMacos =>
-      'Réglages Système → Réseau → connexion Wi-Fi ou Ethernet active → Détails → Proxies\nmacOS 12 : Préférences Système → Réseau → connexion active → Avancé → Proxies\nSi les paramètres automatiques proviennent d’une autre application et ne sont plus nécessaires, désactivez la découverte et la configuration automatiques du proxy.\nActivez Proxy web (HTTP) et Proxy web sécurisé (HTTPS). Saisissez l’adresse et le port ci-dessous pour chacun, puis enregistrez. Conservez les exclusions nécessaires au réseau.';
+      'Réglages Système → Réseau → connexion Wi-Fi ou Ethernet active → Détails → Proxies\nSi les paramètres automatiques proviennent d’une autre application et ne sont plus nécessaires, désactivez la découverte et la configuration automatiques du proxy.\nActivez Proxy web (HTTP) et Proxy web sécurisé (HTTPS). Saisissez l’adresse et le port ci-dessous pour chacun, puis enregistrez. Conservez les exclusions nécessaires au réseau.';
 
   @override
   String get diagProxyGuideLinux =>

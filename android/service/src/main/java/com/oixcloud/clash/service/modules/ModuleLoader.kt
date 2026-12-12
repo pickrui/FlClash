@@ -5,6 +5,15 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 package com.oixcloud.clash.service.modules
 
+import android.app.Service
+
+internal fun serviceModules(service: Service) = moduleLoader {
+    install(NetworkObserveModule(service))
+    install(NotificationModule(service))
+    install(MemoryPressureModule(service))
+    install(SuspendModule(service))
+}
+
 interface ModuleLoaderScope {
     fun <T : Module> install(module: T): T
 }
@@ -21,7 +30,7 @@ fun moduleLoader(block: ModuleLoaderScope.() -> Unit): ModuleLoader {
     val modules = mutableListOf<Module>()
 
     return object : ModuleLoader {
-        override fun load() = synchronized(lock) {
+        override fun load(): Unit = synchronized(lock) {
             if (modules.isNotEmpty()) return
             val scope = object : ModuleLoaderScope {
                 override fun <T : Module> install(module: T): T {

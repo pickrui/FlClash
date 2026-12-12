@@ -9,7 +9,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Looper
+import android.provider.Settings
 import android.service.quicksettings.Tile
 import com.oixcloud.clash.common.BroadcastAction
 import com.oixcloud.clash.common.GlobalState
@@ -42,6 +44,79 @@ import org.robolectric.shadows.ShadowVpnService
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class TempActivityTest {
+    @Test
+    fun bootSkipsIncompleteConfigurationAndMissingConsentWithoutOpeningTheApp() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        GlobalState.init(app)
+        val store = app.getSharedPreferences("FlutterSharedPreferences", Application.MODE_PRIVATE)
+        State.handleBootStart()
+        store.edit().putString("flutter.sharedState", """{"vpnOptions":{"enable":true}}""").commit()
+        State.handleBootStart()
+        store.edit().putString("flutter.sharedState", """{"vpnOptions":{"enable":true},"setupParams":{}}""")
+            .putString("flutter.applied_config_md5", "pending").commit()
+        State.handleBootStart()
+        store.edit().remove("flutter.applied_config_md5").commit()
+        ShadowVpnService.setPrepareResult(Intent("test.VPN_CONSENT"))
+        State.handleBootStart()
+        assertEquals(RunState.STOP, State.runStateFlow.value)
+        assertEquals(null, shadowOf(app).peekNextStartedActivity())
+    }
+
+    // A boot needs a fresh State singleton: the tile test explicitly stops this process.
+    @Test
+    @Config(sdk = [28, 34], instrumentedPackages = ["com.oixcloud.clash"])
+    fun enabledBootReceiverStartsFromTheSavedSelectionWithoutAnActivity() = checkBoot(running = false)
+
+    @Test
+    @Config(sdk = [30], manifest = Config.NONE, application = Application::class)
+    fun bootLeavesAnAlreadyRunningRemoteServiceAlone() = checkBoot(running = true)
+
+    private fun checkBoot(running: Boolean) = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        GlobalState.init(app)
+        val receiver = BootReceiver()
+        val component = ComponentName(app, BootReceiver::class.java)
+        shadowOf(app.packageManager).addReceiverIfNotPresent(component)
+        Settings.Global.putString(app.contentResolver, Settings.Global.BOOT_COUNT, null)
+        assertTrue(runCatching { BootReceiver.setEnabled(app, true) }.isFailure)
+        assertFalse(BootReceiver.isEnabled(app))
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 10)
+        BootReceiver.setEnabled(app, true)
+        assertTrue(BootReceiver.isEnabled(app))
+        assertFalse(BootReceiver.recordBoot(app))
+        val original = State.sharedState
+        val setup = """{"selected-map":{"group":"saved"}}"""
+        val saved = """{"vpnOptions":{"enable":true,"port":7899},"setupParams":$setup}"""
+        app.getSharedPreferences("FlutterSharedPreferences", Application.MODE_PRIVATE).edit()
+            .putString("flutter.sharedState", saved)
+            .putString("flutter.config_age_seed", "A".repeat(43) + "=")
+            .commit()
+        val remote = TestRemote(running)
+        shadowOf(app).setComponentNameAndServiceForBindService(
+            ComponentName(app, RemoteService::class.java), remote,
+        )
+        app.registerReceiver(receiver, IntentFilter(Intent.ACTION_BOOT_COMPLETED))
+        try {
+            ShadowVpnService.setPrepareResult(null)
+            Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 11)
+            app.sendBroadcast(Intent(Intent.ACTION_BOOT_COMPLETED))
+            idleMainLooperUntil { State.runStateFlow.value == RunState.START }
+            assertFalse(BootReceiver.recordBoot(app))
+            State.handleBootStart()
+            assertEquals(if (running) emptyList() else listOf(setup), remote.setups)
+            assertEquals(if (running) emptyList() else listOf(7899), remote.starts)
+            assertEquals(null, shadowOf(app).peekNextStartedActivity())
+            assertEquals(0, ShadowToast.shownToastCount())
+        } finally {
+            app.unregisterReceiver(receiver)
+            BootReceiver.setEnabled(app, false)
+            Service.unbind()
+            State.sharedState = original
+            State.handleServiceLost()
+        }
+        assertFalse(BootReceiver.isEnabled(app))
+    }
+
     @Test
     fun coldStartsKeepLegacySettingsAndRejectInterruptedConfigWrites() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
@@ -140,6 +215,8 @@ class TempActivityTest {
 
         assertEquals(40_000L, BroadcastReceiver.leaseTimeoutMillis(start, 34))
         assertEquals(40_000L, BroadcastReceiver.leaseTimeoutMillis(shortcut, 34))
+        assertEquals(40_000L, BroadcastReceiver.leaseTimeoutMillis(Intent.ACTION_BOOT_COMPLETED, 34))
+        assertEquals(9_000L, BroadcastReceiver.leaseTimeoutMillis(Intent.ACTION_BOOT_COMPLETED, 33))
         assertEquals(9_000L, BroadcastReceiver.leaseTimeoutMillis(state, 34))
         assertEquals(9_000L, BroadcastReceiver.leaseTimeoutMillis(start, 33))
     }
@@ -165,7 +242,7 @@ class TempActivityTest {
     fun tileActivityReportsAnActionThatTimedOut() {
         val app = RuntimeEnvironment.getApplication()
         GlobalState.init(app)
-        val remote = StoppingRemote()
+        val remote = TestRemote(running = true)
         shadowOf(app).setComponentNameAndServiceForBindService(
             ComponentName(app, RemoteService::class.java), remote,
         )
@@ -202,23 +279,32 @@ class TempActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        fail("the tile action did not reach the service")
+        fail("the action did not reach the service")
     }
 
-    private class StoppingRemote : IRemoteInterface.Stub() {
+    private class TestRemote(val running: Boolean) : IRemoteInterface.Stub() {
+        val setups = mutableListOf<String>()
+        val starts = mutableListOf<Int>()
+
         @Volatile
         var cleanupRequested = false
 
-        override fun getRunState() = """{"runTime":1}"""
+        override fun getRunState() = if (running) """{"runTime":1}""" else """{"runTime":0}"""
         override fun updateMitm(enabled: Boolean) {}
         override fun stopService(result: IResultInterface) = result.onResult(0L)
         override fun invokeMethod(data: String, callback: ICallbackInterface) {
             cleanupRequested = true
         }
 
-        override fun quickSetup(init: String, setup: String, callback: ICallbackInterface) {}
+        override fun quickSetup(init: String, setup: String, callback: ICallbackInterface) {
+            setups.add(setup)
+            callback.onResult(byteArrayOf(), true, null)
+        }
         override fun updateNotificationParams(params: NotificationParams?) {}
-        override fun startService(options: VpnOptions, runTime: Long, result: IResultInterface) {}
+        override fun startService(options: VpnOptions, runTime: Long, result: IResultInterface) {
+            starts.add(options.port)
+            result.onResult(1L)
+        }
         override fun setEventListener(event: IEventInterface?) {}
         override fun getRunTime() = 0L
         override fun updateExcludeSSIDs(ssids: Array<out String>?, networks: Array<out String>?) {}

@@ -378,6 +378,18 @@ abstract class AppLocalizations {
   /// **'Start in the background'**
   String get silentLaunchDesc;
 
+  /// No description provided for @startOnBoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Start on boot'**
+  String get startOnBoot;
+
+  /// No description provided for @startOnBootDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect manually once. After a restart, the proxy connects when you unlock your device.'**
+  String get startOnBootDesc;
+
   /// No description provided for @autoRun.
   ///
   /// In en, this message translates to:
@@ -5709,7 +5721,7 @@ abstract class AppLocalizations {
   /// No description provided for @diagProxyGuideMacos.
   ///
   /// In en, this message translates to:
-  /// **'System Settings → Network → active Wi-Fi or Ethernet service → Details → Proxies\nmacOS 12: System Preferences → Network → active service → Advanced → Proxies\nIf automatic settings are left over from another app and your network no longer needs them, turn off Auto proxy discovery and Automatic proxy configuration.\nEnable Web proxy (HTTP) and Secure web proxy (HTTPS). Enter the address and port below for both, then save. Keep any bypass entries your network needs.'**
+  /// **'System Settings → Network → active Wi-Fi or Ethernet service → Details → Proxies\nIf automatic settings are left over from another app and your network no longer needs them, turn off Auto proxy discovery and Automatic proxy configuration.\nEnable Web proxy (HTTP) and Secure web proxy (HTTPS). Enter the address and port below for both, then save. Keep any bypass entries your network needs.'**
   String get diagProxyGuideMacos;
 
   /// No description provided for @diagProxyGuideLinux.

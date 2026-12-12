@@ -32,11 +32,7 @@ import com.oixcloud.clash.service.models.getIpv4RouteAddress
 import com.oixcloud.clash.service.models.getIpv6RouteAddress
 import com.oixcloud.clash.service.models.CIDR
 import com.oixcloud.clash.service.models.toCIDR
-import com.oixcloud.clash.service.modules.MemoryPressureModule
-import com.oixcloud.clash.service.modules.NetworkObserveModule
-import com.oixcloud.clash.service.modules.NotificationModule
-import com.oixcloud.clash.service.modules.SuspendModule
-import com.oixcloud.clash.service.modules.moduleLoader
+import com.oixcloud.clash.service.modules.serviceModules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.net.InetSocketAddress
@@ -54,15 +50,7 @@ class VpnService : SystemVpnService(), IBaseService {
         }
     }
 
-    private val self: VpnService
-        get() = this
-
-    private val loader = moduleLoader {
-        install(NetworkObserveModule(self))
-        install(NotificationModule(self))
-        install(MemoryPressureModule(self))
-        install(SuspendModule(self))
-    }
+    private val loader = serviceModules(this)
 
     override fun onCreate() {
         super.onCreate()
@@ -283,7 +271,7 @@ class VpnService : SystemVpnService(), IBaseService {
         }
     }
 
-    override fun start() = synchronized(lifecycleLock) {
+    override fun start(): Unit = synchronized(lifecycleLock) {
         if (started) return
         startWithCleanup(start = {
             loader.load()
@@ -295,7 +283,7 @@ class VpnService : SystemVpnService(), IBaseService {
         }, cleanup = ::stop)
     }
 
-    override fun setNetworkExcluded(excluded: Boolean) = synchronized(lifecycleLock) {
+    override fun setNetworkExcluded(excluded: Boolean): Unit = synchronized(lifecycleLock) {
         if (!started) return
         if (excluded && tunStarted) {
             Core.stopTun()
@@ -325,7 +313,7 @@ class VpnService : SystemVpnService(), IBaseService {
                 }
             } finally {
                 uidPackages.clear()
-                stopForeground(true)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }

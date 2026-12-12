@@ -37,6 +37,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.google.gson.Gson
+import com.oixcloud.clash.BootReceiver
 import com.oixcloud.clash.ChinaPackageMatcher
 import com.oixcloud.clash.ProcessExitRecord
 import com.oixcloud.clash.SystemCaStore
@@ -123,6 +124,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "startOnBoot" -> platformCalls.submit(result) {
+                val app = GlobalState.application
+                call.argument<Boolean>("enabled")?.let { BootReceiver.setEnabled(app, it) }
+                BootReceiver.isEnabled(app)
+            }
+
             "getLastExitInfo" -> platformCalls.submit(result) { lastExitInfo() }
 
             "locateCaCertificate" -> platformCalls.submit(result) {

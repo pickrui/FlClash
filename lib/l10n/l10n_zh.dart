@@ -145,6 +145,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get silentLaunchDesc => '后台启动';
 
   @override
+  String get startOnBoot => '开机自启';
+
+  @override
+  String get startOnBootDesc => '请先手动连接一次，设备重启并解锁后会自动连接';
+
+  @override
   String get autoRun => '自动运行';
 
   @override
@@ -2959,7 +2965,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get diagProxyGuideMacos =>
-      '系统设置 → 网络 → 当前使用的 Wi-Fi 或以太网 → 详细信息 → 代理\nmacOS 12：系统偏好设置 → 网络 → 当前网络 → 高级 → 代理\n若确认自动配置是其他软件遗留、当前网络不再需要，可关闭“自动代理发现”和“自动代理配置”\n启用“网页代理（HTTP）”与“安全网页代理（HTTPS）”，两项都分别填写下方地址与端口并保存，保留网络需要的忽略列表';
+      '系统设置 → 网络 → 当前使用的 Wi-Fi 或以太网 → 详细信息 → 代理\n若确认自动配置是其他软件遗留、当前网络不再需要，可关闭“自动代理发现”和“自动代理配置”\n启用“网页代理（HTTP）”与“安全网页代理（HTTPS）”，两项都分别填写下方地址与端口并保存，保留网络需要的忽略列表';
 
   @override
   String get diagProxyGuideLinux =>

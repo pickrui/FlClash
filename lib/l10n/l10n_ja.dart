@@ -146,6 +146,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get silentLaunchDesc => 'バックグラウンドで起動';
 
   @override
+  String get startOnBoot => '端末起動時に自動接続';
+
+  @override
+  String get startOnBootDesc => '最初に一度手動で接続してください。端末の再起動後、ロックを解除すると自動で接続します。';
+
+  @override
   String get autoRun => '自動実行';
 
   @override
@@ -3000,7 +3006,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get diagProxyGuideMacos =>
-      'システム設定 → ネットワーク → 使用中の Wi-Fi または Ethernet → 詳細 → プロキシ\nmacOS 12：システム環境設定 → ネットワーク → 使用中の接続 → 詳細 → プロキシ\n自動設定が他のアプリの残したもので現在のネットワークに不要なら、「自動プロキシ検出」と「自動プロキシ構成」をオフにします。\nWeb プロキシ（HTTP）と保護された Web プロキシ（HTTPS）をオンにし、両方に下記のアドレスとポートを入力して保存します。必要な除外設定は残してください。';
+      'システム設定 → ネットワーク → 使用中の Wi-Fi または Ethernet → 詳細 → プロキシ\n自動設定が他のアプリの残したもので現在のネットワークに不要なら、「自動プロキシ検出」と「自動プロキシ構成」をオフにします。\nWeb プロキシ（HTTP）と保護された Web プロキシ（HTTPS）をオンにし、両方に下記のアドレスとポートを入力して保存します。必要な除外設定は残してください。';
 
   @override
   String get diagProxyGuideLinux =>

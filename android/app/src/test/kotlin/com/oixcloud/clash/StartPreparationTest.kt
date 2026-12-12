@@ -14,6 +14,17 @@ import org.junit.Test
 
 class StartPreparationTest {
     @Test
+    fun bootIsOneShotAndNeverSupersedesAnExplicitAction() {
+        val preparation = StartPreparation()
+        val boot = checkNotNull(preparation.beginBoot())
+        assertNull(preparation.beginBoot())
+        preparation.ensureCurrent(boot)
+        preparation.stop()
+        assertTrue(runCatching { preparation.ensureCurrent(boot) }.isFailure)
+        assertNull(StartPreparation().apply { stop() }.beginBoot())
+    }
+
+    @Test
     fun stopCancelsConsentAndRemovesItsCallback() = runBlocking {
         val preparation = StartPreparation()
         val callbacks = PendingCallback<Boolean>()
@@ -21,6 +32,8 @@ class StartPreparationTest {
         val waiting = async(start = CoroutineStart.UNDISPATCHED) {
             preparation.await(request, { callbacks.replace(it, false) }, callbacks::cancel)
         }
+        assertTrue(preparation.isWaiting)
+        assertNull(preparation.beginBoot())
         assertTrue(preparation.isWaiting)
         preparation.stop()
         waiting.join()

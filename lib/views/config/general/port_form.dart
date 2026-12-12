@@ -82,16 +82,7 @@ class _PortFormState extends ConsumerState<_PortForm> {
   }
 
   Future<void> _handleReset() async {
-    final appLocalizations = context.appLocalizations;
-    final route = ModalRoute.of(context);
-    final res = await globalState.showMessage(
-      message: TextSpan(text: appLocalizations.resetTip),
-      destructive: true,
-      confirmText: appLocalizations.reset,
-    );
-    if (!mounted || route?.isActive == false || res != true) {
-      return;
-    }
+    if (!await _confirmReset(context) || !mounted) return;
     ref
         .read(patchClashConfigProvider.notifier)
         .update(

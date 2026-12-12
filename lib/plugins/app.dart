@@ -46,6 +46,16 @@ class App {
     return _instance!;
   }
 
+  Future<bool> startOnBoot({bool? enabled}) async {
+    final current = await methodChannel.invokeMethod<bool>('startOnBoot', {
+      'enabled': ?enabled,
+    });
+    if (current == null || (enabled != null && current != enabled)) {
+      throw StateError('Could not confirm the boot receiver state');
+    }
+    return current;
+  }
+
   Future<({bool user, bool system, bool root})> locateCaCertificate(
     List<int> der,
   ) async {
