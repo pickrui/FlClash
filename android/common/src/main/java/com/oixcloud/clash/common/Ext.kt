@@ -90,7 +90,6 @@ val Intent.toPendingIntent: PendingIntent
 
 /** Costs a binder call, so once per service start rather than per notification. */
 fun Context.ensureNotificationChannel() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = getSystemService(NotificationManager::class.java) ?: return
     val channel = manager.getNotificationChannel(GlobalState.NOTIFICATION_CHANNEL)
         ?: NotificationChannel(

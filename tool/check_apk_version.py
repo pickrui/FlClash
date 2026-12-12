@@ -44,6 +44,14 @@ def verify_metadata(output, version, build):
         raise ValueError(f"APK version is {actual_version}+{actual_build}; expected {version}+{build}")
     if application_id != "com.oixcloud.clash":
         raise ValueError(f"Unexpected release application ID: {application_id}")
+    catalog = Path(__file__).resolve().parents[1] / "android/gradle/libs.versions.toml"
+    expected = re.search(r'^minSdk\s*=\s*"(\d+)"', catalog.read_text(), re.M)
+    if not expected:
+        raise ValueError("Missing minSdk in the Android version catalog")
+    minimum = re.search(r"^(?:sdkVersion|minSdkVersion):'(\d+)'", output, re.M)
+    if not minimum or minimum[1] != expected[1]:
+        actual = minimum[1] if minimum else "missing"
+        raise ValueError(f"APK minSdk is {actual}; expected {expected[1]}")
 
 
 def verify_native_abi(apk, abi, core_digest):

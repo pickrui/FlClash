@@ -37,9 +37,7 @@ object NetworkObserver {
     private val request = NetworkRequest.Builder().apply {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
-        }
+        addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
     }.build()
 
@@ -60,14 +58,8 @@ object NetworkObserver {
             },
         )
         val listener = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                // O+ delivers capabilities immediately after availability. Earlier
-                // releases need an initial query to preserve transport priority.
-                val priority = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    connectivity.getNetworkCapabilities(network)?.let(::networkPriority) ?: 100
-                } else 100
-                session.available(network, priority)
-            }
+            override fun onAvailable(network: Network) =
+                session.available(network, priority = 100)
 
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
                 session.capabilitiesChanged(network, networkPriority(caps))

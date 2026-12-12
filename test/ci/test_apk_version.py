@@ -34,10 +34,17 @@ def apk(**libraries):
 
 class ApkVersionTest(unittest.TestCase):
     def manifest(self, build, version="0.8.98", package="com.oixcloud.clash"):
-        return f"package: name='{package}' versionCode='{build}' versionName='{version}' platformBuildVersionName='16'\n"
+        return (f"package: name='{package}' versionCode='{build}' versionName='{version}' platformBuildVersionName='16'\n"
+                "sdkVersion:'28'\ntargetSdkVersion:'37'\n")
 
     def test_accepts_exact_shared_build_number(self):
         verify_metadata(self.manifest("2026092011"), "0.8.98", "2026092011")
+
+    def test_rejects_missing_lower_or_higher_min_sdk(self):
+        output = self.manifest("2026092011")
+        for field in ("", "sdkVersion:'24'", "sdkVersion:'29'"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "minSdk"):
+                verify_metadata(output.replace("sdkVersion:'28'", field), "0.8.98", "2026092011")
 
     def test_rejects_every_flutter_abi_offset(self):
         for offset in (1000, 2000, 4000):

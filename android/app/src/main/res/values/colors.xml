@@ -2,4 +2,5 @@
 <resources>
     <!-- The launcher logo's lead colour, so shortcuts read as the same app. -->
     <color name="shortcut_background">#6666FB</color>
+    <color name="launch_background">@color/ic_launcher_background</color>
 </resources>
