@@ -159,6 +159,21 @@ void main() {
       expect(task.value.error, isNull);
     },
   );
+  test('a fallback with unknown length leaves verification', () async {
+    final pending = Completer<File>();
+    late ProgressCallback progress;
+    final operation = task.start((token, report) {
+      progress = report;
+      task.verifying(token);
+      return pending.future;
+    }, url: 'fixture');
+    progress(0, -1);
+    final phase = task.value.phase;
+    pending.complete(File('/tmp/fixture-update.exe'));
+    await operation;
+    expect(phase, AppUpdateDownloadPhase.downloading);
+  });
+
   test('progress updates are bounded by displayed percent', () async {
     final pending = Completer<File>();
     late ProgressCallback progress;
@@ -177,6 +192,8 @@ void main() {
     expect(task.value.progress, isNull);
     pending.complete(File('/tmp/fixture-update.exe'));
     await operation;
+    progress(1, 2);
+    expect(task.value.phase, AppUpdateDownloadPhase.ready);
   });
   test(
     'cancelled failure cannot become a failed-download notification',

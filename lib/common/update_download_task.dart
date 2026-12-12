@@ -161,10 +161,12 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
         final progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
         // Publish at most once per displayed percent, including indeterminate
         // transitions. Large downloads need no notification for every chunk.
-        if (progress == value.progress ||
-            (progress != null &&
-                value.progress != null &&
-                (progress * 100).floor() == (value.progress! * 100).floor())) {
+        final previous = value.progress;
+        if (value.phase == AppUpdateDownloadPhase.downloading &&
+            (progress == previous ||
+                (progress != null &&
+                    previous != null &&
+                    (progress * 100).floor() == (previous * 100).floor()))) {
           return;
         }
         value = AppUpdateDownloadState(
@@ -176,9 +178,11 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
         await _discard(file);
         return;
       }
+      _token = null;
       value = AppUpdateDownloadState(AppUpdateDownloadPhase.ready, file: file);
     } catch (error) {
       if (current()) {
+        _token = null;
         value = AppUpdateDownloadState(
           AppUpdateDownloadPhase.failed,
           error: error,
