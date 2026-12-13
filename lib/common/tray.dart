@@ -19,13 +19,6 @@ import 'window.dart';
 const trayGroupLimit = 16;
 const trayNodeLimit = 40;
 
-Iterable<Group> trayGroups(TrayState state) => [
-  for (final group in state.groups)
-    if (group.name == state.activeGroup) group,
-  for (final group in state.groups)
-    if (group.name != state.activeGroup) group,
-].take(trayGroupLimit);
-
 Map<String, Object?> trayPageArguments(TrayState state, Group group) => {
   'group': group.name,
   'revision': group.revision,
@@ -58,6 +51,58 @@ class Tray {
   @visibleForTesting
   factory Tray.forPlatform({required bool isMacOS}) =>
       Tray._internal(isMacOS: isMacOS);
+
+  Iterable<Group> menuGroups(TrayState state) => isMacOS
+      ? state.groups
+      : [
+          for (final group in state.groups)
+            if (group.name == state.activeGroup) group,
+          for (final group in state.groups)
+            if (group.name != state.activeGroup) group,
+        ].take(trayGroupLimit);
+
+  Future<Group> loadMenuGroup(
+    TrayState state,
+    Group group,
+    Future<Map<String, dynamic>> Function(Map<String, Object?>) readPage,
+  ) async {
+    final count = group.nodeCount ?? 0;
+    if (group.all.length >= count) return group;
+    final proxies = <Proxy>[];
+    do {
+      final page = await readPage(
+        isMacOS
+            ? {
+                'group': group.name,
+                'revision': group.revision,
+                'offset': proxies.length,
+                'limit': 2048,
+              }
+            : trayPageArguments(state, group),
+      );
+      if (page['stale'] == true || page['revision'] != group.revision) {
+        return group;
+      }
+      final rows = page['items'] as List;
+      if (rows.isEmpty) return group;
+      for (final row in rows) {
+        proxies.add(Proxy.fromJson(Map<String, dynamic>.from(row as Map)));
+      }
+    } while (isMacOS && proxies.length < count);
+    return group.copyWith(all: proxies);
+  }
+
+  Iterable<Proxy> _menuNodes(TrayState state, Group group, String fixed) {
+    if (isMacOS) return group.all;
+    final nodes = {for (final p in group.all) p.name: p};
+    return <String>{
+      if (nodes.containsKey(group.realNow)) group.realNow,
+      if (nodes.containsKey(fixed)) fixed,
+      ...state.favorites.where(nodes.containsKey),
+      ...state.recent.where(nodes.containsKey),
+      ...nodes.keys,
+    }.take(trayNodeLimit).map((name) => nodes[name]!);
+  }
 
   String get trayIconSuffix {
     return system.isWindows ? 'ico' : 'png';
@@ -190,20 +235,15 @@ class Tray {
       );
     }
     menuItems.add(const native.TrayMenuSeparator());
-    for (final group in trayGroups(trayState)) {
+    final favorites = trayState.favorites.toSet();
+    final recent = trayState.recent.toSet();
+    for (final group in menuGroups(trayState)) {
       final selectedName = group.realNow;
       final computed = group.type.isComputedSelected;
       final selectable = computed || group.type == GroupType.Selector;
       final fixed = trayState.pinned[group.name] ?? group.fixed ?? '';
       final delays = trayState.delays[group.name];
-      final nodes = {for (final p in group.all) p.name: p};
-      final ordered = <String>{
-        if (nodes.containsKey(selectedName)) selectedName,
-        if (nodes.containsKey(fixed)) fixed,
-        ...trayState.favorites.where(nodes.containsKey),
-        ...trayState.recent.where(nodes.containsKey),
-        ...nodes.keys,
-      }.take(trayNodeLimit);
+      final ordered = _menuNodes(trayState, group, fixed);
       menuItems.add(
         native.TrayMenuSubmenu(
           label: group.name,
@@ -233,20 +273,20 @@ class Tray {
                 },
               ),
             const native.TrayMenuSeparator(),
-            for (final name in ordered)
+            for (final proxy in ordered)
               native.TrayMenuCheckbox(
                 label:
-                    '${trayState.favorites.contains(name) ? '★ ' : ''}${nodes[name]!.displayNameVia(group.dialerProxy)}',
+                    '${favorites.contains(proxy.name) ? '★ ' : ''}${proxy.displayNameVia(group.dialerProxy)}',
                 detail: [
-                  if (computed && fixed == name) appLocalizations.preferred,
-                  if (trayState.recent.contains(name))
-                    appLocalizations.recentNodes,
-                  ?delayText(delays?[name]),
+                  if (computed && fixed == proxy.name)
+                    appLocalizations.preferred,
+                  if (recent.contains(proxy.name)) appLocalizations.recentNodes,
+                  ?delayText(delays?[proxy.name]),
                 ].join(' · '),
-                checked: selectedName == name,
+                checked: selectedName == proxy.name,
                 enabled: selectable,
                 onSelected: () =>
-                    appController.selectTrayProxy(trayState, group, name),
+                    appController.selectTrayProxy(trayState, group, proxy.name),
               ),
             if ((group.nodeCount ?? group.all.length) > ordered.length)
               native.TrayMenuAction(
@@ -258,7 +298,7 @@ class Tray {
       );
     }
     if (trayState.groups.isNotEmpty) {
-      if (trayState.groups.length > trayGroupLimit) {
+      if (!isMacOS && trayState.groups.length > trayGroupLimit) {
         menuItems.add(
           native.TrayMenuAction(
             label: appLocalizations.more,

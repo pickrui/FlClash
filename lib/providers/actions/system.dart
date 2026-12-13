@@ -220,41 +220,39 @@ extension SystemControllerExt on AppController {
   }
 
   Future<void> updateTray({bool includeNodes = false}) async {
+    final menu = tray;
+    if (menu == null) return;
     final request = ++_trayRequest;
     try {
       var state = _ref.read(trayStateProvider);
       if ((includeNodes || system.isLinux) && state.groups.isNotEmpty) {
         final expanded = <Group>[];
         final watch = Stopwatch()..start();
-        for (final group in trayGroups(state)) {
+        for (final group in menu.menuGroups(state)) {
           if (request != _trayRequest) return;
           var display = group;
-          if (group.all.length < (group.nodeCount ?? 0) &&
-              watch.elapsedMilliseconds < 650) {
+          if (menu.isMacOS || watch.elapsedMilliseconds < 650) {
+            final timeout = Duration(
+              milliseconds: menu.isMacOS
+                  ? 700
+                  : (700 - watch.elapsedMilliseconds).clamp(50, 700),
+            );
             try {
-              final args = trayPageArguments(state, group);
-              final page = await _ref
-                  .read(coreHandlerProvider)
-                  .getProxyPage(args)
-                  .timeout(
-                    Duration(
-                      milliseconds: (700 - watch.elapsedMilliseconds).clamp(
-                        50,
-                        700,
-                      ),
-                    ),
-                  );
-              if (page['stale'] != true && page['revision'] == group.revision) {
-                display = group.copyWith(
-                  all: [
-                    for (final row in page['items'] as List)
-                      Proxy.fromJson(Map<String, dynamic>.from(row as Map)),
-                  ],
-                );
+              display = await menu.loadMenuGroup(
+                state,
+                group,
+                (args) => _ref
+                    .read(coreHandlerProvider)
+                    .getProxyPage(args)
+                    .timeout(timeout),
+              );
+            } catch (error) {
+              if (!menu.isMacOS ||
+                  error is TimeoutException ||
+                  error is CoreMethodException && error.isCoreUnavailable) {
+                expanded.add(display);
+                break;
               }
-            } catch (_) {
-              expanded.add(display);
-              break;
             }
           }
           expanded.add(display);
@@ -288,7 +286,7 @@ extension SystemControllerExt on AppController {
           );
         }
       }
-      if (request == _trayRequest) await tray?.update(trayState: state);
+      if (request == _trayRequest) await menu.update(trayState: state);
     } catch (error) {
       commonPrint.log(
         'Tray update failed: ${compactError(error)}',

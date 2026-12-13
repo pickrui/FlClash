@@ -61,13 +61,13 @@ void main() {
       expect(refreshes, 1);
     },
   );
-  test('every desktop exposes active and pinned choices separately with bounded menus', () {
+  test('only compact menus promote and limit groups and nodes', () {
     final group = Group(
       name: 'Auto',
       type: GroupType.URLTest,
       now: 'B',
       fixed: 'A',
-      nodeCount: 200,
+      nodeCount: 59,
       revision: '1',
       all: [
         for (final name in [
@@ -100,21 +100,35 @@ void main() {
       favorites: const ['D'],
       recent: const ['C'],
     );
-    expect(trayGroups(state).length, trayGroupLimit);
     expect(trayPageArguments(state, group)['preferred'], ['B', 'A', 'D', 'C']);
     for (final mac in [true, false]) {
       final menu = Tray.forPlatform(isMacOS: mac).buildMenu(state);
-      final first = menu.whereType<native.TrayMenuSubmenu>().first;
-      expect(first.label, 'Auto');
-      final nodes = first.items.whereType<native.TrayMenuCheckbox>().toList();
-      expect(nodes.length, 1 + trayNodeLimit);
+      final groups = menu.whereType<native.TrayMenuSubmenu>().takeWhile(
+        (item) => item.label != appLocalizations.profiles,
+      );
+      expect(
+        groups.map((item) => item.label),
+        mac
+            ? state.groups.map((group) => group.name)
+            : ['Auto', for (var i = 0; i < trayGroupLimit - 1; i++) 'g$i'],
+      );
+      bool hasMore(Iterable<native.TrayMenuItem> items) => items
+          .whereType<native.TrayMenuAction>()
+          .any((item) => item.label == appLocalizations.more);
+      expect(hasMore(menu), !mac);
+      final auto = groups.singleWhere((item) => item.label == 'Auto');
+      expect(hasMore(auto.items), !mac);
+      final nodes = auto.items.whereType<native.TrayMenuCheckbox>().toList();
+      expect(nodes.length, 1 + (mac ? group.all.length : trayNodeLimit));
       expect(nodes.first.checked, isFalse);
-      expect(nodes[1].checked, isTrue);
-      expect(nodes[1].label, 'B');
-      expect(nodes[2].detail, appLocalizations.preferred);
-      expect(nodes[3].label, '★ D');
-      expect(nodes[4].detail, appLocalizations.recentNodes);
-      expect(first.items.last, isA<native.TrayMenuAction>());
+      expect(nodes.singleWhere((item) => item.checked).label, 'B');
+      expect(nodes[mac ? 1 : 2].detail, appLocalizations.preferred);
+      expect(nodes[mac ? 4 : 3].label, '★ D');
+      expect(nodes[mac ? 3 : 4].detail, appLocalizations.recentNodes);
+      if (mac) {
+        expect(nodes.last.label, 'n54');
+        expect(nodes.last.enabled, isTrue);
+      }
       final profiles = menu.whereType<native.TrayMenuSubmenu>().firstWhere(
         (item) => item.label == appLocalizations.profiles,
       );
@@ -127,6 +141,62 @@ void main() {
       );
     }
   });
+
+  test(
+    'macOS loads every page in order without mixing group revisions',
+    () async {
+      const summary = Group(
+        name: 'Large',
+        type: GroupType.Selector,
+        revision: 'v1',
+        nodeCount: 2050,
+        now: 'node2049',
+        all: [Proxy(name: 'node2049', type: 'ss')],
+      );
+      const state = TrayState(
+        mode: Mode.rule,
+        port: 7890,
+        autoLaunch: false,
+        systemProxy: false,
+        tunEnable: false,
+        isStart: true,
+        locale: 'en',
+        brightness: null,
+        showTrayTitle: false,
+        groups: [summary],
+      );
+      final offsets = <int>[];
+      var stale = false;
+      Future<Map<String, dynamic>> read(Map<String, Object?> args) async {
+        expect(args['group'], summary.name);
+        expect(args['revision'], summary.revision);
+        expect(args.containsKey('sort'), isFalse);
+        final offset = args['offset'] as int;
+        offsets.add(offset);
+        if (stale && offset > 0) return {'stale': true, 'revision': 'v2'};
+        final end = (offset + (args['limit'] as int)).clamp(
+          0,
+          summary.nodeCount!,
+        );
+        return {
+          'revision': 'v1',
+          'items': [
+            for (var i = offset; i < end; i++) {'name': 'node$i', 'type': 'ss'},
+          ],
+        };
+      }
+
+      final mac = Tray.forPlatform(isMacOS: true);
+      final loaded = await mac.loadMenuGroup(state, summary, read);
+      expect(offsets, [0, 2048]);
+      expect(
+        loaded.all.map((p) => p.name),
+        List.generate(2050, (i) => 'node$i'),
+      );
+      stale = true;
+      expect(await mac.loadMenuGroup(state, summary, read), same(summary));
+    },
+  );
 
   test('nested scoped probes share card, pending and tray identities', () {
     const scopedUrl = 'https://parent.test/check#flclash-chain-parent';
