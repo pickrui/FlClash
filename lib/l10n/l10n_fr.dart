@@ -10,6 +10,28 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => 'Forfait personnel';
+
+  @override
+  String get cloudTeamPaused => 'En pause';
+
+  @override
+  String get cloudTeamUnavailable => 'Équipe indisponible';
+
+  @override
+  String get cloudSwitchDisconnected =>
+      'Déconnectez-vous avant de changer de forfait';
+
+  @override
+  String get cloudMemberUsage => 'Ma consommation sur la période';
+
+  @override
+  String get cloudMemberMonth => 'Ma consommation ce mois-ci';
+
+  @override
+  String get cloudSharedTraffic => 'Trafic partagé';
+
+  @override
   String get deviceRegistrationExpired =>
       'Cet appareil n’est plus enregistré. Déconnectez-vous, puis reconnectez-vous.';
 

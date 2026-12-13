@@ -47,6 +47,7 @@ class AppController {
   bool _openingUpdateInstaller = false;
   Future<bool>? _listenerStartFuture;
   int _startIntentGeneration = 0;
+  bool _retiredManagedStartup = false;
   final _initialRun = InitialRun();
   bool _resumeRunOnCoreRestart = false;
   ProxyConflictReport? _reportedProxyConflict;

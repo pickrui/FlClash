@@ -28,8 +28,9 @@ CloudProfile _cloudProfile({required int planRank}) => CloudProfile(
 
 Future<void> _pumpCard(
   WidgetTester tester,
-  ValueNotifier<CloudProfile> profile,
-) async {
+  ValueNotifier<CloudProfile> profile, {
+  CloudTeam? team,
+}) async {
   await tester.pumpWidget(
     TestApp(
       locale: const Locale('en'),
@@ -37,7 +38,8 @@ Future<void> _pumpCard(
         body: SingleChildScrollView(
           child: ValueListenableBuilder<CloudProfile>(
             valueListenable: profile,
-            builder: (_, profile, _) => CloudProfileCard(profile: profile),
+            builder: (_, profile, _) =>
+                CloudProfileCard(profile: profile, team: team),
           ),
         ),
       ),
@@ -62,6 +64,29 @@ void _cardTest(
 }
 
 void main() {
+  _cardTest('separates member usage from the shared team pool', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    final plan = _cloudProfile(planRank: 40)
+        .copyWith(totalUsed: '16 GB', totalTraffic: '50 GB', todayUsed: '1 GB');
+    final profile = ValueNotifier(plan);
+    addTearDown(profile.dispose);
+    await _pumpCard(
+      tester,
+      profile,
+      team: CloudTeam(
+        id: 12,
+        name: 'Office',
+        paused: false,
+        plan: plan,
+        used: '5 GB',
+        monthUsed: '3 GB',
+      ),
+    );
+    expect(find.textContaining('Shared traffic 16 GB / 50 GB'), findsOneWidget);
+    expect(find.textContaining('My usage this cycle · 5 GB'), findsOneWidget);
+    expect(find.textContaining('My usage this month · 3 GB'), findsOneWidget);
+  });
+
   _cardTest('the card no longer offers node switches', (tester) async {
     final profile = ValueNotifier(_cloudProfile(planRank: 40));
     addTearDown(profile.dispose);

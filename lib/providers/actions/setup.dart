@@ -191,6 +191,23 @@ class SetupAction extends _$SetupAction {
 }
 
 extension SetupControllerExt on AppController {
+  Future<void> retireManagedRuntime(Set<int> profileIds, int? selected) async {
+    final applied =
+        globalState.lastSetupState?.profileId ??
+        (system.isAndroid ? await preferences.androidAppliedProfileId() : null);
+    if (!profileIds.contains(applied ?? selected)) return;
+    if (!isAttach) _retiredManagedStartup = true;
+    _startIntentGeneration++;
+    if (system.isAndroid) await preferences.markAndroidConfigPending();
+    if (_logsAttached || isAttach) {
+      if (_ref.read(isStartProvider) || globalState.isStart) {
+        await updateStatus(false);
+      }
+      _setAppliedSetupState(null);
+    }
+    if (system.isAndroid) _androidSetupPersistence.invalidateRuntime();
+  }
+
   /// Serializes interactive downloads and recovery dialogs across resources.
   /// Offline validation dependencies first use the configured download URL.
   Future<bool> updateGeoResource(
@@ -1256,6 +1273,15 @@ extension SetupControllerExt on AppController {
         _ref.read(profilesProvider).getProfile(profileId);
     await waitForCloudBootstrapBeforeUpdate(source);
     if (!isCurrentApply()) return false;
+    if (source?.teamMemberId != null) {
+      final account = _ref.read(cloudAccountProvider);
+      if (!account.isLoggedIn ||
+          account.selectedMemberId != source!.teamMemberId ||
+          source.teamExpired ||
+          currentProfile() == null) {
+        return false;
+      }
+    }
     // Outside storageLock: a 401 awaits account cleanup, which needs that lock.
     final prepared = await _prepareMissingSnapshotWithCertificateRetry(source);
     if (prepared != null) {
@@ -1357,6 +1383,11 @@ extension SetupControllerExt on AppController {
         if (!isCurrentApply()) return false;
         if (appliedDigest != null) {
           await preferences.markAndroidConfigPending();
+          await preferences.saveAndroidTeamExpiry(
+            latestProfile?.teamMemberId == null
+                ? null
+                : latestProfile?.subscriptionInfo?.expire,
+          );
           _androidSetupPersistence.invalidateRuntime();
           if (!isCurrentApply()) return false;
         }

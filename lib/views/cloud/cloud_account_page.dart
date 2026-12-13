@@ -205,6 +205,11 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
         account.isSyncing) {
       return currentAppLocalizations.cloudConfigSyncIncomplete;
     }
+    if (account.selectedMemberId != null) {
+      return account.effectivePlan?.canFetchManagedConfig == true
+          ? null
+          : currentAppLocalizations.cloudTeamUnavailable;
+    }
     if (!profile.offersNodeFilter) return null;
     final filterSession = CloudApiService().sessionRevision;
     setState(
@@ -473,8 +478,11 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
                     message: error,
                     onRetry: busy ? null : _refreshNodes,
                   ),
-                CloudProfileCard(profile: profile),
-                if (profile.offersNodeFilter)
+                if (profile.teams.isNotEmpty || state.selectedMemberId != null)
+                  _buildPlans(state, busy),
+                if (state.effectivePlan case final plan?)
+                  CloudProfileCard(profile: plan, team: state.selectedTeam),
+                if (state.selectedMemberId == null && profile.offersNodeFilter)
                   CloudNodeFilterEntry(
                     profile: profile,
                     enabled: !busy,
@@ -506,6 +514,54 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPlans(CloudAccountState state, bool busy) {
+    final strings = currentAppLocalizations;
+    final connected = ref.watch(isStartProvider);
+    Widget choice(int? id, String title, [String? status]) {
+      final selected = state.selectedMemberId == id;
+      return Semantics(
+        selected: selected,
+        child: ListItem(
+          title: Text(title),
+          subtitle: status == null ? null : Text(status),
+          trailing: selected ? const GlyphIcon(AppGlyphs.check) : null,
+          onTap: busy || connected || selected || status != null
+              ? null
+              : () => ref.read(cloudAccountProvider.notifier).selectMember(id),
+        ),
+      );
+    }
+
+    return generateSection(
+      items: [
+        choice(null, strings.cloudPersonalPlan),
+        for (final team in state.profile!.teams)
+          choice(
+            team.id,
+            team.title,
+            team.paused
+                ? strings.cloudTeamPaused
+                : team.plan?.canFetchManagedConfig == true
+                ? null
+                : strings.cloudTeamUnavailable,
+          ),
+        if (state.selectedMemberId != null && state.selectedTeam == null)
+          choice(
+            state.selectedMemberId,
+            '#${state.selectedMemberId}',
+            strings.cloudTeamUnavailable,
+          ),
+        if (connected)
+          ListItem(
+            title: Text(
+              strings.cloudSwitchDisconnected,
+              style: context.listSubtitleStyle,
+            ),
+          ),
+      ],
     );
   }
 

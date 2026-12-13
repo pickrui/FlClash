@@ -108,6 +108,48 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @cloudPersonalPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal plan'**
+  String get cloudPersonalPlan;
+
+  /// No description provided for @cloudTeamPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get cloudTeamPaused;
+
+  /// No description provided for @cloudTeamUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Team unavailable'**
+  String get cloudTeamUnavailable;
+
+  /// No description provided for @cloudSwitchDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect before switching plans'**
+  String get cloudSwitchDisconnected;
+
+  /// No description provided for @cloudMemberUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'My usage this cycle'**
+  String get cloudMemberUsage;
+
+  /// No description provided for @cloudMemberMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'My usage this month'**
+  String get cloudMemberMonth;
+
+  /// No description provided for @cloudSharedTraffic.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared traffic'**
+  String get cloudSharedTraffic;
+
   /// No description provided for @deviceRegistrationExpired.
   ///
   /// In en, this message translates to:

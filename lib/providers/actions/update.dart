@@ -298,6 +298,11 @@ extension InitControllerExt on AppController {
       await globalState.updateStartTime();
       if (_initialRun.isRequested) return;
     }
+    if (_retiredManagedStartup) {
+      _retiredManagedStartup = false;
+      if (globalState.isStart) await updateStatus(false, isInit: true);
+      return;
+    }
     if (startupRecovery.automaticSetupPaused) {
       if (globalState.isStart) {
         await globalState.startUpdateTasks(runningTasks);

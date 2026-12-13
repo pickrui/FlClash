@@ -10,6 +10,27 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => '個人プラン';
+
+  @override
+  String get cloudTeamPaused => '一時停止中';
+
+  @override
+  String get cloudTeamUnavailable => 'チームを利用できません';
+
+  @override
+  String get cloudSwitchDisconnected => '接続を切ってからプランを切り替えてください';
+
+  @override
+  String get cloudMemberUsage => '今期の自分の使用量';
+
+  @override
+  String get cloudMemberMonth => '今月の自分の使用量';
+
+  @override
+  String get cloudSharedTraffic => '共有データ通信量';
+
+  @override
   String get deviceRegistrationExpired =>
       'この端末の登録は無効になりました。ログアウトしてから再度ログインしてください';
 

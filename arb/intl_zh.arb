@@ -1,4 +1,11 @@
 {
+  "cloudPersonalPlan": "个人套餐",
+  "cloudTeamPaused": "已暂停",
+  "cloudTeamUnavailable": "团队不可用",
+  "cloudSwitchDisconnected": "请先断开连接再切换套餐",
+  "cloudMemberUsage": "本人本期用量",
+  "cloudMemberMonth": "本人本月用量",
+  "cloudSharedTraffic": "团队共享流量",
   "deviceRegistrationExpired": "这台设备的登记已失效，请退出登录后重新登录",
   "applyNow": "立即应用",
   "rule": "规则",

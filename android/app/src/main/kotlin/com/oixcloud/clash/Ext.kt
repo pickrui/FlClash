@@ -32,7 +32,9 @@ val Application.sharedState: SharedState
             val stored = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE).all
             val res = stored["flutter.sharedState"] as? String
             val state = Gson().fromJson(res, SharedState::class.java) ?: SharedState()
-            return if (stored["flutter.applied_config_md5"] == "pending") {
+            val expires = (stored["flutter.applied_team_expiry"] as? Number)?.toLong()
+            val expired = expires != null && expires <= System.currentTimeMillis() / 1000
+            return if (expired || stored["flutter.applied_config_md5"] == "pending") {
                 state.copy(vpnOptions = null)
             } else state
         } catch (_: Exception) {

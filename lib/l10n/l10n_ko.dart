@@ -10,6 +10,27 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => '개인 요금제';
+
+  @override
+  String get cloudTeamPaused => '일시 중지됨';
+
+  @override
+  String get cloudTeamUnavailable => '팀을 이용할 수 없음';
+
+  @override
+  String get cloudSwitchDisconnected => '연결을 끊고 요금제를 전환하세요';
+
+  @override
+  String get cloudMemberUsage => '이번 주기 내 사용량';
+
+  @override
+  String get cloudMemberMonth => '이번 달 내 사용량';
+
+  @override
+  String get cloudSharedTraffic => '공유 트래픽';
+
+  @override
   String get deviceRegistrationExpired =>
       '이 기기의 등록이 만료되었습니다. 로그아웃한 후 다시 로그인하세요.';
 

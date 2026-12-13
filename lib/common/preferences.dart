@@ -137,6 +137,32 @@ class Preferences {
   // reject this explicit value while config.yaml is awaiting acceptance.
   Future<void> markAndroidConfigPending() => saveAppliedConfigMd5('pending');
 
+  Future<int?> androidAppliedProfileId() async {
+    final raw = (await _loadSharedPreferences())?.getString('sharedState');
+    if (raw == null) return null;
+    try {
+      final state = json.decode(raw);
+      if (state is Map && state['setupParams'] is Map) {
+        return int.tryParse(
+          state['setupParams']['profile-key']?.toString() ?? '',
+        );
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
+  Future<void> saveAndroidTeamExpiry(int? expiry) async {
+    final store = await _loadSharedPreferences();
+    const key = 'applied_team_expiry';
+    if (expiry == null && store?.containsKey(key) == false) return;
+    final saved = expiry == null
+        ? await store?.remove(key)
+        : await store?.setInt(key, expiry);
+    if (saved != true) throw StateError('failed to persist team expiry');
+  }
+
   Future<void> saveAppliedConfigMd5(String? md5) async {
     final store = await _loadSharedPreferences();
     try {

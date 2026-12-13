@@ -1,4 +1,11 @@
 {
+  "cloudPersonalPlan": "Личный тариф",
+  "cloudTeamPaused": "Приостановлен",
+  "cloudTeamUnavailable": "Команда недоступна",
+  "cloudSwitchDisconnected": "Перед сменой тарифа отключитесь",
+  "cloudMemberUsage": "Мой расход за период",
+  "cloudMemberMonth": "Мой расход за месяц",
+  "cloudSharedTraffic": "Общий трафик",
   "deviceRegistrationExpired": "Это устройство больше не зарегистрировано. Выйдите и войдите снова.",
   "applyNow": "Применить сейчас",
   "rule": "Правило",

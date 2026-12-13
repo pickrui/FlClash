@@ -1,4 +1,11 @@
 {
+  "cloudPersonalPlan": "Plan personal",
+  "cloudTeamPaused": "En pausa",
+  "cloudTeamUnavailable": "Equipo no disponible",
+  "cloudSwitchDisconnected": "Desconéctate antes de cambiar de plan",
+  "cloudMemberUsage": "Mi consumo del ciclo",
+  "cloudMemberMonth": "Mi consumo del mes",
+  "cloudSharedTraffic": "Tráfico compartido",
   "deviceRegistrationExpired": "Este dispositivo ya no está registrado. Cierre sesión y vuelva a iniciarla.",
   "applyNow": "Aplicar ahora",
   "rule": "Regla",

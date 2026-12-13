@@ -1,4 +1,11 @@
 {
+  "cloudPersonalPlan": "개인 요금제",
+  "cloudTeamPaused": "일시 중지됨",
+  "cloudTeamUnavailable": "팀을 이용할 수 없음",
+  "cloudSwitchDisconnected": "연결을 끊고 요금제를 전환하세요",
+  "cloudMemberUsage": "이번 주기 내 사용량",
+  "cloudMemberMonth": "이번 달 내 사용량",
+  "cloudSharedTraffic": "공유 트래픽",
   "deviceRegistrationExpired": "이 기기의 등록이 만료되었습니다. 로그아웃한 후 다시 로그인하세요.",
   "applyNow": "지금 적용",
   "rule": "규칙",

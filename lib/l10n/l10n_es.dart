@@ -10,6 +10,27 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => 'Plan personal';
+
+  @override
+  String get cloudTeamPaused => 'En pausa';
+
+  @override
+  String get cloudTeamUnavailable => 'Equipo no disponible';
+
+  @override
+  String get cloudSwitchDisconnected => 'Desconéctate antes de cambiar de plan';
+
+  @override
+  String get cloudMemberUsage => 'Mi consumo del ciclo';
+
+  @override
+  String get cloudMemberMonth => 'Mi consumo del mes';
+
+  @override
+  String get cloudSharedTraffic => 'Tráfico compartido';
+
+  @override
   String get deviceRegistrationExpired =>
       'Este dispositivo ya no está registrado. Cierre sesión y vuelva a iniciarla.';
 

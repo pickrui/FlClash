@@ -10,6 +10,27 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => 'Личный тариф';
+
+  @override
+  String get cloudTeamPaused => 'Приостановлен';
+
+  @override
+  String get cloudTeamUnavailable => 'Команда недоступна';
+
+  @override
+  String get cloudSwitchDisconnected => 'Перед сменой тарифа отключитесь';
+
+  @override
+  String get cloudMemberUsage => 'Мой расход за период';
+
+  @override
+  String get cloudMemberMonth => 'Мой расход за месяц';
+
+  @override
+  String get cloudSharedTraffic => 'Общий трафик';
+
+  @override
   String get deviceRegistrationExpired =>
       'Это устройство больше не зарегистрировано. Выйдите и войдите снова.';
 

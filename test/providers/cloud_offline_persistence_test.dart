@@ -158,6 +158,63 @@ void main() {
       );
     }
   }
+  for (final expired in [false, true]) {
+    test(
+      'selected seat is not replaced by personal access (expired: $expired)',
+      () async {
+        final profile = managed.copyWith(
+          url: '$oixCloudManagedProfileUrl/team/12',
+          subscriptionInfo: SubscriptionInfo(
+            expire:
+                DateTime.now()
+                    .add(Duration(days: expired ? -1 : 1))
+                    .millisecondsSinceEpoch ~/
+                1000,
+          ),
+        );
+        await database.putProfile(profile);
+        await mockPreferences({
+          'cloud_token': 'saved-session',
+          CloudApiService.teamKeyFor('saved-session'): 12,
+          'cloud_profile': jsonEncode(account.toJson()),
+        });
+        final file = await snapshot();
+        final notifier = _RestoredAccount(() async {
+          if (expired) throw const CloudApiException('offline');
+          return (
+            profile: account.copyWith(
+              teams: const [CloudTeam(id: 12, name: 'Fixture', paused: true)],
+            ),
+            announcement: null,
+            tokenClient: CloudApiService.clientId,
+          );
+        });
+        final container = ProviderContainer(
+          overrides: [
+            cloudAccountProvider.overrideWith(() => notifier),
+            currentProfileIdProvider.overrideWithBuild((_, _) => managed.id),
+          ],
+        );
+        try {
+          container
+              .read(profilesProvider.notifier)
+              .replaceFromDatabase(await database.profilesDao.all().get());
+          await container.read(cloudAccountProvider.notifier).ensureReady();
+          final state = container.read(cloudAccountProvider);
+          expect(state.isLoggedIn, isTrue);
+          expect(state.selectedMemberId, 12);
+          expect(state.profile?.canFetchManagedConfig, isTrue);
+          expect(state.effectivePlan, isNull);
+          expect(container.read(profilesProvider), isEmpty);
+          expect(await database.profilesDao.all().get(), isEmpty);
+          expect(await file.exists(), isFalse);
+        } finally {
+          container.dispose();
+        }
+      },
+    );
+  }
+
   for (final signOut in [false, true]) {
     test(
       '${signOut ? 'explicit sign-out' : 'confirmed inactive plan'} still removes the local managed profile',

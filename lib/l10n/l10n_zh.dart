@@ -10,6 +10,27 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get cloudPersonalPlan => '个人套餐';
+
+  @override
+  String get cloudTeamPaused => '已暂停';
+
+  @override
+  String get cloudTeamUnavailable => '团队不可用';
+
+  @override
+  String get cloudSwitchDisconnected => '请先断开连接再切换套餐';
+
+  @override
+  String get cloudMemberUsage => '本人本期用量';
+
+  @override
+  String get cloudMemberMonth => '本人本月用量';
+
+  @override
+  String get cloudSharedTraffic => '团队共享流量';
+
+  @override
   String get deviceRegistrationExpired => '这台设备的登记已失效，请退出登录后重新登录';
 
   @override
