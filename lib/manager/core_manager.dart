@@ -37,11 +37,36 @@ class CoreManager extends ConsumerStatefulWidget {
 class _CoreManagerState extends ConsumerState<CoreManager>
     with CoreEventListener {
   final _reportedChainsOff = <String>{};
+  Timer? _avoidanceExpiry;
+
+  void _scheduleExpiry(List<Group> groups) {
+    _avoidanceExpiry?.cancel();
+    int? first;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final group in groups) {
+      for (final deadline in group.avoided.values) {
+        if (deadline > now && (first == null || deadline < first)) {
+          first = deadline;
+        }
+      }
+    }
+    if (first == null) return;
+    _avoidanceExpiry = Timer(Duration(milliseconds: first - now + 10), () {
+      if (mounted) {
+        ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     coreEventManager.addListener(this);
+    ref.listenManual(
+      groupsProvider,
+      (_, groups) => _scheduleExpiry(groups),
+      fireImmediately: true,
+    );
     // The async setup state passes through null while a newly selected
     // profile loads. Compare against the last loaded state instead, or every
     // profile switch would run a full setup twice.
@@ -96,6 +121,7 @@ class _CoreManagerState extends ConsumerState<CoreManager>
 
   @override
   void dispose() {
+    _avoidanceExpiry?.cancel();
     coreEventManager.removeListener(this);
     super.dispose();
   }
@@ -176,6 +202,20 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   void onDnsQuery(DnsQuery query) {
     if (ref.read(dnsQueriesProvider.notifier).addQuery(query)) {
       ref.read(dnsQueryCountProvider.notifier).update((count) => count + 1);
+    }
+  }
+
+  @override
+  void onListenerState(bool available, String ended) {
+    if (!mounted) return;
+    ref.read(listenerAvailableProvider.notifier).value = available;
+    if (ended.isNotEmpty) ref.read(sessionRulesProvider.notifier).end(ended);
+  }
+
+  @override
+  void onSceneChanged() {
+    if (mounted) {
+      ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
     }
   }
 

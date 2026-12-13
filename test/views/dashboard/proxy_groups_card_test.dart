@@ -234,7 +234,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a timed out selection is counted in the header', (tester) async {
+  testWidgets('a failed selection is counted without assuming a timeout', (
+    tester,
+  ) async {
     container.read(groupsProvider.notifier).value = [
       _group('Auto', ['HK-01'], now: 'HK-01'),
       _group('Media', ['JP-01'], now: 'JP-01'),
@@ -245,7 +247,7 @@ void main() {
     await pumpCard(tester);
 
     expect(find.text('48 ms'), findsOneWidget);
-    expect(find.text('1 timed out'), findsOneWidget);
+    expect(find.text('1 failed'), findsOneWidget);
   });
 
   testWidgets('a tile opens the proxies in a sheet on its group, searching '

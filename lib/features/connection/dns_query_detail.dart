@@ -9,6 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:fl_clash/views/dns_lookup.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -203,6 +204,13 @@ List<PopupMenuItem> dnsQueryMenuItems(
     copyMenuItem(appLocalizations.copyDomain, domain),
     if (dnsQuery.answers.isNotEmpty)
       copyMenuItem(appLocalizations.copyAnswers, dnsQuery.answers.join('\n')),
+    if (domain.isNotEmpty && domain != managedDnsLabel)
+      PopupMenuItem(
+        glyph: AppGlyphs.search,
+        label: appLocalizations.dnsLookup,
+        onPressed: () =>
+            BaseNavigator.push(context, DnsLookupView(initial: domain)),
+      ),
     if (onOnlyDomain != null)
       PopupMenuItem(
         glyph: AppGlyphs.filter,

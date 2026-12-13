@@ -96,6 +96,9 @@ SharedState androidServiceStateForProfile(
   return state.copyWith(
     currentProfileName: profile?.label ?? '',
     setupParams: SetupParams(
+      profileKey: params.profileKey,
+      memberScope: params.memberScope,
+      networkScenes: params.networkScenes,
       selectedMap: profile?.selectedMap ?? params.selectedMap,
       options: params.options,
       suspendOnIdle: params.suspendOnIdle,
@@ -239,11 +242,16 @@ class ProfileApplyIntent {
   }
 }
 
+String? memberScopeFor(Profile? profile) =>
+    profile == null || profile.isoixCloudProfile
+    ? null
+    : ProfileHistory._source(profile);
+
 /// What the Android Core runs from config.yaml: the YAML and the setup values
 /// it does not hold. Go keeps the live selections itself.
 @visibleForTesting
 String appliedConfigDigest(String yaml, SetupParams params) =>
-    '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n$yaml'
+    '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n${params.networkScenes?['revision'] ?? ''}\n${params.profileKey ?? ''}\n${params.memberScope ?? ''}\n$yaml'
         .toMd5();
 
 /// A newer download of a profile supersedes an older one, so the automatic

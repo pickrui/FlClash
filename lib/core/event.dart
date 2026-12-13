@@ -55,6 +55,10 @@ abstract mixin class CoreEventListener {
     bool silent = false,
   }) {}
 
+  void onSceneChanged() {}
+
+  void onListenerState(bool available, String ended) {}
+
   void onModeChanged(String mode) {}
 
   void onDialerLoop(String proxyName) {}
@@ -122,6 +126,16 @@ class CoreEventManager {
                     data['error'] as String?,
                     silent: data['silent'] as bool? ?? false,
                   );
+                  break;
+                case CoreEventType.listenerState:
+                  final data = event.data as Map;
+                  listener.onListenerState(
+                    data['available'] as bool,
+                    data['ended'] as String,
+                  );
+                  break;
+                case CoreEventType.sceneChanged:
+                  listener.onSceneChanged();
                   break;
                 case CoreEventType.mode:
                   listener.onModeChanged(event.data as String);

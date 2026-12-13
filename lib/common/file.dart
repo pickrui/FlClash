@@ -43,8 +43,17 @@ extension FileSystemEntityExt on FileSystemEntity {
   }
 }
 
-Future<T> withFileRollback<T>(String path, Future<T> Function() action) async {
+Future<T> withFileRollback<T>(
+  String path,
+  Future<T> Function() action, {
+  Future<void> Function(File previous, File current, T saved)? onReplaced,
+}) async {
   final target = File(path);
+  if (onReplaced != null &&
+      await FileSystemEntity.type(path, followLinks: false) ==
+          FileSystemEntityType.link) {
+    throw const FileSystemException('profile is a symbolic link');
+  }
   final existed = await target.exists();
   final backup = File('$path.write-backup-$uniqueId');
   if (existed) {
@@ -75,6 +84,13 @@ Future<T> withFileRollback<T>(String path, Future<T> Function() action) async {
       }
     }
     Error.throwWithStackTrace(error, stackTrace);
+  }
+  if (existed && onReplaced != null) {
+    try {
+      await onReplaced(backup, target, result);
+    } catch (_) {
+      // The database commit succeeded: history cannot roll back only its file.
+    }
   }
   try {
     await backup.safeDelete();

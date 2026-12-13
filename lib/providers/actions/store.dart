@@ -80,6 +80,7 @@ extension StoreControllerExt on AppController {
     try {
       await _serializeCoreLifecycle(
         () => withProfileStorageMutation(() async {
+          _requireStorageAvailable();
           _preferencesWritesSuspended = true;
           _persistentLogWritesSuspended = true;
           debouncer.cancel(FunctionTag.savePreferences);

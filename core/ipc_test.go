@@ -59,6 +59,38 @@ func (c *scriptedIPC) SetWriteDeadline(time.Time) error {
 }
 func (c *scriptedIPC) Close() error { c.closed = true; return nil }
 
+func TestDetachedGroupsRPC(t *testing.T) {
+	oldActive, oldPending := activeProfileKey, pendingProfileKey
+	t.Cleanup(func() { activeProfileKey, pendingProfileKey = oldActive, oldPending })
+	pendingProfileKey = "1"
+	sceneFixture(t)
+	installNodeConfig(t, "proxy-groups:\n  - {name: Paged, type: select, proxies: [DIRECT]}\nrules: ['MATCH,Paged']\n")
+	oldGroup, oldTarget := "Paged", "Node-004"
+	if handleChangeProxy(&ChangeProxyParams{GroupName: &oldGroup, ProxyName: &oldTarget}).Message == "" {
+		t.Error("accepted a stale pick before refresh")
+	}
+	var written recordingConn
+	useTestConnection(t, &written)
+	handleMethodCall(&MethodCall{Method: getProxyGroupsMethod}, MethodResponse{ID: "groups"})
+	var response MethodResponse
+	if err := json.Unmarshal(written.responseFrame(t, "groups"), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Result != nil || response.Error == nil || response.Error.Code != "profile_detached" {
+		t.Fatal("published replacement groups for original profile")
+	}
+	if page := handleGetProxyPage(nodePageRequest{Group: "Paged", Limit: 4}); !page.Stale || len(page.Items) != 0 {
+		t.Fatal("published a detached page")
+	}
+	if len(handleGetProxyGroupCounts(nodePageRequest{})) != 0 {
+		t.Fatal("published detached counts")
+	}
+	name, target := "Paged", "DIRECT"
+	if handleChangeProxy(&ChangeProxyParams{GroupName: &name, ProxyName: &target}).Message == "" {
+		t.Fatal("accepted a stale pick")
+	}
+}
+
 func TestProviderProxyRPCRefusesManagedConfiguration(t *testing.T) {
 	previousAuth := currentDNSAuth()
 	t.Cleanup(func() { setDNSAuth(previousAuth) })
@@ -199,6 +231,8 @@ func TestCoreMethodNamesAndObjectArguments(t *testing.T) {
 		{request: `{"method":"shareLink.decode","arguments":{"lines":["invalid"]}}`},
 		{request: `{"method":"proxy.validate","arguments":{"proxies":[]}}`},
 		{request: `{"method":"filter.validate","arguments":{"filters":[]}}`},
+		{request: `{"method":"filter.preview","arguments":{"nodes":[]}}`},
+		{request: `{"method":"filter.preview","arguments":{"nodes":true}}`, failure: "invalid_arguments"},
 		{request: `{"method":"traffic.current","arguments":true}`, failure: "invalid_arguments"},
 		{request: `{"method":"shareLink.decode","arguments":["invalid"]}`, failure: "invalid_arguments"},
 		{request: `{"method":"provider.get","arguments":"shared"}`, failure: "invalid_arguments"},

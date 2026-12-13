@@ -454,6 +454,22 @@ Map<String, dynamic> _$RuleToJson(_Rule instance) => <String, dynamic>{
   'customExit': instance.customExit,
 };
 
+_TemporaryRule _$TemporaryRuleFromJson(Map<String, dynamic> json) =>
+    _TemporaryRule(
+      rule: Rule.fromJson(json['rule'] as Map<String, dynamic>),
+      until: (json['until'] as num).toInt(),
+      created: (json['created'] as num).toInt(),
+      session: json['session'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$TemporaryRuleToJson(_TemporaryRule instance) =>
+    <String, dynamic>{
+      'rule': instance.rule,
+      'until': instance.until,
+      'created': instance.created,
+      'session': instance.session,
+    };
+
 _SubRule _$SubRuleFromJson(Map<String, dynamic> json) =>
     _SubRule(name: json['name'] as String);
 

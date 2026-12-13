@@ -33,6 +33,7 @@ class CustomRuleEditorDialog extends StatefulWidget {
   final List<String> subRules;
   final Set<String> groupNames;
   final Future<String> Function(Rule)? validate;
+  final void Function(BuildContext, Rule)? preview;
 
   /// Offered for an existing rule; the list asks and answers whether it went.
   final Future<bool> Function()? onDelete;
@@ -45,6 +46,7 @@ class CustomRuleEditorDialog extends StatefulWidget {
     this.subRules = const [],
     this.groupNames = const {},
     this.validate,
+    this.preview,
     this.onDelete,
   });
 
@@ -421,10 +423,16 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
     context.safeNestedPop(_failedCandidate);
   }
 
-  Future<void> _submit() async {
-    if (_saving || _blocked()) return;
+  Future<void> _submit({bool preview = false}) async {
+    if (_saving || ModalRoute.of(context)?.isCurrent == false || _blocked()) {
+      return;
+    }
     final value = _rawMode ? _rawController.text.trim() : _formValue;
     final rule = widget.rule?.copyWith(value: value) ?? Rule.value(value);
+    if (preview) {
+      widget.preview?.call(context, rule);
+      return;
+    }
     setState(() {
       _saving = true;
       _clearError();
@@ -782,6 +790,12 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
       child: Scaffold(
         title: widget.rule == null ? l10n.addRule : l10n.editRule,
         iconActions: [
+          if (widget.preview != null)
+            IconButtonData(
+              glyph: AppGlyphs.eye,
+              tooltip: l10n.ruleImpact,
+              onPressed: _saving ? null : () => _submit(preview: true),
+            ),
           if (_failedCandidate != null && !_saving)
             IconButtonData(
               glyph: AppGlyphs.save,

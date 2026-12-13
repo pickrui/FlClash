@@ -75,6 +75,11 @@ UpdateParams updateParams(Ref ref) {
 
 @riverpod
 bool suspend(Ref ref) {
+  if (system.isAndroid) {
+    return ref.watch(isStartProvider) &&
+        ref.watch(coreStatusProvider) == CoreStatus.connected &&
+        !ref.watch(listenerAvailableProvider);
+  }
   final ssid = ref.watch(currentSSIDProvider);
   return ssid != null &&
       ref.watch(networkSettingProvider).excludeSSIDs.contains(ssid);
@@ -153,7 +158,11 @@ TrayState trayState(Ref ref) {
       ),
     ),
   );
-  final groups = _visibleGroups(ref).toList();
+  final id = ref.watch(currentProfileIdProvider);
+  final active = ref.watch(nodeProfileIdProvider);
+  final groups = active == null && id != null
+      ? const <Group>[]
+      : _visibleGroups(ref).toList();
   final brightness = ref.watch(systemBrightnessProvider);
 
   return TrayState(
@@ -167,6 +176,25 @@ TrayState trayState(Ref ref) {
     locale: ref.watch(loadedLocaleProvider)?.toLanguageTag() ?? appSettingVm4.b,
     brightness: brightness,
     groups: groups,
+    profileId: id,
+    profiles: {
+      for (final profile in ref.watch(profilesProvider))
+        profile.id: profile.realLabel,
+    },
+    pinned: ref.watch(selectedMapProvider),
+    favorites: ref.watch(
+      appSettingProvider.select(
+        (s) => s.favoriteNodes['$active'] ?? const <String>[],
+      ),
+    ),
+    recent: ref.watch(
+      appSettingProvider.select(
+        (s) => s.recentNodes['$active'] ?? const <String>[],
+      ),
+    ),
+    activeGroup: ref.watch(
+      currentProfileProvider.select((p) => p?.currentGroupName),
+    ),
     showTrayTitle: appSettingVm4.c,
     monochromeTrayIcon: appSettingVm4.d,
     delays: ref.watch(trayDelaysProvider),
@@ -257,6 +285,10 @@ SharedState sharedState(Ref ref) {
     networkSettingProvider.select((state) => state.suspendOnIdle),
   );
   final currentProfileName = currentProfileVM2.a;
+  final profileId = ref.watch(currentProfileIdProvider);
+  final plan = ref.watch(
+    appSettingProvider.select((s) => s.scenesFor(profileId)),
+  );
   final selectedMap = currentProfileVM2.b;
   return SharedState(
     currentProfileName: currentProfileName,
@@ -269,6 +301,8 @@ SharedState sharedState(Ref ref) {
     startTip: appLocalizations.startVpn,
     localNetworkTip: appLocalizations.localNetworkTip,
     setupParams: SetupParams(
+      profileKey: profileId?.toString(),
+      networkScenes: plan.wire(profileId),
       selectedMap: selectedMap,
       options: ref.watch(coreOptionsProvider),
       suspendOnIdle: suspendOnIdle,

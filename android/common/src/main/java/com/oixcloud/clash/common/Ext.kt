@@ -52,6 +52,15 @@ val ComponentName.intent: Intent
         setPackage(GlobalState.packageName)
     }
 
+val quickPanelAction: String
+    get() = "${GlobalState.packageName}.action.QUICK_PANEL"
+
+val quickPanelIntent: Intent
+    get() = Components.MAIN_ACTIVITY.intent.apply {
+        action = quickPanelAction
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
 val QuickAction.action: String
     get() = "${GlobalState.application.packageName}.action.${this.name}"
 

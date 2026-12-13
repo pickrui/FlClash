@@ -20,6 +20,7 @@ import com.oixcloud.clash.service.IEventInterface
 import com.oixcloud.clash.service.IRemoteInterface
 import com.oixcloud.clash.service.IResultInterface
 import com.oixcloud.clash.service.IValidatorInterface
+import com.oixcloud.clash.service.QuickPanelWidget
 import com.oixcloud.clash.service.RemoteService
 import com.oixcloud.clash.service.ValidatorService
 import com.oixcloud.clash.service.models.NotificationParams
@@ -71,6 +72,7 @@ object Service {
 
     private fun handleServiceDisconnected(message: String) {
         State.handleServiceLost()
+        QuickPanelWidget.requestRemoteUpdate()
         onServiceDisconnected?.invoke(message)
     }
 
@@ -388,6 +390,11 @@ object Service {
             }
         }.getOrThrow()
     }
+
+    suspend fun setTimedPause(runId: String, minutes: Int): Boolean =
+        delegate.useService(timeoutMillis = SERVICE_LIFECYCLE_TIMEOUT_MILLIS) {
+            awaitIResultInterface { callback -> it.setTimedPause(runId, minutes, callback) } == 1L
+        }.getOrThrow()
 
     suspend fun stopService(): Long {
         return delegate.useService(timeoutMillis = SERVICE_LIFECYCLE_TIMEOUT_MILLIS) {

@@ -11,6 +11,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/features/overwrite/profile_provider_options.dart';
 import 'package:fl_clash/features/form/form_row.dart';
@@ -538,6 +539,148 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'a saved inclusion filter is reusable as an exclusion without saving the group',
+    (tester) async {
+      final checks = <List<String>>[];
+      ProxyGroup? result;
+      await _openGroupDialog(
+        tester,
+        group: const ProxyGroup(
+          name: 'Example',
+          type: GroupType.Selector,
+          includeAll: true,
+          filter: 'hk``jp',
+        ),
+        validateFilters: (items) async {
+          checks.add(items);
+          return {};
+        },
+        onResult: (group) => result = group,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ProxyGroupDialog)),
+        listen: false,
+      );
+      final l = currentAppLocalizations;
+      Future<void> menu(int i) async {
+        final button = find.byTooltip(l.filters).at(i);
+        await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      final original = container.read(appSettingProvider).filters;
+      await menu(0);
+      await tester.tap(find.text(l.saveRequestFilter));
+      await tester.pumpAndSettle();
+      final label = find.descendant(
+        of: find.byType(InputDialog),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(label, '🇯🇵 JP');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(InputDialog), findsOneWidget);
+      expect(container.read(appSettingProvider).filters, original);
+      await tester.enterText(label, ' Saved pair ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(checks.last, ['hk`jp']);
+      expect(container.read(appSettingProvider).filters, [
+        ...original,
+        const Filter(label: 'Saved pair', regex: 'hk`jp'),
+      ]);
+      expect(result, isNull);
+      await menu(1);
+      await tester.tap(find.text('Saved pair'));
+      await tester.pumpAndSettle();
+      await _save(tester);
+      expect(result!.filter, 'hk`jp');
+      expect(result!.excludeFilter, 'hk`jp');
+    },
+  );
+
+  testWidgets('a pending reusable filter cannot capture a later edit', (
+    tester,
+  ) async {
+    final pending = Completer<Map<int, String>>();
+    var saving = false;
+    await _openGroupDialog(
+      tester,
+      group: const ProxyGroup(
+        name: 'Example',
+        type: GroupType.Selector,
+        includeAll: true,
+        filter: 'hk',
+      ),
+      validateFilters: (items) async {
+        if (items.length != 1) return {};
+        saving = true;
+        return pending.future;
+      },
+      onResult: (_) => fail('must not close editor'),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProxyGroupDialog)),
+      listen: false,
+    );
+    final original = container.read(appSettingProvider).filters;
+    final l = currentAppLocalizations;
+    final button = find.byTooltip(l.filters).first;
+    await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.saveRequestFilter));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(InputDialog),
+        matching: find.byType(EditableText),
+      ),
+      'Old',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(saving, isTrue);
+    await tester.enterText(_field('Proxy filter'), 'jp');
+    pending.complete({});
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingProvider).filters, original);
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a menu detached by rejection cannot save the invalid filter', (
+    tester,
+  ) async {
+    final pending = Completer<Map<int, String>>();
+    await _openGroupDialog(
+      tester,
+      group: const ProxyGroup(
+        name: 'Example',
+        type: GroupType.Selector,
+        includeAll: true,
+        filter: '(hk',
+      ),
+      validateFilters: (_) => pending.future,
+    );
+    final l = currentAppLocalizations;
+    final button = find.byTooltip(l.filters).first;
+    await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    pending.complete({0: 'bad'});
+    await tester.pumpAndSettle();
+    expect(find.byType(InfoMessageButton), findsOneWidget);
+    await tester.tap(find.text(l.saveRequestFilter));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(InputDialog), findsNothing);
+  });
 
   testWidgets(
     'ProxyGroupDialog shows rejected filters inline and keeps them unsaved',

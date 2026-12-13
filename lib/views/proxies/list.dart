@@ -811,7 +811,7 @@ class _GroupSummary extends StatelessWidget {
           children: [
             Flexible(
               child: EmojiText(
-                group.name,
+                group.groupLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyle.callout.of(context, emphasized: true),

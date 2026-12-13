@@ -51,7 +51,7 @@ type FailedRequest struct {
 }
 
 // newFailedRequest is nil for a connection the request list would not show.
-func newFailedRequest(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err error, at time.Time) *FailedRequest {
+func newFailedRequest(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err error, at time.Time, actual ...C.Proxy) *FailedRequest {
 	shown := *metadata
 	if statistic.MetadataProcessor != nil {
 		statistic.MetadataProcessor(&shown)
@@ -67,7 +67,7 @@ func newFailedRequest(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err erro
 		Id:       utils.NewUUIDV4().String(),
 		Metadata: &shown,
 		Start:    at,
-		Chains:   chainsOf(proxy, metadata),
+		Chains:   chainsOf(proxy, metadata, actual...),
 		ClosedAt: at,
 		Failure:  RequestFailure{Kind: failureKindOf(err), Message: message},
 		// A failed dial names no address it dialed, so a DIRECT lookup is not linked.
@@ -87,7 +87,14 @@ const maxChainLength = 16
 // chainsOf names the outbounds a dial through proxy passes, leaf first as in a
 // tracker's chain. A group answers with its pick now, which may not be the one
 // that failed when the pick moved since.
-func chainsOf(proxy C.Proxy, metadata *C.Metadata) []string {
+func chainsOf(proxy C.Proxy, metadata *C.Metadata, actual ...C.Proxy) []string {
+	if len(actual) > 0 {
+		names := make([]string, len(actual))
+		for i, p := range actual {
+			names[len(names)-1-i] = p.Name()
+		}
+		return names
+	}
 	chains := []string{proxy.Name()}
 	for next := proxy.Unwrap(metadata, false); next != nil && len(chains) < maxChainLength; next = next.Unwrap(metadata, false) {
 		chains = append([]string{next.Name()}, chains...)

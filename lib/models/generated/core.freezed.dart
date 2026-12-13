@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SetupParams {
 
-@JsonKey(name: 'selected-map') Map<String, String> get selectedMap; CoreOptions get options;@JsonKey(name: 'raw-config') String get rawConfig;@JsonKey(name: 'managed-snapshot') String get managedSnapshot;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle;
+@JsonKey(name: 'profile-key', includeIfNull: false) String? get profileKey;@JsonKey(name: 'member-scope', includeIfNull: false) String? get memberScope;@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? get networkScenes;@JsonKey(name: 'selected-map') Map<String, String> get selectedMap; CoreOptions get options;@JsonKey(name: 'raw-config') String get rawConfig;@JsonKey(name: 'managed-snapshot') String get managedSnapshot;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle;
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $SetupParamsCopyWith<SetupParams> get copyWith => _$SetupParamsCopyWithImpl<Setu
 @override
 bool operator ==(Object other) {
   final _this = this as SetupParams;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SetupParams&&const DeepCollectionEquality().equals(other.selectedMap, _this.selectedMap)&&(identical(other.options, _this.options) || other.options == _this.options)&&(identical(other.rawConfig, _this.rawConfig) || other.rawConfig == _this.rawConfig)&&(identical(other.managedSnapshot, _this.managedSnapshot) || other.managedSnapshot == _this.managedSnapshot)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SetupParams&&(identical(other.profileKey, _this.profileKey) || other.profileKey == _this.profileKey)&&(identical(other.memberScope, _this.memberScope) || other.memberScope == _this.memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _this.networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _this.selectedMap)&&(identical(other.options, _this.options) || other.options == _this.options)&&(identical(other.rawConfig, _this.rawConfig) || other.rawConfig == _this.rawConfig)&&(identical(other.managedSnapshot, _this.managedSnapshot) || other.managedSnapshot == _this.managedSnapshot)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as SetupParams;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.selectedMap),_this.options,_this.rawConfig,_this.managedSnapshot,_this.suspendOnIdle);
+  return Object.hash(runtimeType,_this.profileKey,_this.memberScope,const DeepCollectionEquality().hash(_this.networkScenes),const DeepCollectionEquality().hash(_this.selectedMap),_this.options,_this.rawConfig,_this.managedSnapshot,_this.suspendOnIdle);
 }
 
 @override
 String toString() {
   final _this = this as SetupParams;
-  return 'SetupParams(selectedMap: ${_this.selectedMap}, options: ${_this.options}, rawConfig: ${_this.rawConfig}, managedSnapshot: ${_this.managedSnapshot}, suspendOnIdle: ${_this.suspendOnIdle})';
+  return 'SetupParams(profileKey: ${_this.profileKey}, memberScope: ${_this.memberScope}, networkScenes: ${_this.networkScenes}, selectedMap: ${_this.selectedMap}, options: ${_this.options}, rawConfig: ${_this.rawConfig}, managedSnapshot: ${_this.managedSnapshot}, suspendOnIdle: ${_this.suspendOnIdle})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $SetupParamsCopyWith<$Res>  {
   factory $SetupParamsCopyWith(SetupParams value, $Res Function(SetupParams) _then) = _$SetupParamsCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
+@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
 });
 
 
@@ -71,9 +71,12 @@ class _$SetupParamsCopyWithImpl<$Res>
 
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? profileKey = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
   return _then(SetupParams(
-selectedMap: null == selectedMap ? _self.selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
+profileKey: freezed == profileKey ? _self.profileKey : profileKey // ignore: cast_nullable_to_non_nullable
+as String?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
+as String?,networkScenes: freezed == networkScenes ? _self.networkScenes : networkScenes // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,selectedMap: null == selectedMap ? _self.selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,options: null == options ? _self.options : options // ignore: cast_nullable_to_non_nullable
 as CoreOptions,rawConfig: null == rawConfig ? _self.rawConfig : rawConfig // ignore: cast_nullable_to_non_nullable
 as String,managedSnapshot: null == managedSnapshot ? _self.managedSnapshot : managedSnapshot // ignore: cast_nullable_to_non_nullable
@@ -172,10 +175,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SetupParams() when $default != null:
-return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   return orElse();
 
 }
@@ -193,10 +196,10 @@ return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSna
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)  $default,) {final _that = this;
 switch (_that) {
 case _SetupParams():
-return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -213,10 +216,10 @@ return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSna
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,) {final _that = this;
 switch (_that) {
 case _SetupParams() when $default != null:
-return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   return null;
 
 }
@@ -228,8 +231,19 @@ return $default(_that.selectedMap,_that.options,_that.rawConfig,_that.managedSna
 @JsonSerializable()
 
 class _SetupParams implements SetupParams {
-  const _SetupParams({@JsonKey(name: 'selected-map') required  Map<String, String> selectedMap, required this.options, @JsonKey(name: 'raw-config') this.rawConfig = '', @JsonKey(name: 'managed-snapshot') this.managedSnapshot = '', @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false}): _selectedMap = selectedMap;
+  const _SetupParams({@JsonKey(name: 'profile-key', includeIfNull: false) this.profileKey, @JsonKey(name: 'member-scope', includeIfNull: false) this.memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map') required  Map<String, String> selectedMap, required this.options, @JsonKey(name: 'raw-config') this.rawConfig = '', @JsonKey(name: 'managed-snapshot') this.managedSnapshot = '', @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false}): _networkScenes = networkScenes,_selectedMap = selectedMap;
   factory _SetupParams.fromJson(Map<String, dynamic> json) => _$SetupParamsFromJson(json);
+
+@override@JsonKey(name: 'profile-key', includeIfNull: false) final  String? profileKey;
+@override@JsonKey(name: 'member-scope', includeIfNull: false) final  String? memberScope;
+ final  Map<String, dynamic>? _networkScenes;
+@override@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? get networkScenes {
+  final value = _networkScenes;
+  if (value == null) return null;
+  if (_networkScenes is EqualUnmodifiableMapView) return _networkScenes;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
+}
 
  final  Map<String, String> _selectedMap;
 @override@JsonKey(name: 'selected-map') Map<String, String> get selectedMap {
@@ -256,18 +270,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SetupParams&&const DeepCollectionEquality().equals(other.selectedMap, _selectedMap)&&(identical(other.options, options) || other.options == options)&&(identical(other.rawConfig, rawConfig) || other.rawConfig == rawConfig)&&(identical(other.managedSnapshot, managedSnapshot) || other.managedSnapshot == managedSnapshot)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SetupParams&&(identical(other.profileKey, profileKey) || other.profileKey == profileKey)&&(identical(other.memberScope, memberScope) || other.memberScope == memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _selectedMap)&&(identical(other.options, options) || other.options == options)&&(identical(other.rawConfig, rawConfig) || other.rawConfig == rawConfig)&&(identical(other.managedSnapshot, managedSnapshot) || other.managedSnapshot == managedSnapshot)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_selectedMap),options,rawConfig,managedSnapshot,suspendOnIdle);
+    return Object.hash(runtimeType,profileKey,memberScope,const DeepCollectionEquality().hash(_networkScenes),const DeepCollectionEquality().hash(_selectedMap),options,rawConfig,managedSnapshot,suspendOnIdle);
 }
 
 @override
 String toString() {
-    return 'SetupParams(selectedMap: $selectedMap, options: $options, rawConfig: $rawConfig, managedSnapshot: $managedSnapshot, suspendOnIdle: $suspendOnIdle)';
+    return 'SetupParams(profileKey: $profileKey, memberScope: $memberScope, networkScenes: $networkScenes, selectedMap: $selectedMap, options: $options, rawConfig: $rawConfig, managedSnapshot: $managedSnapshot, suspendOnIdle: $suspendOnIdle)';
 }
 
 
@@ -278,7 +292,7 @@ abstract mixin class _$SetupParamsCopyWith<$Res> implements $SetupParamsCopyWith
   factory _$SetupParamsCopyWith(_SetupParams value, $Res Function(_SetupParams) _then) = __$SetupParamsCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
+@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
 });
 
 
@@ -295,9 +309,12 @@ class __$SetupParamsCopyWithImpl<$Res>
 
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? profileKey = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
   return _then(_SetupParams(
-selectedMap: null == selectedMap ? _self._selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
+profileKey: freezed == profileKey ? _self.profileKey : profileKey // ignore: cast_nullable_to_non_nullable
+as String?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
+as String?,networkScenes: freezed == networkScenes ? _self._networkScenes : networkScenes // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,selectedMap: null == selectedMap ? _self._selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,options: null == options ? _self.options : options // ignore: cast_nullable_to_non_nullable
 as CoreOptions,rawConfig: null == rawConfig ? _self.rawConfig : rawConfig // ignore: cast_nullable_to_non_nullable
 as String,managedSnapshot: null == managedSnapshot ? _self.managedSnapshot : managedSnapshot // ignore: cast_nullable_to_non_nullable

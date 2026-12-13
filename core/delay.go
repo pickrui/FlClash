@@ -86,6 +86,9 @@ func delayFailureReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout()) {
 		return "timeout"
 	}
+	if isErrno(err, refusedErrnos) {
+		return "refused"
+	}
 	var operationError *net.OpError
 	if errors.As(err, &operationError) {
 		if operationError.Op == "dial" {
@@ -140,11 +143,14 @@ func (f *delayEventFilter) message(url, name string, value uint16, alive bool) *
 	if active {
 		return nil
 	}
-	delay := int32(-1)
+	result := &Delay{Url: url, Name: name, Value: -1}
 	if alive {
-		delay = delayValue(value)
+		result.Value = delayValue(value)
+	} else if value > 0 {
+		// URLTest reports a nonzero duration only after receiving an HTTP response.
+		result.Failure = "unexpectedStatus"
 	}
-	return &Delay{Url: url, Name: name, Value: delay}
+	return result
 }
 
 // delayValue converts a successful probe's measurement, as upstream's

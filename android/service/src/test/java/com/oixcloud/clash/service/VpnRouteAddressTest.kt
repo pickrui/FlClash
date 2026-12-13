@@ -46,11 +46,17 @@ class VpnRouteAddressTest {
 
     @Test fun handsTheCoreItsTunOptionsAsJson() {
         val json = JsonParser.parseString(
-            options().copy(mtu = 1480, congestionController = "bbr").tunOptions,
+            options().copy(mtu = 1480, congestionController = "bbr").tunOptions(resuming = true),
         ).asJsonObject
         assertEquals(1480, json["mtu"].asInt)
         assertEquals("bbr", json["congestion-controller"].asString)
-        val fallback = JsonParser.parseString(options().copy(mtu = 0).tunOptions).asJsonObject
+        assertEquals(false, json.has("system-proxy-port"))
+        val enabled = options().copy(systemProxy = true)
+        val cold = JsonParser.parseString(enabled.tunOptions(resuming = false)).asJsonObject
+        assertEquals(false, cold.has("system-proxy-port"))
+        val proxy = JsonParser.parseString(enabled.tunOptions(resuming = true)).asJsonObject
+        assertEquals(7890, proxy["system-proxy-port"].asInt)
+        val fallback = JsonParser.parseString(options().copy(mtu = 0).tunOptions(resuming = false)).asJsonObject
         assertEquals(9000, fallback["mtu"].asInt)
         assertEquals("", fallback["congestion-controller"].asString)
     }

@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/javascript.dart';
+import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/core/controller.dart' show ConfigValidationException;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/status_manager.dart';
@@ -25,6 +26,7 @@ import 'package:fl_clash/services/cloud_api_service.dart'
 import 'package:fl_clash/views/profiles/custom_profile.dart';
 import 'package:fl_clash/views/profiles/overwrite.dart';
 import 'package:fl_clash/views/profiles/profiles.dart';
+import 'package:fl_clash/views/profiles/profile_history.dart';
 import 'package:fl_clash/views/profiles/custom_groups.dart';
 import 'package:material_ui/material_ui.dart'
     hide Scaffold, TextButton, TextFormField;
@@ -74,6 +76,18 @@ class _ProfileAction extends ProfileAction {
 }
 
 class _UpdatingProfileAction extends ProfileAction {
+  final changed = <int, ProfileRevision>{};
+  @override
+  Future<List<ProfileRevision>> history(Profile profile) async => [
+    ?changed[profile.id],
+  ];
+
+  @override
+  Future<ProfileComparison> compareRevision(
+    ProfileRevision revision, {
+    ProfileRevision? to,
+  }) async => throw const ConfigPreviewUnavailable();
+
   final pending = <int, Completer<Profile>>{};
   final calls = <int>[];
 
@@ -84,9 +98,13 @@ class _UpdatingProfileAction extends ProfileAction {
     bool applyIfCurrent = true,
     bool forceApplyIfCurrent = false,
     bool preserveCurrentState = true,
+    void Function(ProfileRevision)? onArchived,
   }) {
     calls.add(profile.id);
-    return (pending[profile.id] = Completer<Profile>()).future;
+    return (pending[profile.id] = Completer<Profile>()).future.then((updated) {
+      if (changed[profile.id] case final item?) onArchived?.call(item);
+      return updated;
+    });
   }
 }
 
@@ -138,6 +156,8 @@ class _PreviewSetupAction extends SetupAction {
   @override
   Future<Map> getProfileWithId(
     int profileId, {
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
   }) => (previews..add(Completer<Map>())).last.future;
 }
@@ -216,6 +236,98 @@ void main() {
       profilesProvider.overrideWith(() => _Profiles(profiles)),
       profileActionProvider.overrideWith(() => action),
     ], () => const ProfilesView());
+  }
+
+  ProfileRevision revision(int id) => (
+    id: id,
+    stamp: 1777776999999999,
+    origin: RevisionOrigin.refresh,
+    source: 'sample',
+    digest: 'a',
+    currentDigest: 'b',
+    size: 15,
+  );
+
+  testWidgets('nearby updates keep distinct change actions', (tester) async {
+    final action = _UpdatingProfileAction();
+    await openUpdatingProfiles(tester, action, [_first, _second]);
+    final context = tester.element(find.byType(ProfilesView));
+    showProfileChanges(context, [revision(1)]);
+    showProfileChanges(context, [revision(2)]);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    expect(find.text('${l.historyUpdated} · Second'), findsOneWidget);
+    await tester.tap(find.text('${l.historyUpdated} · First'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ProfileHistoryView>(find.byType(ProfileHistoryView))
+          .revision,
+      revision(1),
+    );
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a deleted first result does not hide another update', (
+    tester,
+  ) async {
+    await openUpdatingProfiles(tester, _UpdatingProfileAction(), [_second]);
+    final context = tester.element(find.byType(ProfilesView));
+    showProfileChanges(context, [revision(1), revision(2)]);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    await tester.tap(find.text('${l.historyUpdated} · Second'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ProfileHistoryView>(find.byType(ProfileHistoryView))
+          .revision,
+      revision(2),
+    );
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  for (final partial in [false, true]) {
+    testWidgets(
+      'batch receipts open the precise revision alongside partial errors: $partial',
+      (tester) async {
+        final action = _UpdatingProfileAction();
+        for (final id in [1, 2]) {
+          action.changed[id] = revision(id);
+        }
+        await openUpdatingProfiles(tester, action, [_first, _second]);
+        final l = currentAppLocalizations;
+        await tester.tap(find.byTooltip('Update'));
+        await tester.pump();
+        if (partial) {
+          action.pending[1]!.completeError(
+            const ConfigValidationException('invalid'),
+          );
+        } else {
+          action.pending[1]!.complete(_first);
+        }
+        action.pending[2]!.complete(_second);
+        await tester.pumpAndSettle();
+        if (partial) {
+          expect(find.textContaining('First:'), findsOneWidget);
+          expect(find.text('${l.historyUpdated} · Second'), findsOneWidget);
+        }
+        await tester.tap(find.textContaining(l.historyUpdated));
+        await tester.pumpAndSettle();
+        if (!partial) {
+          await tester.tap(find.text('Second').last);
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester
+              .widget<ProfileHistoryView>(find.byType(ProfileHistoryView))
+              .revision,
+          action.changed[2],
+        );
+        expect(find.text(l.historyDiffUnavailable), findsOneWidget);
+        await tester.pump(const Duration(seconds: 6));
+      },
+    );
   }
 
   testWidgets('batch update disables its button and releases it for retry', (

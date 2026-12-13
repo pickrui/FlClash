@@ -215,6 +215,7 @@ func slowFallback(t *testing.T) (*config.Config, func(string) <-chan ChangeProxy
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { server.Close() })
+	started := make(chan struct{}, 1)
 	var answering atomic.Bool
 	go func() {
 		for {
@@ -226,6 +227,10 @@ func slowFallback(t *testing.T) (*config.Config, func(string) <-chan ChangeProxy
 				defer conn.Close()
 				if !answering.Load() {
 					return
+				}
+				select {
+				case started <- struct{}{}:
+				default:
 				}
 				time.Sleep(time.Second)
 				reader := bufio.NewReader(conn)
@@ -268,6 +273,16 @@ rules: ['MATCH,Auto']
 			group := "Auto"
 			answered <- handleChangeProxy(&ChangeProxyParams{GroupName: &group, ProxyName: &name})
 		}()
+		if name == "slow" {
+			t.Helper()
+			select {
+			case <-started:
+			case <-answered:
+				t.Fatal("probe did not run")
+			case <-time.After(5 * time.Second):
+				t.Fatal("no probe")
+			}
+		}
 		return answered
 	}
 	return parsed, change
@@ -276,7 +291,6 @@ rules: ['MATCH,Auto']
 func TestFallbackSelectionSurvivesAReadDuringItsProbe(t *testing.T) {
 	parsed, change := slowFallback(t)
 	answered := change("slow")
-	time.Sleep(200 * time.Millisecond)
 	selectionLock.Lock()
 	_ = parsed.Proxies["Auto"].Adapter().(interface{ Now() string }).Now()
 	selectionLock.Unlock()
@@ -288,10 +302,22 @@ func TestFallbackSelectionSurvivesAReadDuringItsProbe(t *testing.T) {
 	}
 }
 
+func TestFallbackSwitchRejectsExternalApplyDuringProbe(t *testing.T) {
+	parsed, change := slowFallback(t)
+	old, oldProviders, active := tunnel.ProxiesSnapshot(), tunnel.ProvidersSnapshot(), activeProfileKey
+	t.Cleanup(func() { activeProfileKey = active; tunnel.UpdateProxies(old, oldProviders) })
+	activeProfileKey = "1"
+	tunnel.UpdateProxies(parsed.Proxies, parsed.Providers)
+	result := change("slow")
+	tunnel.UpdateProxies(old, oldProviders)
+	if r := <-result; r.Message == "" || r.Changed {
+		t.Fatalf("acknowledged a retired selector: %+v", r)
+	}
+}
+
 func TestFallbackChangesFinishInRequestOrder(t *testing.T) {
 	parsed, change := slowFallback(t)
 	first := change("slow")
-	time.Sleep(200 * time.Millisecond)
 	second := change("other")
 	select {
 	case <-second:

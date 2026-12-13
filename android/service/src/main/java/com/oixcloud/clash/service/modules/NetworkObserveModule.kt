@@ -21,6 +21,7 @@ import android.os.SystemClock
 import androidx.core.content.getSystemService
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.core.Core
+import com.oixcloud.clash.service.NetworkPolicyController
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -53,6 +54,22 @@ object NetworkObserver {
                 cancel
             },
             publish = { Core.updateDNS(it.joinToString(",")) },
+            onTransport = { priority, done ->
+                val kind = when (priority) {
+                    0 -> "wifi"
+                    1 -> "ethernet"
+                    4 -> "mobile"
+                    100 -> ""
+                    null -> "none"
+                    else -> "other"
+                }
+                NetworkPolicyController.onTransport(kind)
+                runCatching {
+                    Core.invokeMethod(
+                        """{"method":"usage.get","arguments":{"action":"network","network":"$kind"}}"""
+                    ) { done() }
+                }.onFailure { done() }
+            },
             reset = {
                 if (resetsConnections) Core.invokeMethod("{\"method\":\"network.changed\"}") {}
             },

@@ -5,10 +5,21 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 part of '../action.dart';
 
+void _stripProfileLocals(Map settings) {
+  settings.remove('routingModules');
+  settings.remove('networkScenes');
+  settings.remove('temporaryRules');
+  settings.remove('recentNodes');
+  settings.remove('favoriteNodes');
+  settings.remove('requestShelves');
+}
+
 Map<String, dynamic> createBackupConfigMap(Config config, int version) {
   final configMap = Map<String, dynamic>.from(
     jsonDecode(jsonEncode(sanitizeConfigForPreferences(config))) as Map,
   );
+  final settings = configMap['appSettingProps'] as Map<String, dynamic>;
+  _stripProfileLocals(settings);
   final patch = configMap['patchClashConfig'] as Map<String, dynamic>;
   (patch['mitm'] as Map<String, dynamic>)['trusted-fingerprint'] = null;
   configMap['version'] = version;
@@ -64,7 +75,9 @@ Future<void> commitRestoredFiles(
   List<VM2<String, String>> migrations,
   Future<void> Function() commit, {
   List<String> deletePaths = const [],
+  RestoreReview? review,
   Future<void> Function(RestoreFilePlan plan)? prepare,
+  Future<void> Function()? markCommitted,
   Future<void> Function()? rollbackCompleted,
 }) async {
   final targets = <String>{};
@@ -117,6 +130,7 @@ Future<void> commitRestoredFiles(
   for (final path in normalizedDeletePaths) {
     final type = await FileSystemEntity.type(path, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
+      await review?.verifyFile(path);
       continue;
     }
     if (type != FileSystemEntityType.file &&
@@ -135,6 +149,7 @@ Future<void> commitRestoredFiles(
       deletions: deletionPlans.values.toList(),
     ),
   );
+  var durableStoresCommitted = false;
   try {
     for (final migration in migrations) {
       final source = File(migration.a);
@@ -150,6 +165,8 @@ Future<void> commitRestoredFiles(
       } finally {
         await temporaryHandle.close();
       }
+      await review?.verifyFile(source.path, copy: temporary.path);
+      await review?.verifyFile(target.path);
       String? backupPath;
       if (plan.existed) {
         backupPath = plan.backup;
@@ -165,6 +182,7 @@ Future<void> commitRestoredFiles(
       final type = plan.isDirectory
           ? FileSystemEntityType.directory
           : FileSystemEntityType.file;
+      await review?.verifyFile(plan.target);
       deletedBackups[plan.target] = (path: plan.backup, type: type);
       if (plan.isDirectory) {
         await durableRenameDirectory(plan.target, plan.backup);
@@ -173,9 +191,13 @@ Future<void> commitRestoredFiles(
       }
     }
     await commit();
+    durableStoresCommitted = true;
+    await markCommitted?.call();
     cleanupBackups.addAll(backups.values.whereType<String>());
     cleanupBackups.addAll(deletedBackups.values.map((backup) => backup.path));
   } catch (error, stackTrace) {
+    // A manifest rename may succeed before its directory sync fails. Let startup resolve it.
+    if (durableStoresCommitted) rethrow;
     Object? rollbackError;
     for (final entry in deletedBackups.entries.toList().reversed) {
       try {

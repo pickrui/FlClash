@@ -129,8 +129,14 @@ Map<String, String> routingProviderSources(
 /// Build and check the complete candidate without persisting or applying it.
 Future<String> validateCustomRoutingDraft(
   WidgetRef ref,
-  Profile profile,
-) async {
+  Profile profile, {
+  List<Rule> prependRules = const [],
+  TemporaryRule? temporary,
+  ({TailscaleNetwork network, String rule, Future<bool> Function() check})?
+  peerRule,
+  List<RoutingModule>? routingModules,
+  ({Rule before, Rule after})? replaceRule,
+}) async {
   try {
     if (profile.overwriteType == OverwriteType.custom &&
         profile.customProxyGroups.isEmpty &&
@@ -159,21 +165,79 @@ Future<String> validateCustomRoutingDraft(
       return appLocalizations.routingApplyFailed;
     }
     if (!context.mounted) return appLocalizations.routingApplyFailed;
-    final config = await setupAction.getProfile(
-      setupState: state.copyWith(
-        overwriteType: profile.overwriteType,
-        customProxyGroups: profile.customProxyGroups,
-        customRules: profile.customRules,
-        proxyChains: profile.proxyChains,
-        profileProxies: profile.profileProxies,
-        exitTargets: profile.exitTargets,
-        overrides: state.profileType == ProfileType.custom
-            ? profile.overrides
-            : state.overrides,
-      ),
-      patchConfig: patchConfig,
+    final added = [...prependRules, ...state.addedRules];
+    if (replaceRule != null) {
+      final index = added.indexOf(replaceRule.before);
+      if (index < 0 ||
+          replaceRule.before.id != replaceRule.after.id ||
+          profile.overwriteType == OverwriteType.custom) {
+        return appLocalizations.routingChanged;
+      }
+      added[index] = replaceRule.after;
+    }
+    final draft = state.copyWith(
+      routingModules: routingModules ?? state.routingModules,
+      temporaryRules: [?temporary, ...state.temporaryRules],
+      addedRules: added,
+      overwriteType: profile.overwriteType,
+      customProxyGroups: profile.customProxyGroups,
+      customRules: profile.customRules,
+      proxyChains: profile.proxyChains,
+      profileProxies: profile.profileProxies,
+      exitTargets: profile.exitTargets,
+      overrides: state.profileType == ProfileType.custom
+          ? profile.overrides
+          : state.overrides,
     );
+    RuleLayout? layout;
+    final config = peerRule == null
+        ? await setupAction.getProfile(
+            setupState: draft,
+            patchConfig: patchConfig,
+          )
+        : await setupAction.previewRuleLayout(
+            setupState: draft,
+            patchConfig: patchConfig,
+            onRuleLayout: (l) => layout = l,
+          );
     if (!context.mounted) return appLocalizations.routingApplyFailed;
+    if (peerRule != null) {
+      final proxies = config['proxies'];
+      final rules = config['rules'];
+      final target = peerRule.network;
+      final layer = profile.overwriteType == OverwriteType.custom
+          ? RuleLayer.custom
+          : RuleLayer.added;
+      final index = layout?.firstIndex(layer);
+      if (index == null ||
+          !layout!.tailnetIds.contains(target.id) ||
+          proxies is! List ||
+          !proxies.whereType<Map>().any(
+            (p) =>
+                p['type'] == 'tailscale' &&
+                p['name'] == target.name &&
+                p['state-dir'] == target.stateDir,
+          ) ||
+          rules is! List ||
+          rules.length != layout!.length ||
+          rules[index] != peerRule.rule) {
+        return appLocalizations.routingChanged;
+      }
+    }
+    if (routingModules != null) {
+      final targets = routingTargetsOf(config);
+      for (final module in routingModules) {
+        if (module.enabled &&
+            !state.routingModules.contains(module) &&
+            module.resolve(targets) == null) {
+          return appLocalizations.outboundUnavailable;
+        }
+      }
+    }
+    if (temporary != null &&
+        (config['rules'] as List?)?.contains(temporary.line) != true) {
+      return appLocalizations.routingChanged;
+    }
     final yaml = await encodeYamlTask(withoutManagedMarks(config));
     if (!context.mounted) return appLocalizations.routingApplyFailed;
     final data = base64Encode(utf8.encode(yaml));
@@ -184,6 +248,11 @@ Future<String> validateCustomRoutingDraft(
           )
         : await core.validateConfigWithBytes(data);
     if (!context.mounted) return appLocalizations.routingApplyFailed;
+    if (result.isEmpty && peerRule != null) {
+      if (!await peerRule.check() || !context.mounted) {
+        return appLocalizations.routingChanged;
+      }
+    }
     final currentState = await ref.readSetupState(profile.id);
     if (!context.mounted) return appLocalizations.routingApplyFailed;
     final currentNetwork = ref.read(networkSettingProvider);

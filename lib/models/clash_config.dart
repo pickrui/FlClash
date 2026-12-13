@@ -1149,7 +1149,7 @@ abstract class GeoXUrl with _$GeoXUrl {
 }
 
 final _processRulePattern = RegExp(
-  r'(?:^|\()\s*(?:PROCESS-(?:NAME|PATH)(?:-REGEX|-WILDCARD)?|UID)\s*,',
+  r'(?:^|\()\s*(?:TEMP-)?(?:PROCESS-(?:NAME|PATH)(?:-REGEX|-WILDCARD)?|UID)\s*,',
   caseSensitive: false,
 );
 final _providerRulePattern = RegExp(
@@ -1334,6 +1334,36 @@ abstract class Rule with _$Rule {
   }
 
   factory Rule.fromJson(Map<String, Object?> json) => _$RuleFromJson(json);
+}
+
+const temporaryActions = [
+  RuleAction.DOMAIN,
+  RuleAction.DOMAIN_SUFFIX,
+  RuleAction.DOMAIN_KEYWORD,
+  RuleAction.IP_CIDR,
+  RuleAction.IP_CIDR6,
+  RuleAction.PROCESS_NAME,
+  RuleAction.PROCESS_PATH,
+  RuleAction.DST_PORT,
+];
+
+@freezed
+abstract class TemporaryRule with _$TemporaryRule {
+  const factory TemporaryRule({
+    required Rule rule,
+    required int until,
+    required int created,
+    @Default('') String session,
+  }) = _TemporaryRule;
+
+  factory TemporaryRule.fromJson(Map<String, dynamic> json) =>
+      _$TemporaryRuleFromJson(json);
+}
+
+extension TemporaryRuleValue on TemporaryRule {
+  bool activeAt(int now) => until == 0 || until > now;
+  String get line =>
+      'TEMP-${rule.value},${session.isEmpty ? 'until=$until' : 'session=$session'}';
 }
 
 extension RulesExt on List<Rule> {

@@ -8,9 +8,35 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/models/config.dart';
+import 'package:fl_clash/providers/core_commands.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
+
+String networkTransportOf(Set<ConnectivityResult> links) {
+  if (links.contains(ConnectivityResult.wifi)) return 'wifi';
+  if (links.contains(ConnectivityResult.ethernet)) return 'ethernet';
+  if (links.contains(ConnectivityResult.mobile)) return 'mobile';
+  if (links.contains(ConnectivityResult.none)) return 'none';
+  if (links.any((e) => e != ConnectivityResult.vpn)) return 'other';
+  return '';
+}
+
+final ssidMonitoringProvider = Provider<bool>((ref) {
+  if (ref.watch(
+    networkSettingProvider.select((s) => s.excludeSSIDs.isNotEmpty),
+  )) {
+    return true;
+  }
+  final applied = ref.watch(
+    appliedSetupStateProvider.select((s) => s?.networkScenes.mode),
+  );
+  if (applied != null) return applied == 2;
+  final id = ref.watch(currentProfileIdProvider);
+  return ref.watch(appSettingProvider.select((s) => s.scenesFor(id).mode == 2));
+});
 
 typedef SsidReader = Future<String?> Function();
 
@@ -42,6 +68,12 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
   int _revision = 0;
   int _networkRevision = 0;
   bool _onWifi = false;
+  bool _publishingLink = false;
+  bool _publishingScene = false;
+  int _sceneRevision = 0;
+  Timer? _sceneRetry;
+  (String, String, String, bool)? _sentScene;
+  int _linkVersion = 0;
   Set<ConnectivityResult>? _lastResults;
   bool _permissionRequested = false;
   bool _permissionRequesting = false;
@@ -51,6 +83,27 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (system.isDesktop) {
+      ref.listenManual(suspendProvider, (_, next) {
+        if (!safeModeBuild) unawaited(_publishScene());
+      });
+      ref.listenManual(coreStatusProvider, (_, next) {
+        _sentScene = null;
+        if (next == CoreStatus.connected) {
+          unawaited(_publishLink());
+          unawaited(_refreshNetwork());
+        }
+      });
+      ref.listenManual(
+        appliedSetupStateProvider.select(
+          (s) => (s?.profileId, s?.networkScenes),
+        ),
+        (_, next) {
+          _sentScene = null;
+          if ((next.$2?.mode ?? 0) > 0) unawaited(_refreshNetwork());
+        },
+      );
+    }
     final callbackZone = Zone.current;
     // Plugin onListen failures bypass stream onError when NetworkManager is absent.
     runZonedGuarded(() {
@@ -63,25 +116,21 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
                 ),
               );
     }, _handleConnectivityError);
-    ref.listenManual(
-      networkSettingProvider.select((s) => s.excludeSSIDs.isNotEmpty),
-      (_, enabled) {
-        _timer?.cancel();
-        if (!enabled) {
-          _permissionRequested = false;
-          _permissionGeneration++;
-        }
-        // connectivity_plus deduplicates Wi-Fi -> Wi-Fi changes. Refresh while
-        // this feature is enabled, including when the same transport roams.
-        _timer = enabled
-            ? Timer.periodic(const Duration(seconds: 10), (_) {
-                unawaited(_refreshNetwork());
-              })
-            : null;
-        Future.microtask(_refreshNetwork);
-      },
-      fireImmediately: true,
-    );
+    ref.listenManual(ssidMonitoringProvider, (_, enabled) {
+      _timer?.cancel();
+      if (!enabled) {
+        _permissionRequested = false;
+        _permissionGeneration++;
+      }
+      // connectivity_plus deduplicates Wi-Fi -> Wi-Fi changes. Refresh while
+      // this feature is enabled, including when the same transport roams.
+      _timer = enabled
+          ? Timer.periodic(const Duration(seconds: 10), (_) {
+              unawaited(_refreshNetwork());
+            })
+          : null;
+      Future.microtask(_refreshNetwork);
+    }, fireImmediately: true);
     ref.listenManual(
       ssidRefreshProvider,
       (_, _) => unawaited(_refreshNetwork()),
@@ -90,6 +139,9 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
 
   void _handleConnectivityError(Object error, StackTrace stack) {
     if (!mounted) return;
+    _updateLink('');
+    _onWifi = false;
+    unawaited(_updateSsid());
     ref.read(networkAvailabilityProvider.notifier).value = AsyncError(
       error,
       stack,
@@ -112,8 +164,6 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     } catch (error, stack) {
       if (!mounted || revision != _networkRevision) return;
       _handleConnectivityError(error, stack);
-      _onWifi = false;
-      await _updateSsid();
     }
   }
 
@@ -125,6 +175,32 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     widget.onConnectivityChanged?.call(results);
   }
 
+  void _updateLink(String link) {
+    if (link == ref.read(networkTransportProvider)) return;
+    ref.read(networkTransportProvider.notifier).value = link;
+    if (system.isDesktop) unawaited(_publishLink());
+  }
+
+  Future<void> _publishLink() async {
+    ++_linkVersion;
+    if (_publishingLink || safeModeBuild) return;
+    _publishingLink = true;
+    try {
+      while (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
+        final version = _linkVersion;
+        try {
+          await ref.read(coreCommandsProvider).usage({
+            'action': 'network',
+            'network': ref.read(networkTransportProvider),
+          });
+        } catch (_) {}
+        if (version == _linkVersion) break;
+      }
+    } finally {
+      _publishingLink = false;
+    }
+  }
+
   bool _updateAvailability(List<ConnectivityResult> results) {
     final next = results.toSet();
     final previous = _lastResults;
@@ -132,6 +208,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
         previous != null &&
         (previous.length != next.length || !previous.containsAll(next));
     _lastResults = next;
+    _updateLink(networkTransportOf(next));
     ref.read(networkAvailabilityProvider.notifier).value = AsyncData(
       results.any((result) => result != ConnectivityResult.none),
     );
@@ -141,9 +218,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
   Future<void> _updateSsid() async {
     final revision = ++_revision;
     String? ssid;
-    if (!safeModeBuild &&
-        _onWifi &&
-        ref.read(networkSettingProvider).excludeSSIDs.isNotEmpty) {
+    if (!safeModeBuild && _onWifi && ref.read(ssidMonitoringProvider)) {
       try {
         ssid =
             await (widget.readSsid ??
@@ -178,6 +253,54 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     if (!mounted || revision != _revision) return;
     ref.read(currentSSIDProvider.notifier).value =
         ssid == null || ssid.isEmpty || ssid == '<unknown ssid>' ? null : ssid;
+    if (system.isDesktop && !safeModeBuild) await _publishScene();
+  }
+
+  Future<void> _publishScene() async {
+    _sceneRetry?.cancel();
+    ++_sceneRevision;
+    if (_publishingScene) return;
+    _publishingScene = true;
+    try {
+      while (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
+        final version = _sceneRevision;
+        final state = ref.read(appliedSetupStateProvider);
+        if (state == null || state.networkScenes.mode == 0) return;
+        final kind = ref.read(networkTransportProvider);
+        final ssid = kind == 'wifi' && state.networkScenes.mode == 2
+            ? sceneHash(ref.read(currentSSIDProvider) ?? '')
+            : '';
+        final key = (
+          state.networkScenes.wire(state.profileId)?['revision'] as String? ??
+              '',
+          kind,
+          ssid,
+          ref.read(suspendProvider),
+        );
+        if (_sentScene == key) return;
+        try {
+          await ref.read(coreCommandsProvider).networkScenes({
+            'action': 'network',
+            'revision': key.$1,
+            'kind': kind,
+            'ssid': ssid,
+            'excluded': key.$4,
+          });
+          _sentScene = version == _sceneRevision ? key : null;
+        } catch (_) {
+          _sentScene = null;
+          if (mounted && version == _sceneRevision) {
+            _sceneRetry = Timer(
+              const Duration(seconds: 3),
+              () => unawaited(_refreshNetwork()),
+            );
+          }
+        }
+        if (version == _sceneRevision) break;
+      }
+    } finally {
+      _publishingScene = false;
+    }
   }
 
   @override
@@ -190,6 +313,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     ++_revision;
     ++_networkRevision;
     _timer?.cancel();
+    _sceneRetry?.cancel();
     _subscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

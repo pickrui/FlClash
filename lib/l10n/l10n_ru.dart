@@ -1676,7 +1676,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restoreFromFileDesc => 'Восстановить данные из файла';
 
   @override
-  String get restoreOnlyConfig => 'Восстановить только файлы конфигурации';
+  String get restoreOnlyConfig => 'Восстановить всё, кроме настроек приложения';
 
   @override
   String get restoreAllData => 'Восстановить все данные';
@@ -2564,7 +2564,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get groupFilterHint =>
-      'Фильтрует автоматически добавленные узлы и провайдеры. Участники, выбранные вручную, сохраняются.';
+      'Включение фильтрует автоматические узлы и провайдеров. Исключения действуют и на добавленные вручную узлы.';
 
   @override
   String get groupTypeSelect => 'Ручной выбор';
@@ -3073,7 +3073,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get diagSuspended =>
-      'Передача приостановлена настройкой исключения текущей Wi-Fi сети';
+      'Передача приостановлена таймером или правилом сети';
 
   @override
   String get diagCoreHint =>
@@ -5017,8 +5017,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get groupCountUnit => 'групп';
 
   @override
-  String groupTimeoutCount(Object count) {
-    return 'Тайм-аут: $count';
+  String groupFailureCount(Object count) {
+    return 'Ошибок: $count';
   }
 
   @override
@@ -6516,4 +6516,621 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
+
+  @override
+  String get probeTransportError => 'Ошибка передачи';
+
+  @override
+  String get probeVpnNotReady => 'VPN не готов';
+
+  @override
+  String get probeVpnProtect => 'Ошибка защиты сокета VPN';
+
+  @override
+  String get probeQueueTimeout => 'Превышено время в очереди';
+
+  @override
+  String get probeUnexpectedStatus => 'Неожиданный статус HTTP';
+
+  @override
+  String get probeMissingNode => 'Узел не найден';
+
+  @override
+  String get probeConnectivity => 'Ручной тест · Только подключение';
+
+  @override
+  String get probeHealth => 'Автопроверка доступности';
+
+  @override
+  String get probeHistory => 'История проверок';
+
+  @override
+  String get probeRecent => 'Последние 10 замеров';
+
+  @override
+  String get probeSuccess => 'Успешно';
+
+  @override
+  String get probeMedian => 'Медиана';
+
+  @override
+  String get probeSpread => 'Макс. − мин.';
+
+  @override
+  String get prependProfileRule => 'В начало добавленных правил профиля';
+
+  @override
+  String get prependCustomRule => 'В начало своих правил профиля';
+
+  @override
+  String get scriptOutputRules => 'Результат скрипта';
+
+  @override
+  String get filterPartial => 'Предпросмотр только загруженных участников';
+
+  @override
+  String get filterLimit => 'Фильтр слишком длинный';
+
+  @override
+  String get filterEmpty =>
+      'Нет совпадений · Проверьте запасной вариант перед сохранением';
+
+  @override
+  String get favorites => 'Избранное';
+
+  @override
+  String get recentNodes => 'Недавние';
+
+  @override
+  String get sortStability => 'Стабильность (от 3 проверок)';
+
+  @override
+  String get failedRequestsLabel => 'Неудачные подключения';
+
+  @override
+  String get diagRouting => 'Настройка маршрутизации';
+
+  @override
+  String get diagTakeover => 'Перехват трафика';
+
+  @override
+  String get diagSamplesPassed => 'Проверенные пробы успешны';
+
+  @override
+  String get diagCheckFirst => 'Проверьте в первую очередь';
+
+  @override
+  String get diagChanged =>
+      'Подключение или профиль изменены. Повторите проверку';
+
+  @override
+  String get ruleTest => 'Проверка правил';
+
+  @override
+  String get ruleTestRun => 'Проверить совпадение';
+
+  @override
+  String get ruleTestScope =>
+      'Моделируются только загруженные правила, без DNS, подключений и выбора в группе. Реальный маршрут может отличаться.';
+
+  @override
+  String get ruleSourcePort => 'Исходный порт';
+
+  @override
+  String get ruleCandidate => 'Возможное правило';
+
+  @override
+  String get ruleTestIncomplete => 'Неопределённые предыдущие правила';
+
+  @override
+  String get ruleTestContext => 'Нужны данные во время работы';
+
+  @override
+  String get ruleNoMatch => 'Нет подтверждённых совпадений';
+
+  @override
+  String get temporaryRules => 'Временные правила';
+
+  @override
+  String get temporarySession => 'До отключения';
+
+  @override
+  String get temporaryManual => 'До удаления';
+
+  @override
+  String get temporaryPromote => 'Сделать постоянным';
+
+  @override
+  String get temporaryHint =>
+      'Только новые подключения в режиме правил. После блокировок первыми идут новые правила. Подписка не изменяется.';
+
+  @override
+  String get temporaryExpired => 'Срок истёк';
+
+  @override
+  String get temporaryPendingRemoval => 'Удаление не применено';
+
+  @override
+  String get profileHistory => 'История профиля';
+
+  @override
+  String get historyEmpty => 'Нет доступных предыдущих версий';
+
+  @override
+  String get historyHint =>
+      'Время архивации · До 5 локальных версий, 8 МиБ на файл';
+
+  @override
+  String get historyCompare => 'Изменения';
+
+  @override
+  String get deltaLegend =>
+      '+ добавлено · − удалено · Δ изменено · # первые изменения';
+
+  @override
+  String get deltaOrder => 'Порядок изменён';
+
+  @override
+  String get restoreRevision => 'Восстановить версию';
+
+  @override
+  String get restoreRevisionHint =>
+      'Исходный файл будет заменён после проверки. Личные настройки сохранятся. Обновление подписки может снова изменить файл.';
+
+  @override
+  String get historyDiffUnavailable =>
+      'Не удалось сравнить файлы. Перед восстановлением выбранная версия будет проверена.';
+
+  @override
+  String get usageRuleType => 'Тип правила';
+
+  @override
+  String get usageHourly => 'По часам (до 7 дней)';
+
+  @override
+  String get usageHistory => 'История трафика';
+
+  @override
+  String get usageSinceReset => 'С момента сброса';
+
+  @override
+  String get usagePrevious => 'До последнего сброса';
+
+  @override
+  String get usageCellular => 'Мобильная сеть';
+
+  @override
+  String get usageEthernet => 'Ethernet';
+
+  @override
+  String get usageRetain => 'Сохранять объёмы трафика';
+
+  @override
+  String get usageHistoryHint =>
+      'С момента включения на устройстве сохраняются только объёмы отправленных и полученных данных: по часам за 7 дней, по дням за 90 дней и по месяцам за 12 месяцев. Дни и месяцы считаются по UTC. Имена доменов и приложений не сохраняются.';
+
+  @override
+  String get usageScope =>
+      'Учитывается прямой трафик и прокси. Указана доступная сеть, а не выходной интерфейс. Детали доступны для недавних соединений.';
+
+  @override
+  String get usageDisableHint =>
+      'Остановить запись и удалить всю историю трафика?';
+
+  @override
+  String get usageClearHint =>
+      'Удалить всю историю трафика? Текущие счётчики не изменятся.';
+
+  @override
+  String get usageStorageFailed => 'Локальная история недоступна или неполна';
+
+  @override
+  String get dnsLookup => 'Диагностика DNS';
+
+  @override
+  String get dnsLookupRun => 'Запрос DNS';
+
+  @override
+  String get dnsLookupCustom => 'IP сервера DNS';
+
+  @override
+  String get dnsLookupScope =>
+      'Ядро запрашивает A и AAAA без hosts и fake-IP. При указании DNS (порт 53) или включении системного DNS домен будет отправлен и этим серверам.';
+
+  @override
+  String get dnsLookupInvalid =>
+      'Проверьте домен и IP DNS-сервера, если он указан';
+
+  @override
+  String get dnsLookupBusy => 'Другой запрос уже выполняется';
+
+  @override
+  String get dnsLookupSame => 'Код ответа и адреса совпадают';
+
+  @override
+  String get dnsLookupDifferent => 'Код ответа или адреса отличаются';
+
+  @override
+  String get dnsLookupPartial => 'Неполный ответ, без сравнения';
+
+  @override
+  String get dnsCacheOrigin => 'Источник кеша';
+
+  @override
+  String get networkScenes => 'Сетевые сценарии';
+
+  @override
+  String get sceneHint =>
+      'Для новых соединений действует первое совпадение в группе. Ручной выбор важнее до смены сети. Приостановка прокси имеет высший приоритет.';
+
+  @override
+  String get scenePause => 'Приостановить сценарии';
+
+  @override
+  String get sceneManual => 'Приоритет ручного выбора';
+
+  @override
+  String get sceneResume => 'Возобновить сценарий';
+
+  @override
+  String get sceneSpecific => 'Определённая сеть Wi-Fi (SSID)';
+
+  @override
+  String get sceneNoSsid =>
+      'Имя Wi-Fi недоступно. Проверьте разрешение на геолокацию.';
+
+  @override
+  String get sceneLimit => 'До 64 сценариев на профиль';
+
+  @override
+  String get sceneSsidLimit => 'Введите имя Wi-Fi (1–32 байта UTF-8)';
+
+  @override
+  String get sceneActive => 'Применено к группе';
+
+  @override
+  String get sceneMiss => 'Другая сеть';
+
+  @override
+  String get sceneExcluded => 'Прокси приостановлен в этой сети';
+
+  @override
+  String get sceneShadowed => 'Совпал предыдущий сценарий';
+
+  @override
+  String get moveUp => 'Выше';
+
+  @override
+  String get moveDown => 'Ниже';
+
+  @override
+  String get routingModules => 'Модули маршрутизации';
+
+  @override
+  String get routingModuleHint =>
+      'Только для этого профиля на устройстве. Статические правила применяются по порядку после временных. Скрипты и другие разделы пропускаются.';
+
+  @override
+  String get routingModuleUrl =>
+      'Публичный файл HTTPS без данных входа, параметров и перенаправлений';
+
+  @override
+  String get routingModuleConditional =>
+      'Модули с условиями или параметрами не поддерживаются';
+
+  @override
+  String get routingModuleExit =>
+      'Выберите выход для каждой политики. Если хотя бы один отсутствует, весь модуль пропускается.';
+
+  @override
+  String get routingModuleSkipped => 'Пропущенные строки источника';
+
+  @override
+  String get avoidNode => 'Временно избегать';
+
+  @override
+  String get stopAvoiding => 'Вернуть в выбор';
+
+  @override
+  String get avoidNodeHint =>
+      'Для новых подключений этой группы предпочтительны другие доступные узлы. Действует до остановки, смены профиля или повторного выбора узла.';
+
+  @override
+  String get ruleConflicts => 'Конфликты правил';
+
+  @override
+  String get ruleConflictHint =>
+      'Проверяет сохранённую конфигурацию после запуска включённого скрипта. Не применяет изменения и не раскрывает наборы правил. На результат влияют группы, временные правила и разрешение IP.';
+
+  @override
+  String get conflictNone => 'В проверенной области конфликтов не найдено';
+
+  @override
+  String get conflictPartial => 'Показана часть правил или результатов';
+
+  @override
+  String get conflictDuplicate => 'Дублирует предыдущее правило';
+
+  @override
+  String get conflictCovered => 'Перекрыто предыдущим правилом';
+
+  @override
+  String get conflictPossible => 'Возможно перекрыто предыдущим правилом';
+
+  @override
+  String get configFlow => 'Этапы переопределения';
+
+  @override
+  String get configFlowHint =>
+      'Сравнивает загруженный профиль, вывод включённого скрипта и результат после настроек приложения и личных изменений. Активная конфигурация не меняется.';
+
+  @override
+  String get flowRuleOrder => 'Порядок правил в предпросмотре';
+
+  @override
+  String get flowPaths =>
+      'Изменённые пути · * скрывает пользовательские ключи · позиции с 1';
+
+  @override
+  String get flowMore => 'Первые 40 путей';
+
+  @override
+  String get flowUnavailable =>
+      'Конфигурация слишком велика или сложна для сравнения. Полный просмотр доступен.';
+
+  @override
+  String get choiceExplain => 'Выбор в группе';
+
+  @override
+  String get choiceHistory => 'Недавние переключения';
+
+  @override
+  String get choiceObserved => 'Замечено изменение';
+
+  @override
+  String get choiceAuto => 'Последний автовыбор';
+
+  @override
+  String get choiceNotApplied => 'Предпочтение не применено';
+
+  @override
+  String get choiceUnavailable => 'Проверка не пройдена';
+
+  @override
+  String get choiceConnections => 'Результаты подключений TCP';
+
+  @override
+  String get choiceSuggestion => 'Стоит сравнить';
+
+  @override
+  String get choiceHint =>
+      'До 20 последних итоговых попыток TCP за 15 минут на участника, включая первую запись при необходимости. Влияет и адрес назначения. Совет даётся при заметной разнице и не менее 5 попытках с обеих сторон. Автопереключения нет.';
+
+  @override
+  String get choiceMinimum => 'Минимум при выборе';
+
+  @override
+  String get choiceRetained => 'Разница в пределах допуска, узел сохранён';
+
+  @override
+  String get restoreInvalidated =>
+      'Резервная копия или локальные данные изменились. Проверьте ещё раз.';
+
+  @override
+  String get restoreRestartRequired =>
+      'Перезапустите приложение, чтобы завершить восстановление, прежде чем вносить другие изменения.';
+
+  @override
+  String get restoreSelected => 'Выборочное восстановление';
+
+  @override
+  String get restoreReview => 'Проверка изменений';
+
+  @override
+  String get restoreCollision => 'Совпадение имён';
+
+  @override
+  String get restoreGlobalRules => 'Глобальные правила';
+
+  @override
+  String get restorePickHint =>
+      'Профили включают свои правила. Общие правила, узлы и ресурсы выбираются отдельно. Элементы с таким же ID могут обновиться, остальные сохранятся.';
+
+  @override
+  String get restoreScriptHint =>
+      'Связи со скриптами не восстанавливаются. Привяжите их вручную перед использованием.';
+
+  @override
+  String get restoreHistoryHint =>
+      'При замене или удалении профиля удаляются его история, модули, сценарии, временные правила, фильтры, закреплённые приложения, избранное и недавние узлы.';
+
+  @override
+  String get restoreNoChanges => 'Нечего восстанавливать';
+
+  @override
+  String get requestShelf => 'Сохранённые фильтры';
+
+  @override
+  String get saveRequestFilter => 'Сохранить фильтр';
+
+  @override
+  String get invertRequests => 'Инвертировать совпадения';
+
+  @override
+  String get invertRequestsHint =>
+      'Инверсия поиска и фильтров в пределах выбранного статуса.';
+
+  @override
+  String get followedApps => 'Закреплённые приложения';
+
+  @override
+  String get pinRequestApp => 'Закрепить приложение';
+
+  @override
+  String get unpinRequestApp => 'Открепить приложение';
+
+  @override
+  String get requestChooseProfile =>
+      'Примените профиль, чтобы использовать сохранённые фильтры.';
+
+  @override
+  String get requestLimit => 'Сначала удалите сохранённый элемент.';
+
+  @override
+  String get requestShelfHint =>
+      'Фильтры и закреплённые приложения сохраняются локально для этого профиля.';
+
+  @override
+  String get recentFailures => 'Последние сбои';
+
+  @override
+  String get recentFailuresHint =>
+      'Только сохранённые в памяти подключения, сгруппированные по адресу и причине. Новые сбои вверху.';
+
+  @override
+  String get quickPause => 'Приостановить прокси';
+
+  @override
+  String get quickResume => 'Отменить паузу по таймеру';
+
+  @override
+  String get quickResuming => 'Ожидание возобновления';
+
+  @override
+  String get quickPauseHint =>
+      'Во время паузы приложения могут подключаться напрямую. После паузы действуют сетевые правила. Остановка вручную отменяет таймер.';
+
+  @override
+  String get quickExit => 'Последний обнаруженный выход';
+
+  @override
+  String get quickTestGroup => 'Проверить задержку группы';
+
+  @override
+  String get quickChooseNode => 'Выбрать узел';
+
+  @override
+  String get tailscaleLastConnection => 'Последнее TCP-подключение за сеанс';
+
+  @override
+  String get tailscaleLastHandshake => 'Последнее рукопожатие';
+
+  @override
+  String get tailscalePeerRelay => 'Ретрансляция через узел';
+
+  @override
+  String get tailscaleRelayRegion => 'Предпочитаемый регион DERP';
+
+  @override
+  String get tailscalePrimaryRoutes => 'Основные маршруты подсетей';
+
+  @override
+  String get tailscaleSubnetsAccepted =>
+      'Маршруты подсетей приняты · автомаршрутизация исключает диапазоны, совпадающие с локальной сетью';
+
+  @override
+  String get tailscaleProbe => 'Проверить задержку устройства';
+
+  @override
+  String get tailscaleProbeHelp =>
+      'Проверьте устройство и сеть. Отсутствие ответа не означает, что устройство не в сети.';
+
+  @override
+  String get tailscalePeerChanged =>
+      'Устройство недоступно · вернитесь к списку устройств';
+
+  @override
+  String get tailscaleReportedPath => 'Последний известный путь';
+
+  @override
+  String get appTrafficRanking => 'Трафик по приложениям';
+
+  @override
+  String get lastRunTraffic => 'Трафик до сброса';
+
+  @override
+  String get nodeQuality => 'Качество узла';
+
+  @override
+  String get dashboardSummaries => 'Сводные карточки';
+
+  @override
+  String get logFold => 'Свернуть одинаковые предупреждения и ошибки';
+
+  @override
+  String get logCauses => 'Группировать предупреждения и ошибки по причине';
+
+  @override
+  String get manageSettingFavorites => 'Управление избранным';
+
+  @override
+  String get addSettingFavorite => 'Добавить в избранное';
+
+  @override
+  String get removeSettingFavorite => 'Удалить из избранного';
+
+  @override
+  String get navigationKeywords => 'навигация нижняя панель вкладки';
+
+  @override
+  String get historyCurrent => 'Текущий файл';
+
+  @override
+  String get historyCompareTo => 'Сравнить с';
+
+  @override
+  String get historyUpdated => 'Профиль обновлён · Посмотреть изменения';
+
+  @override
+  String get historyRefresh => 'До обновления подписки';
+
+  @override
+  String get historyEdit => 'До изменения файла';
+
+  @override
+  String get historyRestore => 'До восстановления';
+
+  @override
+  String get historyPairUnavailable => 'Не удалось сравнить файлы';
+
+  @override
+  String get historyMembers => 'Изменения состава групп';
+
+  @override
+  String get historyMembersHint =>
+      'Явные участники одноимённых групп по позиции в целевом файле, без динамических источников и скриптов.';
+
+  @override
+  String get memberDeltaTitle => 'Изменения состава с предыдущей загрузки';
+
+  @override
+  String get ruleImpact => 'Влияние правила';
+
+  @override
+  String get impactBefore => 'До';
+
+  @override
+  String get impactAfter => 'После';
+
+  @override
+  String get impactHint =>
+      'Проверяются только конфликты этого правила с учётом порядка в указанном профиле. Наборы правил не раскрываются, изменения не сохраняются и не применяются.';
+
+  @override
+  String get impactInactive =>
+      'Это правило не входит в таблицу правил выбранного профиля.';
+
+  @override
+  String get usagePeriod => 'Период';
+
+  @override
+  String get usageDaily => 'По дням (90 дней, UTC)';
+
+  @override
+  String get usageMonthly => 'По месяцам (12 месяцев, UTC)';
+
+  @override
+  String groupInUseBy(Object name, Object feature) {
+    return '«$name» всё ещё используется в разделе «$feature»';
+  }
 }

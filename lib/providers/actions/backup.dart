@@ -65,10 +65,23 @@ class BackupAction extends _$BackupAction {
 
   Future<void> shakingStore() => _controller.shakingStore();
 
-  Future<String> backup() => _controller.backup();
+  Future<String> backup() => _controller.backup(
+    appVersion:
+        '${globalState.packageInfo.version}+${globalState.packageInfo.buildNumber}',
+  );
 
   Future<void> restore(RestoreOption option, {String? backupPath}) =>
       _controller.restore(option, backupPath: backupPath);
+
+  Future<bool> reviewRestore(
+    RestoreOption option, {
+    required String backupPath,
+    required Future<RestorePlan?> Function(RestorePreview) confirm,
+  }) => _controller.reviewRestore(
+    option,
+    backupPath: backupPath,
+    confirm: confirm,
+  );
 }
 
 extension BackupControllerExt on AppController {
@@ -106,13 +119,15 @@ extension BackupControllerExt on AppController {
     ),
   );
 
-  Future<String> backup() async {
+  Future<String> backup({String? appVersion}) async {
     final backupData = await storageLock.synchronized(() async {
       final currentConfig = _ref.read(configProvider);
       final configMap = createBackupConfigMap(
         currentConfig,
         await preferences.getVersion(),
       );
+      if (appVersion != null) configMap['backupAppVersion'] = appVersion;
+      configMap['backupPlatform'] = Platform.operatingSystem;
       final storageSnapshotPath = await runExclusiveDatabaseOperation(() async {
         final snapshotPath = await appPath.tempFilePath;
         final snapshotDir = Directory(snapshotPath);
@@ -169,20 +184,50 @@ extension BackupControllerExt on AppController {
     );
   }
 
-  Future<void> restore(RestoreOption option, {String? backupPath}) {
-    return _serializeCoreLifecycle(
-      () => _restoreUnlocked(option, backupPath: backupPath),
+  Future<void> restore(RestoreOption option, {String? backupPath}) async {
+    if (option == RestoreOption.selected) throw ArgumentError.value(option);
+    await reviewRestore(
+      option,
+      backupPath: backupPath ?? await appPath.backupFilePath,
+      confirm: (preview) async => preview.plan(),
     );
   }
 
-  Future<void> _restoreUnlocked(
+  Future<bool> reviewRestore(
     RestoreOption option, {
-    String? backupPath,
+    required String backupPath,
+    required Future<RestorePlan?> Function(RestorePreview) confirm,
   }) async {
-    final restoreStrategy = _ref.read(
-      appSettingProvider.select((state) => state.restoreStrategy),
-    );
-    final isOverride = restoreStrategy == RestoreStrategy.override;
+    _requireStorageAvailable();
+    final staging = Directory(await appPath.tempFilePath);
+    try {
+      final review = await RestoreReview.prepare(
+        option: option,
+        path: backupPath,
+        staging: staging.path,
+        home: await appPath.homeDirPath,
+        config: config,
+        db: database,
+      );
+      final plan = await confirm(review.preview);
+      if (plan == null || plan.empty) return false;
+      await _serializeCoreLifecycle(() => _restoreUnlocked(review, plan));
+      return true;
+    } on BackupException catch (error) {
+      throw error.failure == BackupFailure.newerVersion
+          ? appLocalizations.backupFromNewerVersion
+          : appLocalizations.invalidBackupFile;
+    } finally {
+      await staging.safeDelete(recursive: true);
+    }
+  }
+
+  Future<void> _restoreUnlocked(RestoreReview review, RestorePlan plan) async {
+    _requireStorageAvailable();
+    if (!review.accepts(plan, config)) {
+      throw appLocalizations.restoreInvalidated;
+    }
+    final isOverride = plan.overwrite;
     final runIntent = RestoreCoreIntent(
       wasRunning: _ref.read(isStartProvider),
       generation: () => _startIntentGeneration,
@@ -202,26 +247,41 @@ extension BackupControllerExt on AppController {
     var recoveryRequired = false;
     try {
       await withProfileStorageMutation(() async {
-        final restoreDirPath = await appPath.tempFilePath;
-        final restoreDir = Directory(restoreDirPath);
         try {
           _preferencesWritesSuspended = true;
           debouncer.cancel(FunctionTag.savePreferences);
           await _preferencesWriteTail;
           await suspendDatabaseWrites();
-          var migrationData = await restoreTask(
-            archivePath: backupPath ?? await appPath.backupFilePath,
-            stagingDirPath: restoreDirPath,
-            homeDirPath: await appPath.homeDirPath,
-          );
-          if (!await restoreDir.exists()) {
-            throw appLocalizations.restoreException;
+          final migrationData = plan._data;
+          final previous = await database.restoreState();
+          if (!await review.consume(plan, previous, () => config)) {
+            throw appLocalizations.restoreInvalidated;
           }
           final configMap = migrationData.configMap;
-          final restoredConfig =
-              option == RestoreOption.all && configMap != null
+          if (configMap?['appSettingProps'] case final Map settings) {
+            _stripProfileLocals(settings);
+          }
+          var restoredConfig = plan.settings && configMap != null
               ? Config.fromJson(configMap)
               : null;
+          if (restoredConfig != null && !isOverride) {
+            final importedIds = migrationData.scripts
+                .map((s) => '${s.id}')
+                .toSet();
+            restoredConfig = restoredConfig.copyWith(
+              currentProfileId: plan.selective
+                  ? config.currentProfileId
+                  : restoredConfig.currentProfileId,
+              appSettingProps: restoredConfig.appSettingProps.copyWith(
+                scriptOptions: {
+                  ...config.appSettingProps.scriptOptions,
+                  for (final entry
+                      in restoredConfig.appSettingProps.scriptOptions.entries)
+                    if (importedIds.contains(entry.key)) entry.key: entry.value,
+                },
+              ),
+            );
+          }
           final resetPort = restoredConfig == null
               ? null
               : unusableMixedPort(configMap?['patchClashConfig']);
@@ -252,53 +312,25 @@ extension BackupControllerExt on AppController {
                 );
           final previousConfig = config;
           previousProfileId = previousConfig.currentProfileId;
-          final previousProfiles = await database.profilesDao.all().get();
-          final previousScripts = await database.scriptsDao.all().get();
-          migrationData = prepareRestoredScripts(
-            migrationData,
-            homePath: await appPath.homeDirPath,
-            existingScriptIds: isOverride
-                ? const []
-                : previousScripts.map((script) => script.id),
-          );
-          final previousProviders = await database.clashProvidersDao
-              .all()
-              .get();
-          final previousIconSets = await database.iconSetsDao.all().get();
-          final previousModules = await database.mitmModulesDao.query().get();
-          final previousCustomProxies = await database.customProxiesDao
-              .all()
-              .get();
-          final previousRules = await database.select(database.rules).map((
-            row,
-          ) {
-            return row.toRule();
-          }).get();
-          final previousLinks = await database
-              .select(database.profileRuleLinks)
-              .map((row) => row.toLink())
-              .get();
-          // Only the journal snapshot holds the rows the lists above skip.
-          final rollbackNeedsJournal =
-              previousProfiles.length !=
-                  await database.profiles.count.getSingle() ||
-              previousScripts.length !=
-                  await database.scripts.count.getSingle() ||
-              previousProviders.length !=
-                  await database.clashProviders.count.getSingle() ||
-              previousIconSets.length !=
-                  await database.iconSets.count.getSingle() ||
-              previousModules.length !=
-                  await database.mitmModules.count.getSingle() ||
-              previousCustomProxies.length !=
-                  await database.customProxies.count.getSingle();
+          if (previousConfig != review._config) {
+            throw appLocalizations.restoreInvalidated;
+          }
+          final previousProfiles = previous.profiles,
+              previousScripts = previous.scripts;
           await preferences.saveDurableConfig(previousConfig);
           restoreJournal = await RestoreJournal.begin(
             homePath: await appPath.homeDirPath,
             durableConfigPath: await appPath.durableConfigPath,
             createDatabaseSnapshot: database.createSnapshot,
           );
-          final deletePaths = <String>[];
+          final history = await ProfileHistory.open();
+          final deletePaths = <String>[
+            if (isOverride)
+              history.root
+            else
+              for (final profile in migrationData.profiles)
+                p.join(history.root, '${profile.id}'),
+          ];
           if (isOverride) {
             final restoredProfileFiles = migrationData.fileMigrations
                 .map((migration) => p.absolute(p.normalize(migration.b)))
@@ -347,85 +379,77 @@ extension BackupControllerExt on AppController {
             () => commitRestoredFiles(
               migrationData.fileMigrations,
               () async {
+                if (config != previousConfig) throw const RestoreInvalidated();
                 durableMutationStarted = true;
-                var databaseChanged = false;
                 try {
-                  await database.restore(
-                    migrationData.profiles,
-                    migrationData.scripts,
-                    migrationData.rules,
-                    migrationData.links,
-                    isOverride: isOverride,
-                    clashProviders: migrationData.clashProviders,
-                    iconSets: migrationData.iconSets,
-                    mitmModules: migrationData.mitmModules,
-                    customProxies: migrationData.customProxies,
-                    profileRawNames: profileRawNames,
-                  );
-                  databaseChanged = true;
-                  final profileIds = (await database.profilesDao.all().get())
-                      .map((profile) => profile.id)
-                      .toSet();
-                  if (runIntent.shouldResume && profileIds.isEmpty) {
-                    throw StateError(
-                      'cannot restore an empty profile set while the core is running',
-                    );
-                  }
-                  final requestedProfileId =
-                      restoredConfig?.currentProfileId ??
-                      previousConfig.currentProfileId;
-                  currentProfileId = profileIds.contains(requestedProfileId)
-                      ? requestedProfileId
-                      : profileIds.firstOrNull;
-                  if (restoredConfig == null) {
-                    configToApply = previousConfig.copyWith(
-                      currentProfileId: currentProfileId,
-                    );
-                  } else {
-                    configToApply = restoredConfig.copyWith(
-                      currentProfileId: currentProfileId,
-                      patchClashConfig:
-                          restoredConfig.patchClashConfig.secret.isEmpty
-                          ? restoredConfig.patchClashConfig.copyWith(
-                              secret: previousConfig.patchClashConfig.secret,
-                            )
-                          : restoredConfig.patchClashConfig,
-                      davProps: mergeRestoredDavProps(
-                        restoredConfig.davProps,
-                        previousConfig.davProps,
-                      ),
-                      vpnProps: mergeRestoredVpnProps(
-                        restoredConfig.vpnProps,
-                        previousConfig.vpnProps,
-                      ),
-                      networkProps: restoredConfig.networkProps.copyWith(
-                        authentication: recoverProxyAuthentication(
-                          restoredConfig.networkProps.authentication,
-                          previousConfig.networkProps.authentication,
+                  await database.transaction(() async {
+                    await plan.writeTo(database, rawNames: profileRawNames);
+                    final profileIds = (await database.profilesDao.all().get())
+                        .map((profile) => profile.id)
+                        .toSet();
+                    if (runIntent.shouldResume && profileIds.isEmpty) {
+                      throw StateError(
+                        'cannot restore an empty profile set while the core is running',
+                      );
+                    }
+                    final requestedProfileId =
+                        restoredConfig?.currentProfileId ??
+                        previousConfig.currentProfileId;
+                    currentProfileId = profileIds.contains(requestedProfileId)
+                        ? requestedProfileId
+                        : profileIds.firstOrNull;
+                    final local = previousConfig.appSettingProps
+                        .afterProfileRestore(
+                          migrationData.profiles.map((p) => p.id).toSet(),
+                          overwrite: isOverride,
+                        );
+                    if (restoredConfig == null) {
+                      configToApply = previousConfig.copyWith(
+                        appSettingProps: local,
+                        currentProfileId: currentProfileId,
+                      );
+                    } else {
+                      configToApply = restoredConfig.copyWith(
+                        appSettingProps: restoredConfig.appSettingProps
+                            .withProfileLocals(local),
+                        currentProfileId: currentProfileId,
+                        patchClashConfig:
+                            restoredConfig.patchClashConfig.secret.isEmpty
+                            ? restoredConfig.patchClashConfig.copyWith(
+                                secret: previousConfig.patchClashConfig.secret,
+                              )
+                            : restoredConfig.patchClashConfig,
+                        davProps: mergeRestoredDavProps(
+                          restoredConfig.davProps,
+                          previousConfig.davProps,
                         ),
-                      ),
-                    );
-                  }
-                  await _saveConfigSerialized(configToApply);
-                  await restoreJournal!.markCommitted();
+                        vpnProps: mergeRestoredVpnProps(
+                          restoredConfig.vpnProps,
+                          previousConfig.vpnProps,
+                        ),
+                        networkProps: restoredConfig.networkProps.copyWith(
+                          authentication: recoverProxyAuthentication(
+                            restoredConfig.networkProps.authentication,
+                            previousConfig.networkProps.authentication,
+                          ),
+                        ),
+                      );
+                    }
+                    if (config != previousConfig) {
+                      throw const RestoreInvalidated();
+                    }
+                    await _saveConfigSerialized(configToApply);
+                  });
                 } catch (error, stackTrace) {
                   Object? rollbackError;
-                  if (databaseChanged) {
-                    try {
-                      await database.restore(
-                        previousProfiles,
-                        previousScripts,
-                        previousRules,
-                        previousLinks,
-                        isOverride: true,
-                        clashProviders: previousProviders,
-                        iconSets: previousIconSets,
-                        mitmModules: previousModules,
-                        customProxies: previousCustomProxies,
+                  try {
+                    if (await database.restoreState() != previous) {
+                      rollbackError = StateError(
+                        'database snapshot recovery required',
                       );
-                    } catch (failure) {
-                      rollbackError = failure;
                     }
+                  } catch (failure) {
+                    rollbackError = failure;
                   }
                   try {
                     await _saveConfigSerialized(previousConfig);
@@ -440,13 +464,17 @@ extension BackupControllerExt on AppController {
                       stackTrace,
                     );
                   }
-                  durableRollbackConfirmed =
-                      !databaseChanged || !rollbackNeedsJournal;
+                  durableRollbackConfirmed = true;
                   Error.throwWithStackTrace(error, stackTrace);
                 }
               },
               deletePaths: deletePaths,
-              prepare: (plan) => restoreJournal!.prepare(plan),
+              review: review,
+              prepare: (plan) async {
+                if (config != previousConfig) throw const RestoreInvalidated();
+                await restoreJournal!.prepare(plan);
+              },
+              markCommitted: () => restoreJournal!.markCommitted(),
               rollbackCompleted: () async {
                 if (!durableMutationStarted || durableRollbackConfirmed) {
                   await restoreJournal!.clearAfterRollback();
@@ -454,6 +482,7 @@ extension BackupControllerExt on AppController {
                 }
               },
             ),
+            restoring: true,
           );
           restoreCommitted = true;
           try {
@@ -518,7 +547,6 @@ extension BackupControllerExt on AppController {
               for (final profile in _ref.read(profilesProvider))
                 profile.copyWith(profileProxies: proxies),
             ]);
-            await restoreDir.safeDelete(recursive: true);
           } finally {
             recoveryRequired = restoreJournal?.hasPendingRollback == true;
             if (!recoveryRequired) {
@@ -537,6 +565,7 @@ extension BackupControllerExt on AppController {
         BackupException(failure: BackupFailure.newerVersion) =>
           appLocalizations.backupFromNewerVersion,
         BackupException() => appLocalizations.invalidBackupFile,
+        RestoreInvalidated() => appLocalizations.restoreInvalidated,
         _ => error,
       };
       restoreStackTrace = stackTrace;
@@ -607,9 +636,7 @@ extension BackupControllerExt on AppController {
       restoreStackTrace ??= StackTrace.current;
     }
     if (recoveryRequired) {
-      throw StateError(
-        'restore recovery is required before the application can continue',
-      );
+      throw appLocalizations.restoreRestartRequired;
     }
     if (restoreError != null) {
       final error = coreRecoveryError == null
@@ -624,7 +651,7 @@ extension BackupControllerExt on AppController {
         'restore committed but core activation failed: $coreRecoveryError',
       );
     }
-    if (restoreCommitted) {
+    if (restoreCommitted && plan.modules) {
       final modules = _ref.read(mitmModulesActionProvider.notifier);
       await modules.recheckConsent();
       await modules.clean();

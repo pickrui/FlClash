@@ -45,13 +45,13 @@ class RecordFilterController<T> extends ValueNotifier<RecordFilterState> {
 
   void add(RecordFilter filter) {
     if (!filters.contains(filter)) {
-      _setFilters([...filters, filter]);
+      setFilters([...filters, filter]);
     }
   }
 
   void remove(RecordFilter filter) {
     if (filters.contains(filter)) {
-      _setFilters([...filters]..remove(filter));
+      setFilters([...filters]..remove(filter));
     }
   }
 
@@ -61,7 +61,8 @@ class RecordFilterController<T> extends ValueNotifier<RecordFilterState> {
 
   ValueListenable<List<ScaffoldKeyword>> get keywords => _keywords;
 
-  void _setFilters(List<RecordFilter> filters) {
+  @protected
+  void setFilters(List<RecordFilter> filters) {
     value = RecordFilterState(filters: filters);
     _updateKeywords();
   }

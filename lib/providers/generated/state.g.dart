@@ -129,7 +129,7 @@ final class SuspendProvider extends $FunctionalProvider<bool, bool, bool>
   }
 }
 
-String _$suspendHash() => r'29201c3e1766a00b52e1ea0c57ce85d9682cd4bc';
+String _$suspendHash() => r'dc022f1b54d2f54664213025c089a8d5e4f0bce0';
 
 @ProviderFor(proxyState)
 final proxyStateProvider = ProxyStateProvider._();
@@ -260,7 +260,7 @@ final class TrayStateProvider
   }
 }
 
-String _$trayStateHash() => r'b982fab72bb93e2aa4c51fbc7e74e0271090835f';
+String _$trayStateHash() => r'2dcf39bf414b1adcdeeeeee4e6150ef8e5e14198';
 
 @ProviderFor(vpnState)
 final vpnStateProvider = VpnStateProvider._();
@@ -549,7 +549,7 @@ final class SharedStateProvider
   }
 }
 
-String _$sharedStateHash() => r'e923f7b045c200f897d0996f079bf65664230852';
+String _$sharedStateHash() => r'cb4e1b8e308ec70d1def19f5195ca14efbaff39b';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();
@@ -1211,6 +1211,88 @@ final class ProxyGroupCountsFamily extends $Family
   String toString() => r'proxyGroupCountsProvider';
 }
 
+@ProviderFor(nodeProfileId)
+final nodeProfileIdProvider = NodeProfileIdProvider._();
+
+final class NodeProfileIdProvider extends $FunctionalProvider<int?, int?, int?>
+    with $Provider<int?> {
+  NodeProfileIdProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'nodeProfileIdProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$nodeProfileIdHash();
+
+  @$internal
+  @override
+  $ProviderElement<int?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  int? create(Ref ref) {
+    return nodeProfileId(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(int? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<int?>(value),
+    );
+  }
+}
+
+String _$nodeProfileIdHash() => r'97e1da9b5a90ec525f50f8e393d11d9ea93ec6e2';
+
+@ProviderFor(stabilityAtLastTestBatch)
+final stabilityAtLastTestBatchProvider = StabilityAtLastTestBatchProvider._();
+
+final class StabilityAtLastTestBatchProvider
+    extends $FunctionalProvider<DelayMap, DelayMap, DelayMap>
+    with $Provider<DelayMap> {
+  StabilityAtLastTestBatchProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'stabilityAtLastTestBatchProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$stabilityAtLastTestBatchHash();
+
+  @$internal
+  @override
+  $ProviderElement<DelayMap> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  DelayMap create(Ref ref) {
+    return stabilityAtLastTestBatch(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DelayMap value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DelayMap>(value),
+    );
+  }
+}
+
+String _$stabilityAtLastTestBatchHash() =>
+    r'96223ce83693aa6155f5d02f03da3be0509b8cc7';
+
 @ProviderFor(filterGroupsState)
 final filterGroupsStateProvider = FilterGroupsStateFamily._();
 
@@ -1627,42 +1709,42 @@ final class GetDelayFamily extends $Family
   String toString() => r'getDelayProvider';
 }
 
-@ProviderFor(getDelayMeasuredAt)
-final getDelayMeasuredAtProvider = GetDelayMeasuredAtFamily._();
+@ProviderFor(getDelayHistory)
+final getDelayHistoryProvider = GetDelayHistoryFamily._();
 
-final class GetDelayMeasuredAtProvider
-    extends $FunctionalProvider<DateTime?, DateTime?, DateTime?>
-    with $Provider<DateTime?> {
-  GetDelayMeasuredAtProvider._({
-    required GetDelayMeasuredAtFamily super.from,
+final class GetDelayHistoryProvider
+    extends $FunctionalProvider<DelayHistory?, DelayHistory?, DelayHistory?>
+    with $Provider<DelayHistory?> {
+  GetDelayHistoryProvider._({
+    required GetDelayHistoryFamily super.from,
     required ({String proxyName, String? testUrl}) super.argument,
   }) : super(
          retry: null,
-         name: r'getDelayMeasuredAtProvider',
+         name: r'getDelayHistoryProvider',
          isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
 
   @override
-  String debugGetCreateSourceHash() => _$getDelayMeasuredAtHash();
+  String debugGetCreateSourceHash() => _$getDelayHistoryHash();
 
   @override
   String toString() {
-    return r'getDelayMeasuredAtProvider'
+    return r'getDelayHistoryProvider'
         ''
         '$argument';
   }
 
   @$internal
   @override
-  $ProviderElement<DateTime?> $createElement($ProviderPointer pointer) =>
+  $ProviderElement<DelayHistory?> $createElement($ProviderPointer pointer) =>
       $ProviderElement(pointer);
 
   @override
-  DateTime? create(Ref ref) {
+  DelayHistory? create(Ref ref) {
     final argument = this.argument as ({String proxyName, String? testUrl});
-    return getDelayMeasuredAt(
+    return getDelayHistory(
       ref,
       proxyName: argument.proxyName,
       testUrl: argument.testUrl,
@@ -1670,16 +1752,16 @@ final class GetDelayMeasuredAtProvider
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(DateTime? value) {
+  Override overrideWithValue(DelayHistory? value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<DateTime?>(value),
+      providerOverride: $SyncValueProvider<DelayHistory?>(value),
     );
   }
 
   @override
   bool operator ==(Object other) {
-    return other is GetDelayMeasuredAtProvider && other.argument == argument;
+    return other is GetDelayHistoryProvider && other.argument == argument;
   }
 
   @override
@@ -1688,34 +1770,31 @@ final class GetDelayMeasuredAtProvider
   }
 }
 
-String _$getDelayMeasuredAtHash() =>
-    r'b22940db7eb78f0fefb8446369e7e660f58896ad';
+String _$getDelayHistoryHash() => r'3facc985e0e1f6c848c14794bc3e3f74554ef5af';
 
-final class GetDelayMeasuredAtFamily extends $Family
+final class GetDelayHistoryFamily extends $Family
     with
         $FunctionalFamilyOverride<
-          DateTime?,
+          DelayHistory?,
           ({String proxyName, String? testUrl})
         > {
-  GetDelayMeasuredAtFamily._()
+  GetDelayHistoryFamily._()
     : super(
         retry: null,
-        name: r'getDelayMeasuredAtProvider',
+        name: r'getDelayHistoryProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
 
-  GetDelayMeasuredAtProvider call({
-    required String proxyName,
-    String? testUrl,
-  }) => GetDelayMeasuredAtProvider._(
-    argument: (proxyName: proxyName, testUrl: testUrl),
-    from: this,
-  );
+  GetDelayHistoryProvider call({required String proxyName, String? testUrl}) =>
+      GetDelayHistoryProvider._(
+        argument: (proxyName: proxyName, testUrl: testUrl),
+        from: this,
+      );
 
   @override
-  String toString() => r'getDelayMeasuredAtProvider';
+  String toString() => r'getDelayHistoryProvider';
 }
 
 @ProviderFor(getDelayTestPhase)
@@ -2768,7 +2847,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'0b344b4fd034be3e1c3f50026fe2af6f0094ef15';
+String _$setupStateHash() => r'a4fa061a43abc7cab851daab18de85aa38ca9f96';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {

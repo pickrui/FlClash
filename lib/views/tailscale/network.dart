@@ -26,6 +26,7 @@ import 'package:fl_clash/widgets/raised_panel.dart';
 import 'package:fl_clash/features/form/input_lock.dart';
 import 'package:fl_clash/widgets/primary_button.dart';
 
+import 'peer.dart';
 import 'tailscale.dart';
 
 class TailscaleNetworkPage extends ConsumerStatefulWidget {
@@ -64,13 +65,15 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   /// Cancelling or restarting a login ignores the results of the earlier one.
   int _loginAttempt = 0;
   bool _busy = false;
+  bool _showingPeer = false;
   bool _removing = false;
 
   @override
   Duration get pollInterval => const Duration(seconds: 3);
 
   @override
-  bool get canPoll => super.canPoll && !_removing && _saved != null;
+  bool get canPoll =>
+      super.canPoll && !_removing && !_showingPeer && _saved != null;
 
   TailscaleAction get _action => ref.read(tailscaleActionProvider);
 
@@ -517,12 +520,28 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       for (final message in [
         ?error,
         if (status != null && status.error.isNotEmpty) status.error,
-        if (status != null && !status.isRunning) ...status.health,
+        if (status != null) ...status.health,
       ])
         _footnote(message, color: context.colorScheme.error),
       if (running && peers.isNotEmpty && _showPeers)
         generateSection(items: [for (final peer in peers) _buildPeer(l, peer)]),
     ];
+  }
+
+  Future<void> _openPeer(TailscaleDevice peer) async {
+    final network = _saved;
+    if (_busy || _showingPeer || network == null || peer.ticket.isEmpty) return;
+    _showingPeer = true;
+    stopPolling();
+    try {
+      await BaseNavigator.push<void>(
+        context,
+        TailscalePeerPage(network: network, ticket: peer.ticket),
+      );
+    } finally {
+      _showingPeer = false;
+      if (mounted) startPolling();
+    }
   }
 
   Widget _buildPeer(AppLocalizations l, TailscaleDevice peer) {
@@ -539,15 +558,19 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           child: const SizedBox.square(dimension: 10),
         ),
       ),
+      onTap: peer.ticket.isEmpty || _busy ? null : () => _openPeer(peer),
       title: Text(peer.displayName),
       subtitle: Text(
         [
           address,
           if (peer.os.isNotEmpty) peer.os,
-          if (peer.direct)
+          if (peer.expired) l.tailscaleKeyExpired,
+          if (peer.peerRelay)
+            l.tailscalePeerRelay
+          else if (peer.direct)
             l.tailscaleDirect
           else if (peer.relay.isNotEmpty)
-            l.tailscaleRelay(peer.relay),
+            '${l.tailscaleRelayRegion} · ${peer.relay}',
           if (peer.exitNode)
             l.tailscaleExitNodeActive
           else if (peer.exitNodeOption)

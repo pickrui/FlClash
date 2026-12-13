@@ -8,6 +8,7 @@ package core
 
 import (
 	"sync"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -27,6 +28,7 @@ func patchSelectGroup(mapping map[string]string) {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
 
+	scenes.observeOverrides()
 	// Groups are top-level; AllProxies may shadow one with a same-named node.
 	proxies := tunnel.ProxiesSnapshot()
 	for name, proxy := range proxies {
@@ -40,6 +42,12 @@ func patchSelectGroup(mapping map[string]string) {
 			continue
 		}
 
+		if next, ok := selector.(*outboundgroup.Selector); ok && scenes.manual[name] && scenes.plan.Profile == pendingScenes.Profile {
+			if previous := sceneSelector(name); previous != nil && next.Set(previous.BaseNow()) == nil {
+				continue
+			}
+			delete(scenes.manual, name)
+		}
 		selected, exist := mapping[name]
 		if !exist {
 			continue
@@ -51,7 +59,11 @@ func patchSelectGroup(mapping map[string]string) {
 		}
 		selector.ForceSet(selected)
 	}
+	memberChanges.applied(pendingProfileKey, pendingMemberScope)
+	installAvoidanceLocked(proxies)
 	publishProxySnapshotLocked(proxies)
+	choices.reset(isRunning)
+	installScenesLocked()
 }
 
 type selectorState interface {
@@ -66,6 +78,10 @@ func restoreSelectorSelection(selector selectorState, selected string) {
 }
 
 func normalizeSelectorSelection(selector selectorState) {
+	if s, ok := selector.(*outboundgroup.Selector); ok {
+		s.NormalizeBase()
+		return
+	}
 	selector.ForceSet(selector.Now())
 }
 
@@ -98,12 +114,28 @@ func publishProxySnapshotLocked(proxies map[string]constant.Proxy) {
 	proxySnapshot = proxies
 }
 
+func profileTableBoundLocked() bool {
+	return activeProfileKey != "" || scenes.plan.Profile != "" || memberChanges.scope != ""
+}
+
+func profileTableCurrentLocked() bool {
+	if scenes.detached {
+		return false
+	}
+	if !profileTableBoundLocked() {
+		return true
+	}
+	global := proxySnapshot["GLOBAL"]
+	return global != nil && global == tunnel.ProxiesSnapshot()["GLOBAL"]
+}
+
 func handleChangeProxy(params *ChangeProxyParams) ChangeProxyResult {
 	if params.GroupName == nil || params.ProxyName == nil {
 		return ChangeProxyResult{Message: "Missing group-name or proxy-name"}
 	}
 	changeProxyLock.Lock()
 	defer changeProxyLock.Unlock()
+	started := time.Now()
 	proxyName := *params.ProxyName
 	fallback, before, result := changeProxyLocked(*params.GroupName, proxyName)
 	if fallback == nil {
@@ -112,14 +144,23 @@ func handleChangeProxy(params *ChangeProxyParams) ChangeProxyResult {
 	if err := fallback.Set(proxyName); err != nil {
 		return ChangeProxyResult{Message: err.Error()}
 	}
-	return ChangeProxyResult{Changed: fallback.Now() != before}
+	selectionLock.Lock()
+	defer selectionLock.Unlock()
+	if !profileTableCurrentLocked() {
+		return ChangeProxyResult{Message: "Group table replaced"}
+	}
+	after := fallback.Now()
+	if group := proxySnapshot[*params.GroupName]; group != nil && group.Adapter() == fallback {
+		choices.observe(group, before, after, manualEvent(proxyName, after), started)
+	}
+	return ChangeProxyResult{Changed: after != before}
 }
 
 func changeProxyLocked(groupName, proxyName string) (*outboundgroup.Fallback, string, ChangeProxyResult) {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
 	group := proxySnapshot[groupName]
-	if group == nil {
+	if group == nil || !profileTableCurrentLocked() {
 		return nil, "", ChangeProxyResult{Message: "Not found group"}
 	}
 	adapterProxy, ok := group.(*adapter.Proxy)
@@ -138,5 +179,13 @@ func changeProxyLocked(groupName, proxyName string) (*outboundgroup.Fallback, st
 	} else if err := selector.Set(proxyName); err != nil {
 		return nil, "", ChangeProxyResult{Message: err.Error()}
 	}
-	return nil, "", ChangeProxyResult{Changed: selector.Now() != before}
+	if !profileTableCurrentLocked() {
+		return nil, "", ChangeProxyResult{Message: "Group table replaced"}
+	}
+	if _, ok := selector.(*outboundgroup.Selector); ok {
+		scenes.manualChoice(groupName)
+	}
+	after := selector.Now()
+	choices.observe(group, before, after, manualEvent(proxyName, after), time.Now())
+	return nil, "", ChangeProxyResult{Changed: after != before}
 }

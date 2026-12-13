@@ -20,8 +20,12 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum ThemeSection { color, navigation, text }
+
 class ThemeView extends StatelessWidget {
-  const ThemeView({super.key});
+  const ThemeView({super.key, this.section});
+
+  final ThemeSection? section;
 
   @override
   Widget build(BuildContext context) {
@@ -34,27 +38,33 @@ class ThemeView extends StatelessWidget {
           bottom: 32 + context.bottomInset,
         ),
         children: [
-          const ThemeLivePreview(),
-          const SizedBox(height: infoSectionSpacing),
-          const _ThemeModeItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _PureBlackItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _PrimaryColorItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _NavigationBarItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _TabAnimationItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _LiquidGlassItem(),
-          const SizedBox(height: infoSectionSpacing),
-          if (system.isMacOS || system.isWindows) ...const [
-            _SidebarBlurItem(),
-            SizedBox(height: infoSectionSpacing),
+          if (section == null || section == ThemeSection.color) ...[
+            const ThemeLivePreview(),
+            const SizedBox(height: infoSectionSpacing),
+            const _ThemeModeItem(),
+            const SizedBox(height: infoSectionSpacing),
+            const _PureBlackItem(),
+            const SizedBox(height: infoSectionSpacing),
+            const _PrimaryColorItem(),
+            const SizedBox(height: infoSectionSpacing),
           ],
-          const _FontFamilyItem(),
-          const SizedBox(height: infoSectionSpacing),
-          const _TextScaleFactorItem(),
+          if (section == null || section == ThemeSection.navigation) ...[
+            const _NavigationBarItem(),
+            const SizedBox(height: infoSectionSpacing),
+            const _TabAnimationItem(),
+            const SizedBox(height: infoSectionSpacing),
+            const _LiquidGlassItem(),
+            const SizedBox(height: infoSectionSpacing),
+            if (system.isMacOS || system.isWindows) ...const [
+              _SidebarBlurItem(),
+              SizedBox(height: infoSectionSpacing),
+            ],
+          ],
+          if (section == null || section == ThemeSection.text) ...[
+            const _FontFamilyItem(),
+            const SizedBox(height: infoSectionSpacing),
+            const _TextScaleFactorItem(),
+          ],
         ],
       ),
     );

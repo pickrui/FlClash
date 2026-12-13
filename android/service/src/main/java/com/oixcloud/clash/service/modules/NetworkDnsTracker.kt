@@ -11,6 +11,7 @@ internal class NetworkDnsTracker<N>(
     private val schedule: (Long, () -> Unit) -> (() -> Unit),
     private val publish: (List<String>) -> Unit,
     private val reset: () -> Unit,
+    private val onTransport: (Int?, () -> Unit) -> Unit = { _, done -> done() },
 ) {
     private class Info(var priority: Int) {
         var dns = emptyList<String>()
@@ -25,6 +26,24 @@ internal class NetworkDnsTracker<N>(
     private var publishRevision: Any? = null
     private var cancelPublish: (() -> Unit)? = null
     private var currentNetwork: N? = null
+    private var currentPriority: Int? = null
+    private var publishingTransport = false
+
+    private fun updateTransport(priority: Int?) {
+        if (currentPriority == priority) return
+        currentPriority = priority
+        if (!publishingTransport) publishTransport(priority)
+    }
+
+    private fun publishTransport(priority: Int?) {
+        publishingTransport = true
+        onTransport(priority) {
+            synchronized(this) {
+                publishingTransport = false
+                if (priority != currentPriority) publishTransport(currentPriority)
+            }
+        }
+    }
     private var pendingNetwork: N? = null
     private var networkRevision: Any? = null
     private var cancelNetwork: (() -> Unit)? = null
@@ -117,7 +136,10 @@ internal class NetworkDnsTracker<N>(
         cancelNetwork = null
         pendingNetwork = null
         networkRevision = null
-        if (network == null || network == currentNetwork) return
+        if (network == null || network == currentNetwork) {
+            updateTransport(network?.let { networks[it]?.priority })
+            return
+        }
         val revision = Any()
         pendingNetwork = network
         networkRevision = revision
@@ -129,6 +151,7 @@ internal class NetworkDnsTracker<N>(
                     networkRevision = null
                     val previous = currentNetwork
                     currentNetwork = network
+                    updateTransport(networks[network]?.priority)
                     if (previous != null) reset()
                 }
             }

@@ -130,7 +130,7 @@ class ProfilesCard extends ConsumerWidget {
             child: DashboardIconButton(
               glyph: AppGlyphs.swap,
               tooltip: appLocalizations.switchProfile,
-              onPressed: () => _showPicker(context),
+              onPressed: () => showDashboardProfilePicker(context),
             ),
           ),
       ],
@@ -445,7 +445,7 @@ class _WavyProgressPainter extends CustomPainter {
       oldDelegate.track != track;
 }
 
-void _showPicker(BuildContext context) {
+void showDashboardProfilePicker(BuildContext context) {
   showSheet<void>(
     context: context,
     builder: (_) => const _ProfilePickerSheet(),

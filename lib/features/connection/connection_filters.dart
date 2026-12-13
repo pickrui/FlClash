@@ -127,14 +127,15 @@ class ConditionFilterController<T extends Object, S extends Enum>
 
   void replace(Object previous, RecordCondition<T> next) {
     if (previous is RecordFilter) {
-      remove(previous);
-      addCondition(next);
+      if (!_conditions.contains(next)) _conditions = [..._conditions, next];
+      setFilters([...filters]..remove(previous));
       return;
     }
     final index = _conditions.indexOf(previous as RecordCondition<T>);
     if (index < 0 || _conditions.contains(next)) {
-      removeCondition(previous);
-      addCondition(next);
+      _conditions = [..._conditions]..remove(previous);
+      if (!_conditions.contains(next)) _conditions.add(next);
+      notifyListeners();
       return;
     }
     _conditions = [..._conditions]..[index] = next;
@@ -148,17 +149,16 @@ class ConditionFilterController<T extends Object, S extends Enum>
       for (final condition in _conditions)
         if (condition.excludes || condition.field != field) condition,
     ];
-    clear(kind);
-    add(RecordFilter(kind, value));
-    notifyListeners();
+    setFilters([
+      for (final filter in filters)
+        if (filter.kind != kind) filter,
+      RecordFilter(kind, value),
+    ]);
   }
 
   void clearConditions() {
     _conditions = [];
-    for (final filter in [...filters]) {
-      remove(filter);
-    }
-    notifyListeners();
+    setFilters(const []);
   }
 
   /// Notifies as the counts [offer] takes change.
@@ -194,6 +194,9 @@ class ConditionFilterController<T extends Object, S extends Enum>
     return (item) => statusHolds(status, item) && (matches?.call(item) ?? true);
   }
 
+  bool get inverted => false;
+  bool Function(T)? get _searchPredicate => null;
+
   FieldDraft<T> draftOn(RecordField<T> field, {Object? replacing}) {
     final (:excluding, :rows) = _rowsOf(
       [
@@ -209,13 +212,17 @@ class ConditionFilterController<T extends Object, S extends Enum>
     final holdsOthers = conditionsMatcher(excluding, rows.values);
     final groups = <String, _DraftGroup<T>>{};
     final valueCounts = <String, int>{};
+    final searched = _searchPredicate;
+    var inScope = 0;
     for (final item in _offered()) {
       for (final value in suggestedValuesOf(field, item)) {
         if (value.isNotEmpty) {
           valueCounts[value] = (valueCounts[value] ?? 0) + 1;
         }
       }
-      if (!statusHolds(_status, item) || !holdsOthers(item)) {
+      if (!statusHolds(_status, item)) continue;
+      inScope++;
+      if (!(searched?.call(item) ?? true) || !holdsOthers(item)) {
         continue;
       }
       final group = groups[field.valuesOf(item).join('\u0000')] ??= _DraftGroup(
@@ -230,6 +237,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
     return FieldDraft._(
       groups: groups.values.toList(),
       widens: row != null,
+      inverseTotal: inverted ? inScope : null,
       values: [
         for (final entry in valueCounts.entries.sorted(
           (a, b) => b.value - a.value,
@@ -299,37 +307,134 @@ class ConditionFilterController<T extends Object, S extends Enum>
   }
 }
 
-typedef ConnectionFilterController =
-    ConditionFilterController<TrackerInfo, ConnectionStatus>;
+ConnectionFilterController connectionFilters() => ConnectionFilterController();
 
-ConnectionFilterController connectionFilters() => ConditionFilterController(
-  facets: trackerInfoFacets,
-  statuses: ConnectionStatus.values,
-  fields: ConnectionField.values,
-  labelOf: (status) => status.label,
-  statusHolds: (status, item) => status.holds(item),
-  showsText: (count) => currentAppLocalizations.conditionShows(count),
-  valuesInText: (field) => currentAppLocalizations.conditionValuesIn(field),
-  conditionTip: () => currentAppLocalizations.conditionTip,
-  fieldOf: (kind) => switch (kind) {
-    RecordFacetKind.app => ConnectionField.app,
-    RecordFacetKind.proxy => ConnectionField.exit,
-    RecordFacetKind.rule => ConnectionField.rule,
-    RecordFacetKind.network => ConnectionField.net,
-    _ => null,
-  },
-  suggestedValuesOf: (field, item) => switch (field) {
-    ConnectionField.host => [
-      item.metadata.host.isNotEmpty ? item.metadata.host : item.title,
-    ],
-    ConnectionField.app => [item.metadata.process],
-    ConnectionField.ip => [item.metadata.destinationIP],
-    _ => field.valuesOf(item),
-  },
-);
+class ConnectionFilterController
+    extends ConditionFilterController<TrackerInfo, ConnectionStatus> {
+  ConnectionFilterController()
+    : super(
+        facets: trackerInfoFacets,
+        statuses: ConnectionStatus.values,
+        fields: ConnectionField.values,
+        labelOf: (status) => status.label,
+        statusHolds: (status, item) => status.holds(item),
+        showsText: (count) => currentAppLocalizations.conditionShows(count),
+        valuesInText: (field) =>
+            currentAppLocalizations.conditionValuesIn(field),
+        conditionTip: () => currentAppLocalizations.conditionTip,
+        fieldOf: (kind) => switch (kind) {
+          RecordFacetKind.app => ConnectionField.app,
+          RecordFacetKind.proxy => ConnectionField.exit,
+          RecordFacetKind.rule => ConnectionField.rule,
+          RecordFacetKind.network => ConnectionField.net,
+          _ => null,
+        },
+        suggestedValuesOf: (field, item) => switch (field) {
+          ConnectionField.host => [
+            item.metadata.host.isNotEmpty ? item.metadata.host : item.title,
+          ],
+          ConnectionField.app => [item.metadata.process],
+          ConnectionField.ip => [item.metadata.destinationIP],
+          _ => field.valuesOf(item),
+        },
+      );
 
-extension ConnectionFilters on ConnectionFilterController {
   bool get mergesRepeats => status == ConnectionStatus.failed;
+
+  String _query = '';
+  bool Function(TrackerInfo)? _searched;
+  bool _inverted = false;
+  @override
+  bool get inverted => _inverted;
+  @override
+  bool Function(TrackerInfo)? get _searchPredicate => _searched;
+  String get query => _query;
+
+  @override
+  bool get narrowsPastStatus => super.narrowsPastStatus || _searched != null;
+
+  void search(String text) {
+    if (text == _query) return;
+    _query = text;
+    _searched = trackerInfoQueryMatcher(text);
+    notifyListeners();
+  }
+
+  void invert() {
+    if (!narrowsPastStatus) return;
+    _inverted = !_inverted;
+    notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!narrowsPastStatus) _inverted = false;
+    super.notifyListeners();
+  }
+
+  @override
+  bool Function(TrackerInfo)? get shows {
+    final searched = _searched;
+    final inverse = _inverted;
+    if (searched == null && !inverse) return super.shows;
+    final matches = _matcherOf(conditions, filters);
+    final scope = status;
+    return (item) =>
+        scope.holds(item) &&
+        ((searched?.call(item) ?? true) && (matches?.call(item) ?? true)) !=
+            inverse;
+  }
+
+  RequestPreset preset(String name) => RequestPreset(
+    name: name,
+    status: status.name,
+    inverted: inverted,
+    query: query,
+    terms: [
+      for (final f in filters)
+        RequestTerm(field: f.kind.name, value: f.value, facet: true),
+      for (final c in conditions)
+        RequestTerm(
+          field: c.field.name,
+          value: c.value,
+          exact: c.match == ConditionMatch.equals,
+          excludes: c.excludes,
+        ),
+    ],
+  );
+
+  bool applyPreset(RequestPreset preset) {
+    final scope = statuses.firstWhereOrNull((v) => v.name == preset.status);
+    if (scope == null) return false;
+    final nextFilters = <RecordFilter>[];
+    final nextConditions = <ConnectionCondition>[];
+    for (final term in preset.terms) {
+      if (term.facet) {
+        final facet = facets.firstWhereOrNull((v) => v.kind.name == term.field);
+        if (facet == null || term.excludes || term.exact) return false;
+        nextFilters.add(RecordFilter(facet.kind, term.value));
+      } else {
+        final field = fields.firstWhereOrNull((v) => v.name == term.field);
+        if (field == null) return false;
+        nextConditions.add(
+          ConnectionCondition(
+            field,
+            term.value,
+            match: term.exact ? ConditionMatch.equals : ConditionMatch.contains,
+            excludes: term.excludes,
+          ),
+        );
+      }
+    }
+    final searched = trackerInfoQueryMatcher(preset.query);
+    _query = preset.query;
+    _searched = searched;
+    _status = scope;
+    _inverted = preset.inverted;
+    _conditions = nextConditions;
+    setFilters(nextFilters);
+    return true;
+  }
 }
 
 Object trackerRepeatKeyOf(TrackerInfo trackerInfo) {
@@ -356,15 +461,20 @@ class _DraftGroup<T> {
 class FieldDraft<T extends Object> {
   final List<_DraftGroup<T>> _groups;
   final bool _widens;
+  final int? _inverseTotal;
   final List<(String, String, int)> _values;
 
   FieldDraft._({
     required this._groups,
     required this._widens,
+    required this._inverseTotal,
     required this._values,
   });
 
-  int get shown => _groups.fold(0, (count, group) => count + group.inRow);
+  int _visible(int count) =>
+      _inverseTotal == null ? count : _inverseTotal - count;
+  int get shown =>
+      _visible(_groups.fold(0, (count, group) => count + group.inRow));
 
   int countWith(RecordCondition<T> draft) {
     var count = 0;
@@ -378,7 +488,7 @@ class FieldDraft<T extends Object> {
         count += holds ? group.inRow : 0;
       }
     }
-    return count;
+    return _visible(count);
   }
 
   /// The values the field holds most, those holding [text] if any.

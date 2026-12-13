@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'rule_source.dart';
 import 'tracker_detail_parts.dart';
 import 'tracker_texts.dart';
 import 'mitm_texts.dart';
@@ -107,6 +108,7 @@ List<TimelineEvent> trackerTimelineEvents(
   required Group? pickedBy,
   required int? delay,
   required int? ruleIndex,
+  RuleSource? ruleSource,
   required List<MitmExchangeSummary> exchanges,
   VoidCallback? onOpenRequests,
 }) {
@@ -185,9 +187,11 @@ List<TimelineEvent> trackerTimelineEvents(
       notes: notes([
         if (ruleIndex != null)
           appLocalizations.connectionRuleIndex(ruleIndex + 1),
+        ruleSource?.label,
         if (chains.lastOrNull case final target?) '→ $target',
       ]),
       at: at(timing?.routed),
+      onPressed: ruleSource?.open,
     ),
     if (chains.length > 1)
       TimelineEvent(
@@ -302,6 +306,10 @@ class TrackerTimeline extends ConsumerWidget {
           ref.watch(mitmExchangesProvider(trackerInfo.id)).value?.exchanges ??
           const [];
     }
+    final rules = trackerInfo.ruleIndex == null
+        ? null
+        : ref.watch(activeRulesProvider).asData?.value;
+    final index = _standingRuleIndex(trackerInfo, rules);
     final events = trackerTimelineEvents(
       context.appLocalizations,
       trackerInfo,
@@ -310,12 +318,10 @@ class TrackerTimeline extends ConsumerWidget {
       dnsQueries: dnsQueries,
       pickedBy: pickedBy,
       delay: delay != null && delay > 0 ? delay : null,
-      ruleIndex: trackerInfo.ruleIndex == null
+      ruleIndex: index,
+      ruleSource: index == null || rules == null || !rules.canLocate(index)
           ? null
-          : _standingRuleIndex(
-              trackerInfo,
-              ref.watch(activeRulesProvider).value,
-            ),
+          : ruleSourceOf(context, ref, index, rules.length, trackerInfo.start),
     );
     final timed = trackerInfo.timing != null;
     final times = timed ? _timeLabels(context, events) : null;

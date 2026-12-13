@@ -437,7 +437,11 @@ class Database extends _$Database {
   }
 
   /// Apply skips an alias for a rule when a real node has its name.
-  Future<void> _moveRulesOffShadowedAliases(List<Profile> profiles) async {
+  Future<void> _moveRulesOffShadowedAliases(
+    List<Profile> profiles, {
+    Set<int>? restoredRules,
+  }) async {
+    if (restoredRules != null && restoredRules.isEmpty) return;
     final nodes = await customProxiesDao.all().get();
     final known = {for (final proxy in nodes) proxy.name};
     final active = {
@@ -455,7 +459,7 @@ class Database extends _$Database {
               active.contains(value) &&
               !groups.contains(key))
             key: value,
-      });
+      }, only: restoredRules);
     }
   }
 
@@ -514,21 +518,46 @@ class Database extends _$Database {
     }
   }
 
+  Future<MigrationData> restoreState() => transaction(() async {
+    final state = MigrationData(
+      profiles: await profilesDao.all().get(),
+      scripts: await scriptsDao.all().get(),
+      rules: await select(rules).map((row) => row.toRule()).get(),
+      links: await select(profileRuleLinks).map((row) => row.toLink()).get(),
+      clashProviders: await clashProvidersDao.all().get(),
+      iconSets: await iconSetsDao.all().get(),
+      mitmModules: await mitmModulesDao.query().get(),
+      customProxies: await customProxiesDao.all().get(),
+    );
+    if (state.profiles.length != await profiles.count.getSingle() ||
+        state.scripts.length != await scripts.count.getSingle() ||
+        state.clashProviders.length != await clashProviders.count.getSingle() ||
+        state.iconSets.length != await iconSets.count.getSingle() ||
+        state.mitmModules.length != await mitmModules.count.getSingle() ||
+        state.customProxies.length != await customProxies.count.getSingle()) {
+      throw const FormatException('incomplete restore snapshot');
+    }
+    return state;
+  });
+
   Future<void> restore(
     List<Profile> profiles,
     List<Script> scripts,
     List<Rule> rules,
     List<ProfileRuleLink> links, {
     bool isOverride = false,
+    bool selective = false,
     List<ClashProvider> clashProviders = const [],
     List<IconSet> iconSets = const [],
     List<MitmModule> mitmModules = const [],
     List<ProfileProxy> customProxies = const [],
     Map<int, Set<String>> profileRawNames = const {},
+    Map<int, Map<String, String>> originalAliases = const {},
   }) async {
     await transaction(() async {
       final importedAliases = {
-        for (final profile in profiles) profile.id: profile.proxyAliases,
+        for (final profile in profiles)
+          profile.id: originalAliases[profile.id] ?? profile.proxyAliases,
       };
       final merged = mergeProfileProxies(
         profiles,
@@ -541,8 +570,14 @@ class Database extends _$Database {
               for (final group in profile.customProxyGroups) group.name,
         },
       );
+      final updateNodes =
+          !selective ||
+          customProxies.isNotEmpty ||
+          profiles.any((p) => p.profileProxies.isNotEmpty);
       profiles = merged.profiles;
-      await customProxiesDao.setAll(merged.proxies);
+      if (updateNodes) {
+        await customProxiesDao.setAll(merged.proxies);
+      }
       await batch((b) async {
         if (isOverride) {
           profilesDao.setAllWithBatch(b, profiles);
@@ -569,9 +604,16 @@ class Database extends _$Database {
           );
         }
       });
-      await clashProvidersDao.restore(clashProviders, replace: isOverride);
-      await iconSetsDao.restore(iconSets, replace: isOverride);
-      await rulesDao.repairOrders();
+      if (isOverride || clashProviders.isNotEmpty) {
+        await clashProvidersDao.restore(clashProviders, replace: isOverride);
+      }
+      if (isOverride || iconSets.isNotEmpty) {
+        await iconSetsDao.restore(iconSets, replace: isOverride);
+      }
+      await rulesDao.repairOrders(
+        scopes: selective ? links.map((link) => link.profileId).toSet() : null,
+      );
+      if (!updateNodes || profiles.isEmpty) return;
       await _moveRulesOffShadowedAliases([
         for (final profile in profiles)
           profile.copyWith(
@@ -581,7 +623,7 @@ class Database extends _$Database {
                   key: value,
             },
           ),
-      ]);
+      ], restoredRules: rules.map((r) => r.id).toSet());
     });
   }
 

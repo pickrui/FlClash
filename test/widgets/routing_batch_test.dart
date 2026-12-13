@@ -17,6 +17,8 @@ import 'package:fl_clash/features/overwrite/routing_draft.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
@@ -72,7 +74,10 @@ class _Setup extends SetupAction {
   @override
   void build() {}
   @override
-  Future<Map<String, dynamic>> getRoutingProfileConfig(int id) async => raw;
+  Future<Map<String, dynamic>> getRoutingProfileConfig(
+    int id, {
+    void Function(Set<String>)? onOriginalNames,
+  }) async => raw;
   @override
   Future<String?> findRawProfileOutboundReference(
     int id,
@@ -108,6 +113,7 @@ Future<_Profiles> _open(
   WidgetTester tester, {
   bool groups = false,
   Profile profile = _profile,
+  AppSettingProps settings = const AppSettingProps(),
   Map<String, dynamic> raw = const {},
 }) async {
   final profiles = _Profiles(profile);
@@ -115,6 +121,7 @@ Future<_Profiles> _open(
     TestApp(
       overrides: [
         profilesProvider.overrideWith(() => profiles),
+        appSettingProvider.overrideWithBuild((_, _) => settings),
         setupActionProvider.overrideWith(() => _Setup(raw)),
         coreActionProvider.overrideWith(_Ready.new),
         coreHandlerProvider.overrideWith((_) => _Core()),
@@ -330,6 +337,144 @@ void main() {
     },
   );
 
+  const module = RoutingModule(
+    id: 9,
+    name: 'Office',
+    rules: ['DOMAIN,example.test,Route'],
+    exits: {'Route': 'First'},
+  );
+  const temporary = TemporaryRule(
+    rule: Rule(id: 10, value: 'DOMAIN,example.test,First'),
+    until: 0,
+    created: 1,
+  );
+  const scene = NetworkScene(group: 'First', target: 'Second', kind: 'wifi');
+  final active = {
+    'module': const AppSettingProps(
+      routingModules: {
+        '1': [module],
+      },
+    ),
+    'temporary rule': const AppSettingProps(
+      temporaryRules: {
+        '1': [temporary],
+      },
+    ),
+    'scene': const AppSettingProps(
+      networkScenes: {
+        '1': ScenePlan(rules: [scene]),
+      },
+    ),
+  };
+  for (final entry in active.entries) {
+    testWidgets('batch preserves groups used by an active ${entry.key}', (
+      tester,
+    ) async {
+      final profiles = await _open(tester, groups: true, settings: entry.value);
+      await _selectBoth(tester);
+      expect(find.widgetWithText(TextButton, 'Delete'), findsNothing);
+      expect(profiles.writes, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('a group cannot be renamed past a module via save draft', (
+    tester,
+  ) async {
+    final profiles = await _open(
+      tester,
+      groups: true,
+      settings: active['module']!,
+    );
+    await tester.tap(find.text('First'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.widgetWithText(FormRow, 'Name'),
+        matching: find.byType(TextFormField),
+      ),
+      'New',
+    );
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProxyGroupDialog), findsOneWidget);
+    expect(
+      find.text(
+        currentAppLocalizations.groupInUseBy(
+          'First',
+          currentAppLocalizations.routingModules,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byTooltip(currentAppLocalizations.saveRoutingDraft),
+      findsNothing,
+    );
+    expect(profiles.writes, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a scene requires a selector and a reachable static target', (
+    tester,
+  ) async {
+    await _open(tester, groups: true, settings: active['scene']!);
+    await tester.tap(find.text('First'));
+    await tester.pumpAndSettle();
+    final validate = tester
+        .widget<ProxyGroupDialog>(find.byType(ProxyGroupDialog))
+        .validate!;
+    final group = _groups.first;
+    for (final edit in [
+      group.copyWith(type: GroupType.Fallback),
+      group.copyWith(proxies: ['DIRECT']),
+    ]) {
+      await tester.runAsync(() async {
+        await expectLater(
+          validate(edit),
+          throwsA(isA<ProxyGroupEditBlocked>()),
+        );
+      });
+    }
+    await tester.runAsync(() async {
+      await validate(group.copyWith(proxies: ['DIRECT'], use: ['Provider']));
+    });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('delete rechecks policy references after confirmation', (
+    tester,
+  ) async {
+    final profiles = await _open(
+      tester,
+      groups: true,
+      settings: AppSettingProps(
+        routingModules: {
+          '1': [module.copyWith(enabled: false)],
+          '2': [module],
+        },
+        temporaryRules: {
+          '1': [temporary.copyWith(until: 2)],
+        },
+        networkScenes: const {
+          '1': ScenePlan(paused: true, rules: [scene]),
+        },
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CustomProxyGroupsView)),
+      listen: false,
+    );
+    final settings = container.listen(appSettingProvider, (_, _) {});
+    addTearDown(settings.close);
+    await _selectBoth(tester);
+    container
+        .read(appSettingProvider.notifier)
+        .update((s) => s.saveModules(1, [module]));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(profiles.writes, 0);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('batch deletes mutually selected group references and caches', (
     tester,
   ) async {

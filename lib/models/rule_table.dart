@@ -10,19 +10,31 @@ import 'dart:typed_data';
 class RuleTable {
   final Int64List _hashes;
 
-  const RuleTable._(this._hashes);
+  final Set<int> _ambiguous;
+  const RuleTable._(this._hashes, [this._ambiguous = const {}]);
+
+  bool canLocate(int index) =>
+      index >= 0 && index < length && !_ambiguous.contains(index);
 
   static RuleTable fromJson(Object? result) {
     final rules = (result as Map)['rules'] as List;
     final hashes = Int64List(rules.length);
+    final first = <(int, String?), int>{};
+    final ambiguous = <int>{};
     for (var index = 0; index < rules.length; index++) {
       final rule = rules[index] as Map;
       hashes[index] = _hashOf(
         rule['type'] as String,
         rule['payload'] as String,
       );
+      final key = (hashes[index], rule['target'] as String?);
+      final initial = first.putIfAbsent(key, () => index);
+      if (initial != index) {
+        ambiguous.add(initial);
+        ambiguous.add(index);
+      }
     }
-    return RuleTable._(hashes);
+    return RuleTable._(hashes, ambiguous);
   }
 
   factory RuleTable.of(Iterable<({String type, String payload})> rules) =>

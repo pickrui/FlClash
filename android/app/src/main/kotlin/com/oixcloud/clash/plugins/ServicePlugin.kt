@@ -71,6 +71,23 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
             handleShutdown(result)
         }
 
+        "setTimedPause" -> {
+            val args = call.arguments as? Map<*, *>
+            val id = args?.get("runId") as? String
+            val minutes = args?.get("minutes") as? Int
+            if (id.isNullOrBlank() || minutes == null) {
+                result.error("invalid_argument", "Missing pause parameters", null)
+            } else {
+                launch {
+                    runCatching { Service.setTimedPause(id, minutes) }.fold(
+                        onSuccess = { result.success(it) },
+                        onFailure = { result.error("service_error", it.message, null) },
+                    )
+                }
+            }
+            Unit
+        }
+
         "syncRunState" -> {
             handleSyncRunState(result)
         }

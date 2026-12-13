@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
 
 import 'battery_optimization.dart';
+import '../network_scenes.dart';
 
 /// Reading the Wi-Fi name needs location access; the row shows whether it
 /// is granted and asks for it, checking again when the app comes back.
@@ -419,6 +420,16 @@ class _OnDemandViewState extends ConsumerState<OnDemandView> {
             sliver: SliverToBoxAdapter(child: _buildHeader(ssids, selected)),
           ),
           _buildList(ssids, selected),
+          SliverPadding(
+            padding: context.listInsets.page(),
+            sliver: SliverToBoxAdapter(
+              child: ListItem.open(
+                leading: const GlyphIcon(AppGlyphs.networkCheck),
+                title: Text(l.networkScenes),
+                widget: const NetworkScenesView(),
+              ),
+            ),
+          ),
           SliverPadding(
             padding: context.listInsets.page(bottom: 16 + context.bottomInset),
             sliver: SliverToBoxAdapter(

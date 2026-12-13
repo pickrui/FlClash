@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_panel">Быстрые действия</string>
+    <string name="quick_running">В работе</string>
+    <string name="quick_paused">Пауза</string>
+    <string name="quick_stopped">Остановлено</string>
+</resources>

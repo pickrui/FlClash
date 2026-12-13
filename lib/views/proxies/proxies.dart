@@ -17,6 +17,77 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tab.dart';
 
+String proxyLayoutLabel(ProxiesLayout layout) => switch (layout) {
+  ProxiesLayout.tight => appLocalizations.tight,
+  ProxiesLayout.standard => appLocalizations.standard,
+  ProxiesLayout.loose => appLocalizations.loose,
+};
+
+class ProxyLayoutView extends ConsumerWidget {
+  const ProxyLayoutView({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final style = ref.watch(proxiesStyleSettingProvider);
+    void update(ProxiesStyleProps Function(ProxiesStyleProps) change) =>
+        ref.read(proxiesStyleSettingProvider.notifier).update(change);
+    return BaseScaffold(
+      title: l.proxies,
+      body: ListView(
+        padding: context.listInsets.page(
+          top: context.contentTopPadding,
+          bottom: 24 + context.bottomInset,
+        ),
+        children: [
+          generateSection(
+            atTop: true,
+            items: [
+              ListItem<ProxiesType>.options(
+                title: Text(l.style),
+                value: style.type,
+                options: ProxiesType.values,
+                textBuilder: (type) => type.label,
+                onChanged: (v) => update((s) => s.copyWith(type: v)),
+              ),
+              ListItem<ProxiesLayout>.options(
+                title: Text(l.layout),
+                value: style.layout,
+                options: ProxiesLayout.values,
+                textBuilder: proxyLayoutLabel,
+                onChanged: (v) => update((s) => s.copyWith(layout: v)),
+              ),
+              ListItem<ProxyCardType>.options(
+                title: Text(l.size),
+                value: style.cardType,
+                options: ProxyCardType.values,
+                textBuilder: (v) => v.label,
+                onChanged: (v) => update((s) => s.copyWith(cardType: v)),
+              ),
+              ListItem.toggle(
+                title: Text(l.hideTimeoutProxies),
+                value: style.hideTimeoutProxies,
+                onChanged: (v) =>
+                    update((s) => s.copyWith(hideTimeoutProxies: v)),
+              ),
+              ListItem<int>.options(
+                title: Text(l.delayConcurrency),
+                value: style.delayTestConcurrency(isAndroid: system.isAndroid),
+                options: delayTestConcurrencyOptions,
+                textBuilder: (v) => '$v',
+                onChanged: (v) => update(
+                  (s) => system.isAndroid
+                      ? s.copyWith(androidConcurrencyLimit: v)
+                      : s.copyWith(concurrencyLimit: v),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ProxiesView extends ConsumerStatefulWidget {
   const ProxiesView({super.key, this.picker = false});
 
@@ -70,6 +141,9 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
           ProxiesSortType.none => appLocalizations.defaultText,
           ProxiesSortType.delay => appLocalizations.delay,
           ProxiesSortType.name => appLocalizations.name,
+          ProxiesSortType.favorites => appLocalizations.favorites,
+          ProxiesSortType.recent => appLocalizations.recentNodes,
+          ProxiesSortType.stability => appLocalizations.sortStability,
         },
         onSelected: (type) =>
             _updateStyle((state) => state.copyWith(sortType: type)),
@@ -79,11 +153,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
         label: appLocalizations.layout,
         options: ProxiesLayout.values,
         value: style.layout,
-        textOf: (layout) => switch (layout) {
-          ProxiesLayout.tight => appLocalizations.tight,
-          ProxiesLayout.standard => appLocalizations.standard,
-          ProxiesLayout.loose => appLocalizations.loose,
-        },
+        textOf: proxyLayoutLabel,
         onSelected: (layout) =>
             _updateStyle((state) => state.copyWith(layout: layout)),
       ),

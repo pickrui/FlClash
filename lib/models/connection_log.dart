@@ -59,6 +59,7 @@ class _Entries {
   var seq = 0;
 
   var failed = 0;
+  var failureRevision = 0;
 
   final changes = ListQueue<(int, ConnectionChange)>();
 
@@ -98,6 +99,15 @@ class ConnectionLog {
   int get activeCount => _entries.byId.length - _entries.closedOrder.length;
 
   int get failedCount => _entries.failed;
+  int get failureRevision => _entries.failureRevision;
+
+  Iterable<TrackerInfo> get closedFailures sync* {
+    if (failedCount == 0) return;
+    for (final id in _entries.closedOrder) {
+      final entry = _entries.byId[id]!;
+      if (entry.info.failure != null) yield _infoOf(entry);
+    }
+  }
 
   TrackerInfo? operator [](String id) {
     final entry = _entries.byId[id];
@@ -458,6 +468,10 @@ class ConnectionLog {
 
   void _replace(_Entry entry, TrackerInfo info) {
     final entries = _entries;
+    if (entry.info.failure?.kind != info.failure?.kind ||
+        (entry.info.isActive != info.isActive && info.failure != null)) {
+      entries.failureRevision++;
+    }
     if ((entry.info.failure != null) != (info.failure != null)) {
       entries.failed += info.failure != null ? 1 : -1;
     }
@@ -489,6 +503,7 @@ class ConnectionLog {
       }
       if (entry.info.failure != null) {
         entries.failed--;
+        entries.failureRevision++;
       }
       entries.freeSlots.add(entry.slot);
       entries.generations[entry.slot]++;
@@ -535,6 +550,7 @@ class ConnectionLog {
     _writeTraffic(entry.slot, trackerInfo);
     if (trackerInfo.failure != null) {
       entries.failed++;
+      entries.failureRevision++;
     }
     if (!trackerInfo.isActive) {
       entries.closedOrder.add(trackerInfo.id);

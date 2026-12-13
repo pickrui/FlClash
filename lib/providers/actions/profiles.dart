@@ -5,6 +5,20 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 part of '../action.dart';
 
+@visibleForTesting
+bool revisionApplied(SetupState? applied, Profile saved) {
+  final stamp = saved.lastUpdateDate?.millisecondsSinceEpoch;
+  if (stamp == null || applied == null || !applied.readsSnapshotOf(saved.id)) {
+    return false;
+  }
+  if (applied.profileId == saved.id && applied.profileLastUpdateDate != stamp) {
+    return false;
+  }
+  return applied.usedProfileProviders.values.every(
+    (entry) => entry.profileId != saved.id || entry.lastUpdate == stamp,
+  );
+}
+
 @Riverpod(keepAlive: true)
 class ProfileAction extends _$ProfileAction {
   @override
@@ -13,6 +27,17 @@ class ProfileAction extends _$ProfileAction {
   }
 
   late AppController _controller;
+
+  Future<List<ProfileRevision>> history(Profile profile) =>
+      _controller.profileHistory(profile);
+
+  Future<ProfileComparison> compareRevision(
+    ProfileRevision revision, {
+    ProfileRevision? to,
+  }) => _controller.compareProfileRevision(revision, to: to);
+
+  Future<bool> restoreRevision(ProfileRevision revision) =>
+      _controller.restoreProfileRevision(revision);
 
   Future<void> deleteProfile(int id) => _controller.deleteProfile(id);
 
@@ -30,8 +55,10 @@ class ProfileAction extends _$ProfileAction {
     bool applyIfCurrent = true,
     bool forceApplyIfCurrent = false,
     bool preserveCurrentState = true,
+    void Function(ProfileRevision)? onArchived,
   }) => _controller.updateProfile(
     profile,
+    onArchived: onArchived,
     showLoading: showLoading,
     applyIfCurrent: applyIfCurrent,
     forceApplyIfCurrent: forceApplyIfCurrent,
@@ -192,12 +219,112 @@ extension ProfilesControllerExt on AppController {
     });
   }
 
+  Future<List<ProfileRevision>> profileHistory(Profile profile) =>
+      storageLock.synchronized(() async {
+        final latest = _ref.read(profilesProvider).getProfile(profile.id);
+        if (latest == null ||
+            !_sameProfileDownloadSource(latest, profile) ||
+            !latest.includeConfigFileInPortableBackup) {
+          return <ProfileRevision>[];
+        }
+        final history = await ProfileHistory.open();
+        return history.list(
+          latest,
+          File(await appPath.getProfilePath('${latest.id}')),
+        );
+      });
+
+  Future<ProfileComparison> compareProfileRevision(
+    ProfileRevision revision, {
+    ProfileRevision? to,
+  }) async {
+    final bytes = await storageLock.synchronized(() async {
+      final profile = _ref.read(profilesProvider).getProfile(revision.id);
+      if (profile == null || !profile.includeConfigFileInPortableBackup) {
+        throw StateError('profile is not available');
+      }
+      final path = await appPath.getProfilePath('${profile.id}');
+      return (await ProfileHistory.open()).readPair(
+        profile,
+        File(path),
+        revision,
+        to: to,
+      );
+    });
+    return compute(compareProfileBytes, bytes);
+  }
+
+  Future<bool> restoreProfileRevision(ProfileRevision revision) async {
+    final id = revision.id;
+    final profile = _ref.read(profilesProvider).getProfile(id);
+    if (profile == null || !profile.includeConfigFileInPortableBackup) {
+      throw StateError('profile is not available');
+    }
+    await ensureCoreReadyOrThrow();
+    await settleCoreReload();
+    final restored = await persistProfile(
+      profile,
+      () async {
+        final latest = _ref.read(profilesProvider).getProfile(id);
+        if (latest == null || !_sameProfileDownloadSource(latest, profile)) {
+          throw StateError('profile source changed');
+        }
+        final path = await appPath.getProfilePath('$id');
+        final bytes = await (await ProfileHistory.open()).read(
+          latest,
+          File(path),
+          revision,
+        );
+        final current = await _currentSetupState();
+        final saved = await latest.saveFile(bytes.previous);
+        if (current != null && current.readsSnapshotOf(id)) {
+          await _validateSetupConfig(current);
+        }
+        return saved;
+      },
+      requireExisting: true,
+      preserveCurrentState: true,
+      invalidatePendingUpdates: true,
+      origin: RevisionOrigin.restore,
+    );
+    bool stillCurrent() {
+      final latest = _ref.read(profilesProvider).getProfile(id);
+      return _sameProfileDownloadSource(latest, restored) &&
+          latest?.lastUpdateDate?.millisecondsSinceEpoch ==
+              restored.lastUpdateDate?.millisecondsSinceEpoch;
+    }
+
+    bool applied;
+    try {
+      final active = await _currentSetupState();
+      applied =
+          active != null &&
+          active.readsSnapshotOf(id) &&
+          _ref.read(isStartProvider);
+      if (applied &&
+          stillCurrent() &&
+          !await applyProfileSettled(force: true)) {
+        throw const ProfileReapplyFailure();
+      }
+    } catch (_) {
+      throw const ProfileReapplyFailure();
+    }
+    if (!stillCurrent()) throw StateError('profile changed');
+    if (applied &&
+        !revisionApplied(_ref.read(appliedSetupStateProvider), restored)) {
+      throw const ProfileReapplyFailure();
+    }
+    return applied;
+  }
+
   Future<Profile> persistProfile(
     Profile profile,
     Future<Profile> Function() update, {
     bool preserveCurrentState = false,
     bool invalidatePendingUpdates = false,
     bool requireExisting = false,
+    RevisionOrigin origin = RevisionOrigin.edit,
+    void Function(ProfileRevision)? onArchived,
   }) async {
     // Account bootstrap may remove expired profiles using this same lock.
     if (profile.isoixCloudProfile) {
@@ -210,13 +337,15 @@ extension ProfilesControllerExt on AppController {
           _ref.read(profilesProvider).getProfile(profile.id) == null) {
         throw StateError('profile is no longer available');
       }
-      return withFileRollback(
+      Profile? previous;
+      return withFileRollback<Profile>(
         await appPath.getProfilePath(profile.id.toString()),
         () async {
           final updatedProfile = await update();
           final currentProfile = _ref
               .read(profilesProvider)
               .getProfile(profile.id);
+          previous = currentProfile;
           final profileToSave = currentProfile == null
               ? updatedProfile
               : mergePersistedProfile(
@@ -226,6 +355,23 @@ extension ProfilesControllerExt on AppController {
                 );
           await putProfile(profileToSave, reportOnWait: false);
           return profileToSave;
+        },
+        onReplaced: (before, after, saved) async {
+          final old = previous;
+          if (old == null || !old.includeConfigFileInPortableBackup) return;
+          final history = await ProfileHistory.open();
+          if (!_sameProfileDownloadSource(old, saved) ||
+              !saved.includeConfigFileInPortableBackup) {
+            await history.clear(old.id);
+          } else {
+            final receipt = await history.archive(
+              saved,
+              before,
+              after,
+              origin: origin,
+            );
+            if (receipt != null) onArchived?.call(receipt);
+          }
         },
       );
     }
@@ -276,6 +422,7 @@ extension ProfilesControllerExt on AppController {
     bool forceApplyIfCurrent = false,
     bool preserveCurrentState = true,
     bool promptCertificate = true,
+    void Function(ProfileRevision)? onArchived,
   }) async {
     if (profile.type == ProfileType.custom) return profile;
     await ensureCoreReadyOrThrow();
@@ -292,6 +439,7 @@ extension ProfilesControllerExt on AppController {
         profile,
         preserveCurrentState: preserveCurrentState,
         prompt: () => promptCertificate,
+        onArchived: onArchived,
       );
       succeeded = true;
       final forceApply =
@@ -324,6 +472,7 @@ extension ProfilesControllerExt on AppController {
     Profile profile, {
     bool preserveCurrentState = true,
     bool Function() prompt = _promptAlways,
+    void Function(ProfileRevision)? onArchived,
   }) {
     Future<Profile> update() async {
       if (profile.isoixCloudProfile) {
@@ -340,24 +489,28 @@ extension ProfilesControllerExt on AppController {
         DiagnosticStage.configFetch,
         source.prepareUpdate,
       );
-      return persistProfile(profile, () async {
-        final latest = _ref.read(profilesProvider).getProfile(profile.id);
-        if (latest == null) {
-          throw StateError('profile is no longer available');
-        }
-        // A URL edit during the download invalidates its content; never save
-        // an old subscription under the newly edited URL or revive a deletion.
-        if (!_sameProfileDownloadSource(latest, current)) {
-          throw StateError('profile URL changed during download');
-        }
-        return saveProfileRefresh(
-          prepared,
-          currentSetup: await _currentSetupState(),
-          validate: _validateSetupConfig,
-        );
-      }, preserveCurrentState: preserveCurrentState).whenComplete(
-        prepared.discard,
-      );
+      return persistProfile(
+        profile,
+        () async {
+          final latest = _ref.read(profilesProvider).getProfile(profile.id);
+          if (latest == null) {
+            throw StateError('profile is no longer available');
+          }
+          // A URL edit during the download invalidates its content; never save
+          // an old subscription under the newly edited URL or revive a deletion.
+          if (!_sameProfileDownloadSource(latest, current)) {
+            throw StateError('profile URL changed during download');
+          }
+          return saveProfileRefresh(
+            prepared,
+            currentSetup: await _currentSetupState(),
+            validate: _validateSetupConfig,
+          );
+        },
+        preserveCurrentState: preserveCurrentState,
+        origin: RevisionOrigin.refresh,
+        onArchived: onArchived,
+      ).whenComplete(prepared.discard);
     }
 
     return _runWithCertificateRetry(
@@ -623,6 +776,7 @@ extension ProfilesControllerExt on AppController {
           await file.safeDelete(recursive: true);
         }
       }
+      await (await ProfileHistory.open()).clear(profileId);
       final providersDir = Directory(providersDirPath);
       if (await providersDir.exists()) {
         await providersDir.safeDelete(recursive: true);

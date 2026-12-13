@@ -253,9 +253,9 @@ rules:
 		t.Fatal("listeners did not start")
 	}
 	expect("started", true)
-	handleSetNetworkExcluded(true)
+	handleSetNetworkExcluded(true, false)
 	expect("network excluded", true)
-	handleSetNetworkExcluded(false)
+	handleSetNetworkExcluded(false, false)
 	handleStopListener()
 	expect("stopped", true)
 	handleShutdown()

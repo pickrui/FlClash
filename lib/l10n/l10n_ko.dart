@@ -1613,7 +1613,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreFromFileDesc => '파일에서 데이터 복원';
 
   @override
-  String get restoreOnlyConfig => '설정 파일만 복원';
+  String get restoreOnlyConfig => '앱 설정을 제외한 모든 데이터 복원';
 
   @override
   String get restoreAllData => '모든 데이터 복원';
@@ -2467,7 +2467,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get groupFilterHint =>
-      '자동 포함 노드와 공급자 노드를 필터링합니다. 직접 선택한 구성원은 항상 유지됩니다.';
+      '포함 필터는 자동 및 공급자 노드에 적용됩니다. 이름과 유형 제외는 수동 구성원에도 적용됩니다';
 
   @override
   String get groupTypeSelect => '수동 선택';
@@ -2950,7 +2950,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get diagCoreStopped => '코어가 트래픽 전달이 중지되었다고 보고했습니다';
 
   @override
-  String get diagSuspended => '현재 Wi-Fi 제외 설정에 따라 트래픽 전달이 일시 중지되었습니다';
+  String get diagSuspended => '타이머 또는 네트워크 규칙에 따라 트래픽 전달이 일시 중지되었습니다';
 
   @override
   String get diagCoreHint =>
@@ -4795,8 +4795,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get groupCountUnit => '개';
 
   @override
-  String groupTimeoutCount(Object count) {
-    return '$count개 시간 초과';
+  String groupFailureCount(Object count) {
+    return '$count개 실패';
   }
 
   @override
@@ -6267,4 +6267,598 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get httpConditionTip =>
       '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
+
+  @override
+  String get probeTransportError => '전송 실패';
+
+  @override
+  String get probeVpnNotReady => 'VPN 준비 안 됨';
+
+  @override
+  String get probeVpnProtect => 'VPN 소켓 보호 실패';
+
+  @override
+  String get probeQueueTimeout => '대기 시간 초과';
+
+  @override
+  String get probeUnexpectedStatus => '예상하지 못한 HTTP 상태';
+
+  @override
+  String get probeMissingNode => '노드 없음';
+
+  @override
+  String get probeConnectivity => '수동 테스트 · 연결만 확인';
+
+  @override
+  String get probeHealth => '자동 상태 확인';
+
+  @override
+  String get probeHistory => '테스트 기록';
+
+  @override
+  String get probeRecent => '최근 10회 측정';
+
+  @override
+  String get probeSuccess => '성공';
+
+  @override
+  String get probeMedian => '중앙값';
+
+  @override
+  String get probeSpread => '최대 − 최소';
+
+  @override
+  String get prependProfileRule => '이 프로필의 추가 규칙 맨 앞에 삽입';
+
+  @override
+  String get prependCustomRule => '이 프로필의 사용자 규칙 맨 앞에 삽입';
+
+  @override
+  String get scriptOutputRules => '스크립트 출력';
+
+  @override
+  String get filterPartial => '불러온 구성원만 미리 봅니다';
+
+  @override
+  String get filterLimit => '필터가 너무 깁니다';
+
+  @override
+  String get filterEmpty => '일치하는 노드가 없습니다. 저장 전 대체 설정을 확인하세요';
+
+  @override
+  String get favorites => '즐겨찾기';
+
+  @override
+  String get recentNodes => '최근 선택';
+
+  @override
+  String get sortStability => '안정성 (3회 이상)';
+
+  @override
+  String get failedRequestsLabel => '실패한 연결';
+
+  @override
+  String get diagRouting => '라우팅 설정';
+
+  @override
+  String get diagTakeover => '트래픽 처리';
+
+  @override
+  String get diagSamplesPassed => '검사한 샘플 통과';
+
+  @override
+  String get diagCheckFirst => '우선 확인';
+
+  @override
+  String get diagChanged => '연결 또는 프로필이 변경되었습니다. 다시 확인하세요';
+
+  @override
+  String get ruleTest => '규칙 테스트';
+
+  @override
+  String get ruleTestRun => '일치 테스트';
+
+  @override
+  String get ruleTestScope =>
+      '로드된 규칙만 검사합니다. DNS 조회, 연결, 그룹 선택은 실행하지 않아 실제 경로와 다를 수 있습니다';
+
+  @override
+  String get ruleSourcePort => '출발지 포트';
+
+  @override
+  String get ruleCandidate => '후보 규칙';
+
+  @override
+  String get ruleTestIncomplete => '앞선 규칙을 판단할 수 없음';
+
+  @override
+  String get ruleTestContext => '실행 정보 필요';
+
+  @override
+  String get ruleNoMatch => '일치 확인 불가';
+
+  @override
+  String get temporaryRules => '임시 규칙';
+
+  @override
+  String get temporarySession => '연결 해제까지';
+
+  @override
+  String get temporaryManual => '직접 삭제할 때까지';
+
+  @override
+  String get temporaryPromote => '영구 규칙으로 저장';
+
+  @override
+  String get temporaryHint =>
+      '규칙 모드의 새 연결에만 적용됩니다. 기본 차단 후 최신 규칙부터 확인합니다. 원본 구독은 변경되지 않습니다';
+
+  @override
+  String get temporaryExpired => '만료됨';
+
+  @override
+  String get temporaryPendingRemoval => '삭제가 적용되지 않음';
+
+  @override
+  String get profileHistory => '프로필 기록';
+
+  @override
+  String get historyEmpty => '이전 버전이 없습니다';
+
+  @override
+  String get historyHint => '보관 시간순 · 로컬에 최대 5개 버전, 파일당 8 MiB';
+
+  @override
+  String get historyCompare => '변경 내역';
+
+  @override
+  String get deltaLegend => '+ 추가 · − 삭제 · Δ 수정 · # 처음 변경된 위치';
+
+  @override
+  String get deltaOrder => '순서 변경';
+
+  @override
+  String get restoreRevision => '이 버전 복원';
+
+  @override
+  String get restoreRevisionHint =>
+      '검사 후 원본만 교체합니다. 개인 설정은 유지되며 다음 구독 업데이트 시 다시 바뀔 수 있습니다';
+
+  @override
+  String get historyDiffUnavailable => '파일을 비교할 수 없습니다. 복원 전에 선택한 버전을 검증합니다';
+
+  @override
+  String get usageRuleType => '규칙 유형';
+
+  @override
+  String get usageHourly => '시간별 (최대 7일)';
+
+  @override
+  String get usageHistory => '트래픽 기록';
+
+  @override
+  String get usageSinceReset => '마지막 초기화 이후';
+
+  @override
+  String get usagePrevious => '초기화 이전';
+
+  @override
+  String get usageCellular => '셀룰러';
+
+  @override
+  String get usageEthernet => '이더넷';
+
+  @override
+  String get usageRetain => '트래픽 합계 저장';
+
+  @override
+  String get usageHistoryHint =>
+      '지금부터 이 기기에 업로드 및 다운로드 합계만 시간별로 7일, 일별로 90일, 월별로 12개월 동안 저장합니다. 일별 및 월별 집계는 UTC 기준입니다. 도메인이나 앱 이름은 저장하지 않습니다.';
+
+  @override
+  String get usageScope =>
+      '직접 및 프록시 트래픽을 포함합니다. 네트워크는 현재 환경이며 송신 인터페이스가 아닙니다. 세부 정보는 최근 연결만 표시합니다';
+
+  @override
+  String get usageDisableHint => '기록을 중지하고 저장된 트래픽 합계를 모두 삭제할까요?';
+
+  @override
+  String get usageClearHint => '저장된 트래픽 합계를 모두 삭제할까요? 현재 카운터는 변경되지 않습니다.';
+
+  @override
+  String get usageStorageFailed => '로컬 기록이 없거나 불완전합니다';
+
+  @override
+  String get dnsLookup => 'DNS 진단';
+
+  @override
+  String get dnsLookupRun => 'DNS 조회';
+
+  @override
+  String get dnsLookupCustom => 'DNS 서버 IP';
+
+  @override
+  String get dnsLookupScope =>
+      '코어에서 A 및 AAAA를 조회합니다. hosts 및 fake-IP 매핑은 제외됩니다. DNS(포트 53)를 입력하거나 시스템 DNS를 켜면 해당 서버에도 도메인이 전송됩니다';
+
+  @override
+  String get dnsLookupInvalid => '도메인과 선택한 DNS 서버 IP를 확인하세요';
+
+  @override
+  String get dnsLookupBusy => '다른 조회가 진행 중입니다';
+
+  @override
+  String get dnsLookupSame => '응답 코드 및 주소 일치';
+
+  @override
+  String get dnsLookupDifferent => '응답 코드 또는 주소 불일치';
+
+  @override
+  String get dnsLookupPartial => '일부 응답만 있어 비교하지 않았습니다';
+
+  @override
+  String get dnsCacheOrigin => '캐시 출처';
+
+  @override
+  String get networkScenes => '네트워크 장면';
+
+  @override
+  String get sceneHint =>
+      '새 연결에 그룹별로 처음 일치하는 항목을 적용합니다. 네트워크가 바뀔 때까지 수동 선택이 우선합니다. 프록시 일시 정지는 항상 우선합니다';
+
+  @override
+  String get scenePause => '장면 일시 정지';
+
+  @override
+  String get sceneManual => '수동 선택 우선';
+
+  @override
+  String get sceneResume => '장면 재개';
+
+  @override
+  String get sceneSpecific => '특정 Wi-Fi(SSID)';
+
+  @override
+  String get sceneNoSsid => 'Wi-Fi 이름을 읽을 수 없습니다. 위치 권한을 확인하세요';
+
+  @override
+  String get sceneLimit => '프로필당 최대 64개 장면';
+
+  @override
+  String get sceneSsidLimit => 'Wi-Fi 이름을 입력하세요(UTF-8 1~32바이트)';
+
+  @override
+  String get sceneActive => '그룹에 적용됨';
+
+  @override
+  String get sceneMiss => '네트워크 불일치';
+
+  @override
+  String get sceneExcluded => '이 네트워크에서 프록시 일시 정지됨';
+
+  @override
+  String get sceneShadowed => '앞선 장면이 일치함';
+
+  @override
+  String get moveUp => '위로';
+
+  @override
+  String get moveDown => '아래로';
+
+  @override
+  String get routingModules => '라우팅 모듈';
+
+  @override
+  String get routingModuleHint =>
+      '이 기기의 현재 프로필에만 적용됩니다. 임시 규칙 다음에 정적 규칙을 순서대로 적용하며 나머지 섹션과 스크립트는 무시합니다';
+
+  @override
+  String get routingModuleUrl => '인증 정보, 쿼리, 리디렉션이 없는 공개 HTTPS 파일';
+
+  @override
+  String get routingModuleConditional => '조건이나 매개변수가 있는 모듈은 지원하지 않습니다';
+
+  @override
+  String get routingModuleExit => '각 정책에 아웃바운드를 지정하세요. 하나라도 없으면 전체 모듈을 건너뜁니다';
+
+  @override
+  String get routingModuleSkipped => '건너뛴 원본 줄';
+
+  @override
+  String get avoidNode => '일시적으로 제외';
+
+  @override
+  String get stopAvoiding => '제외 해제';
+
+  @override
+  String get avoidNodeHint =>
+      '이 그룹의 새 연결은 사용 가능한 다른 노드를 우선합니다. 중지, 프로필 변경 또는 노드 재선택 시 해제됩니다';
+
+  @override
+  String get ruleConflicts => '규칙 충돌 분석';
+
+  @override
+  String get ruleConflictHint =>
+      '저장한 구성에 활성 스크립트를 실행해 검사합니다. 변경을 적용하거나 규칙 세트를 펼치지 않습니다. 그룹, 임시 규칙, IP 확인에 따라 결과가 달라질 수 있습니다.';
+
+  @override
+  String get conflictNone => '검사 범위에서 충돌이 없습니다';
+
+  @override
+  String get conflictPartial => '일부 규칙 또는 결과만 표시됩니다';
+
+  @override
+  String get conflictDuplicate => '앞선 규칙과 중복';
+
+  @override
+  String get conflictCovered => '앞선 규칙에 포함됨';
+
+  @override
+  String get conflictPossible => '앞선 규칙에 포함될 수 있음';
+
+  @override
+  String get configFlow => '덮어쓰기 단계';
+
+  @override
+  String get configFlowHint =>
+      '불러온 구성, 활성 스크립트 결과 및 앱 설정과 개인 덮어쓰기를 병합한 결과를 비교합니다. 현재 구성은 변경되지 않습니다.';
+
+  @override
+  String get flowRuleOrder => '미리보기의 규칙 순서';
+
+  @override
+  String get flowPaths => '변경 경로 · *는 사용자 키 · 위치는 1부터';
+
+  @override
+  String get flowMore => '처음 40개 경로 표시';
+
+  @override
+  String get flowUnavailable => '구성이 너무 크거나 복잡해 비교할 수 없습니다. 전체 미리보기는 가능합니다.';
+
+  @override
+  String get choiceExplain => '그룹 선택 정보';
+
+  @override
+  String get choiceHistory => '최근 변경';
+
+  @override
+  String get choiceObserved => '변경 감지';
+
+  @override
+  String get choiceAuto => '마지막 자동 선택';
+
+  @override
+  String get choiceNotApplied => '우선 설정 미적용';
+
+  @override
+  String get choiceUnavailable => '상태 점검 실패';
+
+  @override
+  String get choiceConnections => 'TCP 연결 결과';
+
+  @override
+  String get choiceSuggestion => '비교 추천';
+
+  @override
+  String get choiceHint =>
+      '멤버별 15분 이내 최근 20건의 최종 TCP 연결 시도입니다. 필요 시 첫 쓰기도 포함하며 대상에 따라 달라집니다. 양쪽 모두 5건 이상이고 차이가 뚜렷할 때만 제안하며 자동 전환하지 않습니다.';
+
+  @override
+  String get choiceMinimum => '선택 시 최저 지연';
+
+  @override
+  String get choiceRetained => '허용 범위 이내로 기존 노드 유지';
+
+  @override
+  String get restoreInvalidated => '백업 또는 로컬 데이터가 변경되었습니다. 다시 확인하세요.';
+
+  @override
+  String get restoreRestartRequired => '복구를 완료하도록 앱을 다시 시작한 뒤에 다른 변경을 진행하세요.';
+
+  @override
+  String get restoreSelected => '선택 복원';
+
+  @override
+  String get restoreReview => '변경 사항 확인';
+
+  @override
+  String get restoreCollision => '같은 이름';
+
+  @override
+  String get restoreGlobalRules => '전역 규칙';
+
+  @override
+  String get restorePickHint =>
+      '프로필에는 개별 규칙이 포함됩니다. 전역 규칙, 노드 및 리소스는 별도로 선택하세요. 동일 ID는 업데이트될 수 있으며 선택하지 않은 항목은 유지됩니다.';
+
+  @override
+  String get restoreScriptHint => '스크립트 연결은 복원되지 않습니다. 사용하기 전에 수동으로 연결하세요.';
+
+  @override
+  String get restoreHistoryHint =>
+      '프로필 교체 또는 삭제 시 기록, 모듈, 네트워크 장면, 임시 규칙, 저장한 필터, 고정 앱, 즐겨찾기 및 최근 노드도 지워집니다.';
+
+  @override
+  String get restoreNoChanges => '복원할 항목 없음';
+
+  @override
+  String get requestShelf => '저장된 필터';
+
+  @override
+  String get saveRequestFilter => '이 필터 저장';
+
+  @override
+  String get invertRequests => '일치 결과 반전';
+
+  @override
+  String get invertRequestsHint => '현재 상태에서 검색 및 필터의 결합 결과를 반전합니다.';
+
+  @override
+  String get followedApps => '고정한 앱';
+
+  @override
+  String get pinRequestApp => '이 앱 고정';
+
+  @override
+  String get unpinRequestApp => '앱 고정 해제';
+
+  @override
+  String get requestChooseProfile => '저장된 필터를 사용하려면 프로필을 적용하세요.';
+
+  @override
+  String get requestLimit => '한도에 도달했습니다. 먼저 항목을 삭제하세요.';
+
+  @override
+  String get requestShelfHint => '필터와 고정한 앱은 이 프로필에 대해 로컬에만 저장됩니다.';
+
+  @override
+  String get recentFailures => '최근 실패';
+
+  @override
+  String get recentFailuresHint => '보관 중인 연결만 대상과 원인별로 묶어 최근 실패부터 표시합니다';
+
+  @override
+  String get quickPause => '프록시 일시 중지';
+
+  @override
+  String get quickResume => '일시 중지 타이머 취소';
+
+  @override
+  String get quickResuming => '재개 대기 중';
+
+  @override
+  String get quickPauseHint =>
+      '일시 중지 중에는 앱이 직접 연결될 수 있습니다. 시간이 지나도 네트워크 규칙이 우선합니다. 직접 중지하면 타이머가 취소됩니다';
+
+  @override
+  String get quickExit => '최근 확인한 출구';
+
+  @override
+  String get quickTestGroup => '그룹 지연 시간 테스트';
+
+  @override
+  String get quickChooseNode => '노드 선택';
+
+  @override
+  String get tailscaleLastConnection => '이번 세션의 마지막 TCP 연결';
+
+  @override
+  String get tailscaleLastHandshake => '마지막 핸드셰이크';
+
+  @override
+  String get tailscalePeerRelay => '피어 릴레이';
+
+  @override
+  String get tailscaleRelayRegion => '선호하는 DERP 지역';
+
+  @override
+  String get tailscalePrimaryRoutes => '이 기기의 기본 서브넷 경로';
+
+  @override
+  String get tailscaleSubnetsAccepted =>
+      '서브넷 경로 허용됨 · 자동 라우팅은 로컬 네트워크와 겹치는 범위를 제외합니다';
+
+  @override
+  String get tailscaleProbe => '기기 지연 시간 테스트';
+
+  @override
+  String get tailscaleProbeHelp =>
+      '기기와 네트워크를 확인하세요. 응답이 없어도 오프라인이라고 단정할 수 없습니다';
+
+  @override
+  String get tailscalePeerChanged => '기기를 확인할 수 없습니다. 기기 목록으로 돌아가세요';
+
+  @override
+  String get tailscaleReportedPath => '마지막 보고 경로';
+
+  @override
+  String get appTrafficRanking => '앱별 트래픽 순위';
+
+  @override
+  String get lastRunTraffic => '초기화 전 트래픽';
+
+  @override
+  String get nodeQuality => '노드 품질';
+
+  @override
+  String get dashboardSummaries => '요약 카드';
+
+  @override
+  String get logFold => '같은 경고 및 오류 묶기';
+
+  @override
+  String get logCauses => '원인별로 경고 및 오류 묶기';
+
+  @override
+  String get manageSettingFavorites => '즐겨찾는 설정 관리';
+
+  @override
+  String get addSettingFavorite => '즐겨찾기에 추가';
+
+  @override
+  String get removeSettingFavorite => '즐겨찾기에서 제거';
+
+  @override
+  String get navigationKeywords => '탐색 메뉴 하단 바';
+
+  @override
+  String get historyCurrent => '현재 파일';
+
+  @override
+  String get historyCompareTo => '비교 대상';
+
+  @override
+  String get historyUpdated => '프로필 업데이트됨 · 변경 내역 보기';
+
+  @override
+  String get historyRefresh => '구독 업데이트 전';
+
+  @override
+  String get historyEdit => '파일 편집 전';
+
+  @override
+  String get historyRestore => '복원 전';
+
+  @override
+  String get historyPairUnavailable => '두 파일을 비교할 수 없습니다';
+
+  @override
+  String get historyMembers => '그룹 구성원 변경';
+
+  @override
+  String get historyMembersHint =>
+      '대상 파일 위치별로 같은 이름의 그룹에 명시된 항목만 집계합니다. 동적 소스와 스크립트는 제외됩니다';
+
+  @override
+  String get memberDeltaTitle => '이전 로드 대비 구성원 변경';
+
+  @override
+  String get ruleImpact => '규칙 영향 미리보기';
+
+  @override
+  String get impactBefore => '변경 전';
+
+  @override
+  String get impactAfter => '변경 후';
+
+  @override
+  String get impactHint =>
+      '표시된 프로필 순서에 따라 이 규칙과 관련된 충돌만 확인합니다. 규칙 세트를 펼치거나 변경 사항을 저장 또는 적용하지 않습니다';
+
+  @override
+  String get impactInactive => '선택한 프로필의 규칙 목록에 이 규칙이 없습니다';
+
+  @override
+  String get usagePeriod => '집계 기준';
+
+  @override
+  String get usageDaily => '일별(90일, UTC)';
+
+  @override
+  String get usageMonthly => '월별(12개월, UTC)';
+
+  @override
+  String groupInUseBy(Object name, Object feature) {
+    return '$feature에서 아직 $name을(를) 사용하고 있습니다';
+  }
 }

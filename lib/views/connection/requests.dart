@@ -16,6 +16,7 @@ import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'connection_poller.dart';
 import 'http_capture.dart';
 import 'requests_detail_pane.dart';
+import 'request_shelf.dart';
 
 export 'requests_detail_pane.dart' show RequestsSegment;
 
@@ -34,6 +36,8 @@ class RequestsView extends ConsumerStatefulWidget {
   final ScrollController? scrollController;
   final RequestsSegment segment;
   final ConnectionStatus status;
+  final RecordFilter? initialFilter;
+  final ConnectionCondition? initialCondition;
   final Future<List<TrackerInfo>> Function()? connectionsReader;
   final MitmQuery? httpQuery;
 
@@ -42,6 +46,8 @@ class RequestsView extends ConsumerStatefulWidget {
     this.scrollController,
     this.segment = RequestsSegment.connections,
     this.status = ConnectionStatus.all,
+    this.initialFilter,
+    this.initialCondition,
     @visibleForTesting this.connectionsReader,
     @visibleForTesting this.httpQuery,
   });
@@ -57,7 +63,9 @@ class _RequestsViewState extends ConsumerState<RequestsView>
         RouteMotionHoldMixin<RequestsView> {
   final _rows = ConnectionRows();
   var _query = '';
-  var _rowsQuery = '';
+  int? _presetOwner;
+  String? _presetQuery;
+  int _presetRevision = 0;
   final _filters = connectionFilters();
   final _selected = ValueNotifier<String?>(null);
   late var _segment = widget.segment;
@@ -86,6 +94,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   late final _menuActions = TrackerMenuActions(
     close: _closeConnection,
     onlyApp: _onlyApp,
+    pinApp: _pinApp,
     hideHost: _hideHost,
   );
   final _poller = ConnectionPoller();
@@ -105,6 +114,10 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     _dnsFeed.addListener(_offerDns);
     _httpFeed.addListener(_offerHttp);
     _follow();
+    if (widget.initialFilter case final filter?) _filters.add(filter);
+    if (widget.initialCondition case final condition?) {
+      _filters.addCondition(condition);
+    }
     _filters
       ..status = widget.status
       ..addListener(_showWhere);
@@ -117,6 +130,18 @@ class _RequestsViewState extends ConsumerState<RequestsView>
       if (!shows && _segment == RequestsSegment.http) {
         _setSegment(RequestsSegment.connections);
       }
+    });
+    ref.listenManual(nodeProfileIdProvider, (_, id) {
+      if (_presetOwner == null || id == _presetOwner) return;
+      _presetOwner = null;
+      _filters.applyPreset(
+        RequestPreset(name: '', status: ConnectionStatus.all.name),
+      );
+      _search('');
+      setState(() {
+        _presetQuery = null;
+        _presetRevision++;
+      });
     });
     ref.listenManual(requestsProvider.select((state) => state.revision), (
       _,
@@ -284,15 +309,9 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   void _offerCounts() => _filters.offerCounts(_rows.counts, () => _rows.held);
 
   void _showWhere() {
-    _rowsQuery = _query;
-    final searched = trackerInfoQueryMatcher(_query);
-    final filtered = _filters.shows;
+    if (!_filters.isFiltering) _presetOwner = null;
     _rows.showWhere(
-      searched == null
-          ? filtered
-          : filtered == null
-          ? searched
-          : (trackerInfo) => searched(trackerInfo) && filtered(trackerInfo),
+      _filters.shows,
       repeatKeyOf: _filters.mergesRepeats ? trackerRepeatKeyOf : null,
     );
   }
@@ -347,9 +366,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   void _searchShown() {
     switch (_segment) {
       case RequestsSegment.connections:
-        if (_rowsQuery != _query) {
-          _showWhere();
-        }
+        _filters.search(_query);
       case RequestsSegment.dns:
         _dnsFeed.search(_query);
       case RequestsSegment.http:
@@ -494,11 +511,82 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   TrackerInfo? _infoOf(String id) =>
       ref.read(requestsProvider)[id] ?? _rows.heldInfoOf(id);
 
+  PopupMenuItem? _pinApp(TrackerInfo item) {
+    final app = item.metadata.process;
+    if (!mounted || app.trim().isEmpty || app.length > 256) return null;
+    final id = ref.read(nodeProfileIdProvider);
+    if (id == null) return null;
+    final log = ref.read(requestsProvider);
+    if (log[item.id]?.metadata.process != app) return null;
+    final lineage = log.lineage;
+    final pinned = ref.read(appSettingProvider).shelfFor(id).apps.contains(app);
+    return PopupMenuItem(
+      label: pinned
+          ? appLocalizations.unpinRequestApp
+          : appLocalizations.pinRequestApp,
+      glyph: AppGlyphs.pin,
+      checked: pinned,
+      onPressed: () {
+        if (!mounted || id != ref.read(nodeProfileIdProvider)) return;
+        final current = ref.read(requestsProvider);
+        if (!identical(current.lineage, lineage) ||
+            current[item.id]?.metadata.process != app) {
+          return;
+        }
+        final shelf = ref.read(appSettingProvider).shelfFor(id);
+        if (shelf.apps.contains(app) != pinned) return;
+        if (!pinned && shelf.apps.length >= requestShelfLimit) {
+          context.showNotifier(appLocalizations.requestLimit);
+          return;
+        }
+        final apps = pinned
+            ? ([...shelf.apps]..remove(app))
+            : [app, ...shelf.apps];
+        ref
+            .read(appSettingProvider.notifier)
+            .update((s) => s.saveShelf(id, shelf.copyWith(apps: apps)));
+      },
+    );
+  }
+
+  Future<void> _openShelf() async {
+    final id = ref.read(nodeProfileIdProvider);
+    final lineage = ref.read(requestsProvider).lineage;
+    final preset = await showNestedSheet<RequestPreset>(
+      context,
+      builder: (_) => RequestShelfView(
+        profileId: id,
+        lineage: lineage,
+        current: _filters.isFiltering ? _filters.preset('') : null,
+      ),
+    );
+    if (preset == null ||
+        !mounted ||
+        !context.isCurrentPage ||
+        _segment != RequestsSegment.connections ||
+        ref.read(nodeProfileIdProvider) != id ||
+        !identical(ref.read(requestsProvider).lineage, lineage)) {
+      return;
+    }
+    if (!_filters.applyPreset(preset)) {
+      context.showNotifier(appLocalizations.operationFailed);
+      return;
+    }
+    setState(() {
+      _presetOwner = id;
+      _query = _filters.query;
+      _presetQuery = _query.isEmpty ? null : _query;
+      _presetRevision++;
+    });
+  }
+
   void _onlyApp(TrackerInfo trackerInfo) {
+    if (_filters.inverted) _filters.invert();
     _filters.only(RecordFacetKind.app, trackerInfo.metadata.process);
   }
 
   void _hideHost(TrackerInfo trackerInfo) {
+    if (_filters.inverted) _filters.invert();
     final host = trackerInfo.metadata.host;
     _filters.addCondition(
       ConnectionCondition(
@@ -688,7 +776,11 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     final header = _buildHeader(showsHttp: showsHttp);
     return Scaffold(
       title: PageLabel.requests.label,
-      searchState: AppBarSearchState(onSearch: _search),
+      searchState: AppBarSearchState(
+        onSearch: _search,
+        query: _presetQuery,
+        queryRevision: _presetRevision,
+      ),
       header: split ? null : header,
       menuItems: _buildMenuItems(
         hasActive: hasActive,
@@ -774,6 +866,20 @@ class _RequestsViewState extends ConsumerState<RequestsView>
           switch (_segment) {
             RequestsSegment.connections => ConditionFilterRow(
               controller: _filters,
+              actions: () => [
+                if (_filters.narrowsPastStatus)
+                  IconButtonData(
+                    glyph: AppGlyphs.swap,
+                    tooltip: context.appLocalizations.invertRequests,
+                    onPressed: _filters.invert,
+                    isSelected: _filters.inverted,
+                  ),
+                IconButtonData(
+                  glyph: AppGlyphs.star,
+                  tooltip: context.appLocalizations.requestShelf,
+                  onPressed: _openShelf,
+                ),
+              ],
             ),
             RequestsSegment.http => ConditionFilterRow(
               controller: _httpFilters,

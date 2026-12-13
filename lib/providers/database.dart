@@ -10,6 +10,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/config.dart' show appSettingProvider;
+import 'package:fl_clash/providers/state.dart' show sessionRulesProvider;
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -68,6 +70,7 @@ class DatabaseWriteQueue {
 
 final databaseWriteQueue = DatabaseWriteQueue();
 var _databaseWritesSuspended = false;
+bool get databaseWritesSuspended => _databaseWritesSuspended;
 
 Future<void> suspendDatabaseWrites() async {
   _databaseWritesSuspended = true;
@@ -123,7 +126,13 @@ Future<void> queueDatabaseWrite(
   return operation;
 }
 
-Future<T> runExclusiveDatabaseOperation<T>(Future<T> Function() action) async {
+Future<T> runExclusiveDatabaseOperation<T>(
+  Future<T> Function() action, {
+  bool restoring = false,
+}) async {
+  if (_databaseWritesSuspended && !restoring) {
+    throw appLocalizations.restoreRestartRequired;
+  }
   final completer = Completer<T>();
   databaseWriteQueue.add(() async {
     try {
@@ -379,13 +388,21 @@ class Profiles extends _$Profiles {
     state = List<Profile>.from(profiles);
   }
 
-  Future<void> del(int id, {bool reportOnWait = true}) {
-    final newProfiles = state.where((element) => element.id != id).toList();
-    state = newProfiles;
-    return _queueWrite(
+  Future<void> del(int id, {bool reportOnWait = true}) async {
+    state = state.where((element) => element.id != id).toList();
+    await _queueWrite(
       () => database.profiles.remove((t) => t.id.equals(id)),
       reportOnWait: reportOnWait,
     );
+    if (ref.mounted) forgetProfileSettings(id);
+  }
+
+  @protected
+  void forgetProfileSettings(int id) {
+    ref.read(appSettingProvider.notifier).update((s) => s.forgetNodes(id));
+    if (ref.read(sessionRulesProvider.exists)) {
+      ref.read(sessionRulesProvider.notifier).update((s) => {...s}..remove(id));
+    }
   }
 
   Future<void> setCustomProxies(

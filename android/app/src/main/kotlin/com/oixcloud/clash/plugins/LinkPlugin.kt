@@ -8,12 +8,22 @@ package com.oixcloud.clash.plugins
 import android.content.Intent
 import android.os.Bundle
 import com.oixcloud.clash.common.Components
+import com.oixcloud.clash.common.quickPanelAction
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
+
+internal fun launchLink(intent: Intent?): String? {
+    if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    return when (intent.action) {
+        quickPanelAction -> if (intent.data == null) "flclash://quick-actions" else null
+        Intent.ACTION_VIEW -> intent.dataString?.takeUnless { intent.data?.host == "quick-actions" }
+        else -> null
+    }
+}
 
 class LinkPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     PluginRegistry.NewIntentListener, ActivityPluginBinding.OnSaveInstanceStateListener {
@@ -90,12 +100,7 @@ class LinkPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware
 
     // Recents relaunches an activity with the intent that first opened it.
     private fun receive(intent: Intent?): Boolean {
-        if (intent?.action != Intent.ACTION_VIEW ||
-            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        ) {
-            return false
-        }
-        val link = intent.dataString ?: return false
+        val link = launchLink(intent) ?: return false
         deliver(link)
         return true
     }

@@ -17,6 +17,22 @@ import '../helpers/wifi_ssid_host.dart';
 import 'package:flutter/services.dart';
 
 void main() {
+  test('VPN alone does not imply a mobile transport', () {
+    expect(networkTransportOf({ConnectivityResult.vpn}), '');
+    expect(
+      networkTransportOf({ConnectivityResult.vpn, ConnectivityResult.mobile}),
+      'mobile',
+    );
+    expect(
+      networkTransportOf({
+        ConnectivityResult.ethernet,
+        ConnectivityResult.wifi,
+      }),
+      'wifi',
+    );
+    expect(networkTransportOf({ConnectivityResult.other}), 'other');
+    expect(networkTransportOf({ConnectivityResult.none}), 'none');
+  });
   testWidgets(
     'resume publishes missed network changes without duplicate recovery',
     (tester) async {
@@ -97,6 +113,7 @@ void main() {
       [ConnectivityResult.ethernet],
     ]);
     expect(container.read(networkAvailabilityProvider).asData?.value, isTrue);
+    expect(container.read(networkTransportProvider), 'ethernet');
     await tester.pumpWidget(const SizedBox());
   });
 

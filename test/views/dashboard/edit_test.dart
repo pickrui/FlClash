@@ -234,7 +234,12 @@ void main() {
     ]);
     await pumpEditor(tester, size: const Size(412, 700));
     final position = positionOf(tester);
-    position.jumpTo(position.maxScrollExtent - 150);
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pump();
+    await Scrollable.ensureVisible(
+      tester.element(find.byTooltip('Add Network speed')),
+      alignment: 0.90,
+    );
     await tester.pump();
     final before = position.pixels;
     final speed = find.byType(NetworkSpeedCard);

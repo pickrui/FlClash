@@ -60,6 +60,8 @@ void main() {
       'clash://auth/google',
       'clashmeta://auth/google',
       'flclash://auth/other',
+      'flclash://quick-actions',
+      'flclash://quick-actions?profile=custom',
     ]) {
       expect(_opens(manifest, Uri.parse(link)), isFalse, reason: link);
     }

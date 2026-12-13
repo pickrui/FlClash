@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_panel">빠른 작업</string>
+    <string name="quick_running">실행 중</string>
+    <string name="quick_paused">일시 중지됨</string>
+    <string name="quick_stopped">중지됨</string>
+</resources>

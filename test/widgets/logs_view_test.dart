@@ -21,6 +21,102 @@ import 'package:material_ui/material_ui.dart' hide Chip, TextField;
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets(
+    'folding respects search and cause details keep distinct originals newest first',
+    (tester) async {
+      final c = ProviderContainer(
+        overrides: [
+          viewSizeProvider.overrideWithBuild((_, _) => const Size(375, 680)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await tester.binding.setSurfaceSize(const Size(375, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const logs = [
+        Log(
+          dateTime: '09:00:01',
+          payload: 'alpha i/o timeout',
+          logLevel: LogLevel.warning,
+        ),
+        Log(dateTime: '09:00:02', payload: 'other record'),
+        Log(
+          dateTime: '09:00:03',
+          payload: 'beta timed out',
+          logLevel: LogLevel.warning,
+        ),
+        Log(
+          dateTime: '09:00:04',
+          payload: 'alpha i/o timeout',
+          logLevel: LogLevel.warning,
+        ),
+      ];
+      c.read(logsProvider.notifier).value = FixedList<Log>(4, list: logs);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: const TestApp(locale: Locale('en'), child: LogsView()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> pick(String label) async {
+        await tester.tap(find.byTooltip(appLocalizations.more));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byType(LogItem), findsNWidgets(4));
+      await pick(appLocalizations.logFold);
+      expect(find.byType(LogItem), findsNWidgets(3));
+      expect(find.text('×2'), findsOneWidget);
+      await pick(appLocalizations.logCauses);
+      expect(find.byType(LogItem), findsNWidgets(2));
+      final label = '${ConnectionFailureKind.timeout.label} ×3';
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      final items = tester
+          .widgetList<LogItem>(find.byType(LogItem))
+          .where((e) => !e.filterable);
+      expect(items.map((e) => e.log), [logs.last, logs[2], logs.first]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'alpha');
+      await tester.pumpAndSettle();
+      expect(find.byType(LogItem), findsOneWidget);
+      expect(
+        find.text('${ConnectionFailureKind.timeout.label} ×2'),
+        findsOneWidget,
+      );
+      expect(c.read(logsProvider).list, logs);
+      final feed = c.read(logsProvider.notifier);
+      Future<void> append(String at, String payload) async {
+        feed.addLog(
+          Log(logLevel: LogLevel.warning, dateTime: at, payload: payload),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+      }
+
+      await append('09:00:05', 'alpha reset');
+      expect(find.byType(LogItem), findsNWidgets(2));
+      expect(
+        find.text('${ConnectionFailureKind.timeout.label} ×2'),
+        findsNothing,
+      );
+      await append('09:00:06', 'alpha timed out');
+      expect(
+        find.text('${ConnectionFailureKind.timeout.label} ×2'),
+        findsOneWidget,
+      );
+      expect(find.text('09:00:01'), findsNothing);
+      expect(find.text('09:00:06'), findsOneWidget);
+      expect(c.read(logsProvider).length, 4);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a finished export does not reopen UI after leaving logs', (
     tester,
   ) async {

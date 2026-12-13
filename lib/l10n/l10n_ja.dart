@@ -1585,7 +1585,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoreFromFileDesc => 'ファイルを介してデータを復元する';
 
   @override
-  String get restoreOnlyConfig => '設定ファイルのみを復元する';
+  String get restoreOnlyConfig => 'アプリ設定を除く全データを復元';
 
   @override
   String get restoreAllData => 'すべてのデータを復元する';
@@ -2433,7 +2433,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get routingDraftHint => '下書きを保存して他の項目を修正できます。設定全体の検証後に適用されます';
 
   @override
-  String get groupFilterHint => '自動追加とプロバイダーのノードを絞り込みます。手動選択したメンバーは保持されます';
+  String get groupFilterHint =>
+      '自動追加とプロバイダーのノードを絞り込みます。名前と種類による除外は手動メンバーにも適用されます';
 
   @override
   String get groupTypeSelect => '手動選択';
@@ -2913,7 +2914,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get diagCoreStopped => 'コアのトラフィック転送が停止しています';
 
   @override
-  String get diagSuspended => '現在の Wi-Fi 除外設定により転送が一時停止しています';
+  String get diagSuspended => 'タイマーまたはネットワークルールにより転送が一時停止しています';
 
   @override
   String get diagCoreHint =>
@@ -4718,8 +4719,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get groupCountUnit => '個';
 
   @override
-  String groupTimeoutCount(Object count) {
-    return '$count 件タイムアウト';
+  String groupFailureCount(Object count) {
+    return '$count 件失敗';
   }
 
   @override
@@ -6147,4 +6148,596 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します';
+
+  @override
+  String get probeTransportError => '転送失敗';
+
+  @override
+  String get probeVpnNotReady => 'VPN 未準備';
+
+  @override
+  String get probeVpnProtect => 'VPN ソケット保護に失敗';
+
+  @override
+  String get probeQueueTimeout => '待機時間超過';
+
+  @override
+  String get probeUnexpectedStatus => '予期しない HTTP ステータス';
+
+  @override
+  String get probeMissingNode => 'ノードがありません';
+
+  @override
+  String get probeConnectivity => '手動テスト · 接続のみ';
+
+  @override
+  String get probeHealth => '自動ヘルスチェック';
+
+  @override
+  String get probeHistory => 'テスト履歴';
+
+  @override
+  String get probeRecent => '直近 10 回の測定';
+
+  @override
+  String get probeSuccess => '成功';
+
+  @override
+  String get probeMedian => '中央値';
+
+  @override
+  String get probeSpread => '最大 − 最小';
+
+  @override
+  String get prependProfileRule => 'この構成の追加ルールの先頭に挿入';
+
+  @override
+  String get prependCustomRule => 'この構成のカスタムルールの先頭に挿入';
+
+  @override
+  String get scriptOutputRules => 'スクリプトの出力';
+
+  @override
+  String get filterPartial => '読み込み済みのメンバーのみ表示しています';
+
+  @override
+  String get filterLimit => 'フィルターが長すぎます';
+
+  @override
+  String get filterEmpty => '一致なし · 保存前にフォールバックを確認してください';
+
+  @override
+  String get favorites => 'お気に入り';
+
+  @override
+  String get recentNodes => '最近選択した項目';
+
+  @override
+  String get sortStability => '安定性（3 回以上）';
+
+  @override
+  String get failedRequestsLabel => '失敗した接続';
+
+  @override
+  String get diagRouting => 'ルーティング設定';
+
+  @override
+  String get diagTakeover => '通信の取り込み';
+
+  @override
+  String get diagSamplesPassed => '検査したサンプルは正常です';
+
+  @override
+  String get diagCheckFirst => '最初に確認';
+
+  @override
+  String get diagChanged => '接続または設定が変更されました。再チェックしてください';
+
+  @override
+  String get ruleTest => 'ルールテスト';
+
+  @override
+  String get ruleTestRun => '照合する';
+
+  @override
+  String get ruleTestScope =>
+      '読み込み済みルールのみを確認します。DNS・接続・グループ選択は行わず、実際の経路とは異なる場合があります';
+
+  @override
+  String get ruleSourcePort => '送信元ポート';
+
+  @override
+  String get ruleCandidate => '候補ルール';
+
+  @override
+  String get ruleTestIncomplete => '未判定の先行ルール';
+
+  @override
+  String get ruleTestContext => '実行時情報が必要';
+
+  @override
+  String get ruleNoMatch => '一致を確認できません';
+
+  @override
+  String get temporaryRules => '一時ルール';
+
+  @override
+  String get temporarySession => '切断まで';
+
+  @override
+  String get temporaryManual => '削除するまで';
+
+  @override
+  String get temporaryPromote => '永続化';
+
+  @override
+  String get temporaryHint => 'ルールモードの新規接続のみ。組み込みブロックの後、新しい順に適用します。購読元は変更しません';
+
+  @override
+  String get temporaryExpired => '期限切れ';
+
+  @override
+  String get temporaryPendingRemoval => '解除が未反映です';
+
+  @override
+  String get profileHistory => '設定履歴';
+
+  @override
+  String get historyEmpty => '以前のバージョンはありません';
+
+  @override
+  String get historyHint => '保存日時順 · ローカルで最大5件、各8 MiBまで';
+
+  @override
+  String get historyCompare => '変更内容';
+
+  @override
+  String get deltaLegend => '+ 追加 · − 削除 · Δ 変更 · # 先頭の変更箇所';
+
+  @override
+  String get deltaOrder => '順序変更';
+
+  @override
+  String get restoreRevision => 'この版に戻す';
+
+  @override
+  String get restoreRevisionHint =>
+      '検証後に元設定を差し替え、個人設定は維持します。次回の購読更新で上書きされる場合があります';
+
+  @override
+  String get historyDiffUnavailable => 'ファイルを比較できません。復元前に選択したバージョンを検証します';
+
+  @override
+  String get usageRuleType => 'ルールの種類';
+
+  @override
+  String get usageHourly => '時間別（最大7日間）';
+
+  @override
+  String get usageHistory => '通信量の履歴';
+
+  @override
+  String get usageSinceReset => '前回のリセット以降';
+
+  @override
+  String get usagePrevious => 'リセット前';
+
+  @override
+  String get usageCellular => 'モバイル通信';
+
+  @override
+  String get usageEthernet => 'イーサネット';
+
+  @override
+  String get usageRetain => '通信量の合計を保存';
+
+  @override
+  String get usageHistoryHint =>
+      '有効にすると、この端末に送受信量の合計のみを時間別で 7 日間、日別で 90 日間、月別で 12 か月間保存します。日別・月別は UTC 基準です。ドメイン名やアプリ名は保存しません。';
+
+  @override
+  String get usageScope =>
+      '直接接続とプロキシの合計です。ネットワークは接続環境を表し、送信インターフェイスではありません。詳細は最近の接続のみです';
+
+  @override
+  String get usageDisableHint => '記録を停止し、保存した通信量の合計をすべて削除しますか？';
+
+  @override
+  String get usageClearHint => '保存した通信量の合計をすべて削除しますか？現在のカウンターには影響しません。';
+
+  @override
+  String get usageStorageFailed => '端末の履歴が利用できないか、不完全です';
+
+  @override
+  String get dnsLookup => 'DNS 診断';
+
+  @override
+  String get dnsLookupRun => 'DNS を照会';
+
+  @override
+  String get dnsLookupCustom => 'DNS サーバーの IP';
+
+  @override
+  String get dnsLookupScope =>
+      'コアで A と AAAA を照会します。hosts と fake-IP は対象外です。DNS（ポート53）を入力するかシステム DNS をオンにすると、そのサーバーにもドメインを送ります';
+
+  @override
+  String get dnsLookupInvalid => 'ドメインと任意の DNS サーバー IP を確認してください';
+
+  @override
+  String get dnsLookupBusy => '別の照会が実行中です';
+
+  @override
+  String get dnsLookupSame => '応答コードとアドレスが一致';
+
+  @override
+  String get dnsLookupDifferent => '応答コードまたはアドレスが異なります';
+
+  @override
+  String get dnsLookupPartial => '一部の応答のみ。比較対象外';
+
+  @override
+  String get dnsCacheOrigin => 'キャッシュ元';
+
+  @override
+  String get networkScenes => 'ネットワークシーン';
+
+  @override
+  String get sceneHint =>
+      '新規接続ではグループごとに最初の一致を適用します。手動選択はネットワーク変更まで優先されます。プロキシ一時停止が最優先です';
+
+  @override
+  String get scenePause => 'シーンを一時停止';
+
+  @override
+  String get sceneManual => '手動選択を優先';
+
+  @override
+  String get sceneResume => 'シーンを再開';
+
+  @override
+  String get sceneSpecific => '指定の Wi-Fi（SSID）';
+
+  @override
+  String get sceneNoSsid => 'Wi-Fi 名を取得できません。位置情報の権限を確認してください';
+
+  @override
+  String get sceneLimit => 'プロファイルごとに最大 64 シーン';
+
+  @override
+  String get sceneSsidLimit => 'Wi-Fi 名を入力してください（UTF-8 で 1～32 バイト）';
+
+  @override
+  String get sceneActive => 'グループに適用済み';
+
+  @override
+  String get sceneMiss => 'ネットワークが一致しません';
+
+  @override
+  String get sceneExcluded => 'このネットワークではプロキシを停止中';
+
+  @override
+  String get sceneShadowed => '上位のシーンが一致';
+
+  @override
+  String get moveUp => '上へ';
+
+  @override
+  String get moveDown => '下へ';
+
+  @override
+  String get routingModules => 'ルーティングモジュール';
+
+  @override
+  String get routingModuleHint =>
+      'この端末の現在のプロファイル専用です。一時ルールの後に静的ルールのみを順に適用します。スクリプトや他のセクションは無視します';
+
+  @override
+  String get routingModuleUrl => '認証情報、クエリ、リダイレクトのない公開 HTTPS ファイル';
+
+  @override
+  String get routingModuleConditional => '条件やパラメータ付きのモジュールは非対応です';
+
+  @override
+  String get routingModuleExit => '各ポリシーに出口を指定します。1 つでも不足するとモジュール全体が無視されます';
+
+  @override
+  String get routingModuleSkipped => 'スキップした行番号';
+
+  @override
+  String get avoidNode => '一時的に回避';
+
+  @override
+  String get stopAvoiding => '回避を解除';
+
+  @override
+  String get avoidNodeHint =>
+      'このグループの新規接続には他の利用可能なノードを優先します。停止、プロファイル切り替え、再選択で解除します';
+
+  @override
+  String get ruleConflicts => 'ルールの競合';
+
+  @override
+  String get ruleConflictHint =>
+      '有効なスクリプトを実行し、保存済み構成を確認します。変更の適用やルールセットの展開は行いません。グループ、一時ルール、IP 解決により実際の結果は異なります。';
+
+  @override
+  String get conflictNone => '確認範囲内に競合はありません';
+
+  @override
+  String get conflictPartial => 'ルールまたは結果の一部のみ表示';
+
+  @override
+  String get conflictDuplicate => '前のルールと重複';
+
+  @override
+  String get conflictCovered => '前のルールに包含';
+
+  @override
+  String get conflictPossible => '前のルールに包含される可能性あり';
+
+  @override
+  String get configFlow => '上書きの流れ';
+
+  @override
+  String get configFlowHint =>
+      '読み込んだ構成、有効なスクリプトの出力、アプリ設定と個人設定を適用した結果を比較します。使用中の構成は変更しません。';
+
+  @override
+  String get flowRuleOrder => 'プレビューのルール順';
+
+  @override
+  String get flowPaths => '変更箇所 · * は任意のキー · 位置は 1 から';
+
+  @override
+  String get flowMore => '最初の 40 件を表示';
+
+  @override
+  String get flowUnavailable => '構成が大きすぎるか複雑なため比較できません。全体はプレビューできます。';
+
+  @override
+  String get choiceExplain => 'グループ選択の詳細';
+
+  @override
+  String get choiceHistory => '最近の切り替え';
+
+  @override
+  String get choiceObserved => '変更を確認';
+
+  @override
+  String get choiceAuto => '直近の自動選択';
+
+  @override
+  String get choiceNotApplied => '優先設定を未使用';
+
+  @override
+  String get choiceUnavailable => 'ヘルスチェック失敗';
+
+  @override
+  String get choiceConnections => 'TCP 接続結果';
+
+  @override
+  String get choiceSuggestion => '比較候補';
+
+  @override
+  String get choiceHint =>
+      '各メンバーの過去15分、最大20件の最終 TCP 接続試行（必要な初回書き込みを含む）です。接続先も影響します。双方5件以上で差が明確な場合のみ提案し、自動では切り替えません。';
+
+  @override
+  String get choiceMinimum => '選択時の最小遅延';
+
+  @override
+  String get choiceRetained => '許容範囲内のため以前のノードを維持';
+
+  @override
+  String get restoreInvalidated => 'バックアップまたはローカルデータが変更されました。再度確認してください。';
+
+  @override
+  String get restoreRestartRequired => '復元を完了するためにアプリを再起動してから、他の変更を行ってください。';
+
+  @override
+  String get restoreSelected => '復元する項目を選択';
+
+  @override
+  String get restoreReview => '変更内容の確認';
+
+  @override
+  String get restoreCollision => '同じ名前';
+
+  @override
+  String get restoreGlobalRules => 'グローバルルール';
+
+  @override
+  String get restorePickHint =>
+      'プロファイルには個別のルールが含まれます。共通ルール、ノード、リソースは別に選択します。同じ ID は更新される場合があります。未選択の項目は保持されます。';
+
+  @override
+  String get restoreScriptHint => 'スクリプトの関連付けは復元されません。使用する前に手動で関連付けてください。';
+
+  @override
+  String get restoreHistoryHint =>
+      'プロファイルを置換・削除すると、履歴、モジュール、シーン、一時ルール、保存フィルタ、固定アプリ、お気に入りと最近のノードも消去します。';
+
+  @override
+  String get restoreNoChanges => '復元する項目はありません';
+
+  @override
+  String get requestShelf => '保存したフィルタ';
+
+  @override
+  String get saveRequestFilter => 'このフィルタを保存';
+
+  @override
+  String get invertRequests => '一致する項目を反転';
+
+  @override
+  String get invertRequestsHint => '選択した状態内で、検索と条件の組み合わせを反転します。';
+
+  @override
+  String get followedApps => '固定したアプリ';
+
+  @override
+  String get pinRequestApp => 'このアプリを固定';
+
+  @override
+  String get unpinRequestApp => 'アプリの固定を解除';
+
+  @override
+  String get requestChooseProfile => 'プロファイルを適用して保存済みのフィルタを使用します。';
+
+  @override
+  String get requestLimit => '上限に達しました。先に項目を削除してください。';
+
+  @override
+  String get requestShelfHint => 'フィルタと固定アプリはこのプロファイル用に端末内にのみ保存します。';
+
+  @override
+  String get recentFailures => '最近の失敗';
+
+  @override
+  String get recentFailuresHint => '保持中の接続を対象と原因別に集計し、最後の失敗が新しい順に表示します';
+
+  @override
+  String get quickPause => 'プロキシを一時停止';
+
+  @override
+  String get quickResume => '一時停止タイマーを解除';
+
+  @override
+  String get quickResuming => '再開待ち';
+
+  @override
+  String get quickPauseHint =>
+      '停止中はアプリが直接通信する場合があります。タイマー終了後もネットワークルールが優先され、手動で停止するとタイマーが解除されます';
+
+  @override
+  String get quickExit => '最後に確認した出口';
+
+  @override
+  String get quickTestGroup => 'グループの遅延を測定';
+
+  @override
+  String get quickChooseNode => 'ノードを選択';
+
+  @override
+  String get tailscaleLastConnection => 'このセッションの前回の TCP 接続';
+
+  @override
+  String get tailscaleLastHandshake => '前回のハンドシェイク';
+
+  @override
+  String get tailscalePeerRelay => 'ピアリレー';
+
+  @override
+  String get tailscaleRelayRegion => '優先 DERP リージョン';
+
+  @override
+  String get tailscalePrimaryRoutes => 'このデバイスが担当するサブネット経路';
+
+  @override
+  String get tailscaleSubnetsAccepted =>
+      'サブネット経路を受け入れています。自動ルーティングはローカルと重複する範囲を除きます';
+
+  @override
+  String get tailscaleProbe => 'デバイスの遅延を測定';
+
+  @override
+  String get tailscaleProbeHelp => 'デバイスとネットワークを確認してください。応答がなくてもオフラインとは限りません';
+
+  @override
+  String get tailscalePeerChanged => 'デバイスを確認できません。一覧に戻ってください';
+
+  @override
+  String get tailscaleReportedPath => '前回報告された経路';
+
+  @override
+  String get appTrafficRanking => 'アプリ別通信量ランキング';
+
+  @override
+  String get lastRunTraffic => 'リセット前の通信量';
+
+  @override
+  String get nodeQuality => 'ノードの品質';
+
+  @override
+  String get dashboardSummaries => '概要カード';
+
+  @override
+  String get logFold => '同じ警告とエラーをまとめる';
+
+  @override
+  String get logCauses => '警告とエラーを原因別にまとめる';
+
+  @override
+  String get manageSettingFavorites => 'よく使う設定を管理';
+
+  @override
+  String get addSettingFavorite => 'お気に入りに追加';
+
+  @override
+  String get removeSettingFavorite => 'お気に入りから削除';
+
+  @override
+  String get navigationKeywords => 'ナビゲーションバー タブ';
+
+  @override
+  String get historyCurrent => '現在のファイル';
+
+  @override
+  String get historyCompareTo => '比較先';
+
+  @override
+  String get historyUpdated => 'プロファイルを更新しました · 変更を表示';
+
+  @override
+  String get historyRefresh => '購読更新前';
+
+  @override
+  String get historyEdit => 'ファイル編集前';
+
+  @override
+  String get historyRestore => '復元前';
+
+  @override
+  String get historyPairUnavailable => 'これらのファイルを比較できません';
+
+  @override
+  String get historyMembers => 'グループメンバーの変更';
+
+  @override
+  String get historyMembersHint =>
+      '比較先の番号順で同名グループの明示的なメンバーのみを集計します。動的ソースとスクリプトは除外します';
+
+  @override
+  String get memberDeltaTitle => '前回読み込みからのメンバー変更';
+
+  @override
+  String get ruleImpact => 'ルールの影響を確認';
+
+  @override
+  String get impactBefore => '変更前';
+
+  @override
+  String get impactAfter => '変更後';
+
+  @override
+  String get impactHint =>
+      '表示中のプロファイルの順序で、このルールに関わる競合のみを確認します。ルールセットの展開、保存、適用は行いません';
+
+  @override
+  String get impactInactive => 'このルールは選択したプロファイルのルール一覧に含まれていません';
+
+  @override
+  String get usagePeriod => '集計単位';
+
+  @override
+  String get usageDaily => '日別（90 日、UTC）';
+
+  @override
+  String get usageMonthly => '月別（12 か月、UTC）';
+
+  @override
+  String groupInUseBy(Object name, Object feature) {
+    return '$feature で「$name」が使われています';
+  }
 }

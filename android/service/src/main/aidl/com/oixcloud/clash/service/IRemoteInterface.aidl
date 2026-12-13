@@ -19,4 +19,5 @@ interface IRemoteInterface {
     void invokeMethodChunk(in String requestId, in byte[] data, boolean isLast, in ICallbackInterface callback);
     String getRunState();
     void updateMitm(boolean enabled);
+    void setTimedPause(in String runId, int minutes, in IResultInterface result);
 }

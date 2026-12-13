@@ -1049,6 +1049,58 @@ abstract class _$Init extends $Notifier<bool> {
   }
 }
 
+@ProviderFor(NetworkTransport)
+final networkTransportProvider = NetworkTransportProvider._();
+
+final class NetworkTransportProvider
+    extends $NotifierProvider<NetworkTransport, String> {
+  NetworkTransportProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'networkTransportProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$networkTransportHash();
+
+  @$internal
+  @override
+  NetworkTransport create() => NetworkTransport();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String>(value),
+    );
+  }
+}
+
+String _$networkTransportHash() => r'715b07c8732b34bc0063f08b5447e0421b03edf8';
+
+abstract class _$NetworkTransport extends $Notifier<String> {
+  String build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<String, String>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<String, String>,
+              String,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(NetworkAvailability)
 final networkAvailabilityProvider = NetworkAvailabilityProvider._();
 
@@ -1574,7 +1626,7 @@ final class DelayDataSourceProvider
   }
 }
 
-String _$delayDataSourceHash() => r'08882c81a5ea43fce3413eb2f5ca9eb88e5dfc98';
+String _$delayDataSourceHash() => r'f7119b7faa612f9efb1cd82437e0bbb721b994f6';
 
 abstract class _$DelayDataSource extends $Notifier<DelayMap> {
   DelayMap build();
@@ -2104,7 +2156,7 @@ final class NetworkDetectionProvider
   }
 }
 
-String _$networkDetectionHash() => r'e2cc3f192e87f9ec555a5001723053f5d03bc998';
+String _$networkDetectionHash() => r'c641ed2fd6346b9d8836a5a228531f0811cb789b';
 
 abstract class _$NetworkDetection extends $Notifier<NetworkDetectionState> {
   NetworkDetectionState build();

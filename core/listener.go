@@ -7,6 +7,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/rules"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
@@ -55,25 +57,86 @@ func updateListeners() error {
 // networkExcluded is guarded by runLock and never changes user run intent.
 var networkExcluded bool
 
-func handleSetNetworkExcluded(excluded bool) bool {
+func setExclusionLocked(excluded bool) {
+	networkExcluded = excluded
+	selectionLock.Lock()
+	scenes.observeOverrides()
+	changed := scenes.apply()
+	selectionLock.Unlock()
+	if changed {
+		notifySceneChange()
+	}
+}
+
+func handleSetNetworkExcluded(excluded, requireMixed bool) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
-	networkExcluded = excluded
+	setExclusionLocked(excluded)
 	if excluded {
 		listener.StopListener()
-	} else {
-		updateListeners()
+	} else if err := updateListeners(); requireMixed && isRunning && currentConfig != nil &&
+		currentConfig.General.MixedPort > 0 && (err != nil || listener.GetPorts().MixedPort != currentConfig.General.MixedPort) {
+		setExclusionLocked(true)
+		listener.StopListener()
 	}
 	resetDNSConnections()
 	prewarmManagedDNS()
-	return true
+	notifyListenerLocked("")
+	return networkExcluded == excluded
+}
+
+type listenerState struct {
+	Available bool   `json:"available"`
+	Ended     string `json:"ended"`
+}
+
+// runLock serializes producers. Fold availability updates, not session endings,
+// in a dedicated slot so a provider burst or a slow UI cannot block the listener.
+func notifyListenerLocked(ended string) {
+	if !hasEventListener() {
+		return
+	}
+	var pending []listenerState
+	select {
+	case pending = <-listenerUpdates:
+		if n := len(pending); pending[n-1].Ended == "" {
+			pending = pending[:n-1]
+		} else if n == messageQueueSize {
+			pending = pending[1:]
+		}
+	default:
+	}
+	listenerUpdates <- append(pending, listenerState{Available: isRunning && !networkExcluded, Ended: ended})
+}
+
+func endListenerSessionLocked() {
+	isRunning = false
+	choices.reset(false)
+	ended := rules.TemporarySession()
+	rules.EndTemporarySession()
+	clearAvoidance()
+	notifyListenerLocked(ended)
 }
 
 func handleStartListener() bool {
 	return startListener() == nil
 }
 
+func startTunListener(options string) bool {
+	var settings struct {
+		Port int `json:"system-proxy-port"`
+	}
+	if json.Unmarshal([]byte(options), &settings) != nil || settings.Port < 0 || settings.Port > 65535 {
+		return false
+	}
+	return startListenerForPort(settings.Port) == nil
+}
+
 func startListener() *MethodError {
+	return startListenerForPort(0)
+}
+
+func startListenerForPort(requiredPort int) *MethodError {
 	runLock.Lock()
 	defer runLock.Unlock()
 
@@ -83,17 +146,28 @@ func startListener() *MethodError {
 		failure.Message = "Core is shutting down"
 	case !isInit.Load():
 		failure.Message = "Core is not initialized"
-	case !features.Android && currentConfig == nil:
+	case (!features.Android || requiredPort > 0) && currentConfig == nil:
 		failure.Message = "no configuration has been applied"
 	default:
+		if !isRunning {
+			choices.reset(true)
+		}
 		isRunning = true
 		bindErr := updateListeners()
 		resetDNSConnections()
-		if mixedPortBoundLocked() {
+		bound := mixedPortBoundLocked()
+		if requiredPort > 0 {
+			bound = !networkExcluded && bindErr == nil && listener.GetPorts().MixedPort == requiredPort
+		}
+		if bound {
 			probeRouteRevision.Add(1)
+			notifyListenerLocked("")
 			return nil
 		}
-		failure.Message = fmt.Sprintf("mixed port %d is not listening", currentConfig.General.MixedPort)
+		if requiredPort == 0 {
+			requiredPort = currentConfig.General.MixedPort
+		}
+		failure.Message = fmt.Sprintf("mixed port %d is not listening", requiredPort)
 		if bindErr != nil {
 			failure.Message += ": " + bindErr.Error()
 			const wsaAddrInUse = syscall.Errno(10048)
@@ -102,7 +176,7 @@ func startListener() *MethodError {
 			}
 		}
 	}
-	isRunning = false
+	endListenerSessionLocked()
 	listener.StopListener()
 	failure.Message = "Core listener could not start: " + failure.Message
 	log.Warnln("%s", failure.Message)
@@ -117,10 +191,19 @@ func mixedPortBoundLocked() bool {
 	return mixedPort <= 0 || listener.GetPorts().MixedPort == mixedPort
 }
 
+func temporarySessionID() string {
+	runLock.Lock()
+	defer runLock.Unlock()
+	if !isRunning || networkExcluded || exiting.Load() {
+		return ""
+	}
+	return rules.TemporarySession()
+}
+
 func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
-	isRunning = false
+	endListenerSessionLocked()
 	listener.StopListener()
 	resetDNSConnections()
 	return true

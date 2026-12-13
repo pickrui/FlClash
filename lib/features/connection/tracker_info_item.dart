@@ -60,6 +60,7 @@ List<PopupMenuItem> trackerInfoMenuItems(
         section: const PopupMenuSection(),
         onPressed: () => onlyApp(trackerInfo),
       ),
+    ?menuActions?.pinApp?.call(trackerInfo),
     if (hideHost != null && trackerInfo.title.isNotEmpty)
       PopupMenuItem(
         glyph: AppGlyphs.eyeOff,

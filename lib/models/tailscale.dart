@@ -112,6 +112,12 @@ enum TailscaleState {
 @freezed
 abstract class TailscaleDevice with _$TailscaleDevice {
   const factory TailscaleDevice({
+    @Default('') String ticket,
+    int? lastTcp,
+    int? lastHandshake,
+    @Default([]) List<String> primaryRoutes,
+    @Default(false) bool expired,
+    @Default(false) bool peerRelay,
     @Default('') String name,
     @Default('') String hostName,
     @Default('') String os,
@@ -143,6 +149,7 @@ abstract class TailscaleStatus with _$TailscaleStatus {
     @Default('') String error,
     @Default('') String tailnet,
     @Default('') String magicDnsSuffix,
+    @Default(false) bool acceptRoutes,
     @Default(false) bool keyExpired,
     @Default([]) List<String> health,
     TailscaleDevice? self,

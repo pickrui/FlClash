@@ -39,7 +39,13 @@ data class VpnOptions(
     val congestionController: String = "",
 ) : Parcelable
 
-data class ServiceRunState(val runTime: Long = 0L, val vpnOptions: VpnOptions? = null)
+data class ServiceRunState(
+    val runTime: Long = 0L,
+    val vpnOptions: VpnOptions? = null,
+    val runId: String = "",
+    val pauseRemainingMillis: Long? = null,
+    val networkExcluded: Boolean = false,
+)
 
 const val DEFAULT_TUN_MTU = 9000
 private val TUN_MTU_RANGE = 1280..65535
@@ -47,11 +53,11 @@ private val TUN_MTU_RANGE = 1280..65535
 fun normalizeTunMtu(value: Int): Int = if (value in TUN_MTU_RANGE) value else DEFAULT_TUN_MTU
 
 /** What the Core's TUN takes beside the builder's settings; tun/options.go reads it. */
-val VpnOptions.tunOptions: String
-    get() = JsonObject().apply {
-        addProperty("mtu", normalizeTunMtu(mtu))
-        addProperty("congestion-controller", congestionController)
-    }.toString()
+fun VpnOptions.tunOptions(resuming: Boolean): String = JsonObject().apply {
+    addProperty("mtu", normalizeTunMtu(mtu))
+    addProperty("congestion-controller", congestionController)
+    if (resuming && systemProxy) addProperty("system-proxy-port", port)
+}.toString()
 
 data class CIDR(val address: InetAddress, val prefixLength: Int)
 

@@ -149,7 +149,7 @@ enum TrafficUnit { B, KB, MB, GB, TB }
 
 enum NavigationItemMode { mobile, desktop, more }
 
-enum ProxiesSortType { none, delay, name }
+enum ProxiesSortType { none, delay, name, favorites, recent, stability }
 
 enum TunStack { gvisor, system, mixed, mips }
 
@@ -178,12 +178,14 @@ enum CoreEventType {
   geoUpdate,
   mode,
   dialerLoop,
+  sceneChanged,
+  listenerState,
   chainsOff,
 }
 
 enum FindProcessMode { always, off, strict }
 
-enum RestoreOption { all, onlyProfiles }
+enum RestoreOption { all, onlyProfiles, selected }
 
 enum ProxiesType { tab, list }
 
@@ -416,7 +418,10 @@ enum DashboardWidget {
   proxyGroups,
   connectionStats,
   intranetIp,
-  memoryInfo;
+  memoryInfo,
+  trafficRanking,
+  nodeQuality,
+  previousRun;
 
   final List<SupportPlatform> platforms;
 

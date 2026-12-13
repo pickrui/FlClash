@@ -237,6 +237,68 @@ void main() {
     return controller;
   }
 
+  testWidgets(
+    'detached group refresh clears the view without replacing or deleting saved choices',
+    (tester) async {
+      final handler = _CoreHandler();
+      when(() => handler.isConnected).thenReturn(true);
+      when(() => handler.isInit).thenAnswer((_) async => true);
+      var detached = true;
+      when(
+        () => handler.invokeMethod<List<dynamic>>(
+          method: CoreMethod.getProxyGroups,
+        ),
+      ).thenAnswer((_) async {
+        if (detached) {
+          throw const CoreMethodException(
+            code: 'profile_detached',
+            message: 'Detached',
+          );
+        }
+        return [
+          {'name': 'Paged', 'type': 'select', 'now': 'Node-003'},
+          {'name': 'Second', 'type': 'select', 'now': 'DIRECT'},
+        ];
+      });
+      late ProviderContainer container;
+      const selected = {'Paged': 'Node-299', 'Second': 'DIRECT'};
+      final controller = await pumpController(
+        tester,
+        Future.value(appliedState),
+        handler: handler,
+        onCreated: (c) {
+          container = c;
+          (c.read(profilesProvider.notifier) as TestProfiles).replace([
+            const Profile(
+              id: 1,
+              autoUpdateDuration: Duration.zero,
+              selectedMap: selected,
+            ),
+          ]);
+          c.listen(currentProfileProvider, (_, _) {});
+          c.read(groupsProvider.notifier).value = [
+            const Group(
+              name: 'Paged',
+              type: GroupType.Selector,
+              now: 'Node-299',
+            ),
+          ];
+        },
+      );
+      globalState.lastSetupState = appliedState;
+      await controller.updateGroups();
+      expect(container.read(currentProfileProvider)!.selectedMap, selected);
+      expect(container.read(groupsProvider), isEmpty);
+      detached = false;
+      await controller.updateGroups();
+      expect(container.read(groupsProvider), hasLength(2));
+      expect(container.read(currentProfileProvider)!.selectedMap, {
+        ...selected,
+        'Paged': 'Node-003',
+      });
+    },
+  );
+
   for (final (failed, otherGroup) in [
     (false, false),
     (true, false),
@@ -883,6 +945,21 @@ void main() {
     expect(await Future.wait([first, second]), [false, false]);
     verifyNever(handler.shutdown);
     verifyNever(handler.preload);
+  });
+
+  test('node shortcuts never cross over when Core retains another profile', () {
+    final c = ProviderContainer(
+      overrides: [currentProfileIdProvider.overrideWithBuild((_, _) => 2)],
+    );
+    addTearDown(c.dispose);
+    c.read(appliedSetupStateProvider.notifier).value = appliedState;
+    expect(c.read(nodeProfileIdProvider), isNull);
+    c.read(appliedSetupStateProvider.notifier).value = appliedState.copyWith(
+      profileId: 2,
+    );
+    expect(c.read(nodeProfileIdProvider), 2);
+    c.read(appliedSetupStateProvider.notifier).value = null;
+    expect(c.read(nodeProfileIdProvider), isNull);
   });
 
   for (final (shutdownResult, disconnected) in [

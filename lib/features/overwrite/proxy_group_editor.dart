@@ -19,11 +19,13 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/features/overwrite/icon_picker.dart';
 import 'package:fl_clash/features/form/filter.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:fl_clash/features/form/input_lock.dart';
 
+import 'filter_preview.dart';
 import 'overwrite_sheet.dart';
 import '../form/quick_edit.dart';
 
@@ -159,6 +161,7 @@ class ProxyGroupDialog extends StatefulWidget {
   final Map<String, String> groupTypes;
   final Map<String, String> providerSources;
   final Future<String> Function(ProxyGroup)? validate;
+  final PreviewFilters? previewFilters;
   final Future<Map<int, String>> Function(List<String> filters)?
   validateFilters;
 
@@ -173,6 +176,7 @@ class ProxyGroupDialog extends StatefulWidget {
     this.providerSources = const {},
     this.validate,
     this.validateFilters,
+    this.previewFilters,
   });
 
   @override
@@ -265,6 +269,13 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     _nameController.addListener(_handleChanged);
     _filterController.addListener(_scheduleFilterCheck);
     _excludeFilterController.addListener(_scheduleFilterCheck);
+    for (final controller in [
+      _filterController,
+      _excludeFilterController,
+      _excludeTypeController,
+    ]) {
+      controller.addListener(_refreshPreview);
+    }
     _scheduleFilterCheck();
   }
 
@@ -298,6 +309,10 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
             for (final option in _GroupOption.values)
               if (option.isSetIn(group)) option,
           };
+  }
+
+  void _refreshPreview() {
+    if (widget.previewFilters != null && mounted) setState(() {});
   }
 
   void _handleChanged() {
@@ -986,6 +1001,51 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
         title: option.label,
         controller: _excludeTypeController,
         leading: leading,
+        info: PopupAnchor(
+          targetBuilder: (open) => IconButton(
+            tooltip: appLocalizations.excludeType,
+            icon: const GlyphIcon(AppGlyphs.filter),
+            onPressed: open,
+          ),
+          popupBuilder: (_) {
+            final types = _excludeTypeController.text
+                .split('|')
+                .where((t) => t.isNotEmpty)
+                .toList();
+            return PopupMenu(
+              items: [
+                for (final type in const [
+                  'Shadowsocks',
+                  'ShadowsocksR',
+                  'Vmess',
+                  'Vless',
+                  'Trojan',
+                  'AnyTLS',
+                  'Hysteria',
+                  'Hysteria2',
+                  'Tuic',
+                  'WireGuard',
+                  'Socks5',
+                  'Http',
+                ])
+                  PopupMenuItem(
+                    label: type,
+                    checked: types.any(
+                      (t) => t.toLowerCase() == type.toLowerCase(),
+                    ),
+                    onPressed: () {
+                      final old = types.length;
+                      types.removeWhere(
+                        (t) => t.toLowerCase() == type.toLowerCase(),
+                      );
+                      if (types.length == old) types.add(type);
+                      _excludeTypeController.text = types.join('|');
+                    },
+                  ),
+              ],
+            );
+          },
+        ),
       ),
       _GroupOption.hidden => _switchItem(
         title: option.label,
@@ -1180,6 +1240,73 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     );
   }
 
+  Future<void> _saveFilter(
+    WidgetRef ref,
+    TextEditingController controller,
+  ) async {
+    final context = ref.context;
+    if (!mounted || !context.mounted) return;
+    final regex = _filterOrNull(controller);
+    final validate = widget.validateFilters;
+    if (regex == null || validate == null || _saving) return;
+    final l = context.appLocalizations;
+    if (regex.length > TextInputLimits.filter) {
+      context.showNotifier(l.filterLimit);
+      return;
+    }
+    final reserved = {
+      for (final item in [
+        ...regionFilters,
+        ...ref.read(appSettingProvider).filters,
+      ])
+        item.label,
+    };
+    final label = (await globalState.showCommonDialog<String>(
+      child: InputDialog(
+        title: l.saveRequestFilter,
+        labelText: l.label,
+        value: '',
+        inputFormatters: TextInputLimits.limit(TextInputLimits.name),
+        validator: (s) {
+          final name = s?.trim() ?? '';
+          if (name.isEmpty) return l.emptyTip(l.label);
+          return reserved.contains(name) ? l.existsTip(l.label) : null;
+        },
+      ),
+    ))?.trim();
+    if (label == null || label.isEmpty || !context.mounted) return;
+    final Map<int, String> errors;
+    try {
+      errors = await validate([regex]);
+    } catch (_) {
+      if (context.mounted) context.showNotifier(l.operationFailed);
+      return;
+    }
+    if (!context.mounted || _saving || _filterOrNull(controller) != regex) {
+      return;
+    }
+    if (errors.isNotEmpty) {
+      context.showNotifier(errors.values.first);
+      return;
+    }
+    final existing = ref.read(appSettingProvider).filters;
+    if (existing.any((f) => f.label == label || f.regex == regex)) {
+      context.showNotifier(l.existsTip(l.filters));
+      return;
+    }
+    ref
+        .read(appSettingProvider.notifier)
+        .update(
+          (s) => s.copyWith(
+            filters: [
+              ...s.filters,
+              Filter(label: label, regex: regex),
+            ],
+          ),
+        );
+    context.showNotifier(l.operationSuccess);
+  }
+
   Widget _buildFilters() {
     Widget filterItem(String title, TextEditingController controller, int at) {
       final error = _filterErrors[at] ?? '';
@@ -1194,37 +1321,55 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
                   final filters = ref.watch(
                     appSettingProvider.select((value) => value.filters),
                   );
-                  if (filters.isEmpty) return const SizedBox.shrink();
                   return PopupAnchor(
                     targetBuilder: (open) => IconButton(
                       tooltip: appLocalizations.filters,
                       icon: const GlyphIcon(AppGlyphs.filter),
                       onPressed: open,
                     ),
-                    popupBuilder: (_) => PopupMenu(
-                      items: [
-                        for (final filter in filters)
+                    popupBuilder: (_) {
+                      final current = _filterOrNull(controller);
+                      final options = [...filters, ...regionFilters];
+                      return PopupMenu(
+                        items: [
                           PopupMenuItem(
-                            label: filter.label,
-                            checked: filter.isAppliedTo(controller.text),
+                            label: at == 0
+                                ? appLocalizations.nodeFilterNameContains
+                                : appLocalizations.nodeFilterNameExcludes,
                             onPressed: () {
-                              final parts = filterParts(controller.text);
-                              final own = filterParts(filter.regex);
-                              controller.text =
-                                  joinFilterParts(
-                                    filter.isAppliedTo(controller.text)
-                                        ? parts
-                                              .where(
-                                                (part) => !own.contains(part),
-                                              )
-                                              .toList()
-                                        : {...parts, ...own}.toList(),
-                                  ) ??
-                                  '';
+                              if (!context.mounted) return;
+                              addFilterKeyword(context, controller, at == 1);
                             },
                           ),
-                      ],
-                    ),
+                          if (widget.validateFilters != null &&
+                              current != null &&
+                              !options.any((item) => item.regex == current))
+                            PopupMenuItem(
+                              label: appLocalizations.saveRequestFilter,
+                              onPressed: () => _saveFilter(ref, controller),
+                            ),
+                          for (final filter in options)
+                            PopupMenuItem(
+                              label: filter.label,
+                              checked: filter.isAppliedTo(controller.text),
+                              onPressed: () {
+                                if (!context.mounted) return;
+                                final parts = filterParts(controller.text);
+                                final own = filterParts(filter.regex);
+                                applyFilterParts(
+                                  context,
+                                  controller,
+                                  filter.isAppliedTo(controller.text)
+                                      ? parts.where(
+                                          (part) => !own.contains(part),
+                                        )
+                                      : {...parts, ...own},
+                                );
+                              },
+                            ),
+                        ],
+                      );
+                    },
                   );
                 },
               ),
@@ -1241,6 +1386,8 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
           _excludeFilterController,
           1,
         ),
+        if (widget.previewFilters case final preview?)
+          FilterPreviewRow(group: _draft(), preview: preview),
       ],
     );
   }

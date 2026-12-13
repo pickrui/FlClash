@@ -324,5 +324,6 @@ class ServicePluginLifecycleTest {
         ) {}
         override fun getRunState() = "{}"
         override fun updateMitm(enabled: Boolean) {}
+        override fun setTimedPause(runId: String, minutes: Int, result: IResultInterface) = result.onResult(0L)
     }
 }

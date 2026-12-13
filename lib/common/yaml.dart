@@ -5,12 +5,34 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:yaml/yaml.dart';
 
-/// Applies `<<` merge keys as mihomo does; package:yaml keeps them as keys.
-Object? loadPlainYaml(String content) => _plainYaml(loadYaml(content));
+bool configValuesEqual(Object? left, Object? right) {
+  if (identical(left, right)) return true;
+  if (left is Map) {
+    if (right is! Map || left.length != right.length) return false;
+    for (final entry in left.entries) {
+      if (!right.containsKey(entry.key) ||
+          !configValuesEqual(entry.value, right[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (left is List) {
+    if (right is! List || left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (!configValuesEqual(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  return left == right;
+}
 
-Object? _plainYaml(Object? node) => switch (node) {
+/// Applies `<<` merge keys as mihomo does; package:yaml keeps them as keys.
+Object? loadPlainYaml(String content) => plainYamlValue(loadYaml(content));
+
+Object? plainYamlValue(Object? node) => switch (node) {
   YamlMap() => _plainYamlMap(node),
-  YamlList() => [for (final item in node) _plainYaml(item)],
+  YamlList() => [for (final item in node) plainYamlValue(item)],
   _ => node,
 };
 
@@ -21,7 +43,7 @@ Map<String, Object?> _plainYamlMap(YamlMap node) {
     if (key == '<<') {
       merged.addAll(value is YamlList ? value : [value]);
     } else {
-      map[key.toString()] = _plainYaml(value);
+      map[key.toString()] = plainYamlValue(value);
     }
   }
   for (final item in merged) {

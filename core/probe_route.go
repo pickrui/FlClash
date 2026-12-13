@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
@@ -28,11 +29,22 @@ var probePicks map[string]string
 var probeProviders map[string]any
 var probeRuleSets map[string]any
 
+// Fallback.Now and Unwrap can drop an unhealthy manual pin during a read.
+func probeFallbackPick(f *outboundgroup.Fallback) C.Proxy {
+	choice, _ := outboundgroup.InspectChoice(f, f.Proxies())
+	return choice.Selected
+}
+
 func routeStampLocked() (uint64, uint64) {
 	configStamp := fmt.Sprintf("%p/%s/%t/%t/%t/%d", currentConfig, tunnel.Mode(), isRunning, networkExcluded, resolver.DisableIPv6.Load(), probeRouteRevision.Load())
 	picks := map[string]string{}
 	for name, proxy := range tunnel.ProxiesSnapshot() {
-		if group, ok := proxy.Adapter().(interface{ Now() string }); ok {
+		switch group := proxy.Adapter().(type) {
+		case *outboundgroup.Fallback:
+			if selected := probeFallbackPick(group); selected != nil {
+				picks[name] = selected.Name()
+			}
+		case interface{ Now() string }:
 			picks[name] = group.Now()
 		}
 	}
@@ -142,6 +154,9 @@ func probeTargetsFingerprint(hosts []string) string {
 		switch proxy.Type() {
 		case C.LoadBalance, C.Relay, C.Pass:
 			return false
+		}
+		if group, ok := proxy.Adapter().(*outboundgroup.Fallback); ok {
+			return visit(root, probeFallbackPick(group), depth+1)
 		}
 		if next := proxy.Unwrap(&C.Metadata{NetWork: C.TCP}, false); next != nil {
 			return visit(root, next, depth+1)

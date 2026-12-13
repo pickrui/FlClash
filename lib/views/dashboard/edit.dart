@@ -233,7 +233,7 @@ class _DashboardEditorState extends ConsumerState<DashboardEditor>
                     child: AbsorbPointer(
                       child: RepaintBoundary(
                         key: widget.cardKeyOf(cards[index]),
-                        child: cards[index].card,
+                        child: cards[index].buildCard(editing: true),
                       ),
                     ),
                   ),
@@ -439,7 +439,10 @@ class _EditableCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final card = AbsorbPointer(
-      child: RepaintBoundary(key: cardKey, child: item.card),
+      child: RepaintBoundary(
+        key: cardKey,
+        child: item.buildCard(editing: true),
+      ),
     );
     final onRemove = this.onRemove;
     final content = Stack(

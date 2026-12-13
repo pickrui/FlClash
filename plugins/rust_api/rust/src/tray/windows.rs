@@ -300,10 +300,11 @@ fn load_icon(path: &str) -> Option<Icon> {
 fn popup_menu(window: HWND) {
     let items = {
         let state = lock();
-        if !state.visible {
-            return;
-        }
-        state.menu.clone()
+        state.visible.then(|| state.menu.clone())
+    };
+    let Some(items) = items else {
+        emit(TraySignalKind::MenuClosed, 0);
+        return;
     };
     unsafe {
         let menu = build_menu(&items);
@@ -326,6 +327,7 @@ fn popup_menu(window: HWND) {
             emit(TraySignalKind::ItemSelected, command as u32);
         }
     }
+    emit(TraySignalKind::MenuClosed, 0);
 }
 
 unsafe fn build_menu(items: &[TrayItem]) -> HMENU {

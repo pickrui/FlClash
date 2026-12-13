@@ -591,6 +591,24 @@ func TestDelayProbeSupports150ConcurrentReachableNodes(t *testing.T) {
 	}
 }
 
+func TestDelayHealthStatusMismatch(t *testing.T) {
+	var filter delayEventFilter
+	for _, tc := range []struct {
+		value uint16
+		alive bool
+		want  string
+	}{
+		{12, false, "unexpectedStatus"},
+		{0, false, ""},
+		{12, true, ""},
+	} {
+		result := filter.message("test", "node", tc.value, tc.alive)
+		if result == nil || result.Failure != tc.want || (result.Value > 0) != tc.alive {
+			t.Fatalf("health event = %+v for %+v", result, tc)
+		}
+	}
+}
+
 func TestDelayFailureReasonsKeepSensitiveErrorsInsideCore(t *testing.T) {
 	for _, test := range []struct {
 		err  error
@@ -604,7 +622,8 @@ func TestDelayFailureReasonsKeepSensitiveErrorsInsideCore(t *testing.T) {
 		{&tls.CertificateVerificationError{Err: errors.New("private-error")}, "tls"},
 		{x509.UnknownAuthorityError{}, "tls"},
 		{x509.HostnameError{Host: "private-host"}, "tls"},
-		{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "connect"},
+		{&net.OpError{Op: "dial", Err: refusedErrnos[0]}, "refused"},
+		{&net.OpError{Op: "dial", Err: syscall.ECONNRESET}, "connect"},
 		{&net.OpError{Op: "read", Err: errors.New("private-error")}, "transport"},
 		{errors.New("private-error"), "other"},
 	} {

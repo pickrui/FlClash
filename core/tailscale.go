@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -68,6 +69,28 @@ func handleGetTailscaleStatus(name string) (*outbound.TailscaleStatus, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), tailscaleStatusTimeout)
 	defer cancel()
 	return tailscale.Status(ctx)
+}
+
+type tailscalePingRequest struct {
+	Name   string `json:"name"`
+	Ticket string `json:"ticket"`
+}
+
+func handlePingTailscaleDevice(request tailscalePingRequest) (*outbound.TailscalePing, error) {
+	if request.Name == "" || request.Ticket == "" || len(request.Ticket) > 128 {
+		return nil, errors.New("invalid peer")
+	}
+	network, err := findTailscale(request.Name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tailscaleStatusTimeout)
+	defer cancel()
+	result, err := network.PingDevice(ctx, request.Ticket)
+	if current, _ := findTailscale(request.Name); current != network {
+		return nil, errors.New("network changed")
+	}
+	return result, err
 }
 
 func handleTailscaleLogin(request TailscaleRequest) error {

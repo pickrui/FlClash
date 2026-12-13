@@ -261,6 +261,7 @@ class App {
       'start': appLocalizations.start,
       'stop': appLocalizations.stop,
       'toggle': appLocalizations.toggle,
+      'panel': appLocalizations.quickActions,
     });
   }
 

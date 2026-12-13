@@ -10,9 +10,11 @@ package core
 
 import "os"
 
-func initOwnership(homeDir string) {}
-func scheduleReclaimOwnership()    {}
-func flushReclaimOwnership()       {}
+func ownUsageFile(file *os.File) error            { return nil }
+func openUsageHome(path string) (*os.Root, error) { return os.OpenRoot(path) }
+func initOwnership(homeDir string)                {}
+func scheduleReclaimOwnership()                   {}
+func flushReclaimOwnership()                      {}
 
 func createSpillFile(name string) (*os.File, error) {
 	return createSpillFileIn(spilledResponseDir(), name)

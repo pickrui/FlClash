@@ -6,7 +6,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/javascript.dart';
+import 'package:fl_clash/views/profiles/rule_conflicts.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/features/overwrite/rule_preset.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -17,7 +17,6 @@ import 'package:fl_clash/features/overwrite/routing_target_picker.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -29,7 +28,7 @@ import 'package:fl_clash/features/overwrite/overwrite_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'custom_overwrite.dart';
-import 'script_config_preview.dart';
+import 'config_flow.dart';
 
 class OverwriteView extends ConsumerStatefulWidget {
   final int profileId;
@@ -60,24 +59,8 @@ mixin ProfileRoutingActions<T extends ConsumerStatefulWidget>
     if (profile == null || profile.isoixCloudProfile || previewing) return;
     setState(() => previewing = true);
     try {
-      ScriptConfigChanges? changes;
-      final config = await setupAction.getProfileWithId(
-        profile.id,
-        onScriptChanges: (value) => changes = value,
-      );
-      if (config.isEmpty) return;
-      final text = await encodeYamlTask(config);
-      if (!mounted) return;
-      BaseNavigator.push(
-        context,
-        changes == null
-            ? EditorPage(title: profile.realLabel, content: text)
-            : ScriptConfigPreviewPage(
-                title: profile.realLabel,
-                content: text,
-                changes: changes!,
-              ),
-      );
+      final page = await buildRuntimePreview(setupAction, profile);
+      if (mounted && page != null) BaseNavigator.push(context, page);
     } catch (error) {
       if (mounted) context.showNotifier(error.toString());
     } finally {
@@ -515,6 +498,7 @@ class _StandardContentState extends ConsumerState<_StandardContent> {
       context: context,
       builder: (_) => AddedRuleForm(
         rule: rule,
+        preview: previewForRule(profile, RuleEditScope.profile, rule),
         targets: customRoutingTargets(
           profile,
           raw,

@@ -6,6 +6,7 @@
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/locale_manager.dart';
+import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           currentProfileProvider.overrideWith((_) => null),
+          profilesProvider.overrideWithValue(const []),
           selectedMapProvider.overrideWith((_) => {}),
         ],
       );

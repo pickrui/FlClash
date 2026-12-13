@@ -292,6 +292,7 @@ void main() {
       for (final cloud in [
         tracker('api', metadata: meta(host: 'Account.API.example')),
         tracker('trailing dot', metadata: meta(host: 'api.example.')),
+        tracker('detected', metadata: const Metadata(sniffHost: 'api.example')),
       ]) {
         expect(cloud.hasCloudDestination(matchesCloudHost), isTrue);
       }

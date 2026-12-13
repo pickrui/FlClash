@@ -175,9 +175,12 @@ class VpnService : SystemVpnService(), IBaseService {
     }
 
     private fun handleStart(requested: VpnOptions) {
-        val options = requested.copy(stack = LocalNetworkAccess.effectiveStack(
-            requested.enable, requested.stack, LocalNetworkAccess.isGranted(this),
-        ))
+        val options = requested.copy(
+            stack = LocalNetworkAccess.effectiveStack(
+                requested.enable, requested.stack, LocalNetworkAccess.isGranted(this),
+            ),
+            systemProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && requested.systemProxy,
+        )
         val fd = with(Builder()) {
             val cidr = IPV4_ADDRESS.toCIDR()
             addAddress(cidr.address, cidr.prefixLength)
@@ -259,7 +262,9 @@ class VpnService : SystemVpnService(), IBaseService {
             options.stack,
             options.address,
             options.dns,
-            options.tunOptions,
+            // A cold start overlaps setupConfig, but a resumed tunnel must
+            // not publish an HTTP proxy unless the Core owns its port.
+            options.tunOptions(resuming = started),
         )) { "Core TUN initialization failed" }
     }
 
@@ -293,7 +298,7 @@ class VpnService : SystemVpnService(), IBaseService {
             // tunnel, and the system sends no onRevoke for that.
             if (prepare(this) != null) {
                 onRevoke()
-                return
+                error("VPN permission lost during resume")
             }
             handleStart(checkNotNull(State.options) { "VPN options are missing" })
             tunStarted = true
@@ -331,8 +336,7 @@ class VpnService : SystemVpnService(), IBaseService {
                 if (currentDelegate?.serviceState?.value?.first === this@VpnService) {
                     State.delegate = null
                     State.intent = null
-                    State.runTime = 0L
-                    NetworkPolicyController.stop()
+                    NetworkPolicyController.finishRun()
                     currentDelegate.unbind()
                     handleDestroy()
                 }

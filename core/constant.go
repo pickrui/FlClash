@@ -25,6 +25,9 @@ type InitParams struct {
 }
 
 type SetupParams struct {
+	ProfileKey      string            `json:"profile-key,omitempty"`
+	MemberScope     string            `json:"member-scope,omitempty"`
+	Scenes          scenePlan         `json:"network-scenes"`
 	SelectedMap     map[string]string `json:"selected-map"`
 	Options         CoreOptions       `json:"options"`
 	RawConfig       string            `json:"raw-config"`
@@ -144,6 +147,13 @@ const (
 	validateConfigMethod           CoreMethod = "config.validate"
 	validateProxiesMethod          CoreMethod = "proxy.validate"
 	validateFiltersMethod          CoreMethod = "filter.validate"
+	usageMethod                    CoreMethod = "usage.get"
+	dnsLookupMethod                CoreMethod = "dns.lookup"
+	networkScenesMethod            CoreMethod = "network.scenes"
+	avoidNodeMethod                CoreMethod = "group.avoid"
+	explainGroupMethod             CoreMethod = "group.explain"
+	pingTailscaleDeviceMethod      CoreMethod = "tailscale.pingDevice"
+	previewFiltersMethod           CoreMethod = "filter.preview"
 	convertProxiesMethod           CoreMethod = "proxy.convertBytes"
 	encodeShareLinksMethod         CoreMethod = "shareLink.encode"
 	decodeShareLinksMethod         CoreMethod = "shareLink.decode"
@@ -169,6 +179,8 @@ const (
 	getExternalProviderMethod      CoreMethod = "provider.get"
 	getProviderProxyMethod         CoreMethod = "provider.proxy"
 	getProxyDefinitionMethod       CoreMethod = "proxy.definition"
+	ruleSessionMethod              CoreMethod = "rule.session"
+	testRuleMethod                 CoreMethod = "rule.test"
 	getRulesMethod                 CoreMethod = "rule.list"
 	dumpRuleSetMethod              CoreMethod = "ruleSet.dump"
 	previewRuleSetMethod           CoreMethod = "ruleSet.preview"
@@ -255,16 +267,18 @@ type Message struct {
 }
 
 const (
-	LogMessage         MessageType = "log"
-	DelayMessage       MessageType = "delay"
-	RequestMessage     MessageType = "request"
-	ConnectionsMessage MessageType = "connections"
-	DnsMessage         MessageType = "dns"
-	LoadedMessage      MessageType = "loaded"
-	GeoUpdateMessage   MessageType = "geoUpdate"
-	ModeMessage        MessageType = "mode"
-	DialerLoopMessage  MessageType = "dialerLoop"
-	ChainsOffMessage   MessageType = "chainsOff"
+	LogMessage           MessageType = "log"
+	DelayMessage         MessageType = "delay"
+	RequestMessage       MessageType = "request"
+	ConnectionsMessage   MessageType = "connections"
+	DnsMessage           MessageType = "dns"
+	LoadedMessage        MessageType = "loaded"
+	GeoUpdateMessage     MessageType = "geoUpdate"
+	SceneMessage         MessageType = "sceneChanged"
+	ListenerStateMessage MessageType = "listenerState"
+	ModeMessage          MessageType = "mode"
+	DialerLoopMessage    MessageType = "dialerLoop"
+	ChainsOffMessage     MessageType = "chainsOff"
 )
 
 type MemoryStats struct {

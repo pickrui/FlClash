@@ -66,6 +66,7 @@ class CustomProxiesDao extends DatabaseAccessor<Database>
   List<ProfileProxy> imported = const [],
   Set<String> reservedNames = const {},
   Map<int, Set<String>> rawNames = const {},
+  void Function()? onRename,
 }) {
   final proxies = List<ProfileProxy>.from(existing);
   final ids = {for (final proxy in proxies) proxy.id};
@@ -98,6 +99,7 @@ class CustomProxiesDao extends DatabaseAccessor<Database>
         suffix++;
       }
       name = '$name ($suffix)';
+      onRename?.call();
     }
     var id = proxy.id;
     while (ids.contains(id)) {

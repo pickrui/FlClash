@@ -25,6 +25,45 @@ type messageTestTracker struct {
 	buffer [1024]byte
 }
 
+func TestListenerStateSurvivesLoadedBurst(t *testing.T) {
+	if !hasEventListener() {
+		t.Skip("no bound transport")
+	}
+	previous, previousListeners := stateMessageQueue, listenerUpdates
+	stateMessageQueue = make(chan Message, messageQueueSize)
+	listenerUpdates = make(chan []listenerState, 1)
+	t.Cleanup(func() { stateMessageQueue = previous; listenerUpdates = previousListeners })
+	for i := range messageQueueSize {
+		sendMessage(Message{Type: LoadedMessage, Data: i})
+	}
+	runLock.Lock()
+	old, excluded := isRunning, networkExcluded
+	isRunning, networkExcluded = false, false
+	notifyListenerLocked("old")
+	isRunning = true
+	for i := range messageQueueSize * 2 {
+		networkExcluded = i%2 == 0
+		notifyListenerLocked("")
+	}
+	isRunning, networkExcluded = old, excluded
+	runLock.Unlock()
+	close(stateMessageQueue)
+	close(listenerUpdates)
+	var got []Message
+	runMessageBatcher(listenerUpdates, stateMessageQueue, nil, nil, func(batch []Message) { got = append(got, batch...) })
+	if len(got) != messageQueueSize+2 || got[0].Type != ListenerStateMessage || got[1].Type != ListenerStateMessage {
+		t.Fatal("listener stop/restart lost behind provider burst", len(got))
+	}
+	if got[0].Data != (listenerState{Ended: "old"}) || got[1].Data != (listenerState{Available: true}) {
+		t.Fatal(got[:2])
+	}
+	for i, m := range got[2:] {
+		if m.Type != LoadedMessage || m.Data != i {
+			t.Fatal(i, m)
+		}
+	}
+}
+
 func TestMessageBatcherBoundsEncodedLogBytes(t *testing.T) {
 	queue := make(chan Message, messageBatchSize)
 	payload := strings.Repeat("\x01", log.MaxPayloadBytes)
@@ -33,7 +72,7 @@ func TestMessageBatcherBoundsEncodedLogBytes(t *testing.T) {
 	}
 	close(queue)
 	delivered, batches := 0, 0
-	runMessageBatcher(nil, nil, queue, func(messages []Message) {
+	runMessageBatcher(nil, nil, nil, queue, func(messages []Message) {
 		encoded, err := json.Marshal(messages)
 		if err != nil {
 			t.Fatal(err)
@@ -84,7 +123,7 @@ func TestMessageBatcherReleasesPayloadWhileIdle(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runMessageBatcher(nil, nil, queue, func(messages []Message) {
+		runMessageBatcher(nil, nil, nil, queue, func(messages []Message) {
 			if len(messages) != 1 {
 				panic("unexpected message count")
 			}
@@ -119,7 +158,7 @@ func TestMessageBatcherKeepsDeliveredBatchIndependent(t *testing.T) {
 	}
 	close(queue)
 	var batches [][]Message
-	runMessageBatcher(nil, nil, queue, func(messages []Message) { batches = append(batches, messages) })
+	runMessageBatcher(nil, nil, nil, queue, func(messages []Message) { batches = append(batches, messages) })
 	var count int
 	for _, batch := range batches {
 		for _, message := range batch {
@@ -141,7 +180,7 @@ func TestMessageBatcherStartsDeadlineWithFirstMessage(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			runMessageBatcher(nil, nil, queue, func(messages []Message) { batches <- messages })
+			runMessageBatcher(nil, nil, nil, queue, func(messages []Message) { batches <- messages })
 		}()
 		synctest.Wait()
 		for round := 0; round < 2; round++ {
@@ -178,7 +217,7 @@ func TestMessageBatcherFlushesFullBatchThenPendingOnClose(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			runMessageBatcher(nil, nil, queue, func(messages []Message) { batches <- messages })
+			runMessageBatcher(nil, nil, nil, queue, func(messages []Message) { batches <- messages })
 		}()
 		for i := 0; i < messageBatchSize; i++ {
 			queue <- Message{Type: LogMessage, Data: i}
@@ -225,7 +264,7 @@ func TestMessageBatcherPreservesStreamOrderAndBulkFairness(t *testing.T) {
 	close(priority)
 	close(bulk)
 	var highCount, bulkCount, delivered int
-	runMessageBatcher(nil, priority, bulk, func(messages []Message) {
+	runMessageBatcher(nil, nil, priority, bulk, func(messages []Message) {
 		if len(messages) > messageBatchSize {
 			t.Fatal("batch size limit exceeded")
 		}

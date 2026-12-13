@@ -46,6 +46,16 @@ const _$TailscaleLoginMethodEnumMap = {
 
 _TailscaleDevice _$TailscaleDeviceFromJson(Map<String, dynamic> json) =>
     _TailscaleDevice(
+      ticket: json['ticket'] as String? ?? '',
+      lastTcp: (json['lastTcp'] as num?)?.toInt(),
+      lastHandshake: (json['lastHandshake'] as num?)?.toInt(),
+      primaryRoutes:
+          (json['primaryRoutes'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      expired: json['expired'] as bool? ?? false,
+      peerRelay: json['peerRelay'] as bool? ?? false,
       name: json['name'] as String? ?? '',
       hostName: json['hostName'] as String? ?? '',
       os: json['os'] as String? ?? '',
@@ -63,6 +73,12 @@ _TailscaleDevice _$TailscaleDeviceFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$TailscaleDeviceToJson(_TailscaleDevice instance) =>
     <String, dynamic>{
+      'ticket': instance.ticket,
+      'lastTcp': instance.lastTcp,
+      'lastHandshake': instance.lastHandshake,
+      'primaryRoutes': instance.primaryRoutes,
+      'expired': instance.expired,
+      'peerRelay': instance.peerRelay,
       'name': instance.name,
       'hostName': instance.hostName,
       'os': instance.os,
@@ -81,6 +97,7 @@ _TailscaleStatus _$TailscaleStatusFromJson(Map<String, dynamic> json) =>
       error: json['error'] as String? ?? '',
       tailnet: json['tailnet'] as String? ?? '',
       magicDnsSuffix: json['magicDnsSuffix'] as String? ?? '',
+      acceptRoutes: json['acceptRoutes'] as bool? ?? false,
       keyExpired: json['keyExpired'] as bool? ?? false,
       health:
           (json['health'] as List<dynamic>?)
@@ -104,6 +121,7 @@ Map<String, dynamic> _$TailscaleStatusToJson(_TailscaleStatus instance) =>
       'error': instance.error,
       'tailnet': instance.tailnet,
       'magicDnsSuffix': instance.magicDnsSuffix,
+      'acceptRoutes': instance.acceptRoutes,
       'keyExpired': instance.keyExpired,
       'health': instance.health,
       'self': instance.self,

@@ -107,8 +107,9 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
 
   Future<void> renameProfileRuleTargets(
     int profileId,
-    Map<String, String> names,
-  ) async {
+    Map<String, String> names, {
+    Set<int>? only,
+  }) async {
     if (names.isEmpty) return;
     final owned = selectOnly(profileRuleLinks)
       ..addColumns([profileRuleLinks.ruleId])
@@ -119,16 +120,19 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     await _rewriteTargets(
       names,
       (rule) => _names(rule, names.keys) & rule.id.isInQuery(owned),
+      only: only,
     );
   }
 
   Future<void> _rewriteTargets(
     Map<String, String> names,
-    Expression<bool> Function($RulesTable rule) filter,
-  ) async {
+    Expression<bool> Function($RulesTable rule) filter, {
+    Set<int>? only,
+  }) async {
     final query = select(rules)
       ..where((rule) => filter(rule) & rule.customExit.not());
     for (final row in await query.get()) {
+      if (only != null && !only.contains(row.id)) continue;
       final value = renameRuleOutbounds(row.value, names);
       if (value == row.value) continue;
       final parsed = ParsedRule.parseString(value);
@@ -341,7 +345,8 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
   /// neighbours, so a list with missing or duplicate keys is rekeyed in place.
   /// Such links used to reach the core in insertion order, so ties follow the
   /// rowid to keep the routing already in effect.
-  Future<void> repairOrders() async {
+  Future<void> repairOrders({Set<int?>? scopes}) async {
+    if (scopes != null && scopes.isEmpty) return;
     final profileIds = await customSelect(
       'SELECT profile_id FROM profile_rule_mapping '
       "WHERE profile_id IS NULL OR scene = 'added' "
@@ -352,6 +357,7 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     if (profileIds.isEmpty) return;
     final updates = <String, String>{};
     for (final profileId in profileIds) {
+      if (scopes != null && !scopes.contains(profileId)) continue;
       final ids =
           await (selectOnly(profileRuleLinks)
                 ..addColumns([profileRuleLinks.id])

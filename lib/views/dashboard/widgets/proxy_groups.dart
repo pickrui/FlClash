@@ -145,27 +145,27 @@ class _SelectedName extends ConsumerWidget {
   }
 }
 
-class _TimeoutChip extends ConsumerWidget {
-  const _TimeoutChip({required this.groups});
+class _FailureChip extends ConsumerWidget {
+  const _FailureChip({required this.groups});
 
   final List<Group> groups;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    var timedOut = 0;
+    var failed = 0;
     for (final group in groups) {
       final delay = ref.watch(
         getDelayProvider(proxyName: group.name, testUrl: group.testUrl),
       );
       if (delay != null && delay < 0) {
-        timedOut++;
+        failed++;
       }
     }
-    if (timedOut == 0) {
+    if (failed == 0) {
       return const SizedBox.shrink();
     }
     return DashboardChip(
-      label: context.appLocalizations.groupTimeoutCount(timedOut),
+      label: context.appLocalizations.groupFailureCount(failed),
       tone: DashboardChipTone.warn,
     );
   }
@@ -322,7 +322,7 @@ class _GroupsHeader extends StatelessWidget {
             message: appLocalizations.groupCount(groups.length),
             child: DashboardChip(label: '${groups.length}'),
           ),
-        _TimeoutChip(groups: groups),
+        _FailureChip(groups: groups),
       ],
       trailing: [
         if (!mobile)

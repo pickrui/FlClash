@@ -106,8 +106,10 @@ class ProxiesAction extends _$ProxiesAction {
   Future<bool> delayTest(List<Proxy> proxies, [String? testUrl]) =>
       _controller.delayTest(proxies, testUrl);
 
-  Future<void> delayTestGroups(List<Group> groups) =>
-      _controller.delayTestGroups(groups);
+  Future<bool> delayTestGroups(
+    List<Group> groups, {
+    bool Function()? stillValid,
+  }) => _controller.delayTestGroups(groups, stillValid: stillValid);
 
   Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) =>
       _controller.proxyDelayTest(proxy, testUrl);
@@ -217,7 +219,7 @@ extension ProxiesControllerExt on AppController {
         continue;
       }
       final computed = group.type.isComputedSelected;
-      final proxyName = computed ? group.fixed ?? '' : group.realNow;
+      final proxyName = group.savedSelection;
       if (computed || proxyName.isNotEmpty) {
         nextSelectedMap[entry.key] = proxyName;
       }
@@ -312,6 +314,11 @@ extension ProxiesControllerExt on AppController {
       }
       return _GroupsUpdateResult.updated;
     } catch (e) {
+      if (e is CoreMethodException &&
+          e.code == 'profile_detached' &&
+          _isCurrentGroupsUpdate(profileId, generation)) {
+        _ref.read(groupsProvider.notifier).value = [];
+      }
       commonPrint.log('updateGroups error: $e');
       return failureResult();
     }
@@ -444,9 +451,24 @@ extension ProxiesControllerExt on AppController {
     );
   }
 
-  Future<void> delayTestGroups(List<Group> testGroups) async {
+  Future<bool> delayTestGroups(
+    List<Group> testGroups, {
+    bool Function()? stillValid,
+  }) async {
     final profileId = this.currentProfile?.id;
-    final members = await coreController.readGroupsProxies(testGroups);
+    final revision = _ref.read(pushedConfigRevisionProvider);
+    final apply = _profileApplyGeneration;
+    bool valid() =>
+        _context.mounted &&
+        _profileApplyGeneration == apply &&
+        revision == _ref.read(pushedConfigRevisionProvider) &&
+        profileId == this.currentProfile?.id &&
+        (stillValid?.call() ?? true);
+    if (!valid()) return false;
+    final members = await _ref
+        .read(coreHandlerProvider)
+        .readGroupsProxies(testGroups);
+    if (!valid()) return false;
     final targets = <DelayTestTarget>{
       for (final (index, group) in testGroups.indexed)
         if (members[index] case final proxies?)
@@ -456,15 +478,22 @@ extension ProxiesControllerExt on AppController {
             defaultTestUrl: getRealTestUrl(group.testUrl),
           ),
     };
-    if (profileId != this.currentProfile?.id) return;
-    if (targets.isEmpty) return;
+    if (targets.isEmpty) return false;
     final generation = _joinDelayTest();
     try {
-      final completed = await _probeDelayTargets(targets.toList(), generation);
-      if (isCurrentDelayGeneration(generation) && completed.isNotEmpty) {
-        addSortNum();
-        updateGroupsDebounce();
+      final completed = await _probeDelayTargets(
+        targets.toList(),
+        generation,
+        stillValid: valid,
+      );
+      if (!valid() ||
+          !isCurrentDelayGeneration(generation) ||
+          completed.isEmpty) {
+        return false;
       }
+      addSortNum();
+      updateGroupsDebounce();
+      return true;
     } finally {
       _delayTestRuns.leave(generation);
     }
@@ -472,8 +501,19 @@ extension ProxiesControllerExt on AppController {
 
   Future<Map<(String, String), int?>> _probeDelayTargets(
     List<DelayTestTarget> allTargets,
-    int generation,
-  ) async {
+    int generation, {
+    bool Function()? stillValid,
+  }) async {
+    var canceled = false;
+    bool current() {
+      if (canceled) return false;
+      if (stillValid?.call() == false ||
+          !isCurrentDelayGeneration(generation)) {
+        canceled = true;
+      }
+      return !canceled;
+    }
+
     final completed = <(String, String), int?>{};
     final failures = <(String, String), String>{};
     final pending = _ref.read(delayDataSourceProvider);
@@ -495,7 +535,7 @@ extension ProxiesControllerExt on AppController {
     );
     final phases = _ref.read(pendingDelayTestsProvider.notifier);
     phases.queue(targets, generation: generation);
-    await waitForProfileApplies();
+    final remaining = stillValid == null ? null : targets.toSet();
     // Each publication copies the whole pending and delay maps, so progress is
     // published in batches instead of once per node.
     final started = <DelayTestTarget>[];
@@ -504,15 +544,20 @@ extension ProxiesControllerExt on AppController {
     void publish() {
       publishTimer?.cancel();
       publishTimer = null;
+      if (!current()) return;
       phases.startAll(started, generation: generation);
       started.clear();
-      if (results.isNotEmpty) setDelays([...results], generation: generation);
-      results.clear();
+      if (results.isNotEmpty) {
+        remaining?.removeAll(results.map((d) => (name: d.name, url: d.url)));
+        setDelays([...results], generation: generation);
+        results.clear();
+      }
     }
 
     void schedulePublish() =>
         publishTimer ??= Timer(const Duration(milliseconds: 100), publish);
     try {
+      await waitForProfileApplies();
       await runDelayTestBatch(
         onStarted: (target) {
           started.add(target);
@@ -525,12 +570,12 @@ extension ProxiesControllerExt on AppController {
             .getDelay(
               target.url,
               target.name,
-              isCurrent: () => isCurrentDelayGeneration(generation),
+              isCurrent: current,
               timeout: timeout,
               generation: generation,
               maxInFlight: concurrency + 1,
             ),
-        isCurrent: () => isCurrentDelayGeneration(generation),
+        isCurrent: current,
         onResult: (delay) {
           final key = (delay.name, delay.url);
           completed[key] = delay.value;
@@ -547,17 +592,27 @@ extension ProxiesControllerExt on AppController {
       );
     } finally {
       publish();
-    }
-    if (isCurrentDelayGeneration(generation)) {
-      final counts = <String, int>{};
-      for (final reason in failures.values) {
-        counts.update(reason, (count) => count + 1, ifAbsent: () => 1);
+      if (remaining != null &&
+          remaining.isNotEmpty &&
+          _context.mounted &&
+          isCurrentDelayGeneration(generation)) {
+        setDelays(
+          remaining.map(
+            (target) => Delay(url: target.url, name: target.name, value: null),
+          ),
+          generation: generation,
+        );
       }
-      commonPrint.log(
-        'delay test: targets=${targets.length}, concurrency=$concurrency, '
-        'failures=$counts',
-      );
     }
+    if (!current()) return {};
+    final counts = <String, int>{};
+    for (final reason in failures.values) {
+      counts.update(reason, (count) => count + 1, ifAbsent: () => 1);
+    }
+    commonPrint.log(
+      'delay test: targets=${targets.length}, concurrency=$concurrency, '
+      'failures=$counts',
+    );
     return completed;
   }
 
@@ -603,6 +658,11 @@ extension ProxiesControllerExt on AppController {
       }
       if (!isCurrentRequest()) return false;
       _groupsUpdateGeneration++;
+      if (proxyName.isNotEmpty) {
+        _ref
+            .read(appSettingProvider.notifier)
+            .update((s) => s.rememberNode(profileId, proxyName));
+      }
       updateCurrentSelectedMap(groupName, proxyName);
       if (profileApplyWasPending ||
           _pendingProfileApplies > 0 ||
@@ -628,7 +688,7 @@ extension ProxiesControllerExt on AppController {
     if (index == -1 || groups[index].now == proxyName) return;
     _ref.read(groupsProvider.notifier).value = [
       for (final (i, group) in groups.indexed)
-        i == index ? group.copyWith(now: proxyName) : group,
+        i == index ? group.copyWith(now: proxyName, sceneBase: null) : group,
     ];
   }
 

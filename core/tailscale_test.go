@@ -83,6 +83,12 @@ rules:
 	if err != nil || status.State != outbound.TailscaleIdle {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
+	if _, err := tailscale.PingDevice(context.Background(), "unknown"); err == nil {
+		t.Fatal("ping succeeded without a running session")
+	}
+	if _, err := handlePingTailscaleDevice(tailscalePingRequest{Name: "Home"}); err == nil {
+		t.Fatal("missing peer ticket was accepted")
+	}
 	// Warm leaves an interactive network without an identity alone.
 	tailscale.Warm()
 	status, _ = tailscale.Status(context.Background())

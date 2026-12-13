@@ -52,10 +52,14 @@ class SetupAction extends _$SetupAction {
       database.rulesDao.appliedRuleTargets(profileId);
 
   /// A script profile's targets are what its script leaves.
-  Future<Map<String, dynamic>> getRoutingProfileConfig(int profileId) async {
+  Future<Map<String, dynamic>> getRoutingProfileConfig(
+    int profileId, {
+    void Function(Set<String>)? onOriginalNames,
+  }) async {
     final source = await _controller.getRawProfileConfig(
       profileId,
       runScript: true,
+      onOriginalNames: onOriginalNames,
     );
     final providers = await database.clashProvidersDao.all().get();
     final profilesPath = await appPath.profilesPath;
@@ -122,6 +126,49 @@ class SetupAction extends _$SetupAction {
   }) =>
       _controller.getProfile(setupState: setupState, patchConfig: patchConfig);
 
+  Future<RuleImpact?> previewRuleEdit({
+    required Profile profile,
+    required SetupState setup,
+    required ClashConfig patch,
+    required RuleEdit edit,
+  }) async {
+    bool current() =>
+        ref.mounted &&
+        !profile.isoixCloudProfile &&
+        !setup.managedProfile &&
+        profile.id == setup.profileId &&
+        ref.read(profileProvider(profile.id)) == profile &&
+        ref.read(setupStateProvider(profile.id)).asData?.value == setup &&
+        ref.read(patchClashConfigProvider) == patch;
+    if (!current()) throw StateError('stale preview');
+    final prepared = await _controller._prepareProfile(
+      profileId: profile.id,
+      setupState: setup,
+      patchConfig: patch,
+      previewCurrent: current,
+      editScope: edit.scope,
+    );
+    if (prepared == null || !current()) throw StateError('stale preview');
+    final result = await compareRuleEdit(
+      prepared.data,
+      edit,
+      scripted: prepared.scripted,
+    );
+    if (!current()) throw StateError('stale preview');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> previewRuleLayout({
+    required SetupState setupState,
+    required ClashConfig patchConfig,
+    required void Function(RuleLayout) onRuleLayout,
+  }) => _controller.getProfile(
+    setupState: setupState,
+    patchConfig: patchConfig,
+    previewCurrent: () => ref.mounted,
+    onRuleLayout: (layout, _) => onRuleLayout(layout),
+  );
+
   Future<Map<String, dynamic>> getProxyChainProfileConfig(int profileId) =>
       _controller.getProxyChainProfileConfig(profileId);
 
@@ -132,9 +179,15 @@ class SetupAction extends _$SetupAction {
 
   Future<Map> getProfileWithId(
     int profileId, {
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
-  }) =>
-      _controller.getProfileWithId(profileId, onScriptChanges: onScriptChanges);
+  }) => _controller.getProfileWithId(
+    profileId,
+    onConfigFlow: onConfigFlow,
+    onScriptChanges: onScriptChanges,
+    onRuleLayout: onRuleLayout,
+  );
 }
 
 extension SetupControllerExt on AppController {
@@ -235,6 +288,9 @@ extension SetupControllerExt on AppController {
         // The normal provider listener is debounced. Apply the new port before
         // retrying, including when we are inside setupConfig's preload callback.
         final updateParams = _ref.read(updateParamsProvider);
+        if (updateParams.externalController.isNotEmpty) {
+          _ref.read(appliedRulesProvider.notifier).value = null;
+        }
         await coreController.updateConfig(
           updateParams.copyWith.tun(enable: _ref.read(realTunEnableProvider)),
         );
@@ -320,7 +376,7 @@ extension SetupControllerExt on AppController {
       } finally {
         addCheckIp();
         final core = _ref.read(coreHandlerProvider);
-        if (!globalState.isStart && core.isCompleted) {
+        if (!system.isAndroid && !globalState.isStart && core.isCompleted) {
           core.resetTraffic();
         }
       }
@@ -384,6 +440,7 @@ extension SetupControllerExt on AppController {
     bool refetchCloud = true,
     bool applyAliases = true,
     bool runScript = false,
+    void Function(Set<String>)? onOriginalNames,
   }) async {
     var profile = _ref.read(profilesProvider).getProfile(profileId);
     if (profile?.type == ProfileType.custom) return <String, dynamic>{};
@@ -410,7 +467,7 @@ extension SetupControllerExt on AppController {
     if (profile?.isoixCloudProfile != true) {
       await refuseEncryptedProfileFile(path);
     }
-    var source = await coreController.getConfig(path);
+    var source = await _ref.read(coreHandlerProvider).getConfig(path);
     final scriptId = profile?.overwriteType == OverwriteType.script
         ? profile?.scriptId
         : null;
@@ -427,6 +484,10 @@ extension SetupControllerExt on AppController {
               const {},
         );
       }
+    }
+    if (profile?.isoixCloudProfile != true &&
+        profile?.proxyAliases.isNotEmpty == true) {
+      onOriginalNames?.call(rawProxyNames(source));
     }
     if (!applyAliases) return source;
     final activeNames = {
@@ -471,6 +532,7 @@ extension SetupControllerExt on AppController {
 
   Future<void> updateProxyAuthentication(AuthenticationProps next) =>
       _proxyAuthenticationLock.synchronized(() async {
+        _requireStorageAvailable();
         next.credentials;
         final previous = _ref.read(networkSettingProvider).authentication;
         if (previous == next) return;
@@ -492,6 +554,7 @@ extension SetupControllerExt on AppController {
             .read(networkSettingProvider.notifier)
             .update((state) => state.copyWith(authentication: next));
         try {
+          _requireStorageAvailable();
           await _saveConfigSerialized(config);
         } catch (_) {
           _ref
@@ -535,6 +598,9 @@ extension SetupControllerExt on AppController {
           return;
         }
         final realTunEnable = _ref.read(realTunEnableProvider);
+        if (updateParams.externalController.isNotEmpty) {
+          _ref.read(appliedRulesProvider.notifier).value = null;
+        }
         await coreController.updateConfig(
           updateParams.copyWith.tun(enable: realTunEnable),
         );
@@ -854,6 +920,9 @@ extension SetupControllerExt on AppController {
     required SetupState setupState,
     required ClashConfig patchConfig,
     bool validateSnapshot = true,
+    bool Function()? previewCurrent,
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
   }) async {
     final profileId = setupState.profileId;
@@ -868,6 +937,62 @@ extension SetupControllerExt on AppController {
       );
       return safeModeBuild ? safeModeProfile(inbound) : inbound;
     }
+    final prepared = await _prepareProfile(
+      profileId: profileId,
+      setupState: setupState,
+      patchConfig: patchConfig,
+      validateSnapshot: validateSnapshot,
+      previewCurrent: previewCurrent,
+      onScriptChanges: onScriptChanges,
+    );
+    if (prepared == null) return {};
+    final (:data, :source, :scripted) = prepared;
+    final res = _providerCacheLock.synchronized(
+      () => makeRealProfileTask(
+        data,
+        previewOnly: previewCurrent != null,
+        onRuleLayout: (layout) => onRuleLayout?.call(layout, scripted),
+      ),
+    );
+    try {
+      final config = await res;
+      if (onConfigFlow != null &&
+          !setupState.managedProfile &&
+          previewCurrent?.call() == true) {
+        final flow = await compute(compareConfigFlow, (
+          source: scripted ? profileScriptInput(source) : source,
+          scripted: scripted ? data.rawConfig : null,
+          result: withoutManagedMarks(config),
+        ));
+        if (flow != null && previewCurrent?.call() == true) onConfigFlow(flow);
+      }
+      return config;
+    } on OverlayNameConflictException catch (error) {
+      throw FormatException(appLocalizations.overlayNameConflict(error.name));
+    } on ProxyChainUnavailableNodeException catch (error) {
+      throw FormatException(
+        appLocalizations.proxyChainUnavailableReference(
+          error.chainName,
+          error.nodeName,
+        ),
+      );
+    } on EmptyCustomOverwriteException {
+      throw FormatException(appLocalizations.emptyCustomOverwrite);
+    }
+  }
+
+  Future<
+    ({MakeRealProfileState data, bool scripted, Map<String, dynamic> source})?
+  >
+  _prepareProfile({
+    required int profileId,
+    required SetupState setupState,
+    required ClashConfig patchConfig,
+    bool validateSnapshot = true,
+    bool Function()? previewCurrent,
+    void Function(ScriptConfigChanges changes)? onScriptChanges,
+    RuleEditScope? editScope,
+  }) async {
     final defaultUA = globalState.packageInfo.ua;
     final networkVM2 = _ref.read(
       networkSettingProvider.select(
@@ -903,6 +1028,7 @@ extension SetupControllerExt on AppController {
       allowLan: system.isDocker || patchConfig.allowLan,
       mitm: setupState.mitm,
     );
+    if (previewCurrent?.call() == false) return null;
     Map<String, dynamic> rawConfig = configMap;
     if (scriptContent?.isNotEmpty == true) {
       final output = await evaluateProfileScript(
@@ -910,90 +1036,81 @@ extension SetupControllerExt on AppController {
         rawConfig,
         managedProfile: setupState.managedProfile,
         onChanges: onScriptChanges,
-        options:
-            _ref.read(appSettingProvider).scriptOptions[setupState.script?.id
-                .toString()] ??
-            const {},
-        onConsole: (level, output) {
-          addLog(
-            Log.app('[script] $output').copyWith(
-              logLevel: level == 'error' ? LogLevel.error : LogLevel.info,
-            ),
-          );
-        },
+        options: setupState.scriptOptions,
+        onConsole: editScope != null
+            ? null
+            : (level, output) {
+                addLog(
+                  Log.app('[script] $output').copyWith(
+                    logLevel: level == 'error' ? LogLevel.error : LogLevel.info,
+                  ),
+                );
+              },
       );
       rawConfig = output;
     }
-    _providerCacheKeysInUse.addAll([
-      ...setupState.clashProviders.map((provider) => provider.cacheKey),
-      ...providerCacheKeysFromConfig(rawConfig),
-    ]);
+    if (editScope == null) {
+      _providerCacheKeysInUse.addAll([
+        ...setupState.clashProviders.map((provider) => provider.cacheKey),
+        ...providerCacheKeysFromConfig(rawConfig),
+      ]);
+    }
     final directory = await appPath.profilesPath;
     final profileProxies = await markManagedProxies(
       setupState.profileProxies,
       _ref.read(coreHandlerProvider).managedServers,
     );
-    final globalRuleIds = addedRules.isEmpty || setupState.proxyAliases.isEmpty
+    final globalRuleIds =
+        editScope != RuleEditScope.global &&
+            (addedRules.isEmpty || setupState.proxyAliases.isEmpty)
         ? const <int>{}
         : await database.rulesDao.globalRuleIds();
-    final res = _providerCacheLock.synchronized(
-      () => makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: directory,
-          profileId: profileId,
-          rawConfig: rawConfig,
-          overwriteType: setupState.overwriteType,
-          customProfile: setupState.profileType == ProfileType.custom,
-          profileProviders: {
-            for (final MapEntry(key: label, value: source)
-                in setupState.usedProfileProviders.entries)
-              label: profileProviderDefinition(
-                p.join(directory, '${source.profileId}.yaml'),
-                setupState.overrides.proxyProviders[label],
-              ),
-          },
-          overrides: setupState.overrides,
-          realPatchConfig: realPatchConfig,
-          appendSystemDns: appendSystemDns,
-          addedRules: addedRules,
-          globalRuleIds: globalRuleIds,
-          proxyChains: proxyChains,
-          profileProxies: profileProxies,
-          proxyAliases: setupState.proxyAliases,
-          managedProfile: setupState.managedProfile,
-          clashProviders: setupState.clashProviders,
-          mitmModules: setupState.mitmModules,
-          customProxyGroups: customProxyGroups,
-          customRules: customRules,
-          exitTargets: setupState.exitTargets,
-          defaultUA: defaultUA,
-          dockerMode: system.isDocker,
-          blockQuic: setupState.blockQuic,
-          blockWebRtc: setupState.blockWebRtc,
-          tailscaleNetworks: setupState.tailscaleNetworks,
-          tailscaleHostname: defaultTailscaleHostname(Platform.operatingSystem),
-          bypassPrivateRoute: bypassPrivateRoute,
-          authentication: _ref
-              .read(networkSettingProvider)
-              .authentication
-              .credentials,
-        ),
+    return (
+      scripted: scriptContent?.isNotEmpty == true,
+      source: configMap,
+      data: MakeRealProfileState(
+        profilesPath: directory,
+        profileId: profileId,
+        rawConfig: rawConfig,
+        overwriteType: setupState.overwriteType,
+        customProfile: setupState.profileType == ProfileType.custom,
+        profileProviders: {
+          for (final MapEntry(key: label, value: source)
+              in setupState.usedProfileProviders.entries)
+            label: profileProviderDefinition(
+              p.join(directory, '${source.profileId}.yaml'),
+              setupState.overrides.proxyProviders[label],
+            ),
+        },
+        overrides: setupState.overrides,
+        realPatchConfig: realPatchConfig,
+        appendSystemDns: appendSystemDns,
+        routingModules: setupState.routingModules,
+        temporaryRules: setupState.temporaryRules,
+        addedRules: addedRules,
+        globalRuleIds: globalRuleIds,
+        proxyChains: proxyChains,
+        profileProxies: profileProxies,
+        proxyAliases: setupState.proxyAliases,
+        managedProfile: setupState.managedProfile,
+        clashProviders: setupState.clashProviders,
+        mitmModules: setupState.mitmModules,
+        customProxyGroups: customProxyGroups,
+        customRules: customRules,
+        exitTargets: setupState.exitTargets,
+        defaultUA: defaultUA,
+        dockerMode: system.isDocker,
+        blockQuic: setupState.blockQuic,
+        blockWebRtc: setupState.blockWebRtc,
+        tailscaleNetworks: setupState.tailscaleNetworks,
+        tailscaleHostname: defaultTailscaleHostname(Platform.operatingSystem),
+        bypassPrivateRoute: bypassPrivateRoute,
+        authentication: _ref
+            .read(networkSettingProvider)
+            .authentication
+            .credentials,
       ),
     );
-    try {
-      return await res;
-    } on OverlayNameConflictException catch (error) {
-      throw FormatException(appLocalizations.overlayNameConflict(error.name));
-    } on ProxyChainUnavailableNodeException catch (error) {
-      throw FormatException(
-        appLocalizations.proxyChainUnavailableReference(
-          error.chainName,
-          error.nodeName,
-        ),
-      );
-    } on EmptyCustomOverwriteException {
-      throw FormatException(appLocalizations.emptyCustomOverwrite);
-    }
   }
 
   Future<Map<String, dynamic>> getProxyChainProfileConfig(int profileId) async {
@@ -1015,39 +1132,53 @@ extension SetupControllerExt on AppController {
 
   Future<Map> getProfileWithId(
     int profileId, {
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
   }) async {
-    if (_ref.read(profilesProvider).getProfile(profileId)?.isoixCloudProfile ==
-        true) {
-      return {};
-    }
-    var res = {};
+    final profile = _ref.read(profileProvider(profileId));
+    if (profile == null || profile.isoixCloudProfile) return {};
+    final input = setupStateProvider(profileId);
+    final subscription = _ref.listenManual(input.future, (_, _) {});
     try {
-      final setupState = await _ref.readSetupState(profileId);
-      final patchClashConfig = _ref.read(patchClashConfigProvider);
-      res = withoutManagedMarks(
-        await getProfile(
-          setupState: setupState,
-          patchConfig: patchClashConfig,
-          onScriptChanges: onScriptChanges,
-        ),
+      final setup = await subscription.read();
+      bool current() =>
+          _ref.read(profileProvider(profileId)) == profile &&
+          _ref.read(input).asData?.value == setup;
+      if (setup.managedProfile || setup.profileId != profileId || !current()) {
+        return {};
+      }
+      final res = await getProfile(
+        setupState: setup,
+        patchConfig: _ref.read(patchClashConfigProvider),
+        previewCurrent: current,
+        onConfigFlow: onConfigFlow,
+        onRuleLayout: onRuleLayout,
+        onScriptChanges: onScriptChanges,
       );
+      return current() ? withoutManagedMarks(res) : {};
     } catch (e) {
-      globalState.showNotifier(e.toString());
+      if (_ref.read(profileProvider(profileId)) == profile) {
+        globalState.showNotifier(e.toString());
+      }
+      return {};
+    } finally {
+      subscription.close();
     }
-    return res;
   }
 
   Future<({Map<String, dynamic> config, String yaml})> _composedConfig(
     SetupState setupState,
-    ClashConfig patchConfig,
-  ) async {
+    ClashConfig patchConfig, {
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+  }) async {
     final Map<String, dynamic> config;
     try {
       config = await getProfile(
         setupState: setupState,
         patchConfig: patchConfig,
         validateSnapshot: false,
+        onRuleLayout: onRuleLayout,
       );
     } on FormatException catch (error) {
       // Composition errors have not touched the active core configuration.
@@ -1165,9 +1296,15 @@ extension SetupControllerExt on AppController {
     final realTunEnable = _ref.read(realTunEnableProvider);
     final realPatchConfig = patchConfig.copyWith.tun(enable: realTunEnable);
     final setupState = await _ref.readSetupState(profile?.id);
+    RuleLayout? appliedLayout;
+    var scriptApplied = false;
     final (:config, yaml: yamlString) = await _composedConfig(
       setupState,
       realPatchConfig,
+      onRuleLayout: (layout, scripted) {
+        appliedLayout = layout;
+        scriptApplied = scripted;
+      },
     );
     if (!isCurrentApply()) return false;
     _reportRefusedChains(config, setupState.proxyChains);
@@ -1177,6 +1314,9 @@ extension SetupControllerExt on AppController {
         ? await appPath.getProfilePath('$profileId')
         : '';
     final updatedSetupParams = SetupParams(
+      profileKey: profileId?.toString(),
+      memberScope: setupState.managedProfile ? null : memberScopeFor(profile),
+      networkScenes: setupState.networkScenes.wire(profileId),
       selectedMap: latestProfile?.selectedMap ?? const {},
       options: _ref.read(coreOptionsProvider),
       rawConfig: isoixCloud && !system.isAndroid ? yamlString : '',
@@ -1275,6 +1415,15 @@ extension SetupControllerExt on AppController {
     if (system.isAndroid) _appliedAndroidProfile = latestProfile;
     _appliedRuntimeConfigDigest = runtimeConfigDigest;
     _setAppliedSetupState(setupState);
+    _ref.read(appliedRulesProvider.notifier).value =
+        appliedLayout == null ||
+            _ref.read(updateParamsProvider).externalController.isNotEmpty
+        ? null
+        : (
+            layout: appliedLayout!,
+            since: DateTime.now(),
+            scripted: scriptApplied,
+          );
     _ref.read(appliedConfigCountsProvider.notifier).applied(profileId, config);
     if (!adopted) _ref.read(pushedConfigRevisionProvider.notifier).pushed();
     if (appliedDigest != null) {

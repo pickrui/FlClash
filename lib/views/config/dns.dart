@@ -18,7 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'ntp.dart';
 
-extension on DnsOverrideKey {
+extension DnsSettingLabels on DnsOverrideKey {
   String label(AppLocalizations l) => switch (this) {
     DnsOverrideKey.enable => l.status,
     DnsOverrideKey.listen => l.listen,

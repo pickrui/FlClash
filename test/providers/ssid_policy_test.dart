@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,7 @@ void main() {
     final c = ProviderContainer(
       overrides: [
         currentProfileProvider.overrideWith((_) => null),
+        profilesProvider.overrideWithValue(const []),
         selectedMapProvider.overrideWith((_) => {}),
       ],
     );

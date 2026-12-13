@@ -119,8 +119,7 @@ class RemoteService : Service(),
                 }
                 stopped.onSuccess {
                     clearBinding(currentDelegate)
-                    State.runTime = 0
-                    NetworkPolicyController.stop()
+                    NetworkPolicyController.finishRun()
                     stopService(VpnService::class.intent)
                     stopService(CommonService::class.intent)
                 }.onFailure {
@@ -147,14 +146,14 @@ class RemoteService : Service(),
             runLock.withLock {
                 if (delegate !== currentDelegate) return@withLock
                 clearBinding(currentDelegate)
-                State.runTime = 0L
-                NetworkPolicyController.stop()
+                NetworkPolicyController.finishRun()
                 BroadcastAction.SERVICE_DESTROYED.sendBroadcast()
             }
         }
     }
 
     private fun handleStartService(options: VpnOptions, runTime: Long, result: IResultInterface) {
+        val startOptions = NetworkPolicyController.prepareStart(options)
         launch {
             runLock.withLock {
                 if (State.runTime != 0L) {
@@ -163,9 +162,7 @@ class RemoteService : Service(),
                 }
                 var startingService: IBaseService? = null
                 val started = runCatching {
-                    State.options = options
-                    NetworkPolicyController.configure()
-                    NetworkPolicyController.applyPolicy(initial = true)
+                    NetworkPolicyController.start(startOptions())
                     val nextIntent = when (options.enable) {
                         true -> VpnService::class.intent
                         false -> CommonService::class.intent
@@ -309,35 +306,32 @@ class RemoteService : Service(),
 
 
         override fun updateExcludeSSIDs(ssids: Array<out String>?, networks: Array<out String>?) {
-            launch {
-                runLock.withLock {
-                    State.options = State.options?.copy(
-                        excludeSSIDs = ssids?.toList().orEmpty(),
-                        excludeNetworks = networks?.toList().orEmpty(),
-                    )
-                    if (State.runTime == 0L) return@withLock
-                    val options = State.options
-                    if (!options?.excludeSSIDs.isNullOrEmpty() ||
-                        !options?.excludeNetworks.isNullOrEmpty()
-                    ) {
-                        NetworkPolicyController.configure()
-                    }
-                    runCatching { NetworkPolicyController.applyPolicy() }.onFailure {
-                        GlobalState.log("Wi-Fi policy update failed: ${it.javaClass.simpleName}")
-                    }
-                }
-            }
+            if (!isActive) return
+            NetworkPolicyController.requestPolicy(ssids?.toList().orEmpty(), networks?.toList().orEmpty())
         }
 
         override fun getRunTime(): Long {
             return State.runTime
         }
 
-        override fun getRunState(): String = Gson().toJson(State.running)
+        override fun getRunState(): String {
+            val current = State.running
+            return Gson().toJson(current.copy(
+                pauseRemainingMillis = NetworkPolicyController.remainingPause(current.runId),
+                networkExcluded = current.runTime != 0L && State.networkExcluded,
+            ))
+        }
+
+        override fun setTimedPause(runId: String, minutes: Int, result: IResultInterface) {
+            NetworkPolicyController.requestPause(runId, minutes) { ok ->
+                result.deliver(if (ok) 1L else 0L)
+            }
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
+        QuickPanelWidget.refresh()
         launch {
             runCatching { Core.load() }
                 .onFailure { error -> GlobalState.log("Unable to load the Core: $error") }

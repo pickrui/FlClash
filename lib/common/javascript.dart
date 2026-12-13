@@ -5,7 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:convert';
 
-import 'package:collection/collection.dart';
+import 'package:fl_clash/common/yaml.dart' show configValuesEqual;
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/models/common.dart'
     show restoreInheritedDnsRuleProviders;
@@ -23,6 +23,11 @@ ScriptEvaluator scriptEvaluator = evaluateScript;
 
 final _scriptOptionsCache = ScriptOptionsCache(_extractScriptOptions);
 
+Map<String, dynamic> profileScriptInput(Map<String, dynamic> config) => {
+  ...config,
+  'proxy-providers': config['proxy-providers'] ?? <String, dynamic>{},
+};
+
 Future<Map<String, dynamic>> evaluateProfileScript(
   String script,
   Map<String, dynamic> config, {
@@ -31,8 +36,7 @@ Future<Map<String, dynamic>> evaluateProfileScript(
   void Function(ScriptConfigChanges changes)? onChanges,
   Map<String, bool> options = const {},
 }) async {
-  final input = <String, dynamic>{...config};
-  input['proxy-providers'] ??= <String, dynamic>{};
+  final input = profileScriptInput(config);
   final result = await scriptEvaluator(
     script: applyScriptOptions(script, options),
     config: jsonEncode(input),
@@ -146,14 +150,13 @@ class ScriptConfigChanges {
 ScriptConfigChanges compareScriptConfigs(
   ({Map<String, dynamic> before, Map<String, dynamic> after}) configs,
 ) {
-  const equality = DeepCollectionEquality();
   final added = <String>[];
   final modified = <String>[];
   final removed = <String>[];
   for (final entry in configs.after.entries) {
     if (!configs.before.containsKey(entry.key)) {
       added.add(entry.key);
-    } else if (!equality.equals(configs.before[entry.key], entry.value)) {
+    } else if (!configValuesEqual(configs.before[entry.key], entry.value)) {
       modified.add(entry.key);
     }
   }

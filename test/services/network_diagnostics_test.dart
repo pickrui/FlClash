@@ -138,6 +138,39 @@ void main() {
     return {for (final check in checks) check.id: check};
   }
 
+  test('priority uses dependency order, not completion order', () {
+    const checks = [
+      NetworkDiagnosticCheck('profile', '', DiagnosticStatus.warning, ''),
+      NetworkDiagnosticCheck('proxyPath', '', DiagnosticStatus.failed, ''),
+      NetworkDiagnosticCheck('coreDns', '', DiagnosticStatus.failed, ''),
+      NetworkDiagnosticCheck('core', '', DiagnosticStatus.unknown, ''),
+      NetworkDiagnosticCheck('tun', '', DiagnosticStatus.skipped, ''),
+      NetworkDiagnosticCheck('timeline', '', DiagnosticStatus.info, ''),
+    ];
+    expect(priorityCheck(checks)?.stage, DiagnosticLayer.resolution);
+    expect(priorityCheck(checks.reversed)?.id, 'coreDns');
+    expect(priorityCheck(checks.skip(3))?.status, DiagnosticStatus.unknown);
+    expect(priorityCheck(checks.skip(4)), isNull);
+    expect(priorityCheck(checks.take(1))?.stage, DiagnosticLayer.routing);
+  });
+
+  test('only observed HTTP results indicate a response problem', () async {
+    const response = DiagnosticProbeResult(
+      false,
+      'unlocalized',
+      33,
+      didRespond: true,
+    );
+    const unknown = DiagnosticProbeResult(false, 'HTTP 403', 120);
+    final backend = FakeBackend()
+      ..proxyWeb = const DiagnosticWebResult(0, [], [], [response, response])
+      ..systemWeb = const DiagnosticWebResult(0, [], [], [response, unknown]);
+    final checks = await run(backend);
+    expect(checks['proxyPath']?.stage, DiagnosticLayer.response);
+    expect(checks['systemPath']?.stage, DiagnosticLayer.connection);
+    expect(priorityCheck(checks.values)?.id, 'systemPath');
+  });
+
   test('managed counters attach only to the private DNS report', () async {
     final backend = FakeBackend()
       ..state['managed_dns'] = {

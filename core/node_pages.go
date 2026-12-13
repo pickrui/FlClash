@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"github.com/metacubex/mihomo/adapter"
@@ -37,13 +38,15 @@ type nodePageRequest struct {
 	Query         string                    `json:"query"`
 	Sort          string                    `json:"sort"`
 	HideTimeout   bool                      `json:"hideTimeout"`
+	Preferred     []string                  `json:"preferred"`
+	Stability     map[string]map[string]int `json:"stability"`
 	TestURL       string                    `json:"testUrl"`
 	DirectTestURL string                    `json:"directTestUrl"`
 	Delays        map[string]map[string]int `json:"delays"`
 }
 
 func (request nodePageRequest) dependsOnSelection() bool {
-	return request.Sort == "delay" || request.HideTimeout
+	return request.Sort == "delay" || request.Sort == "stability" || request.HideTimeout
 }
 
 type nodePage struct {
@@ -94,7 +97,7 @@ func (group *nodeGroup) revision(request nodePageRequest, groups map[string]*nod
 		hash.WriteString(member.Name())
 		hash.WriteByte(0)
 		hash.WriteString(member.Type().String())
-		info := nodeMember(member)
+		info := nodeDisplay(member)
 		if info.TrafficRate != nil {
 			hash.WriteString(strconv.FormatFloat(*info.TrafficRate, 'g', -1, 64))
 		}
@@ -135,7 +138,21 @@ func (group *nodeGroup) summary() map[string]any {
 
 func nodeGroupsLocked() ([]string, map[string]*nodeGroup) {
 	proxies := tunnel.ProxiesSnapshot()
+	// An external full apply bypasses patchSelectGroup, unlike a pick on the same table.
+	if global := proxies["GLOBAL"]; !scenes.detached && profileTableBoundLocked() &&
+		(global == nil || global != proxySnapshot["GLOBAL"] ||
+			(currentConfig != nil && global != currentConfig.Proxies["GLOBAL"])) {
+		memberChanges = memberTracker{}
+		activeProfileKey = ""
+		choices.reset(false)
+		scenes.detached = true
+		scenes.applied = nil
+		scenes.clearManual()
+	}
 	publishProxySnapshotLocked(proxies)
+	if scenes.detached {
+		return nil, nil
+	}
 	names := slices.Clone(config.GetProxyNameList())
 	if !slices.Contains(names, "GLOBAL") {
 		names = append([]string{"GLOBAL"}, names...)
@@ -180,7 +197,7 @@ func isBuiltInGlobal(proxy C.Proxy) bool {
 	return false
 }
 
-func nodeMember(proxy C.Proxy) ProxyGroupMember {
+func nodeDisplay(proxy C.Proxy) ProxyGroupMember {
 	member := ProxyGroupMember{Name: proxy.Name(), Type: proxy.Type().String()}
 	if node, ok := proxy.(interface {
 		NodeDisplayInfo() adapter.NodeDisplayInfo
@@ -188,6 +205,11 @@ func nodeMember(proxy C.Proxy) ProxyGroupMember {
 		info := node.NodeDisplayInfo()
 		member.TrafficRate, member.Hollow, member.HTTP3, member.WARP, member.CDN = info.TrafficRate, info.Hollow, info.HTTP3, info.WARP, info.CDN
 	}
+	return member
+}
+
+func nodeMember(proxy C.Proxy) ProxyGroupMember {
+	member := nodeDisplay(proxy)
 	if group, ok := proxy.Adapter().(interface{ Now() string }); ok {
 		member.Now = group.Now()
 	}
@@ -201,10 +223,16 @@ func handleGetProxyGroups() []map[string]any {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
 	order, groups := nodeGroupsLocked()
+	if groups == nil {
+		return nil
+	}
 	result := make([]map[string]any, 0, len(order))
+	at := time.Now()
 	for _, name := range order {
+		choices.observe(groups[name].proxy, "", groups[name].now, "observed", at)
 		result = append(result, groups[name].summary())
 	}
+	memberChanges.annotate(order, groups)
 	return result
 }
 
@@ -214,6 +242,9 @@ func handleGetProxyPage(request nodePageRequest) nodePage {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
 	_, groups := nodeGroupsLocked()
+	if groups == nil {
+		return nodePage{Stale: true, SelectedIndex: -1, Items: []ProxyGroupMember{}}
+	}
 	return buildNodePage(request, groups)
 }
 
@@ -332,10 +363,23 @@ func filterNodes(request nodePageRequest, group *nodeGroup, groups map[string]*n
 			owned = true
 		}
 	}
-	if !owned && (request.Sort == "name" || request.Sort == "delay") {
+	if !owned && (request.Sort == "name" || request.Sort == "delay" || request.Sort == "stability" || request.Sort == "favorites" || request.Sort == "recent") {
 		members = slices.Clone(members)
 	}
 	switch request.Sort {
+	case "favorites", "recent":
+		ranks := make(map[string]int, len(request.Preferred))
+		for i, name := range request.Preferred {
+			ranks[name] = len(request.Preferred) - i
+		}
+		slices.SortStableFunc(members, func(a, b C.Proxy) int { return cmp.Compare(ranks[b.Name()], ranks[a.Name()]) })
+	case "stability":
+		request.Delays = request.Stability
+		ranks := make(map[C.Proxy]int, len(members))
+		for _, proxy := range members {
+			ranks[proxy] = resolveNodeDelay(proxy, url, request, groups).value
+		}
+		slices.SortStableFunc(members, func(a, b C.Proxy) int { return cmp.Compare(ranks[b], ranks[a]) })
 	case "name":
 		names := make(map[C.Proxy][]uint16, len(members))
 		for _, proxy := range members {

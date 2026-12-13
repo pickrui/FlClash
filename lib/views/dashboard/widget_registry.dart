@@ -10,7 +10,15 @@ import 'package:fl_clash/views/dashboard/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
 extension DashboardWidgetView on DashboardWidget {
-  Widget get card => switch (this) {
+  Widget get card => buildCard();
+
+  Widget buildCard({bool editing = false}) => switch (this) {
+    DashboardWidget.trafficRanking => TrafficSummaryCard(editing: editing),
+    DashboardWidget.previousRun => TrafficSummaryCard(
+      previous: true,
+      editing: editing,
+    ),
+    DashboardWidget.nodeQuality => const NodeQualityCard(),
     DashboardWidget.currentOutbound => const CurrentOutboundCard(),
     DashboardWidget.networkSpeed => const NetworkSpeedCard(),
     DashboardWidget.outboundMode => const OutboundModeCard(),
@@ -24,6 +32,9 @@ extension DashboardWidgetView on DashboardWidget {
   };
 
   Glyph get glyph => switch (this) {
+    DashboardWidget.trafficRanking => AppGlyphs.swap,
+    DashboardWidget.previousRun => AppGlyphs.history,
+    DashboardWidget.nodeQuality => AppGlyphs.speed,
     DashboardWidget.currentOutbound => AppGlyphs.status,
     DashboardWidget.networkSpeed => AppGlyphs.speed,
     DashboardWidget.outboundMode => AppGlyphs.split,
@@ -49,6 +60,9 @@ extension DashboardWidgetView on DashboardWidget {
       DashboardWidget.connectionStats => appLocalizations.connectionStats,
       DashboardWidget.intranetIp => appLocalizations.intranetIP,
       DashboardWidget.memoryInfo => appLocalizations.memoryInfo,
+      DashboardWidget.trafficRanking => appLocalizations.appTrafficRanking,
+      DashboardWidget.previousRun => appLocalizations.lastRunTraffic,
+      DashboardWidget.nodeQuality => appLocalizations.nodeQuality,
     };
   }
 

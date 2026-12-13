@@ -13,6 +13,11 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
+import 'package:collection/collection.dart' show ListEquality;
+import 'package:yaml/yaml.dart' show loadYaml;
+
+part 'config_delta.dart';
+part 'rule_impact.dart';
 
 Future<T> decodeJSONTask<T>(String data) async {
   return compute<String, T>(_decodeJSON, data);
@@ -77,8 +82,11 @@ String? lastMatchTarget(List<String> rules) {
   return null;
 }
 
-Set<String> outboundNamesOf(Map<dynamic, dynamic> config) => {
-  for (final key in const ['proxies', 'proxy-groups'])
+Set<String> outboundNamesOf(
+  Map<dynamic, dynamic> config, {
+  bool groupsOnly = false,
+}) => {
+  for (final key in [if (!groupsOnly) 'proxies', 'proxy-groups'])
     if (config[key] case final List<dynamic> items)
       for (final item in items)
         if (item case {'name': final String name}) name,
@@ -123,12 +131,16 @@ Map<String, dynamic> inboundConfigOf(
 };
 
 Future<Map<String, dynamic>> makeRealProfileTask(
-  MakeRealProfileState data,
-) async {
-  return compute<MakeRealProfileState, Map<String, dynamic>>(
-    _makeRealProfileTask,
-    data,
-  );
+  MakeRealProfileState data, {
+  void Function(RuleLayout)? onRuleLayout,
+  bool previewOnly = false,
+}) async {
+  final (:config, :layout) = await compute(_makeRealProfileTask, data);
+  // A controller can replace the table without an app-side apply or a length change.
+  if (!safeModeBuild && (previewOnly || config['external-controller'] == '')) {
+    onRuleLayout?.call(layout);
+  }
+  return config;
 }
 
 /// A personal group would shadow another outbound in the combined config.
@@ -477,9 +489,10 @@ String _routeExit(String rule, String Function(String exit) targetOf) {
       : parsed.copyWith(ruleTarget: targetOf(exit)).value;
 }
 
-Future<Map<String, dynamic>> _makeRealProfileTask(
-  MakeRealProfileState data,
-) async {
+Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
+  MakeRealProfileState data, {
+  bool materialize = true,
+}) async {
   var rawConfig = Map<String, dynamic>.from(data.rawConfig);
   final rawNames = _proxyNames(rawConfig);
   final realPatchConfig = data.realPatchConfig;
@@ -677,7 +690,7 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
       final url = provider['url'];
       if (url is! String || url.isEmpty) continue;
       final path = getProvidersFilePathInner(type, '${entry.key}@$url');
-      if (urlUses[url] == 1) {
+      if (materialize && urlUses[url] == 1) {
         _migrateLegacyProviderFile(
           legacyPath: getProvidersFilePathInner(type, url),
           newPath: path,
@@ -741,10 +754,12 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
     personalGroups: personalGroups,
   );
   _keepRefusedChainTargets(rawConfig, refusedChains);
+  final tailnetIds = <String>{};
   final tailnetRules = _applyTailscaleNetworks(
     rawConfig,
     data.tailscaleNetworks,
     data.tailscaleHostname,
+    appliedIds: tailnetIds,
     selectors: selectorTargets,
   );
   _keepAddedProxiesOutOfIncludeAll(
@@ -848,16 +863,26 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
     }
   }
   _applyTailscaleDnsPolicy(rawConfig, data.tailscaleNetworks, tailnetRules);
+  final personal = [
+    if (data.overwriteType == OverwriteType.custom ||
+        data.overwriteType == OverwriteType.merge)
+      ...customRules.map((rule) => rule.value),
+  ];
+  final tailnetAt =
+      tailnetRules.isNotEmpty &&
+          personal.isNotEmpty &&
+          ParsedRule.parseString(personal.last).ruleAction == RuleAction.MATCH
+      ? personal.length - 1
+      : personal.length;
   List<String> rules = [
-    ..._placeTailnetRules([
-      if (data.overwriteType == OverwriteType.custom ||
-          data.overwriteType == OverwriteType.merge)
-        ...customRules.map((rule) => rule.value),
-    ], tailnetRules),
+    ...personal.take(tailnetAt),
+    ...tailnetRules,
+    ...personal.skip(tailnetAt),
     if (data.overwriteType != OverwriteType.custom &&
         rawConfig['rules'] != null)
       ...List<String>.from(rawConfig['rules']),
   ];
+  final baseCount = rules.length - personal.length - tailnetRules.length;
   rawConfig.remove('rules');
   if (addedRules.isNotEmpty) {
     final exitTarget = addedRules.any((rule) => rule.customExit)
@@ -876,9 +901,39 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
       ...rules,
     ];
   }
+  final temporary = <String>[];
+  if (data.temporaryRules.isNotEmpty) {
+    final allowed = {
+      ...RuleTarget.ruleTargets,
+      ...outboundNamesOf(rawConfig, groupsOnly: true),
+    };
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final item in data.temporaryRules) {
+      if (!item.activeAt(now)) continue;
+      final rule = ParsedRule.parseString(item.rule.value);
+      if (temporaryActions.contains(rule.ruleAction) &&
+          allowed.contains(rule.ruleTarget)) {
+        temporary.add(item.line);
+      }
+    }
+  }
+  final modules = <RoutingModule>[];
+  final moduleRules = <String>[];
+  if (data.routingModules.isNotEmpty) {
+    final targets = routingTargetsOf(rawConfig);
+    for (final module in data.routingModules) {
+      if (!module.enabled) continue;
+      final lines = module.resolve(targets);
+      if (lines == null) continue;
+      modules.add(module);
+      moduleRules.addAll(lines);
+    }
+  }
   rawConfig['rules'] = [
     if (blockWebRtc) 'SNIFF-PROTOCOL,stun,REJECT-DROP',
     if (blockQuic) 'AND,((NETWORK,udp),(DST-PORT,443)),REJECT',
+    ...temporary,
+    ...moduleRules,
     ...mitm.exits.isEmpty
         ? mitm.rules
         : mitmRulesWithExits(
@@ -910,23 +965,54 @@ Future<Map<String, dynamic>> _makeRealProfileTask(
     // Strict looks a process up only when a process rule is evaluated.
     rawConfig['find-process-mode'] = FindProcessMode.strict.name;
   }
-  for (final provider in data.clashProviders.where((item) => !item.isRemote)) {
-    final definition = (rawConfig[provider.section] as Map?)?[provider.label];
-    final expected = join(
-      profilesPath,
-      'providers',
-      'app',
-      provider.kind.name,
-      provider.cacheKey,
-    );
-    if (definition is! Map || definition['path'] != expected) continue;
-    if (await File(expected).exists()) continue;
-    await durableCreateDirectory(dirname(expected));
-    await durableWriteBytes(expected, provider.content);
+  if (materialize) {
+    for (final provider in data.clashProviders.where(
+      (item) => !item.isRemote,
+    )) {
+      final definition = (rawConfig[provider.section] as Map?)?[provider.label];
+      final expected = join(
+        profilesPath,
+        'providers',
+        'app',
+        provider.kind.name,
+        provider.cacheKey,
+      );
+      if (definition is! Map || definition['path'] != expected) continue;
+      if (await File(expected).exists()) continue;
+      await durableCreateDirectory(dirname(expected));
+      await durableWriteBytes(expected, provider.content);
+    }
   }
-  return safeModeBuild
-      ? safeModeProfile(rawConfig)
-      : Map<String, dynamic>.from(rawConfig);
+  final moduleCount =
+      (rawConfig['rules'] as List).length -
+      rules.length -
+      temporary.length -
+      moduleRules.length -
+      (blockWebRtc ? 1 : 0) -
+      (blockQuic ? 1 : 0);
+  return (
+    config: safeModeBuild
+        ? safeModeProfile(rawConfig)
+        : Map<String, dynamic>.from(rawConfig),
+    layout: RuleLayout(
+      [
+        if (blockWebRtc) (layer: RuleLayer.webRtc, length: 1),
+        if (blockQuic) (layer: RuleLayer.quic, length: 1),
+        if (temporary.isNotEmpty)
+          (layer: RuleLayer.temporary, length: temporary.length),
+        if (moduleRules.isNotEmpty)
+          (layer: RuleLayer.routingModule, length: moduleRules.length),
+        (layer: RuleLayer.module, length: moduleCount),
+        (layer: RuleLayer.added, length: addedRules.length),
+        (layer: RuleLayer.custom, length: tailnetAt),
+        (layer: RuleLayer.tailnet, length: tailnetRules.length),
+        (layer: RuleLayer.custom, length: personal.length - tailnetAt),
+        (layer: RuleLayer.profile, length: baseCount),
+      ],
+      modules: modules,
+      tailnetIds: tailnetIds,
+    ),
+  );
 }
 
 /// Without [implicitReferences], include-all pulls in no unnamed provider.
@@ -998,6 +1084,7 @@ List<String> _applyTailscaleNetworks(
   Map<String, dynamic> rawConfig,
   List<TailscaleNetwork> networks,
   String defaultHostname, {
+  required Set<String> appliedIds,
   Set<String> selectors = const {},
 }) {
   if (networks.isEmpty) {
@@ -1026,6 +1113,7 @@ List<String> _applyTailscaleNetworks(
   if (applied.isEmpty) {
     return const [];
   }
+  appliedIds.addAll(applied.map((network) => network.id));
   final proxies = rawConfig['proxies'];
   rawConfig['proxies'] = [
     if (proxies is List) ...proxies,
@@ -1040,25 +1128,6 @@ List<String> _applyTailscaleNetworks(
   return [
     for (final network in applied)
       if (network.autoRoute) network.routeRule,
-  ];
-}
-
-/// Ahead of the profile's rules, so its private-address rule cannot catch peers.
-List<String> _placeTailnetRules(
-  List<String> userRules,
-  List<String> tailnetRules,
-) {
-  if (tailnetRules.isEmpty) {
-    return userRules;
-  }
-  final endsWithMatch =
-      userRules.isNotEmpty &&
-      ParsedRule.parseString(userRules.last).ruleAction == RuleAction.MATCH;
-  final end = endsWithMatch ? userRules.length - 1 : userRules.length;
-  return [
-    ...userRules.sublist(0, end),
-    ...tailnetRules,
-    ...userRules.sublist(end),
   ];
 }
 

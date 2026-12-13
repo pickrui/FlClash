@@ -40,7 +40,7 @@ func init() {
 		})
 	}
 	dns.SetQueryNotify(func(record dns.QueryRecord) {
-		if !hasEventListener() {
+		if captureLookup(record) || !hasEventListener() {
 			return
 		}
 		if query := newDnsQuery(record); query != nil {
@@ -54,11 +54,12 @@ func init() {
 			watchRequestTraffic(c)
 		}
 	}
-	tunnel.DefaultDialFailureNotify = func(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err error) {
+	tunnel.DefaultGroupDialNotify = choices.record
+	tunnel.DefaultDialFailureNotify = func(metadata *C.Metadata, rule C.Rule, proxy C.Proxy, err error, actual ...C.Proxy) {
 		if !hasEventListener() {
 			return
 		}
-		if request := newFailedRequest(metadata, rule, proxy, err, time.Now()); request != nil {
+		if request := newFailedRequest(metadata, rule, proxy, err, time.Now(), actual...); request != nil {
 			sendMessage(Message{Type: RequestMessage, Data: request})
 		}
 	}

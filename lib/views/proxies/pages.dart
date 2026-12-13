@@ -25,7 +25,10 @@ final _nodePageArgumentsProvider = Provider.autoDispose
           (style) => (style.sortType, style.hideTimeoutProxies),
         ),
       );
-      final dependsOnSelection = sort == ProxiesSortType.delay || hideTimeout;
+      final stability = sort == ProxiesSortType.stability;
+      final dependsOnSelection =
+          sort == ProxiesSortType.delay || stability || hideTimeout;
+      final id = ref.watch(nodeProfileIdProvider);
       ref.watch(
         groupsProvider.select((groups) {
           final group = groups.getGroup(key.group);
@@ -43,7 +46,25 @@ final _nodePageArgumentsProvider = Provider.autoDispose
         'query': key.query,
         'sort': sort.name,
         'hideTimeout': hideTimeout,
-        if (dependsOnSelection) ...delayArguments(ref),
+        if (sort == ProxiesSortType.delay || hideTimeout)
+          ...delayArguments(ref)
+        else if (stability) ...{
+          'testUrl': ref.watch(realTestUrlProvider()),
+          'directTestUrl': defaultDirectTestUrl,
+        },
+        if (stability) 'stability': ref.watch(stabilityAtLastTestBatchProvider),
+        if (id != null &&
+            (sort == ProxiesSortType.favorites ||
+                sort == ProxiesSortType.recent))
+          'preferred': ref.watch(
+            appSettingProvider.select(
+              (s) =>
+                  (sort == ProxiesSortType.favorites
+                      ? s.favoriteNodes
+                      : s.recentNodes)['$id'] ??
+                  const <String>[],
+            ),
+          ),
       };
     });
 

@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +17,8 @@ import 'package:rust_api/tray.dart' as native;
 class TrayManager extends ConsumerStatefulWidget {
   final Widget child;
 
-  const TrayManager({super.key, required this.child});
+  const TrayManager({super.key, required this.child, this.refreshLiveMenu});
+  final VoidCallback? refreshLiveMenu;
 
   @override
   ConsumerState<TrayManager> createState() => _TrayContainerState();
@@ -26,6 +28,7 @@ class _TrayContainerState extends ConsumerState<TrayManager> {
   StreamSubscription<native.TrayEvent>? _subscription;
   Timer? _refreshTimer;
   bool _openingMenu = false;
+  bool get _live => system.isLinux || widget.refreshLiveMenu != null;
   @override
   void initState() {
     super.initState();
@@ -50,11 +53,22 @@ class _TrayContainerState extends ConsumerState<TrayManager> {
       }
     });
     ref.listenManual(trayStateProvider, (prev, next) {
-      if (prev != next && !_openingMenu) {
-        _refreshTimer ??= Timer(const Duration(milliseconds: 200), () {
-          _refreshTimer = null;
-          if (mounted) appController.updateTray();
-        });
+      if (prev != next) _requestRefresh();
+    });
+    if (_live) {
+      ref.listenManual(delayDataSourceProvider, (_, _) => _requestRefresh());
+    }
+  }
+
+  void _requestRefresh() {
+    if (_openingMenu) return;
+    _refreshTimer ??= Timer(Duration(milliseconds: _live ? 1000 : 200), () {
+      _refreshTimer = null;
+      if (!mounted) return;
+      if (widget.refreshLiveMenu case final refresh?) {
+        refresh();
+      } else {
+        appController.updateTray();
       }
     });
   }
@@ -70,9 +84,9 @@ class _TrayContainerState extends ConsumerState<TrayManager> {
       await appController.updateTray(includeNodes: true);
       if (!mounted) return;
       // The menu stays open after the call; its items must outlive it.
-      final closed = system.isMacOS ? Completer<void>() : null;
+      final closed = Completer<void>();
       _menuClosed = closed;
-      if (await native.Tray.instance.openMenu()) await closed?.future;
+      if (await native.Tray.instance.openMenu()) await closed.future;
     } finally {
       _menuClosed = null;
       _openingMenu = false;
@@ -88,6 +102,8 @@ class _TrayContainerState extends ConsumerState<TrayManager> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _menuClosed?.complete();
+    _menuClosed = null;
     _refreshTimer?.cancel();
     super.dispose();
   }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_panel">Acciones rápidas</string>
+    <string name="quick_running">En ejecución</string>
+    <string name="quick_paused">En pausa</string>
+    <string name="quick_stopped">Detenido</string>
+</resources>

@@ -16,6 +16,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../android_quick_panel.dart';
 import 'edit.dart';
 import 'layout.dart';
 import 'style.dart';
@@ -23,6 +24,11 @@ import 'widget_registry.dart';
 import 'widgets/widgets.dart';
 
 const _maxColumnWidth = 440.0;
+const _summaries = [
+  DashboardWidget.trafficRanking,
+  DashboardWidget.nodeQuality,
+  DashboardWidget.previousRun,
+];
 
 class DashboardView extends ConsumerStatefulWidget {
   const DashboardView({super.key, this.platform});
@@ -80,6 +86,25 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       backAction: editing ? () => _setEditing(false) : null,
       actions: [
         if (!editing) const LiveStatusButton(),
+        if (!editing && system.isAndroid && !safeModeBuild)
+          AppBarActionButton(
+            data: IconButtonData(
+              glyph: AppGlyphs.bolt,
+              tooltip: appLocalizations.quickActions,
+              onPressed: () => showAndroidQuickPanel(context),
+            ),
+          ),
+        if (!editable)
+          AppBarActionButton(
+            data: IconButtonData(
+              glyph: AppGlyphs.dashboard,
+              tooltip: appLocalizations.dashboardSummaries,
+              onPressed: () => showNestedSheet<void>(
+                context,
+                builder: (_) => const DashboardSummaryPicker(),
+              ),
+            ),
+          ),
         if (editable && !editing)
           AppBarActionButton(
             data: IconButtonData(
@@ -100,7 +125,16 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final room = constraints.biggest / scale;
-          final layout = DashboardDensity.of(room);
+          final additionalRow =
+              dashboardColumnsOf(room.width) == 4 &&
+              ref.watch(
+                dashboardStateProvider.select(
+                  (s) => s.dashboardWidgets.any(_summaries.contains),
+                ),
+              );
+          final layout = DashboardDensity.of(
+            additionalRow ? Size(room.width, room.height - 128 - gap) : room,
+          );
           return DashboardDensityScope(
             density: layout,
             scale: scale,
@@ -108,7 +142,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 ? _DesktopDashboard(
                     platform: platform,
                     columns: dashboardColumnsOf(room.width),
-                    gap: gap,
+                    gap: layout.isCompact && additionalRow ? gap * 0.75 : gap,
                   )
                 : _MobileDashboard(
                     controller: _controller,
@@ -125,10 +159,56 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 }
 
+class DashboardSummaryPicker extends ConsumerWidget {
+  const DashboardSummaryPicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(
+      dashboardStateProvider.select((s) => s.dashboardWidgets),
+    );
+    return DetailSheet(
+      title: context.appLocalizations.dashboardSummaries,
+      child: Builder(
+        builder: (context) => ListView(
+          padding: context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 24 + context.bottomInset,
+          ),
+          children: [
+            generateSection(
+              atTop: true,
+              items: [
+                for (final card in _summaries)
+                  ListItem.checkbox(
+                    leading: GlyphIcon(card.glyph),
+                    title: Text(card.label(context)),
+                    value: saved.contains(card),
+                    onChanged: (checked) => ref
+                        .read(appSettingProvider.notifier)
+                        .update(
+                          (s) => s.copyWith(
+                            dashboardWidgets: [
+                              for (final current in s.dashboardWidgets)
+                                if (current != card) current,
+                              if (checked == true) card,
+                            ],
+                          ),
+                        ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Four columns fill the window, the tables taking what the rows above them
 /// leave. A window too short for the tables, and every two column one, gets
 /// the summary cards instead, so no list scrolls inside a page that scrolls.
-class _DesktopDashboard extends StatelessWidget {
+class _DesktopDashboard extends ConsumerWidget {
   const _DesktopDashboard({
     required this.platform,
     required this.columns,
@@ -140,7 +220,11 @@ class _DesktopDashboard extends StatelessWidget {
   final double gap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cards = ref
+        .watch(dashboardStateProvider.select((s) => s.dashboardWidgets))
+        .where(_summaries.contains)
+        .toList();
     final density = DashboardDensityScope.of(context);
     final compact = density.isCompact;
     final scale = DashboardDensityScope.scaleOf(context);
@@ -191,6 +275,35 @@ class _DesktopDashboard extends StatelessWidget {
           (half, const ConnectionStatsCard()),
           (half, const ProxyGroupsSummaryCard()),
         ]);
+        final fixedHeight =
+            padding.vertical +
+            topHeight +
+            controlHeight +
+            middleHeight +
+            gap * 3;
+        final spare = constraints.maxHeight - fixedHeight - tablesHeight - gap;
+        final insightHeight = columns == 4 && spare >= 60 * scale
+            ? math.min(128 * scale, spare)
+            : 128 * scale;
+        final insights = cards.isEmpty
+            ? null
+            : sized(
+                insightHeight,
+                Row(
+                  spacing: gap,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final card in cards)
+                      Expanded(
+                        key: ValueKey(card),
+                        child: _OnScreen(
+                          deferUntilVisible: true,
+                          child: RepaintBoundary(child: card.card),
+                        ),
+                      ),
+                  ],
+                ),
+              );
         if (columns == 2) {
           return SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -220,6 +333,7 @@ class _DesktopDashboard extends StatelessWidget {
                 ),
                 sized(middleHeight, const RepaintBoundary(child: MemoryInfo())),
                 sized(summaryHeight, summaries),
+                ?insights,
               ],
             ),
           );
@@ -245,13 +359,10 @@ class _DesktopDashboard extends StatelessWidget {
               (2, MemoryInfo()),
             ]),
           ),
+          ?insights,
         ];
         final rowsHeight =
-            padding.vertical +
-            topHeight +
-            controlHeight +
-            middleHeight +
-            gap * 3;
+            fixedHeight + (insights == null ? 0 : insightHeight + gap);
         final tablesFit = constraints.maxHeight >= rowsHeight + tablesHeight;
         final fills = constraints.maxHeight >= rowsHeight + summaryHeight;
         return SingleChildScrollView(
@@ -355,6 +466,7 @@ class _MobileDashboard extends ConsumerWidget {
                   children: [
                     for (final widget in widgets)
                       _OnScreen(
+                        deferUntilVisible: _summaries.contains(widget),
                         child: RepaintBoundary(
                           key: cardKeyOf(widget),
                           child: widget.card,
@@ -374,7 +486,9 @@ class _MobileDashboard extends ConsumerWidget {
 /// Stops a card's tickers, polls and provider updates out of view, where an
 /// update still costs Impeller a frame of the whole screen.
 class _OnScreen extends StatefulWidget {
-  const _OnScreen({required this.child});
+  const _OnScreen({required this.child, this.deferUntilVisible = false});
+
+  final bool deferUntilVisible;
 
   final Widget child;
 
@@ -384,7 +498,7 @@ class _OnScreen extends StatefulWidget {
 
 class _OnScreenState extends State<_OnScreen> {
   ScrollPosition? _position;
-  var _shown = true;
+  late bool _shown = !widget.deferUntilVisible;
   var _checkPending = false;
 
   @override

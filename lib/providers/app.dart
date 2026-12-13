@@ -220,6 +220,12 @@ class Init extends _$Init with NotifierMixin<bool> {
 }
 
 @Riverpod(keepAlive: true)
+class NetworkTransport extends _$NetworkTransport with NotifierMixin<String> {
+  @override
+  String build() => '';
+}
+
+@Riverpod(keepAlive: true)
 class NetworkAvailability extends _$NetworkAvailability
     with NotifierMixin<AsyncValue<bool>> {
   @override
@@ -352,19 +358,90 @@ class PendingDelayTests extends _$PendingDelayTests {
   }
 }
 
-class DelayMeasurements extends Notifier<Map<DelayTestTarget, DateTime>> {
-  @override
-  Map<DelayTestTarget, DateTime> build() => {};
+typedef DelayMeasurement = ({
+  DateTime time,
+  int value,
+  DelayFailure? failure,
+  bool manual,
+});
 
-  void record(Iterable<DelayTestTarget> targets, DateTime time) {
-    state = {...state, for (final target in targets) target: time};
+typedef DelayHistory = ({
+  DelayMeasurement? latest,
+  List<DelayMeasurement> samples,
+});
+
+bool countsAsProbe(DelayMeasurement m) => switch (m.failure) {
+  DelayFailure.queueTimeout ||
+  DelayFailure.canceled ||
+  DelayFailure.missingProxy ||
+  DelayFailure.vpnNotReady ||
+  DelayFailure.vpnProtect => false,
+  _ => true,
+};
+
+({int success, double? median, int? spread}) probeStats(
+  List<DelayMeasurement> samples,
+) {
+  final ms = [
+    for (final sample in samples)
+      if (sample.value > 0) sample.value,
+  ]..sort();
+  if (ms.isEmpty) return (success: 0, median: null, spread: null);
+  return (
+    success: ms.length,
+    median: (ms[(ms.length - 1) ~/ 2] + ms[ms.length ~/ 2]) / 2,
+    spread: ms.length < 2 ? null : ms.last - ms.first,
+  );
+}
+
+int? stabilityRank(DelayHistory history) {
+  final samples = history.samples;
+  if (samples.length < 3) return null;
+  final latest = samples.first.manual;
+  var probes = samples.where((sample) => sample.manual == latest).toList();
+  if (probes.length < 3) {
+    probes = samples.where((sample) => sample.manual != latest).toList();
+  }
+  if (probes.length < 3) return null;
+  final stats = probeStats(probes);
+  if (stats.success == 0) return -1;
+  final reliability = 1000 * stats.success ~/ probes.length;
+  final jitter = (stats.spread ?? 9999).clamp(0, 9999);
+  return reliability * 1000000 -
+      jitter * 100 -
+      (stats.median!.round() ~/ 10).clamp(0, 99);
+}
+
+class DelayMeasurements extends Notifier<Map<DelayTestTarget, DelayHistory>> {
+  @override
+  Map<DelayTestTarget, DelayHistory> build() => {};
+
+  void record(Iterable<(DelayTestTarget, DelayMeasurement?)> results) {
+    final next = {...state};
+    for (final (key, sample) in results) {
+      final previous = next[key]?.samples ?? const <DelayMeasurement>[];
+      if (sample == null && previous.isEmpty) {
+        next.remove(key);
+        continue;
+      }
+      next[key] = (
+        latest: sample,
+        samples: sample == null || !countsAsProbe(sample)
+            ? previous
+            : List<DelayMeasurement>.unmodifiable([
+                sample,
+                ...previous.take(9),
+              ]),
+      );
+    }
+    state = next;
   }
 
   void clear() => state = {};
 }
 
 final delayMeasurementsProvider =
-    NotifierProvider<DelayMeasurements, Map<DelayTestTarget, DateTime>>(
+    NotifierProvider<DelayMeasurements, Map<DelayTestTarget, DelayHistory>>(
       DelayMeasurements.new,
     );
 
@@ -453,7 +530,8 @@ class DelayDataSource extends _$DelayDataSource with NotifierMixin<DelayMap> {
     }
     final DelayMap nextState = Map.from(state);
     final copiedUrls = <String>{};
-    final finished = <DelayTestTarget>[];
+    final finished = <(DelayTestTarget, DelayMeasurement?)>[];
+    final time = DateTime.now();
     var changed = false;
     for (final delay in delays) {
       // A manual probe (including its retry) owns a pending target. Background
@@ -461,7 +539,20 @@ class DelayDataSource extends _$DelayDataSource with NotifierMixin<DelayMap> {
       if (generation == null && state[delay.url]?[delay.name] == 0) {
         continue;
       }
-      if (delay.value != 0) finished.add((name: delay.name, url: delay.url));
+      final value = delay.value;
+      if (value != 0) {
+        finished.add((
+          (name: delay.name, url: delay.url),
+          value == null
+              ? null
+              : (
+                  time: time,
+                  value: value,
+                  failure: value < 0 ? delay.failure : null,
+                  manual: generation != null,
+                ),
+        ));
+      }
       if (nextState[delay.url]?[delay.name] == delay.value) {
         continue;
       }
@@ -472,13 +563,11 @@ class DelayDataSource extends _$DelayDataSource with NotifierMixin<DelayMap> {
       changed = true;
     }
     if (finished.isNotEmpty) {
-      ref
-          .read(delayMeasurementsProvider.notifier)
-          .record(finished, DateTime.now());
+      ref.read(delayMeasurementsProvider.notifier).record(finished);
     }
     ref
         .read(pendingDelayTestsProvider.notifier)
-        .finishAll(finished, generation: _generation);
+        .finishAll(finished.map((entry) => entry.$1), generation: _generation);
     if (changed) {
       state = nextState;
     }
@@ -588,12 +677,21 @@ class NetworkDetection extends _$NetworkDetection
   bool _pendingCheck = false;
   bool _pendingAutomatic = false;
 
-  bool get _canCheck => !_observed || _probeOwners.isNotEmpty;
+  bool get _canCheck =>
+      (_probeOwners.isNotEmpty || !system.isAndroid && !_observed) &&
+      (!system.isAndroid ||
+          !ref.read(isStartProvider) ||
+          ref.read(listenerAvailableProvider));
   int _generation = 0;
   (int, int, String?)? _route;
 
   @override
   NetworkDetectionState build() {
+    if (system.isAndroid) {
+      ref.listen(listenerAvailableProvider, (previous, next) {
+        if (previous != next && ref.read(isStartProvider)) startCheck();
+      });
+    }
     ref.listen(isStartProvider, (previous, next) {
       if (previous != next) startCheck();
     });
@@ -645,22 +743,36 @@ class NetworkDetection extends _$NetworkDetection
     _checkTimer = Timer(commonDuration, () => _checkIp(generation));
   }
 
-  void updateRoute(Map<String, dynamic> route) {
+  (int, int, String?)? _readRoute(Map<String, dynamic> route) {
     final epoch = route['core-epoch'];
     final picks = route['picks-version'];
-    if (epoch is! int || picks is! int) return;
+    if (epoch is! int || picks is! int) return null;
     final fingerprint = route['route-fingerprint'];
-    final next = (
+    return (
       epoch,
       picks,
       fingerprint is String && fingerprint.isNotEmpty ? fingerprint : null,
     );
+  }
+
+  bool _matches((int, int, String?)? next) {
     final previous = _route;
+    return previous != null &&
+        next != null &&
+        previous.$1 == next.$1 &&
+        (previous.$2 == next.$2 || next.$3 != null && previous.$3 == next.$3);
+  }
+
+  bool matchesRoute(Map<String, dynamic> route) => _matches(_readRoute(route));
+
+  void updateRoute(Map<String, dynamic> route) {
+    final next = _readRoute(route);
+    if (next == null) return;
+    final previous = _route;
+    final matches = _matches(next);
     _route = next;
-    if (previous == null) return;
-    if (previous.$1 != epoch ||
-        (previous.$2 != picks && (next.$3 == null || previous.$3 != next.$3))) {
-      startCheck(automatic: previous.$1 == epoch);
+    if (previous != null && !matches) {
+      startCheck(automatic: previous.$1 == next.$1);
     }
   }
 
@@ -686,7 +798,11 @@ class NetworkDetection extends _$NetworkDetection
       );
     } finally {
       if (ref.mounted && generation == _generation) {
-        state = NetworkDetectionState(isLoading: false, ipInfo: ipInfo);
+        state = NetworkDetectionState(
+          isLoading: false,
+          ipInfo: ipInfo,
+          observedAt: ipInfo == null ? null : DateTime.now(),
+        );
         _cancelToken = null;
       }
     }
@@ -753,6 +869,18 @@ class AppliedProcessLookupRequirement extends Notifier<bool> {
   void applied(Map<String, dynamic> config) {
     state = rulesRequireProcessLookup(config);
   }
+}
+
+typedef AppliedRules = ({RuleLayout layout, DateTime since, bool scripted});
+
+final appliedRulesProvider = NotifierProvider<AppliedRulesState, AppliedRules?>(
+  AppliedRulesState.new,
+);
+
+class AppliedRulesState extends Notifier<AppliedRules?>
+    with NotifierMixin<AppliedRules?> {
+  @override
+  AppliedRules? build() => null;
 }
 
 typedef AppliedConfigCounts = ({

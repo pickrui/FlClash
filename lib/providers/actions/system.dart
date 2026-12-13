@@ -117,7 +117,7 @@ extension SystemControllerExt on AppController {
     });
   }
 
-  void initLink() {
+  void initLink({Future<void> Function()? onQuickActions}) {
     if (safeModeBuild) return;
     linkManager.initAppLinksListen((url) async {
       await window?.show();
@@ -146,7 +146,7 @@ extension SystemControllerExt on AppController {
         return;
       }
       await addProfilesFromLinks([(label: '', url: url)]);
-    });
+    }, onQuickActions: onQuickActions);
   }
 
   void updateTun() {
@@ -173,41 +173,122 @@ extension SystemControllerExt on AppController {
         .update((state) => state.copyWith(autoLaunch: !state.autoLaunch));
   }
 
+  void switchTrayProfile(int id) {
+    if (_ref.read(profilesProvider).getProfile(id) == null) return;
+    _ref.read(currentProfileIdProvider.notifier).value = id;
+  }
+
+  void selectTrayProxy(TrayState state, Group group, String name) {
+    if (!trayIsCurrent(state, group)) return;
+    changeProxyDebounce(group.name, name);
+  }
+
+  bool trayIsCurrent(TrayState state, Group group) {
+    if (state.profileId == null ||
+        state.profileId != _ref.read(nodeProfileIdProvider)) {
+      return false;
+    }
+    final current = _ref.read(groupsProvider).getGroup(group.name);
+    return current != null &&
+        group.type == current.type &&
+        current.revision == group.revision;
+  }
+
+  Future<void> openTrayGroup(TrayState state, [Group? group]) async {
+    await window?.show();
+    if (group != null && trayIsCurrent(state, group)) {
+      final context = globalState.navigatorKey.currentContext;
+      if (context != null &&
+          context.mounted &&
+          navigation.proxyGroupPresenter != null) {
+        navigation.proxyGroupPresenter!(context, state.profileId!, group.name);
+        return;
+      }
+    }
+    toPage(PageLabel.proxies);
+  }
+
+  Future<void> openTrayDiagnosis({bool failures = false}) async {
+    await window?.show();
+    final context = globalState.navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    if (failures) {
+      navigation.failedConnectionsPresenter?.call(context);
+    } else {
+      navigation.showNetworkDiagnostics(context);
+    }
+  }
+
   Future<void> updateTray({bool includeNodes = false}) async {
+    final request = ++_trayRequest;
     try {
       var state = _ref.read(trayStateProvider);
-      final profileId = _ref.read(currentProfileIdProvider);
-      final members = includeNodes && system.isMacOS
-          ? await coreController.readGroupsProxies(state.groups)
-          : null;
-      if (profileId != _ref.read(currentProfileIdProvider)) {
-        state = _ref.read(trayStateProvider);
-      } else if (members != null) {
-        final expanded = [
-          for (final (index, group) in state.groups.indexed)
-            members[index] == null
-                ? group
-                : group.copyWith(all: members[index]!),
-        ];
-        final delayOf = proxyDelayLookup(
-          groups: groups,
-          delayMap: _ref.read(delayDataSourceProvider),
-        );
-        state = state.copyWith(
-          groups: expanded,
-          delays: {
-            for (final group in expanded)
-              group.name: {
-                for (final proxy in group.all)
-                  proxy.name: delayOf(
-                    proxy.name,
-                    getRealTestUrl(group.testUrl),
-                  ).delay,
-              },
-          },
-        );
+      if ((includeNodes || system.isLinux) && state.groups.isNotEmpty) {
+        final expanded = <Group>[];
+        final watch = Stopwatch()..start();
+        for (final group in trayGroups(state)) {
+          if (request != _trayRequest) return;
+          var display = group;
+          if (group.all.length < (group.nodeCount ?? 0) &&
+              watch.elapsedMilliseconds < 650) {
+            try {
+              final args = trayPageArguments(state, group);
+              final page = await _ref
+                  .read(coreHandlerProvider)
+                  .getProxyPage(args)
+                  .timeout(
+                    Duration(
+                      milliseconds: (700 - watch.elapsedMilliseconds).clamp(
+                        50,
+                        700,
+                      ),
+                    ),
+                  );
+              if (page['stale'] != true && page['revision'] == group.revision) {
+                display = group.copyWith(
+                  all: [
+                    for (final row in page['items'] as List)
+                      Proxy.fromJson(Map<String, dynamic>.from(row as Map)),
+                  ],
+                );
+              }
+            } catch (_) {
+              expanded.add(display);
+              break;
+            }
+          }
+          expanded.add(display);
+        }
+        if (request != _trayRequest) return;
+        final current = _ref.read(trayStateProvider);
+        if (state.profileId != current.profileId ||
+            !listEquals(state.groups, current.groups)) {
+          state = current;
+        } else {
+          final delayOf = proxyDelayLookup(
+            groups: groups,
+            delayMap: _ref.read(delayDataSourceProvider),
+          );
+          final byName = {for (final g in expanded) g.name: g};
+          final displayGroups = [
+            for (final g in current.groups) byName[g.name] ?? g,
+          ];
+          state = current.copyWith(
+            groups: displayGroups,
+            delays: {
+              for (final group in expanded)
+                group.name: {
+                  for (final proxy in group.all)
+                    proxy.name: delayOf(
+                      proxy.name,
+                      getRealTestUrl(group.testUrl),
+                    ).delay,
+                },
+            },
+          );
+        }
       }
-      await tray?.update(trayState: state);
+      if (request == _trayRequest) await tray?.update(trayState: state);
     } catch (error) {
       commonPrint.log(
         'Tray update failed: ${compactError(error)}',

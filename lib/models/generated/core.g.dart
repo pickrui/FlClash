@@ -7,6 +7,9 @@ part of '../core.dart';
 // **************************************************************************
 
 _SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
+  profileKey: json['profile-key'] as String?,
+  memberScope: json['member-scope'] as String?,
+  networkScenes: json['network-scenes'] as Map<String, dynamic>?,
   selectedMap: Map<String, String>.from(json['selected-map'] as Map),
   options: CoreOptions.fromJson(json['options'] as Map<String, dynamic>),
   rawConfig: json['raw-config'] as String? ?? '',
@@ -16,6 +19,9 @@ _SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
 
 Map<String, dynamic> _$SetupParamsToJson(_SetupParams instance) =>
     <String, dynamic>{
+      'profile-key': ?instance.profileKey,
+      'member-scope': ?instance.memberScope,
+      'network-scenes': ?instance.networkScenes,
       'selected-map': instance.selectedMap,
       'options': instance.options,
       'raw-config': instance.rawConfig,
@@ -684,6 +690,8 @@ const _$CoreEventTypeEnumMap = {
   CoreEventType.geoUpdate: 'geoUpdate',
   CoreEventType.mode: 'mode',
   CoreEventType.dialerLoop: 'dialerLoop',
+  CoreEventType.sceneChanged: 'sceneChanged',
+  CoreEventType.listenerState: 'listenerState',
   CoreEventType.chainsOff: 'chainsOff',
 };
 
@@ -714,6 +722,8 @@ const _$DelayFailureEnumMap = {
   DelayFailure.vpnNotReady: 'vpnNotReady',
   DelayFailure.vpnProtect: 'vpnProtect',
   DelayFailure.queueTimeout: 'queueTimeout',
+  DelayFailure.refused: 'refused',
+  DelayFailure.unexpectedStatus: 'unexpectedStatus',
   DelayFailure.missingProxy: 'missingProxy',
   DelayFailure.canceled: 'canceled',
   DelayFailure.other: 'other',

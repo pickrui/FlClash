@@ -1656,7 +1656,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreFromFileDesc => 'Restore data via file';
 
   @override
-  String get restoreOnlyConfig => 'Restore configuration files only';
+  String get restoreOnlyConfig => 'Restore everything except app settings';
 
   @override
   String get restoreAllData => 'Restore all data';
@@ -2544,7 +2544,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get groupFilterHint =>
-      'Filters automatically included and provider nodes. Manually selected members are always kept.';
+      'Inclusion applies to automatic and provider nodes. Name and type exclusions also affect manual members.';
 
   @override
   String get groupTypeSelect => 'Manual selection';
@@ -3055,7 +3055,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagSuspended =>
-      'Traffic forwarding is paused by the current Wi-Fi exclusion setting';
+      'Traffic forwarding is paused by a timer or a network rule';
 
   @override
   String get diagCoreHint =>
@@ -4988,8 +4988,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupCountUnit => 'groups';
 
   @override
-  String groupTimeoutCount(Object count) {
-    return '$count timed out';
+  String groupFailureCount(Object count) {
+    return '$count failed';
   }
 
   @override
@@ -6510,4 +6510,618 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Conditions on one field match any of them, on different fields all.';
+
+  @override
+  String get probeTransportError => 'Transfer failed';
+
+  @override
+  String get probeVpnNotReady => 'VPN not ready';
+
+  @override
+  String get probeVpnProtect => 'VPN socket protection failed';
+
+  @override
+  String get probeQueueTimeout => 'Queue timeout';
+
+  @override
+  String get probeUnexpectedStatus => 'Unexpected HTTP status';
+
+  @override
+  String get probeMissingNode => 'Node unavailable';
+
+  @override
+  String get probeConnectivity => 'Manual test · Connectivity only';
+
+  @override
+  String get probeHealth => 'Automatic health check';
+
+  @override
+  String get probeHistory => 'Test history';
+
+  @override
+  String get probeRecent => 'Last 10 probes';
+
+  @override
+  String get probeSuccess => 'Passed';
+
+  @override
+  String get probeMedian => 'Median';
+
+  @override
+  String get probeSpread => 'Max − min';
+
+  @override
+  String get prependProfileRule => 'First in this profile’s added rules';
+
+  @override
+  String get prependCustomRule => 'First in this profile’s custom rules';
+
+  @override
+  String get scriptOutputRules => 'Script output';
+
+  @override
+  String get filterPartial => 'Partial preview · Some members are unavailable';
+
+  @override
+  String get filterLimit => 'Filter is too long';
+
+  @override
+  String get filterEmpty => 'No matches · Check the fallback before saving';
+
+  @override
+  String get favorites => 'Favorites';
+
+  @override
+  String get recentNodes => 'Recently selected';
+
+  @override
+  String get sortStability => 'Stability (3+ probes)';
+
+  @override
+  String get failedRequestsLabel => 'Failed connections';
+
+  @override
+  String get diagRouting => 'Routing configuration';
+
+  @override
+  String get diagTakeover => 'Traffic capture';
+
+  @override
+  String get diagSamplesPassed => 'Tested samples passed';
+
+  @override
+  String get diagCheckFirst => 'Check first';
+
+  @override
+  String get diagChanged => 'Connection or profile changed. Check again';
+
+  @override
+  String get ruleTest => 'Rule test';
+
+  @override
+  String get ruleTestRun => 'Test match';
+
+  @override
+  String get ruleTestScope =>
+      'Simulate the loaded rule table only. No DNS, connections or live group selection. Actual routing may differ.';
+
+  @override
+  String get ruleSourcePort => 'Source port';
+
+  @override
+  String get ruleCandidate => 'Candidate rule';
+
+  @override
+  String get ruleTestIncomplete => 'Unresolved rules before the result';
+
+  @override
+  String get ruleTestContext => 'Requires runtime context';
+
+  @override
+  String get ruleNoMatch => 'No confirmed match';
+
+  @override
+  String get temporaryRules => 'Temporary rules';
+
+  @override
+  String get temporarySession => 'Until disconnect';
+
+  @override
+  String get temporaryManual => 'Until removed';
+
+  @override
+  String get temporaryPromote => 'Make permanent';
+
+  @override
+  String get temporaryHint =>
+      'New connections in rule mode only. Newer rules take priority after traffic blocks. The original subscription is unchanged.';
+
+  @override
+  String get temporaryExpired => 'Expired';
+
+  @override
+  String get temporaryPendingRemoval => 'Removal not applied';
+
+  @override
+  String get profileHistory => 'Profile history';
+
+  @override
+  String get historyEmpty => 'No earlier version is available';
+
+  @override
+  String get historyHint =>
+      'Archive time · Up to 5 local versions, 8 MiB per file';
+
+  @override
+  String get historyCompare => 'Changes';
+
+  @override
+  String get deltaLegend =>
+      '+ added · − removed · Δ modified · # first changed positions';
+
+  @override
+  String get deltaOrder => 'Order changed';
+
+  @override
+  String get restoreRevision => 'Restore version';
+
+  @override
+  String get restoreRevisionHint =>
+      'Replace the source file after validation. Personal overrides stay in place. The next subscription refresh may replace it again.';
+
+  @override
+  String get historyDiffUnavailable =>
+      'Cannot compare these files. The selected version will still be validated before restore.';
+
+  @override
+  String get usageRuleType => 'Rule type';
+
+  @override
+  String get usageHourly => 'By hour (up to 7 days)';
+
+  @override
+  String get usageHistory => 'Traffic history';
+
+  @override
+  String get usageSinceReset => 'Since last reset';
+
+  @override
+  String get usagePrevious => 'Before last reset';
+
+  @override
+  String get usageCellular => 'Cellular';
+
+  @override
+  String get usageEthernet => 'Ethernet';
+
+  @override
+  String get usageRetain => 'Save traffic totals';
+
+  @override
+  String get usageHistoryHint =>
+      'From now on, save only upload and download totals on this device: hourly for 7 days, daily for 90 days and monthly for 12 months. Days and months use UTC. No domain or app names are saved.';
+
+  @override
+  String get usageScope =>
+      'Includes direct and proxy traffic. Network means the current environment, not the outbound interface. Details show only recent connections.';
+
+  @override
+  String get usageDisableHint =>
+      'Stop recording and delete all saved traffic totals?';
+
+  @override
+  String get usageClearHint =>
+      'Delete all saved traffic totals? Current counters will not change.';
+
+  @override
+  String get usageStorageFailed => 'Local history is unavailable or incomplete';
+
+  @override
+  String get dnsLookup => 'DNS diagnostics';
+
+  @override
+  String get dnsLookupRun => 'Query DNS';
+
+  @override
+  String get dnsLookupCustom => 'DNS server IP';
+
+  @override
+  String get dnsLookupScope =>
+      'Queries A and AAAA using the Core resolver, before hosts or fake-IP mapping. Enter a DNS server (port 53) or enable system DNS to send the domain to those servers too.';
+
+  @override
+  String get dnsLookupInvalid =>
+      'Check the domain and the optional DNS server IP';
+
+  @override
+  String get dnsLookupBusy => 'Another query is running';
+
+  @override
+  String get dnsLookupSame => 'Same response code and addresses';
+
+  @override
+  String get dnsLookupDifferent => 'Different response code or addresses';
+
+  @override
+  String get dnsLookupPartial => 'Partial answer, not compared';
+
+  @override
+  String get dnsCacheOrigin => 'Cached from';
+
+  @override
+  String get networkScenes => 'Network scenes';
+
+  @override
+  String get sceneHint =>
+      'For new connections, the first match in each group takes priority. Manual picks last until a network change. Wi-Fi exclusions take precedence.';
+
+  @override
+  String get scenePause => 'Pause scenes';
+
+  @override
+  String get sceneManual => 'Manual selection takes priority';
+
+  @override
+  String get sceneResume => 'Use scene now';
+
+  @override
+  String get sceneSpecific => 'Specific Wi-Fi (SSID)';
+
+  @override
+  String get sceneNoSsid => 'Wi-Fi name unavailable. Check location access.';
+
+  @override
+  String get sceneLimit => 'Up to 64 scenes per profile';
+
+  @override
+  String get sceneSsidLimit => 'Enter a Wi-Fi name (1–32 UTF-8 bytes)';
+
+  @override
+  String get sceneActive => 'Applied to the group';
+
+  @override
+  String get sceneMiss => 'Different network';
+
+  @override
+  String get sceneExcluded => 'Proxy paused on this network';
+
+  @override
+  String get sceneShadowed => 'An earlier scene matched';
+
+  @override
+  String get moveUp => 'Move up';
+
+  @override
+  String get moveDown => 'Move down';
+
+  @override
+  String get routingModules => 'Routing modules';
+
+  @override
+  String get routingModuleHint =>
+      'This profile on this device only. Static rules run in order after temporary rules. Other sections and scripts are ignored.';
+
+  @override
+  String get routingModuleUrl =>
+      'Public HTTPS file without credentials, query or redirects';
+
+  @override
+  String get routingModuleConditional =>
+      'Conditional or parameterized modules are not supported';
+
+  @override
+  String get routingModuleExit =>
+      'Choose an outbound for every policy. If one is missing, the entire module is skipped.';
+
+  @override
+  String get routingModuleSkipped => 'Skipped · source lines';
+
+  @override
+  String get avoidNode => 'Temporarily avoid';
+
+  @override
+  String get stopAvoiding => 'Stop avoiding';
+
+  @override
+  String get avoidNodeHint =>
+      'New connections in this group prefer other available nodes. Ends when you stop, switch profiles or select this node again.';
+
+  @override
+  String get ruleConflicts => 'Rule conflicts';
+
+  @override
+  String get ruleConflictHint =>
+      'Checks the saved configuration after running any enabled profile script. Does not apply changes or expand rule sets. Groups, temporary rules and IP resolution can change the outcome.';
+
+  @override
+  String get conflictNone => 'No conflicts found in the checks performed';
+
+  @override
+  String get conflictPartial =>
+      'Only a portion of the rules or results is shown';
+
+  @override
+  String get conflictDuplicate => 'Duplicate of an earlier rule';
+
+  @override
+  String get conflictCovered => 'Covered by an earlier rule';
+
+  @override
+  String get conflictPossible => 'May be covered by an earlier rule';
+
+  @override
+  String get configFlow => 'Override steps';
+
+  @override
+  String get configFlowHint =>
+      'This preview compares the loaded profile, script output if enabled, and the result after app settings and personal overrides. It does not change the active configuration.';
+
+  @override
+  String get flowRuleOrder => 'Rule order in this preview';
+
+  @override
+  String get flowPaths =>
+      'Changed paths · * hides custom keys · positions start at 1';
+
+  @override
+  String get flowMore => 'Showing the first 40 paths';
+
+  @override
+  String get flowUnavailable =>
+      'This configuration is too large or complex to compare. The full preview is still available.';
+
+  @override
+  String get choiceExplain => 'Group selection details';
+
+  @override
+  String get choiceHistory => 'Recent changes';
+
+  @override
+  String get choiceObserved => 'Change observed';
+
+  @override
+  String get choiceAuto => 'Last automatic pick';
+
+  @override
+  String get choiceNotApplied => 'Preference not in use';
+
+  @override
+  String get choiceUnavailable => 'Health check failed';
+
+  @override
+  String get choiceConnections => 'TCP dial results';
+
+  @override
+  String get choiceSuggestion => 'Worth comparing';
+
+  @override
+  String get choiceHint =>
+      'Last 20 final TCP attempts per member within 15 minutes, including any required first write. Destinations can affect results. Suggestions need at least 5 samples on each side and a clear difference. No automatic switching.';
+
+  @override
+  String get choiceMinimum => 'Lowest at selection';
+
+  @override
+  String get choiceRetained => 'Kept the node within tolerance';
+
+  @override
+  String get restoreInvalidated =>
+      'The backup or local data changed. Review the restore again.';
+
+  @override
+  String get restoreRestartRequired =>
+      'Restart the app to finish recovering the backup before making any more changes.';
+
+  @override
+  String get restoreSelected => 'Select what to restore';
+
+  @override
+  String get restoreReview => 'Review changes';
+
+  @override
+  String get restoreCollision => 'Same name';
+
+  @override
+  String get restoreGlobalRules => 'Global rules';
+
+  @override
+  String get restorePickHint =>
+      'Profiles include their own rules. Select global rules, nodes and resources separately. Matching IDs can be updated. Items not selected are kept.';
+
+  @override
+  String get restoreScriptHint =>
+      'Script links are not restored. Link scripts manually before using them.';
+
+  @override
+  String get restoreHistoryHint =>
+      'Replacing or deleting profiles clears their local history, modules, scenes, temporary rules, saved filters, pinned apps, favorites and recent nodes.';
+
+  @override
+  String get restoreNoChanges => 'Nothing to restore';
+
+  @override
+  String get requestShelf => 'Saved filters';
+
+  @override
+  String get saveRequestFilter => 'Save this filter';
+
+  @override
+  String get invertRequests => 'Invert matches';
+
+  @override
+  String get invertRequestsHint =>
+      'Invert the search and filters within the current status.';
+
+  @override
+  String get followedApps => 'Pinned apps';
+
+  @override
+  String get pinRequestApp => 'Pin this app';
+
+  @override
+  String get unpinRequestApp => 'Unpin app';
+
+  @override
+  String get requestChooseProfile => 'Apply a profile to use saved filters.';
+
+  @override
+  String get requestLimit => 'Remove a saved item first.';
+
+  @override
+  String get requestShelfHint =>
+      'Only saved filters and pinned apps are stored locally for this profile.';
+
+  @override
+  String get recentFailures => 'Recent failures';
+
+  @override
+  String get recentFailuresHint =>
+      'Only retained connections, grouped by target and reason, newest failure first.';
+
+  @override
+  String get quickPause => 'Pause proxy';
+
+  @override
+  String get quickResume => 'End timed pause';
+
+  @override
+  String get quickResuming => 'Waiting to resume';
+
+  @override
+  String get quickPauseHint =>
+      'Apps may connect directly while paused. When time is up, network rules still apply. Stopping manually cancels the timer.';
+
+  @override
+  String get quickExit => 'Last observed exit';
+
+  @override
+  String get quickTestGroup => 'Test group latency';
+
+  @override
+  String get quickChooseNode => 'Select node';
+
+  @override
+  String get tailscaleLastConnection => 'Last TCP connection this session';
+
+  @override
+  String get tailscaleLastHandshake => 'Last handshake';
+
+  @override
+  String get tailscalePeerRelay => 'Peer relay';
+
+  @override
+  String get tailscaleRelayRegion => 'Preferred DERP region';
+
+  @override
+  String get tailscalePrimaryRoutes => 'Primary subnet routes';
+
+  @override
+  String get tailscaleSubnetsAccepted =>
+      'Subnet routes accepted · automatic routing skips overlapping local networks';
+
+  @override
+  String get tailscaleProbe => 'Test device latency';
+
+  @override
+  String get tailscaleProbeHelp =>
+      'Check the device and network. A missing reply alone does not mean the device is offline.';
+
+  @override
+  String get tailscalePeerChanged =>
+      'Device unavailable · return to the device list';
+
+  @override
+  String get tailscaleReportedPath => 'Last reported path';
+
+  @override
+  String get appTrafficRanking => 'Top apps by traffic';
+
+  @override
+  String get lastRunTraffic => 'Traffic before last reset';
+
+  @override
+  String get nodeQuality => 'Node quality';
+
+  @override
+  String get dashboardSummaries => 'Summary cards';
+
+  @override
+  String get logFold => 'Fold identical warnings and errors';
+
+  @override
+  String get logCauses => 'Group warnings and errors by cause';
+
+  @override
+  String get manageSettingFavorites => 'Manage favorites';
+
+  @override
+  String get addSettingFavorite => 'Add to favorites';
+
+  @override
+  String get removeSettingFavorite => 'Remove from favorites';
+
+  @override
+  String get navigationKeywords => 'navigation bar bottom tabs';
+
+  @override
+  String get historyCurrent => 'Current file';
+
+  @override
+  String get historyCompareTo => 'Compare to';
+
+  @override
+  String get historyUpdated => 'Profile updated · View changes';
+
+  @override
+  String get historyRefresh => 'Before subscription update';
+
+  @override
+  String get historyEdit => 'Before file edit';
+
+  @override
+  String get historyRestore => 'Before restore';
+
+  @override
+  String get historyPairUnavailable => 'Unable to compare these files';
+
+  @override
+  String get historyMembers => 'Group membership changes';
+
+  @override
+  String get historyMembersHint =>
+      'Counts explicit entries in same-name groups, by destination file position. Excludes dynamic sources and scripts.';
+
+  @override
+  String get memberDeltaTitle => 'Members since the previous load';
+
+  @override
+  String get ruleImpact => 'Preview rule impact';
+
+  @override
+  String get impactBefore => 'Before';
+
+  @override
+  String get impactAfter => 'After';
+
+  @override
+  String get impactHint =>
+      'Shows conflicts involving this rule in the indicated profile, in rule order. Nothing is saved or applied. Rule sets are not expanded.';
+
+  @override
+  String get impactInactive =>
+      'This rule is not included in the selected profile’s rule table.';
+
+  @override
+  String get usagePeriod => 'Group by';
+
+  @override
+  String get usageDaily => 'Daily (90 days, UTC)';
+
+  @override
+  String get usageMonthly => 'Monthly (12 months, UTC)';
+
+  @override
+  String groupInUseBy(Object name, Object feature) {
+    return '$name is still used by $feature';
+  }
 }

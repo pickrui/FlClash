@@ -11,6 +11,7 @@ import android.os.PowerManager
 import androidx.core.content.getSystemService
 import com.oixcloud.clash.common.receiveBroadcastFlow
 import com.oixcloud.clash.core.Core
+import com.oixcloud.clash.service.NetworkPolicyController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -38,11 +39,9 @@ class SuspendModule(private val service: Service) : Module() {
 
     private fun onUpdate(isScreenOn: Boolean) = synchronized(lock) {
         if (!installed) return
-        if (isScreenOn) {
-            Core.suspended(false)
-            return
-        }
-        Core.suspended(isDeviceIdleMode)
+        val idle = !isScreenOn && isDeviceIdleMode
+        if (!idle) NetworkPolicyController.onWake()
+        Core.suspended(idle)
     }
 
     override fun onInstall() {

@@ -19,6 +19,10 @@ part 'generated/core.g.dart';
 @freezed
 abstract class SetupParams with _$SetupParams {
   const factory SetupParams({
+    @JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,
+    @JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,
+    @JsonKey(name: 'network-scenes', includeIfNull: false)
+    Map<String, dynamic>? networkScenes,
     @JsonKey(name: 'selected-map') required Map<String, String> selectedMap,
     required CoreOptions options,
     @Default('') @JsonKey(name: 'raw-config') String rawConfig,
@@ -476,6 +480,8 @@ enum DelayFailure {
   vpnNotReady,
   vpnProtect,
   queueTimeout,
+  refused,
+  unexpectedStatus,
   missingProxy,
   canceled,
   other,

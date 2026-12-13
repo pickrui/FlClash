@@ -52,6 +52,7 @@ abstract class NetworkDetectionState with _$NetworkDetectionState {
   const factory NetworkDetectionState({
     required bool isLoading,
     required IpInfo? ipInfo,
+    DateTime? observedAt,
   }) = _NetworkDetectionState;
 }
 
@@ -69,6 +70,12 @@ abstract class TrayState with _$TrayState {
     required Brightness? brightness,
     required List<Group> groups,
     required bool showTrayTitle,
+    int? profileId,
+    @Default({}) Map<int, String> profiles,
+    @Default({}) Map<String, String> pinned,
+    @Default([]) List<String> favorites,
+    @Default([]) List<String> recent,
+    String? activeGroup,
     @Default(true) bool monochromeTrayIcon,
     @Default({}) Map<String, Map<String, int>> delays,
     @Default({}) Map<HotAction, HotKeyAction> hotKeys,
@@ -190,6 +197,67 @@ extension SharedStateExt on SharedState {
   SharedState get needSyncSharedState => copyWith(setupParams: null);
 }
 
+enum RuleLayer {
+  webRtc,
+  quic,
+  temporary,
+  routingModule,
+  module,
+  added,
+  custom,
+  tailnet,
+  profile,
+}
+
+typedef RuleOrigin = ({RuleLayer layer, int index});
+
+class RuleLayout {
+  final List<({RuleLayer layer, int length})> spans;
+  final List<RoutingModule> modules;
+  final Set<String> tailnetIds;
+  const RuleLayout(
+    this.spans, {
+    this.modules = const [],
+    this.tailnetIds = const {},
+  });
+
+  int? firstIndex(RuleLayer layer) {
+    var index = 0;
+    for (final span in spans) {
+      if (span.layer == layer && span.length > 0) return index;
+      index += span.length;
+    }
+    return null;
+  }
+
+  ({RoutingModule module, int index})? moduleAt(int index) {
+    if (index < 0) return null;
+    for (final module in modules) {
+      if (index < module.rules.length) return (module: module, index: index);
+      index -= module.rules.length;
+    }
+    return null;
+  }
+
+  int get length => spans.fold(0, (total, span) => total + span.length);
+
+  RuleOrigin? locate(int index) {
+    if (index < 0) return null;
+    var offset = 0;
+    for (final span in spans) {
+      if (index < span.length) {
+        return (
+          layer: span.layer,
+          index: index + (span.layer == RuleLayer.custom ? offset : 0),
+        );
+      }
+      index -= span.length;
+      if (span.layer == RuleLayer.custom) offset += span.length;
+    }
+    return null;
+  }
+}
+
 @freezed
 abstract class MakeRealProfileState with _$MakeRealProfileState {
   const factory MakeRealProfileState({
@@ -199,6 +267,8 @@ abstract class MakeRealProfileState with _$MakeRealProfileState {
     required OverwriteType overwriteType,
     required ClashConfig realPatchConfig,
     required bool appendSystemDns,
+    @Default([]) List<RoutingModule> routingModules,
+    @Default([]) List<TemporaryRule> temporaryRules,
     required List<Rule> addedRules,
     @Default({}) Set<int> globalRuleIds,
     required List<ProxyChain> proxyChains,
@@ -252,11 +322,14 @@ abstract class MigrationData with _$MigrationData {
 @freezed
 abstract class SetupState with _$SetupState {
   const factory SetupState({
+    @Default(ScenePlan()) ScenePlan networkScenes,
     String? interfaceName,
     required int? profileId,
     required int? profileLastUpdateDate,
     ProfileType? profileType,
     required OverwriteType overwriteType,
+    @Default([]) List<RoutingModule> routingModules,
+    @Default([]) List<TemporaryRule> temporaryRules,
     required List<Rule> addedRules,
     required List<ProxyChain> proxyChains,
     required List<ProfileProxy> profileProxies,
@@ -269,6 +342,7 @@ abstract class SetupState with _$SetupState {
     @Default(ProfileOverrides()) ProfileOverrides overrides,
     @Default({}) Map<String, String> exitTargets,
     required Script? script,
+    @Default({}) Map<String, bool> scriptOptions,
     required Dns dns,
     @Default({}) Set<DnsOverrideKey> dnsOverrideKeys,
     @Default(defaultNtp) Ntp ntp,
@@ -357,7 +431,25 @@ extension SetupStateExt on SetupState {
         )) {
       return true;
     }
-    final scriptIsChange = script != lastSetupState.script;
+    if (!const ListEquality<RoutingModule>().equals(
+      routingModules,
+      lastSetupState.routingModules,
+    )) {
+      return true;
+    }
+    if (networkScenes != lastSetupState.networkScenes) return true;
+    final scriptIsChange =
+        script != lastSetupState.script ||
+        !const MapEquality<String, bool>().equals(
+          scriptOptions,
+          lastSetupState.scriptOptions,
+        );
+    if (!const ListEquality<TemporaryRule>().equals(
+      temporaryRules,
+      lastSetupState.temporaryRules,
+    )) {
+      return true;
+    }
     if (overwriteType != lastSetupState.overwriteType) {
       return true;
     } else {

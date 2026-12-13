@@ -16,6 +16,7 @@ import (
 	"testing"
 	"weak"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
@@ -218,6 +219,35 @@ func TestProbeRouteIncludesDialerChain(t *testing.T) {
 	after := probeRouteStatus([]string{"one.example"})["route-fingerprint"]
 	if after == nil || after == before {
 		t.Fatal("a changed dialer must invalidate the fingerprint")
+	}
+}
+
+func TestProbeStampAndFingerprintDoNotClearFallbackPin(t *testing.T) {
+	probeRouteFixture(t, "  - MATCH,ProbeA\n", "fallback")
+	table := tunnel.ProxiesSnapshot()
+	group := table["ProbeA"].Adapter().(*outboundgroup.Fallback)
+	member := table["node-b"]
+	if _, err := member.URLTest(context.Background(), "http://%zz", nil); err == nil {
+		t.Fatal("expected failed local URL validation")
+	}
+	check := func(part string) {
+		t.Helper()
+		c, ok := outboundgroup.InspectChoice(group, group.Proxies())
+		if !ok || c.Selected == nil || c.Selected.Name() != "node-a" || c.Fixed != "node-b" || c.Pinned {
+			t.Fatalf("%s lost the inactive pin: fixed=%q pinned=%v", part, c.Fixed, c.Pinned)
+		}
+	}
+	group.ForceSet("node-b")
+	check("before")
+	routeStamp()
+	check("route stamp")
+	if probeTargetsFingerprint([]string{"one.example"}) == "" {
+		t.Fatal("missing effective fallback fingerprint")
+	}
+	check("fingerprint")
+	group.Now()
+	if c, _ := outboundgroup.InspectChoice(group, group.Proxies()); c.Fixed != "" {
+		t.Fatal("normal failover no longer clears unhealthy pin")
 	}
 }
 

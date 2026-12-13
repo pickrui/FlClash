@@ -48,6 +48,7 @@ import com.oixcloud.clash.common.LocalNetworkAccess
 import com.oixcloud.clash.common.PendingCallback
 import com.oixcloud.clash.common.QuickAction
 import com.oixcloud.clash.common.quickIntent
+import com.oixcloud.clash.common.quickPanelIntent
 import com.oixcloud.clash.common.registerReceiverCompat
 import com.oixcloud.clash.common.shortcutId
 import com.oixcloud.clash.getPackageIconPath
@@ -197,14 +198,15 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
             "initShortcuts" -> {
                 val labels = shortcutLabels(call.arguments)
-                if (labels == null) {
+                val panel = (call.arguments as? Map<*, *>)?.get("panel") as? String
+                if (labels == null || panel.isNullOrBlank()) {
                     result.error(
                         "INVALID_ARGUMENT",
                         "Shortcut labels must map every quick action to a string",
                         null,
                     )
                 } else {
-                    initShortcuts(labels)
+                    initShortcuts(labels, panel)
                     result.success(true)
                 }
             }
@@ -391,7 +393,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         }
     }
 
-    private fun initShortcuts(labels: Map<QuickAction, String>) {
+    private fun initShortcuts(labels: Map<QuickAction, String>, panel: String) {
         val shortcuts = SHORTCUT_ORDER.mapIndexed { rank, action ->
             with(ShortcutInfoCompat.Builder(GlobalState.application, action.shortcutId)) {
                 setShortLabel(labels.getValue(action))
@@ -401,7 +403,17 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 build()
             }
         }
-        ShortcutManagerCompat.setDynamicShortcuts(GlobalState.application, shortcuts)
+        val context = GlobalState.application
+        val limit = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
+        val all = if (limit > shortcuts.size) {
+            shortcuts + ShortcutInfoCompat.Builder(context, "panel")
+                .setShortLabel(panel)
+                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_panel))
+                .setIntent(quickPanelIntent)
+                .setRank(shortcuts.size)
+                .build()
+        } else shortcuts
+        ShortcutManagerCompat.setDynamicShortcuts(context, all.take(limit))
     }
 
     // Plain circles: an adaptive shortcut icon takes the launcher's mask, often a square.

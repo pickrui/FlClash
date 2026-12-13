@@ -14,6 +14,110 @@ Map<String, dynamic> _$FilterToJson(_Filter instance) => <String, dynamic>{
   'regex': instance.regex,
 };
 
+_RoutingModule _$RoutingModuleFromJson(Map<String, dynamic> json) =>
+    _RoutingModule(
+      id: (json['id'] as num).toInt(),
+      name: json['name'] as String,
+      url: json['url'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? true,
+      rules: (json['rules'] as List<dynamic>).map((e) => e as String).toList(),
+      exits: Map<String, String>.from(json['exits'] as Map),
+    );
+
+Map<String, dynamic> _$RoutingModuleToJson(_RoutingModule instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'url': instance.url,
+      'enabled': instance.enabled,
+      'rules': instance.rules,
+      'exits': instance.exits,
+    };
+
+_NetworkScene _$NetworkSceneFromJson(Map<String, dynamic> json) =>
+    _NetworkScene(
+      group: json['group'] as String,
+      target: json['target'] as String,
+      kind: json['kind'] as String,
+      ssid: json['ssid'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? true,
+    );
+
+Map<String, dynamic> _$NetworkSceneToJson(_NetworkScene instance) =>
+    <String, dynamic>{
+      'group': instance.group,
+      'target': instance.target,
+      'kind': instance.kind,
+      'ssid': instance.ssid,
+      'enabled': instance.enabled,
+    };
+
+_ScenePlan _$ScenePlanFromJson(Map<String, dynamic> json) => _ScenePlan(
+  paused: json['paused'] as bool? ?? false,
+  rules:
+      (json['rules'] as List<dynamic>?)
+          ?.map((e) => NetworkScene.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+);
+
+Map<String, dynamic> _$ScenePlanToJson(_ScenePlan instance) =>
+    <String, dynamic>{'paused': instance.paused, 'rules': instance.rules};
+
+_RequestTerm _$RequestTermFromJson(Map<String, dynamic> json) => _RequestTerm(
+  field: json['field'] as String,
+  value: json['value'] as String,
+  facet: json['facet'] as bool? ?? false,
+  excludes: json['excludes'] as bool? ?? false,
+  exact: json['exact'] as bool? ?? false,
+);
+
+Map<String, dynamic> _$RequestTermToJson(_RequestTerm instance) =>
+    <String, dynamic>{
+      'field': instance.field,
+      'value': instance.value,
+      'facet': instance.facet,
+      'excludes': instance.excludes,
+      'exact': instance.exact,
+    };
+
+_RequestPreset _$RequestPresetFromJson(Map<String, dynamic> json) =>
+    _RequestPreset(
+      name: json['name'] as String,
+      status: json['status'] as String,
+      query: json['query'] as String? ?? '',
+      inverted: json['inverted'] as bool? ?? false,
+      terms:
+          (json['terms'] as List<dynamic>?)
+              ?.map((e) => RequestTerm.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    );
+
+Map<String, dynamic> _$RequestPresetToJson(_RequestPreset instance) =>
+    <String, dynamic>{
+      'name': instance.name,
+      'status': instance.status,
+      'query': instance.query,
+      'inverted': instance.inverted,
+      'terms': instance.terms,
+    };
+
+_RequestShelf _$RequestShelfFromJson(Map<String, dynamic> json) =>
+    _RequestShelf(
+      apps:
+          (json['apps'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+          const [],
+      filters:
+          (json['filters'] as List<dynamic>?)
+              ?.map((e) => RequestPreset.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    );
+
+Map<String, dynamic> _$RequestShelfToJson(_RequestShelf instance) =>
+    <String, dynamic>{'apps': instance.apps, 'filters': instance.filters};
+
 _AppSettingProps _$AppSettingPropsFromJson(
   Map<String, dynamic> json,
 ) => _AppSettingProps(
@@ -54,12 +158,59 @@ _AppSettingProps _$AppSettingPropsFromJson(
       ) ??
       TabAnimation.fade,
   floatingNavigationBar: json['floatingNavigationBar'] as bool? ?? true,
+  favoriteSettings:
+      (json['favoriteSettings'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
   showLabel: json['showLabel'] as bool? ?? true,
   filters:
       (json['filters'] as List<dynamic>?)
           ?.map((e) => Filter.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const [],
+  routingModules:
+      (json['routingModules'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(
+          k,
+          (e as List<dynamic>)
+              .map((e) => RoutingModule.fromJson(e as Map<String, dynamic>))
+              .toList(),
+        ),
+      ) ??
+      const {},
+  networkScenes:
+      (json['networkScenes'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, ScenePlan.fromJson(e as Map<String, dynamic>)),
+      ) ??
+      const {},
+  temporaryRules:
+      (json['temporaryRules'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(
+          k,
+          (e as List<dynamic>)
+              .map((e) => TemporaryRule.fromJson(e as Map<String, dynamic>))
+              .toList(),
+        ),
+      ) ??
+      const {},
+  favoriteNodes:
+      (json['favoriteNodes'] as Map<String, dynamic>?)?.map(
+        (k, e) =>
+            MapEntry(k, (e as List<dynamic>).map((e) => e as String).toList()),
+      ) ??
+      const {},
+  recentNodes:
+      (json['recentNodes'] as Map<String, dynamic>?)?.map(
+        (k, e) =>
+            MapEntry(k, (e as List<dynamic>).map((e) => e as String).toList()),
+      ) ??
+      const {},
+  requestShelves:
+      (json['requestShelves'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, RequestShelf.fromJson(e as Map<String, dynamic>)),
+      ) ??
+      const {},
   hideIp: json['hideIp'] as bool? ?? false,
   editorLineWrap: json['editorLineWrap'] as bool? ?? false,
   editorFontSize:
@@ -111,8 +262,15 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'delayTestTimeout': instance.delayTestTimeout,
       'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
       'floatingNavigationBar': instance.floatingNavigationBar,
+      'favoriteSettings': instance.favoriteSettings,
       'showLabel': instance.showLabel,
       'filters': instance.filters,
+      'routingModules': instance.routingModules,
+      'networkScenes': instance.networkScenes,
+      'temporaryRules': instance.temporaryRules,
+      'favoriteNodes': instance.favoriteNodes,
+      'recentNodes': instance.recentNodes,
+      'requestShelves': instance.requestShelves,
       'hideIp': instance.hideIp,
       'editorLineWrap': instance.editorLineWrap,
       'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
@@ -159,6 +317,9 @@ const _$DashboardWidgetEnumMap = {
   DashboardWidget.connectionStats: 'connectionStats',
   DashboardWidget.intranetIp: 'intranetIp',
   DashboardWidget.memoryInfo: 'memoryInfo',
+  DashboardWidget.trafficRanking: 'trafficRanking',
+  DashboardWidget.nodeQuality: 'nodeQuality',
+  DashboardWidget.previousRun: 'previousRun',
 };
 
 _AccessControlProps _$AccessControlPropsFromJson(Map<String, dynamic> json) =>
@@ -356,6 +517,9 @@ const _$ProxiesSortTypeEnumMap = {
   ProxiesSortType.none: 'none',
   ProxiesSortType.delay: 'delay',
   ProxiesSortType.name: 'name',
+  ProxiesSortType.favorites: 'favorites',
+  ProxiesSortType.recent: 'recent',
+  ProxiesSortType.stability: 'stability',
 };
 
 const _$ProxiesLayoutEnumMap = {

@@ -16,6 +16,7 @@ import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/proxies/card.dart';
@@ -45,6 +46,283 @@ import '../helpers/test_app.dart';
 final class _MockCoreHandler extends Mock implements CoreHandlerInterface {}
 
 void main() {
+  test(
+    'avoidance is transient and profile identity affects Android adoption',
+    () {
+      final group = Group.fromJson({
+        'name': 'Auto',
+        'type': 'url-test',
+        'fixed': 'A',
+        'now': 'B',
+        'avoided': {'A': -1},
+      });
+      expect(group.avoided, {'A': -1});
+      expect(group.savedSelection, 'A');
+      const params = SetupParams(
+        profileKey: '1',
+        selectedMap: {},
+        options: CoreOptions(testUrl: 'https://example.test'),
+      );
+      expect(params.toJson()['profile-key'], '1');
+      expect(
+        appliedConfigDigest('x', params),
+        isNot(appliedConfigDigest('x', params.copyWith(profileKey: '2'))),
+      );
+    },
+  );
+  testWidgets('group choice reads a scoped snapshot, never tests or switches', (
+    tester,
+  ) async {
+    final action = _DelayAction();
+    final core = _MockCoreHandler();
+    const group = Group(
+      name: 'Auto',
+      type: GroupType.URLTest,
+      revision: 'r',
+      membersAdded: 2,
+      membersRemoved: 2,
+      now: 'Alpha',
+      all: [Proxy(name: 'Alpha', type: 'ss')],
+    );
+    String session = 'active';
+    int reads = 0;
+    when(core.ruleSession).thenAnswer((_) async => session);
+    when(() => core.explainGroup(any())).thenAnswer((i) async {
+      expect(i.positionalArguments.single, {
+        'profile': '7',
+        'session': 'active',
+        'group': 'Auto',
+        'name': 'Alpha',
+        'revision': 'r',
+      });
+      if (++reads == 2) session = 'new';
+      return {
+        'at': 1234000,
+        'steps': [
+          {
+            'group': 'Auto',
+            'mode': 'url-test',
+            'tolerance': 150,
+            'pick': 'Alpha',
+            'fixed': 'Alpha',
+            'delay': 42,
+            'unavailable': true,
+          },
+          {'group': 'Nested', 'mode': 'balance', 'strategy': 'round-robin'},
+        ],
+        'member': {'name': 'Alpha', 'total': 7, 'failed': 4, 'median': 105},
+        'suggestion': {'name': 'Gamma', 'total': 9, 'failed': 0, 'median': 34},
+        'history': [
+          {'from': 'Beta', 'to': 'Alpha', 'time': 1234000, 'kind': 'observed'},
+        ],
+      };
+    });
+    final c = ProviderContainer(
+      overrides: [
+        proxiesActionProvider.overrideWith(() => action),
+        coreCommandsProvider.overrideWithValue(core),
+        liveSessionProvider.overrideWithValue(true),
+        nodeProfileIdProvider.overrideWith((_) => 7),
+        currentProfileProvider.overrideWith((_) => null),
+        realSelectedProxyStateProvider('Alpha')
+            .overrideWith((_) => const SelectedProxyState(proxyName: 'Alpha')),
+        getSelectedProxyNameProvider('Auto').overrideWith((_) => 'Alpha'),
+        getProxyNameProvider('Auto').overrideWith((_) => 'Alpha'),
+        groupsProvider.overrideWithBuild((_, _) => [group]),
+      ],
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: _TestApp(
+          child: SizedBox(
+            width: 192,
+            height: 96,
+            child: ProxyCard(
+              groupName: 'Auto',
+              proxy: group.all.single,
+              groupType: group.type,
+              type: ProxyCardType.compact,
+              testUrl: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l = appLocalizations;
+    await tester.longPress(find.byType(ProxyCard));
+    await tester.pumpAndSettle();
+    expect(reads, 0);
+    await tester.tap(find.text(l.choiceExplain));
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(find.text(l.memberDeltaTitle), findsOneWidget);
+    expect(find.text('+2 −2'), findsOneWidget);
+    expect(find.textContaining(l.choiceNotApplied), findsOneWidget);
+    expect(find.textContaining('round-robin'), findsOneWidget);
+    expect(find.textContaining('3/7'), findsOneWidget);
+    expect(find.textContaining('Gamma'), findsOneWidget);
+    await tester.drag(
+      find.textContaining('round-robin'),
+      const Offset(0, -380),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Beta → Alpha'), findsOneWidget);
+    await tester.tap(find.byGlyph(AppGlyphs.refresh));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.text(l.diagCoreUnknown), findsOneWidget);
+    expect(find.textContaining('Gamma'), findsNothing);
+    expect(action.selections, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+  for (final avoid in [true, false]) {
+    testWidgets(
+      'a live automatic group can change temporary avoidance ($avoid)',
+      (tester) async {
+        final action = _DelayAction();
+        final commands = _MockCoreHandler();
+        final calls = <Map<String, Object?>>[];
+        when(commands.ruleSession).thenAnswer((_) async => 'session');
+        when(() => commands.avoidNode(any())).thenAnswer((i) async {
+          calls.add(i.positionalArguments.first as Map<String, Object?>);
+          return {'until': -1};
+        });
+        final group = Group(
+          type: avoid ? GroupType.URLTest : GroupType.LoadBalance,
+          name: 'Auto',
+          revision: 'r',
+          avoided: avoid ? {} : {'Node': -1},
+          all: const [Proxy(name: 'Node', type: 'ss')],
+        );
+        var suspended = false;
+        final container = ProviderContainer(
+          overrides: [
+            suspendProvider.overrideWith((_) => suspended),
+            proxiesActionProvider.overrideWith(() => action),
+            coreCommandsProvider.overrideWithValue(commands),
+            isStartProvider.overrideWith((_) => true),
+            nodeProfileIdProvider.overrideWith((_) => 7),
+            currentProfileProvider.overrideWith((_) => null),
+            realSelectedProxyStateProvider(
+              'Node',
+            ).overrideWith((_) => const SelectedProxyState(proxyName: 'Node')),
+            getSelectedProxyNameProvider('Auto').overrideWith((_) => ''),
+            getProxyNameProvider('Auto').overrideWith((_) => 'Node'),
+            groupsProvider.overrideWithBuild((_, _) => [group]),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: _TestApp(
+              child: SizedBox(
+                width: 192,
+                height: 96,
+                child: ProxyCard(
+                  groupName: 'Auto',
+                  proxy: group.all.single,
+                  groupType: group.type,
+                  type: ProxyCardType.compact,
+                  testUrl: null,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final l = appLocalizations;
+        await tester.longPress(find.byType(ProxyCard));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.avoidNode));
+        await tester.pumpAndSettle();
+        expect(find.text(l.avoidNodeHint), findsOneWidget);
+        await tester.tap(
+          find.text(avoid ? l.purchaseMinutes(15) : l.stopAvoiding),
+        );
+        await tester.pumpAndSettle();
+        expect(calls, [
+          {
+            'group': 'Auto',
+            'name': 'Node',
+            'profile': '7',
+            'revision': 'r',
+            'session': 'session',
+            'expected': avoid ? 0 : -1,
+            'minutes': avoid ? 15 : 0,
+          },
+        ]);
+        expect(action.refreshes, 1);
+        expect(action.selections, isEmpty);
+        if (avoid) {
+          container.read(groupsProvider.notifier).value = [
+            group.copyWith(avoided: {'Node': -1}),
+          ];
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(ProxyCard));
+          await tester.pumpAndSettle();
+          expect(action.selections, ['Node']);
+        }
+        suspended = true;
+        container.invalidate(suspendProvider);
+        await tester.pumpAndSettle();
+        final items = tester
+            .widget<ContextMenuRegion>(find.byType(ContextMenuRegion))
+            .menuItems!;
+        expect(items.any((m) => m.label == l.avoidNode), isFalse);
+        expect(items.any((m) => m.label == l.choiceExplain), isFalse);
+        expect(find.textContaining('⊘'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  testWidgets(
+    'tray More opens a group even when the main list is collapsed and filtered',
+    (tester) async {
+      const group = Group(
+        name: 'Target',
+        type: GroupType.Selector,
+        now: 'Chosen',
+        all: [Proxy(name: 'Chosen', type: 'Vmess')],
+      );
+      var id = 2;
+      final container = ProviderContainer(
+        overrides: [
+          nodeProfileIdProvider.overrideWith((_) => id),
+          groupsProvider.overrideWithBuild((_, _) => [group]),
+          currentProfileProvider.overrideWith((_) => null),
+          coreHandlerProvider.overrideWith((_) => pagedCoreOf([group])),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(queryProvider(QueryTag.proxies).notifier).value =
+          'something else';
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const _TestApp(
+            child: ProxyGroupPicker(profileId: 2, name: 'Target'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ProxyGroupView>(find.byType(ProxyGroupView)).query,
+        '',
+      );
+      expect(find.byType(ProxyCard), findsOneWidget);
+      id = 3;
+      container.invalidate(nodeProfileIdProvider);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProxyGroupView), findsNothing);
+    },
+  );
+
   for (final tab in [true, false]) {
     testWidgets(
       'paged nodes render and select a distant page without loading intermediate pages: tab=$tab',
@@ -464,6 +742,74 @@ void main() {
           value == 6000 ? findsOneWidget : findsNothing,
         );
       }
+      delays.setDelay(
+        const Delay(
+          name: 'Node',
+          url: url,
+          value: -1,
+          failure: DelayFailure.dns,
+        ),
+        generation: generation,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('DNS failed'), findsOneWidget);
+      delays.setDelay(
+        Delay.fromJson({
+          'name': 'Node',
+          'url': url,
+          'value': -1,
+          'failure': 'unexpectedStatus',
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Unexpected HTTP status'), findsOneWidget);
+      delays.setDelay(
+        const Delay(name: 'Node', url: url, value: null),
+        generation: generation,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byGlyph(AppGlyphs.bolt), findsOneWidget);
+      await tester.longPress(find.byType(ProxyCard));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Last 10 probes'), findsOneWidget);
+      expect(find.textContaining('Passed 1/3'), findsOneWidget);
+      expect(find.textContaining('Passed 0/1'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Last 10 probes'))).pop();
+      await tester.pumpAndSettle();
+      delays.setDelay(
+        const Delay(
+          name: 'Node',
+          url: url,
+          value: -1,
+          failure: DelayFailure.vpnProtect,
+        ),
+        generation: generation,
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const _TestApp(
+            child: SizedBox(
+              width: 140,
+              height: 100,
+              child: ProxyCard(
+                groupName: 'Group',
+                proxy: Proxy(name: 'Node', type: 'Shadowsocks'),
+                groupType: GroupType.Selector,
+                type: ProxyCardType.standard,
+                testUrl: url,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reason = find.text('VPN socket protection failed');
+      expect(reason, findsOneWidget);
+      expect(tester.getSize(reason).width, lessThan(140));
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -1098,6 +1444,36 @@ void main() {
   Group tabGroup(String name, {String? fixed}) =>
       Group(name: name, type: GroupType.Selector, fixed: fixed);
 
+  testWidgets('post-filter totals label tabs without changing selection keys', (
+    tester,
+  ) async {
+    final group = Group.fromJson({
+      'type': 'select',
+      'name': 'Second',
+      'membersAdded': 3,
+      'membersRemoved': 1,
+    });
+    final first = tabGroup('First');
+    final tabs = await pumpGroupTabs(tester, [
+      first,
+      group,
+    ], size: const Size(320, 640));
+    final changed = find.text('Second  +3 −1', findRichText: true);
+    await tester.tap(changed);
+    await tester.pumpAndSettle();
+    expect(tabs.selected.last, 'Second');
+    tabs.set(
+      ProxiesTabState(
+        groups: [first, tabGroup('Second')],
+        currentGroupName: 'Second',
+        proxyCardType: ProxyCardType.compact,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(changed, findsNothing);
+    expect(_isTabSelected(tester, 'Second'), isTrue);
+  });
+
   testWidgets('group chips follow a tap and a swipe between pages', (
     tester,
   ) async {
@@ -1508,7 +1884,11 @@ void main() {
       const hidden = Group(name: 'Hidden', type: GroupType.Selector);
       final visible = List.generate(
         15,
-        (index) => Group(name: 'Visible $index', type: GroupType.Selector),
+        (index) => Group(
+          name: 'Visible $index',
+          type: GroupType.Selector,
+          membersRemoved: index == 0 ? 1 : 0,
+        ),
       );
       Set<String>? unfolded;
       final container = ProviderContainer(
@@ -1541,6 +1921,7 @@ void main() {
       final header = tester
           .widgetList<ListHeader>(find.byType(ListHeader))
           .first;
+      expect(find.text('Visible 0  +0 −1', findRichText: true), findsOneWidget);
       header.onChange(header.group.name);
       expect(unfolded, {header.group.name});
       expect(tester.takeException(), isNull);
@@ -1584,6 +1965,12 @@ class _TestApp extends StatelessWidget {
 }
 
 class _DelayAction extends ProxiesAction {
+  int refreshes = 0;
+  @override
+  void updateGroupsDebounce() {
+    refreshes++;
+  }
+
   final delays = <String>[];
   final selections = <String>[];
 

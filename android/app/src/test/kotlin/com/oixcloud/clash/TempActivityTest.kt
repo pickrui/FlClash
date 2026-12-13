@@ -291,6 +291,7 @@ class TempActivityTest {
 
         override fun getRunState() = if (running) """{"runTime":1}""" else """{"runTime":0}"""
         override fun updateMitm(enabled: Boolean) {}
+        override fun setTimedPause(runId: String, minutes: Int, result: IResultInterface) = result.onResult(0L)
         override fun stopService(result: IResultInterface) = result.onResult(0L)
         override fun invokeMethod(data: String, callback: ICallbackInterface) {
             cleanupRequested = true

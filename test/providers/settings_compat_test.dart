@@ -16,6 +16,16 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() async => loadAppLocalizations(const Locale('en')));
+  test('setting favorites use stable IDs and old settings default to none', () {
+    expect(AppSettingProps.fromJson({}).favoriteSettings, isEmpty);
+    const ids = ['port', 'dns', 'navigationBar'];
+    final values = AppSettingProps.fromJson(
+      jsonDecode(jsonEncode(const AppSettingProps(favoriteSettings: ids)))
+          as Map<String, dynamic>,
+    );
+    expect(values.favoriteSettings, ids);
+    expect(values.copyWith(locale: 'ja').favoriteSettings, ids);
+  });
   test(
     'Android adopts 16 while other platforms retain their saved concurrency',
     () {

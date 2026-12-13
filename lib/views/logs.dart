@@ -16,6 +16,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/models/connection.dart';
 
+import 'log_groups.dart';
+
 class LogsView extends ConsumerStatefulWidget {
   const LogsView({super.key});
 
@@ -34,6 +36,7 @@ class _LogsViewState extends ConsumerState<LogsView>
   );
 
   bool _exporting = false;
+  LogGrouping? _grouping;
 
   @override
   void initState() {
@@ -70,6 +73,15 @@ class _LogsViewState extends ConsumerState<LogsView>
             ),
         ],
       ),
+      for (final mode in LogGrouping.values)
+        PopupMenuItem(
+          label: mode == LogGrouping.identical
+              ? appLocalizations.logFold
+              : appLocalizations.logCauses,
+          checked: _grouping == mode,
+          onPressed: () =>
+              setState(() => _grouping = _grouping == mode ? null : mode),
+        ),
     ];
   }
 
@@ -181,6 +193,8 @@ class _LogsViewState extends ConsumerState<LogsView>
   }
 
   Widget _buildList(BuildContext context, LogsState state, List<Log> logs) {
+    final grouped = GroupedLogs(logs, _grouping);
+    final visible = grouped.visible;
     final selectable = !ViewScope.isMobileOf(context);
     final padding = context.listInsets.page(
       top: context.contentTopPadding,
@@ -191,8 +205,9 @@ class _LogsViewState extends ConsumerState<LogsView>
       child: FloatingScrollbar(
         controller: _scrollController,
         hintBuilder: (fraction) {
-          final index = (fraction * (logs.length - 1)).round();
-          return logs[index].dateTime;
+          if (visible.isEmpty) return '';
+          final index = (fraction * (visible.length - 1)).round();
+          return visible[index].dateTime;
         },
         child: ScrollToEndBox(
           onCancelToEnd: () {
@@ -210,28 +225,30 @@ class _LogsViewState extends ConsumerState<LogsView>
           controller: _scrollController,
           enable: state.autoScrollToEnd,
           child: RecordFeedList<Log>(
-            preserveOrder: true,
+            preserveOrder: _grouping == null,
             physics: _physics,
             reverse: true,
             shrinkWrap: true,
             controller: _scrollController,
             padding: padding,
-            items: logs,
+            items: visible,
             keyOf: ObjectKey.new,
             gap: recordListGap,
             estimatedItemExtent: recordListEstimatedExtent,
-            itemBuilder: (log, _, _) => MemoBuilder(
-              inputs: [log, selectable],
-              builder: (_) => LogItem(log: log, selectable: selectable),
-            ),
+            itemBuilder: (log, _, _) {
+              final batch = grouped.batches[log];
+              return MemoBuilder(
+                inputs: [log, selectable, batch],
+                builder: (_) =>
+                    LogItem(log: log, selectable: selectable, batch: batch),
+              );
+            },
           ),
         ),
       ),
     );
   }
 }
-
-final _logPayloads = Expando<LogPayload>();
 
 class LogItem extends StatelessWidget {
   final Log log;
@@ -241,7 +258,16 @@ class LogItem extends StatelessWidget {
   /// list's scroll.
   final bool selectable;
 
-  const LogItem({super.key, required this.log, this.selectable = true});
+  final LogBatch? batch;
+  final bool filterable;
+
+  const LogItem({
+    super.key,
+    required this.log,
+    this.selectable = true,
+    this.batch,
+    this.filterable = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +276,8 @@ class LogItem extends StatelessWidget {
       LogLevel.error => RecordTone.error,
       LogLevel.info || LogLevel.debug || LogLevel.silent => RecordTone.neutral,
     };
-    final payload = _logPayloads[log] ??= LogPayload.parse(log.payload);
+    final payload = parsedLog(log);
+    final group = batch;
     return RecordListItem(
       onTap: selectable ? () {} : () => _showLogDetail(context, log),
       header: RecordHeader(
@@ -259,11 +286,19 @@ class LogItem extends StatelessWidget {
           RecordLabel(
             label: log.logLevel.name,
             tone: tone,
-            onPressed: () => RecordFilterScope.add(
-              context,
-              RecordFilter(RecordFacetKind.level, log.logLevel.name),
-            ),
+            onPressed: !filterable
+                ? null
+                : () => RecordFilterScope.add(
+                    context,
+                    RecordFilter(RecordFacetKind.level, log.logLevel.name),
+                  ),
           ),
+          if (group != null)
+            RecordLabel(
+              label: _batchLabel(group),
+              tone: tone,
+              onPressed: () => _showBatch(context, group),
+            ),
         ],
       ),
       body: _LogBody(
@@ -273,6 +308,39 @@ class LogItem extends StatelessWidget {
       ),
     );
   }
+}
+
+String _batchLabel(LogBatch batch) {
+  final n = '×${batch.newestFirst.length}';
+  final kind = batch.cause;
+  return kind == null || kind == ConnectionFailureKind.other
+      ? n
+      : '${kind.label} $n';
+}
+
+void _showBatch(BuildContext context, LogBatch batch) {
+  showNestedSheet<void>(
+    context,
+    builder: (context) => DetailSheet(
+      title: '${context.appLocalizations.logs} · ${_batchLabel(batch)}',
+      child: Builder(
+        builder: (context) => PrismListView(
+          padding: context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 24 + context.bottomInset,
+          ),
+          itemCount: batch.newestFirst.length,
+          gap: recordListGap,
+          estimatedItemExtent: recordListEstimatedExtent,
+          itemBuilder: (context, index) => LogItem(
+            log: batch.newestFirst[index],
+            selectable: false,
+            filterable: false,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _LogBody extends StatelessWidget {

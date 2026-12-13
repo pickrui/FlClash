@@ -3772,6 +3772,303 @@ as bool,
 
 
 /// @nodoc
+mixin _$TemporaryRule {
+
+ Rule get rule; int get until; int get created; String get session;
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$TemporaryRuleCopyWith<TemporaryRule> get copyWith => _$TemporaryRuleCopyWithImpl<TemporaryRule>(this as TemporaryRule, _$identity);
+
+  /// Serializes this TemporaryRule to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as TemporaryRule;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TemporaryRule&&(identical(other.rule, _this.rule) || other.rule == _this.rule)&&(identical(other.until, _this.until) || other.until == _this.until)&&(identical(other.created, _this.created) || other.created == _this.created)&&(identical(other.session, _this.session) || other.session == _this.session));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as TemporaryRule;
+  return Object.hash(runtimeType,_this.rule,_this.until,_this.created,_this.session);
+}
+
+@override
+String toString() {
+  final _this = this as TemporaryRule;
+  return 'TemporaryRule(rule: ${_this.rule}, until: ${_this.until}, created: ${_this.created}, session: ${_this.session})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $TemporaryRuleCopyWith<$Res>  {
+  factory $TemporaryRuleCopyWith(TemporaryRule value, $Res Function(TemporaryRule) _then) = _$TemporaryRuleCopyWithImpl;
+@useResult
+$Res call({
+ Rule rule, int until, int created, String session
+});
+
+
+$RuleCopyWith<$Res> get rule;
+
+}
+/// @nodoc
+class _$TemporaryRuleCopyWithImpl<$Res>
+    implements $TemporaryRuleCopyWith<$Res> {
+  _$TemporaryRuleCopyWithImpl(this._self, this._then);
+
+  final TemporaryRule _self;
+  final $Res Function(TemporaryRule) _then;
+
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? rule = null,Object? until = null,Object? created = null,Object? session = null,}) {
+  return _then(TemporaryRule(
+rule: null == rule ? _self.rule : rule // ignore: cast_nullable_to_non_nullable
+as Rule,until: null == until ? _self.until : until // ignore: cast_nullable_to_non_nullable
+as int,created: null == created ? _self.created : created // ignore: cast_nullable_to_non_nullable
+as int,session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$RuleCopyWith<$Res> get rule {
+  
+  return $RuleCopyWith<$Res>(_self.rule, (value) {
+    return _then(_self.copyWith(rule: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [TemporaryRule].
+extension TemporaryRulePatterns on TemporaryRule {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TemporaryRule value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _TemporaryRule() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TemporaryRule value)  $default,){
+final _that = this;
+switch (_that) {
+case _TemporaryRule():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TemporaryRule value)?  $default,){
+final _that = this;
+switch (_that) {
+case _TemporaryRule() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Rule rule,  int until,  int created,  String session)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _TemporaryRule() when $default != null:
+return $default(_that.rule,_that.until,_that.created,_that.session);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Rule rule,  int until,  int created,  String session)  $default,) {final _that = this;
+switch (_that) {
+case _TemporaryRule():
+return $default(_that.rule,_that.until,_that.created,_that.session);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Rule rule,  int until,  int created,  String session)?  $default,) {final _that = this;
+switch (_that) {
+case _TemporaryRule() when $default != null:
+return $default(_that.rule,_that.until,_that.created,_that.session);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _TemporaryRule implements TemporaryRule {
+  const _TemporaryRule({required this.rule, required this.until, required this.created, this.session = ''});
+  factory _TemporaryRule.fromJson(Map<String, dynamic> json) => _$TemporaryRuleFromJson(json);
+
+@override final  Rule rule;
+@override final  int until;
+@override final  int created;
+@override@JsonKey() final  String session;
+
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$TemporaryRuleCopyWith<_TemporaryRule> get copyWith => __$TemporaryRuleCopyWithImpl<_TemporaryRule>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$TemporaryRuleToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TemporaryRule&&(identical(other.rule, rule) || other.rule == rule)&&(identical(other.until, until) || other.until == until)&&(identical(other.created, created) || other.created == created)&&(identical(other.session, session) || other.session == session));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,rule,until,created,session);
+}
+
+@override
+String toString() {
+    return 'TemporaryRule(rule: $rule, until: $until, created: $created, session: $session)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$TemporaryRuleCopyWith<$Res> implements $TemporaryRuleCopyWith<$Res> {
+  factory _$TemporaryRuleCopyWith(_TemporaryRule value, $Res Function(_TemporaryRule) _then) = __$TemporaryRuleCopyWithImpl;
+@override @useResult
+$Res call({
+ Rule rule, int until, int created, String session
+});
+
+
+@override $RuleCopyWith<$Res> get rule;
+
+}
+/// @nodoc
+class __$TemporaryRuleCopyWithImpl<$Res>
+    implements _$TemporaryRuleCopyWith<$Res> {
+  __$TemporaryRuleCopyWithImpl(this._self, this._then);
+
+  final _TemporaryRule _self;
+  final $Res Function(_TemporaryRule) _then;
+
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? rule = null,Object? until = null,Object? created = null,Object? session = null,}) {
+  return _then(_TemporaryRule(
+rule: null == rule ? _self.rule : rule // ignore: cast_nullable_to_non_nullable
+as Rule,until: null == until ? _self.until : until // ignore: cast_nullable_to_non_nullable
+as int,created: null == created ? _self.created : created // ignore: cast_nullable_to_non_nullable
+as int,session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+/// Create a copy of TemporaryRule
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$RuleCopyWith<$Res> get rule {
+  
+  return $RuleCopyWith<$Res>(_self.rule, (value) {
+    return _then(_self.copyWith(rule: value));
+  });
+}
+}
+
+
+/// @nodoc
 mixin _$SubRule {
 
  String get name;

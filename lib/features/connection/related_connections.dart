@@ -127,13 +127,18 @@ class RelatedConnectionRow extends StatelessWidget {
         showsState: false,
       ),
       title: Text(
-        metadata.process.isNotEmpty ? metadata.process : metadata.host,
+        metadata.process.isNotEmpty
+            ? metadata.process
+            : trackerInfo.title.isNotEmpty
+            ? trackerInfo.title
+            : appLocalizations.unknown,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: failure != null
           ? RecordLabelLine(
               underTitle: true,
+              text: (trackerInfo.endedAt ?? trackerInfo.start).showTime,
               labels: [
                 RecordLabel(label: failure.kind.label, tone: RecordTone.error),
               ],

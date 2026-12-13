@@ -16,6 +16,11 @@ import kotlinx.coroutines.sync.Mutex
 object State {
     var options: VpnOptions? = null
     @Volatile var networkExcluded: Boolean = false
+        set(value) {
+            if (value == field) return
+            field = value
+            if (runTime != 0L) QuickPanelWidget.refresh()
+        }
     var notificationParamsFlow: MutableStateFlow<NotificationParams?> = MutableStateFlow(
         NotificationParams()
     )
@@ -29,7 +34,10 @@ object State {
     var runTime: Long
         get() = running.runTime
         set(value) {
-            running = ServiceRunState(value, if (value == 0L) null else options)
+            running = if (value == 0L) ServiceRunState() else ServiceRunState(
+                value, options, runId = java.util.UUID.randomUUID().toString(),
+            )
+            QuickPanelWidget.refresh()
         }
 
     var delegate: ServiceDelegate<IBaseService>? = null

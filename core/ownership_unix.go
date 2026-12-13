@@ -251,6 +251,38 @@ func openSpillDirectory(create bool) (*os.File, error) {
 	return dir, nil
 }
 
+func ownUsageFile(file *os.File) error {
+	if isElevated() {
+		return file.Chown(os.Getuid(), os.Getgid())
+	}
+	return nil
+}
+
+func openUsageHome(path string) (*os.Root, error) {
+	if !isElevated() {
+		return os.OpenRoot(path)
+	}
+	dir, err := openReclaimHome(path, os.Getuid())
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	info, err := dir.Stat()
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, actual) {
+		root.Close()
+		return nil, unix.EPERM
+	}
+	return root, nil
+}
+
 func createSpillFile(name string) (*os.File, error) {
 	if !isElevated() {
 		return createSpillFileIn(spilledResponseDir(), name)

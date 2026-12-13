@@ -23,13 +23,14 @@ const (
 )
 
 var (
+	listenerUpdates      = make(chan []listenerState, 1)
 	stateMessageQueue    = make(chan Message, messageQueueSize)
 	priorityMessageQueue = make(chan Message, messageQueueSize)
 	bulkMessageQueue     = make(chan Message, messageQueueSize)
 )
 
 func init() {
-	go runMessageBatcher(stateMessageQueue, priorityMessageQueue, bulkMessageQueue, sendMessageBatch)
+	go runMessageBatcher(listenerUpdates, stateMessageQueue, priorityMessageQueue, bulkMessageQueue, sendMessageBatch)
 }
 
 // Request events need metadata and live counters, not the underlying connection.
@@ -83,6 +84,7 @@ func logMessageSize(message Message, used int) int {
 }
 
 func runMessageBatcher(
+	listeners <-chan []listenerState,
 	stateMessages <-chan Message,
 	priorityMessages <-chan Message,
 	bulkMessages <-chan Message,
@@ -133,8 +135,23 @@ func runMessageBatcher(
 			flush()
 		}
 	}
+	receiveListener := func(updates []listenerState, ok bool) {
+		if !ok {
+			listeners = nil
+			return
+		}
+		for _, state := range updates {
+			appendMessage(Message{Type: ListenerStateMessage, Data: state})
+		}
+	}
 	priorityBurst := 0
-	for stateMessages != nil || priorityMessages != nil || bulkMessages != nil {
+	for listeners != nil || stateMessages != nil || priorityMessages != nil || bulkMessages != nil {
+		select {
+		case updates, ok := <-listeners:
+			receiveListener(updates, ok)
+			continue
+		default:
+		}
 		select {
 		case message, ok := <-stateMessages:
 			if !ok {
@@ -177,6 +194,8 @@ func runMessageBatcher(
 			} else {
 				appendMessage(message)
 			}
+		case updates, ok := <-listeners:
+			receiveListener(updates, ok)
 		case message, ok := <-priorityMessages:
 			if !ok {
 				priorityMessages = nil

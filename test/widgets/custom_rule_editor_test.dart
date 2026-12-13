@@ -23,6 +23,42 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets(
+    'impact checks the same custom draft without saving, closing or validating it',
+    (tester) async {
+      Rule? result;
+      Rule? preview;
+      var checks = 0;
+      await _open(
+        tester,
+        rule: const Rule(id: 7, value: 'DOMAIN-SUFFIX,old.test,DIRECT'),
+        onResult: (value) => result = value,
+        preview: (_, value) => preview = value,
+        validate: (_) async {
+          checks++;
+          return '';
+        },
+      );
+      final button = find.byTooltip(currentAppLocalizations.ruleImpact);
+      await tester.enterText(_payload('DOMAIN_SUFFIX'), '.bad.test');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(preview, isNull);
+      await tester.enterText(_payload('DOMAIN_SUFFIX'), 'new.test');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        preview,
+        const Rule(id: 7, value: 'DOMAIN-SUFFIX,new.test,DIRECT'),
+      );
+      expect(checks, 0);
+      expect(result, isNull);
+      await _save(tester);
+      expect(result, preview);
+      expect(checks, 1);
+    },
+  );
+
   testWidgets('chooses a searched policy group without typing its name', (
     tester,
   ) async {
@@ -588,6 +624,7 @@ Future<void> _open(
   WidgetTester tester, {
   Rule? rule,
   ValueChanged<Rule?>? onResult,
+  void Function(BuildContext, Rule)? preview,
   Future<String> Function(Rule)? validate,
   List<String> targets = const [
     'DIRECT',
@@ -623,6 +660,7 @@ Future<void> _open(
                       ruleProviders: ruleProviders,
                       subRules: subRules,
                       validate: validate,
+                      preview: preview,
                     ),
                   ),
                 );

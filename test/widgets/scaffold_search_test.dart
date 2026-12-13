@@ -70,6 +70,34 @@ void main() {
     },
   );
 
+  testWidgets('canceling a restored docked query leaves no back layer', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TestApp(wrapInProviderScope: true, child: _page()));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          title: 'Requests',
+          searchState: AppBarSearchState(query: 'host:test', onSearch: (_) {}),
+          body: const SizedBox.expand(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byType(EditableText)).dy, greaterThan(360));
+    await tester.tap(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackLayerScope), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Page'), findsWidgets);
+  });
+
   testWidgets('rebuilding filtered content retains search and query', (
     tester,
   ) async {

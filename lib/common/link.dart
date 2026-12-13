@@ -62,14 +62,26 @@ class LinkManager {
   Stream<Uri> Function() uriLinkStream = () => appLinks;
 
   Future<void> initAppLinksListen(
-    FutureOr<void> Function(String url) installConfigCallBack,
-  ) async {
+    FutureOr<void> Function(String url) installConfigCallBack, {
+    FutureOr<void> Function()? onQuickActions,
+  }) async {
     commonPrint.log('initAppLinksListen');
     destroy();
+    bool showingPanel = false;
     String? lastLink;
     DateTime? lastReceived;
     Future<void> receive(Uri uri) async {
       try {
+        if (uri.toString() == 'flclash://quick-actions') {
+          if (showingPanel || onQuickActions == null) return;
+          showingPanel = true;
+          try {
+            await onQuickActions();
+          } finally {
+            showingPanel = false;
+          }
+          return;
+        }
         final url = installConfigUrl(uri);
         if (url == null) return;
         final now = DateTime.now();

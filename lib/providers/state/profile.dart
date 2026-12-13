@@ -82,6 +82,70 @@ ProfileOverrides profileOverrides(Ref ref, int? profileId) {
   );
 }
 
+final listenerAvailableProvider = NotifierProvider<ListenerAvailable, bool>(
+  ListenerAvailable.new,
+);
+
+class ListenerAvailable extends Notifier<bool> with NotifierMixin<bool> {
+  @override
+  bool build() {
+    ref.listen(coreStatusProvider, (_, next) {
+      if (next != CoreStatus.connected) state = !system.isAndroid;
+    });
+    return !system.isAndroid;
+  }
+}
+
+final liveSessionProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(isStartProvider) &&
+      ref.watch(listenerAvailableProvider) &&
+      !ref.watch(suspendProvider),
+);
+
+final sessionRulesProvider =
+    NotifierProvider<SessionRules, Map<int, List<TemporaryRule>>>(
+      SessionRules.new,
+    );
+
+class SessionRules extends Notifier<Map<int, List<TemporaryRule>>>
+    with NotifierMixin<Map<int, List<TemporaryRule>>> {
+  @override
+  Map<int, List<TemporaryRule>> build() {
+    ref.watch(isStartProvider);
+    ref.watch(coreStatusProvider);
+    return const {};
+  }
+
+  void end(String session) {
+    if (session.isEmpty ||
+        !state.values.any((items) => items.any((r) => r.session == session))) {
+      return;
+    }
+    final next = {...state};
+    for (final entry in state.entries) {
+      final active = entry.value.where((r) => r.session != session).toList();
+      if (active.isEmpty) {
+        next.remove(entry.key);
+      } else if (active.length != entry.value.length) {
+        next[entry.key] = active;
+      }
+    }
+    state = next;
+  }
+}
+
+final temporaryRulesProvider = Provider.autoDispose
+    .family<List<TemporaryRule>, int>((ref, id) {
+      final items = [
+        ...?ref.watch(
+          appSettingProvider.select((s) => s.temporaryRules['$id']),
+        ),
+        ...?ref.watch(sessionRulesProvider.select((s) => s[id])),
+      ]..sort((a, b) => b.created.compareTo(a.created));
+      return items;
+    });
+
 @riverpod
 Future<SetupState> setupState(Ref ref, int? profileId) async {
   final profile = ref.watch(profileProvider(profileId));
@@ -138,6 +202,12 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     reserved: libraryProxyProviderLabels(clashProviders),
   );
   return SetupState(
+    routingModules: ref.watch(
+      appSettingProvider.select((s) => s.modulesFor(profileId)),
+    ),
+    networkScenes: ref.watch(
+      appSettingProvider.select((s) => s.scenesFor(profileId)),
+    ),
     interfaceName: ref.watch(
       patchClashConfigProvider.select((state) => state.interfaceName),
     ),
@@ -145,6 +215,9 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     profileLastUpdateDate: profileLastUpdateDate,
     profileType: profileType,
     overwriteType: overwriteType,
+    temporaryRules: profileId == null
+        ? const []
+        : ref.watch(temporaryRulesProvider(profileId)),
     addedRules: addedRules,
     proxyChains: proxyChains,
     profileProxies: profileProxies,
@@ -168,6 +241,14 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
         : const ProfileOverrides(),
     exitTargets: profile?.exitTargets ?? const {},
     script: script,
+    scriptOptions: script == null
+        ? const {}
+        : ref.watch(
+                appSettingProvider.select(
+                  (s) => s.scriptOptions['${script.id}'],
+                ),
+              ) ??
+              const {},
     dns: dns,
     dnsOverrideKeys: ref.watch(
       patchClashConfigProvider.select((state) => state.dnsOverrideKeys),

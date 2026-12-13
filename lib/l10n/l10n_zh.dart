@@ -1572,7 +1572,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreFromFileDesc => '通过文件恢复数据';
 
   @override
-  String get restoreOnlyConfig => '仅恢复配置文件';
+  String get restoreOnlyConfig => '恢复应用设置以外的所有数据';
 
   @override
   String get restoreAllData => '恢复所有数据';
@@ -2409,7 +2409,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get routingDraftHint => '可保存草稿后继续修复其他项目；完整配置通过校验后才能应用';
 
   @override
-  String get groupFilterHint => '筛选自动加入及提供器中的节点；手动选择的成员始终保留';
+  String get groupFilterHint => '包含条件只筛选自动加入和提供器节点，按名称或类型排除也会影响手动成员';
 
   @override
   String get groupTypeSelect => '手动选择';
@@ -2874,7 +2874,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get diagCoreStopped => '内核报告流量转发尚未启动';
 
   @override
-  String get diagSuspended => '当前 Wi-Fi 排除设置暂停了流量转发';
+  String get diagSuspended => '定时暂停或网络规则已暂停流量转发';
 
   @override
   String get diagCoreHint => '检查连接开关与 Wi-Fi 排除设置；内核无法响应时可重启内核，并确认客户端与内核版本配套';
@@ -4636,8 +4636,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupCountUnit => '个';
 
   @override
-  String groupTimeoutCount(Object count) {
-    return '$count 超时';
+  String groupFailureCount(Object count) {
+    return '$count 失败';
   }
 
   @override
@@ -6048,4 +6048,586 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同一字段的条件满足其一即可，不同字段的都要满足';
+
+  @override
+  String get probeTransportError => '传输失败';
+
+  @override
+  String get probeVpnNotReady => 'VPN 未就绪';
+
+  @override
+  String get probeVpnProtect => 'VPN 套接字保护失败';
+
+  @override
+  String get probeQueueTimeout => '排队超时';
+
+  @override
+  String get probeUnexpectedStatus => 'HTTP 状态不符';
+
+  @override
+  String get probeMissingNode => '节点不存在';
+
+  @override
+  String get probeConnectivity => '手动测速 · 仅检测连通性';
+
+  @override
+  String get probeHealth => '自动健康检查';
+
+  @override
+  String get probeHistory => '测速历史';
+
+  @override
+  String get probeRecent => '最近 10 次探测';
+
+  @override
+  String get probeSuccess => '成功';
+
+  @override
+  String get probeMedian => '中位延迟';
+
+  @override
+  String get probeSpread => '极差';
+
+  @override
+  String get prependProfileRule => '置于此配置的附加规则首位';
+
+  @override
+  String get prependCustomRule => '置于此配置的自定义规则首位';
+
+  @override
+  String get scriptOutputRules => '脚本输出';
+
+  @override
+  String get filterPartial => '仅预览已加载的成员，结果可能不完整';
+
+  @override
+  String get filterLimit => '筛选条件过长';
+
+  @override
+  String get filterEmpty => '没有匹配的节点，请在保存前检查空组回退策略';
+
+  @override
+  String get favorites => '收藏';
+
+  @override
+  String get recentNodes => '最近使用';
+
+  @override
+  String get sortStability => '稳定性（至少 3 次）';
+
+  @override
+  String get failedRequestsLabel => '失败连接';
+
+  @override
+  String get diagRouting => '分流配置';
+
+  @override
+  String get diagTakeover => '流量接管';
+
+  @override
+  String get diagSamplesPassed => '已检测的样本通过';
+
+  @override
+  String get diagCheckFirst => '优先检查';
+
+  @override
+  String get diagChanged => '连接或配置已变化，请重新检查';
+
+  @override
+  String get ruleTest => '规则匹配测试';
+
+  @override
+  String get ruleTestRun => '测试匹配';
+
+  @override
+  String get ruleTestScope => '仅模拟已加载的规则表，不发起 DNS 查询、连接或策略组选路。实际路径可能不同';
+
+  @override
+  String get ruleSourcePort => '源端口';
+
+  @override
+  String get ruleCandidate => '候选规则';
+
+  @override
+  String get ruleTestIncomplete => '前面有规则未能判断';
+
+  @override
+  String get ruleTestContext => '需运行时信息';
+
+  @override
+  String get ruleNoMatch => '没有可确认的匹配';
+
+  @override
+  String get temporaryRules => '临时分流';
+
+  @override
+  String get temporarySession => '本次连接';
+
+  @override
+  String get temporaryManual => '手动取消前';
+
+  @override
+  String get temporaryPromote => '转为永久规则';
+
+  @override
+  String get temporaryHint => '仅作用于规则模式下的新连接，内置阻断优先，其后按最新添加的顺序匹配。不会修改原订阅';
+
+  @override
+  String get temporaryExpired => '已到期';
+
+  @override
+  String get temporaryPendingRemoval => '撤销未生效';
+
+  @override
+  String get profileHistory => '配置历史';
+
+  @override
+  String get historyEmpty => '暂无可用的历史版本';
+
+  @override
+  String get historyHint => '按归档时间排列 · 本机最多保存 5 版，每个文件不超过 8 MiB';
+
+  @override
+  String get historyCompare => '变化明细';
+
+  @override
+  String get deltaLegend => '+ 新增 · − 删除 · Δ 修改 · # 首批变化位置';
+
+  @override
+  String get deltaOrder => '顺序变化';
+
+  @override
+  String get restoreRevision => '回退到此版本';
+
+  @override
+  String get restoreRevisionHint => '校验通过后替换源配置，保留个人覆写。下次订阅更新可能再次替换该版本';
+
+  @override
+  String get historyDiffUnavailable => '无法比较文件，回退前仍会校验所选版本';
+
+  @override
+  String get usageRuleType => '规则类型';
+
+  @override
+  String get usageHourly => '按小时（最多 7 天）';
+
+  @override
+  String get usageHistory => '流量历史';
+
+  @override
+  String get usageSinceReset => '自上次清零以来';
+
+  @override
+  String get usagePrevious => '上次清零前';
+
+  @override
+  String get usageCellular => '蜂窝网络';
+
+  @override
+  String get usageEthernet => '以太网';
+
+  @override
+  String get usageRetain => '保存流量总量';
+
+  @override
+  String get usageHistoryHint =>
+      '开启后，仅在本机保存上传和下载总量：按小时保留 7 天，按日保留 90 天，按月保留 12 个月。日、月按 UTC 统计，不保存域名或应用名';
+
+  @override
+  String get usageScope => '包含直连和代理流量。网络类型表示当前网络环境，不代表出口网卡。详情仅列出近期连接';
+
+  @override
+  String get usageDisableHint => '停止记录并删除所有已保存的历史流量总量？';
+
+  @override
+  String get usageClearHint => '清除所有已保存的历史流量总量？当前计数不受影响';
+
+  @override
+  String get usageStorageFailed => '本机历史记录不可用或不完整';
+
+  @override
+  String get dnsLookup => 'DNS 诊断';
+
+  @override
+  String get dnsLookupRun => '查询 DNS';
+
+  @override
+  String get dnsLookupCustom => '指定 DNS IP';
+
+  @override
+  String get dnsLookupScope =>
+      '使用内核解析器查询 A 和 AAAA，不含 hosts 或 fake-IP 映射。填写指定 DNS（53 端口）或打开系统 DNS 后，域名也会发送到相应服务器';
+
+  @override
+  String get dnsLookupInvalid => '请检查域名和选填的 DNS 服务器 IP';
+
+  @override
+  String get dnsLookupBusy => '已有查询正在进行';
+
+  @override
+  String get dnsLookupSame => '响应码和地址一致';
+
+  @override
+  String get dnsLookupDifferent => '响应码或地址不同';
+
+  @override
+  String get dnsLookupPartial => '仅显示部分应答，未比较';
+
+  @override
+  String get dnsCacheOrigin => '缓存来源';
+
+  @override
+  String get networkScenes => '网络场景';
+
+  @override
+  String get sceneHint => '仅影响新连接，每组按顺序采用第一条匹配项。手动选择优先，直到网络变化。暂停代理的网络优先于场景';
+
+  @override
+  String get scenePause => '暂停场景';
+
+  @override
+  String get sceneManual => '手动选择优先';
+
+  @override
+  String get sceneResume => '恢复场景';
+
+  @override
+  String get sceneSpecific => '指定 Wi-Fi（SSID）';
+
+  @override
+  String get sceneNoSsid => '无法读取 Wi-Fi 名称，请检查定位权限';
+
+  @override
+  String get sceneLimit => '每个配置最多 64 个场景';
+
+  @override
+  String get sceneSsidLimit => '请输入 Wi-Fi 名称（1 至 32 个 UTF-8 字节）';
+
+  @override
+  String get sceneActive => '已应用到策略组';
+
+  @override
+  String get sceneMiss => '当前网络不匹配';
+
+  @override
+  String get sceneExcluded => '已按网络设置暂停代理';
+
+  @override
+  String get sceneShadowed => '同组已有更高优先级的场景命中';
+
+  @override
+  String get moveUp => '上移';
+
+  @override
+  String get moveDown => '下移';
+
+  @override
+  String get routingModules => '分流模块';
+
+  @override
+  String get routingModuleHint => '仅用于本机当前配置。静态规则按顺序在临时分流之后执行，不导入其他区段和脚本';
+
+  @override
+  String get routingModuleUrl => '公开 HTTPS 文件，不含登录信息、查询参数或重定向';
+
+  @override
+  String get routingModuleConditional => '不支持带条件或参数的模块';
+
+  @override
+  String get routingModuleExit => '为每个策略指定出口。缺少任一出口时整个模块都会跳过';
+
+  @override
+  String get routingModuleSkipped => '已跳过 · 来源行号';
+
+  @override
+  String get avoidNode => '临时避开';
+
+  @override
+  String get stopAvoiding => '取消避开';
+
+  @override
+  String get avoidNodeHint => '仅此组的新连接优先使用其他可用节点，停止、切换配置或重新选定该节点后结束';
+
+  @override
+  String get ruleConflicts => '规则冲突分析';
+
+  @override
+  String get ruleConflictHint =>
+      '按已保存的配置检查，会运行已启用的覆写脚本，不应用更改，不展开规则集。策略组、临时规则和 IP 解析可能影响实际结果';
+
+  @override
+  String get conflictNone => '在本次检查范围内未发现冲突';
+
+  @override
+  String get conflictPartial => '仅检查了部分规则或显示了部分结果';
+
+  @override
+  String get conflictDuplicate => '与前面的规则重复';
+
+  @override
+  String get conflictCovered => '已被前面的规则覆盖';
+
+  @override
+  String get conflictPossible => '可能被前面的规则覆盖';
+
+  @override
+  String get configFlow => '覆写过程';
+
+  @override
+  String get configFlowHint =>
+      '对比载入的配置、已启用脚本的输出，以及合并应用设置和个人覆写后的结果。仅供预览，不更改当前配置';
+
+  @override
+  String get flowRuleOrder => '预览中的规则顺序';
+
+  @override
+  String get flowPaths => '变更路径 · * 代替自定义键名 · 位置从 1 开始';
+
+  @override
+  String get flowMore => '仅显示前 40 条路径';
+
+  @override
+  String get flowUnavailable => '配置过大或层级过深，无法生成差异，仍可查看完整配置';
+
+  @override
+  String get choiceExplain => '策略组选择说明';
+
+  @override
+  String get choiceHistory => '最近切换';
+
+  @override
+  String get choiceObserved => '观察到变化';
+
+  @override
+  String get choiceAuto => '上次自动优选';
+
+  @override
+  String get choiceNotApplied => '未采用首选';
+
+  @override
+  String get choiceUnavailable => '健康检查未通过';
+
+  @override
+  String get choiceConnections => 'TCP 拨号结果';
+
+  @override
+  String get choiceSuggestion => '建议比较';
+
+  @override
+  String get choiceHint =>
+      '每个成员只统计近 15 分钟内最近 20 次 TCP 最终拨号，含必要的首次写入。结果也受目标影响。双方各有至少 5 次记录且差异明显时才提示，不会自动切换';
+
+  @override
+  String get choiceMinimum => '选择时最低延迟';
+
+  @override
+  String get choiceRetained => '延迟差在容差内，保留原节点';
+
+  @override
+  String get restoreInvalidated => '备份或本地数据已变化，请重新预览';
+
+  @override
+  String get restoreRestartRequired => '恢复尚未完成，请先重启应用以完成恢复，再进行其他更改';
+
+  @override
+  String get restoreSelected => '选择性恢复';
+
+  @override
+  String get restoreReview => '确认恢复范围';
+
+  @override
+  String get restoreCollision => '同名冲突';
+
+  @override
+  String get restoreGlobalRules => '全局规则';
+
+  @override
+  String get restorePickHint =>
+      '配置包含各自的附加规则。全局规则、节点和资源需另选。相同 ID 的项目可能会更新，未选内容会保留';
+
+  @override
+  String get restoreScriptHint => '不会恢复配置与脚本的关联，需要手动重新关联';
+
+  @override
+  String get restoreHistoryHint =>
+      '替换或删除配置也会清除对应的本地历史、分流模块、网络场景、临时规则、筛选收藏、关注的应用、节点收藏和最近使用记录';
+
+  @override
+  String get restoreNoChanges => '没有可恢复的内容';
+
+  @override
+  String get requestShelf => '筛选收藏';
+
+  @override
+  String get saveRequestFilter => '保存当前筛选';
+
+  @override
+  String get invertRequests => '反选匹配结果';
+
+  @override
+  String get invertRequestsHint => '在当前状态内，反选搜索和筛选条件的组合结果';
+
+  @override
+  String get followedApps => '关注的应用';
+
+  @override
+  String get pinRequestApp => '关注此应用';
+
+  @override
+  String get unpinRequestApp => '取消关注此应用';
+
+  @override
+  String get requestChooseProfile => '应用配置后即可使用筛选收藏';
+
+  @override
+  String get requestLimit => '已达到上限，请先移除一项';
+
+  @override
+  String get requestShelfHint => '仅在本机为此配置保存筛选条件和关注的应用';
+
+  @override
+  String get recentFailures => '最近失败';
+
+  @override
+  String get recentFailuresHint => '仅统计当前保留的连接，按目标和原因合并，最近失败的排在前面';
+
+  @override
+  String get quickPause => '定时暂停代理';
+
+  @override
+  String get quickResume => '结束定时暂停';
+
+  @override
+  String get quickResuming => '等待恢复';
+
+  @override
+  String get quickPauseHint => '暂停期间，应用可能直接联网。到期后仍遵循网络规则，手动停止会取消计时';
+
+  @override
+  String get quickExit => '最近检测到的出口';
+
+  @override
+  String get quickTestGroup => '测试指定代理组延迟';
+
+  @override
+  String get quickChooseNode => '选择节点';
+
+  @override
+  String get tailscaleLastConnection => '本次会话最近成功的 TCP 连接';
+
+  @override
+  String get tailscaleLastHandshake => '最近握手成功时间';
+
+  @override
+  String get tailscalePeerRelay => '设备中继';
+
+  @override
+  String get tailscaleRelayRegion => '首选 DERP 区域';
+
+  @override
+  String get tailscalePrimaryRoutes => '此设备负责的子网路由';
+
+  @override
+  String get tailscaleSubnetsAccepted => '已接受子网路由，自动路由会避让与本地重叠的网段';
+
+  @override
+  String get tailscaleProbe => '测试设备延迟';
+
+  @override
+  String get tailscaleProbeHelp => '请检查设备和网络，未收到响应不代表设备一定离线';
+
+  @override
+  String get tailscalePeerChanged => '暂时无法确认设备状态，请返回设备列表';
+
+  @override
+  String get tailscaleReportedPath => '最近上报的路径';
+
+  @override
+  String get appTrafficRanking => '应用流量排行';
+
+  @override
+  String get lastRunTraffic => '清零前流量';
+
+  @override
+  String get nodeQuality => '节点质量';
+
+  @override
+  String get dashboardSummaries => '摘要卡片';
+
+  @override
+  String get logFold => '折叠相同警告和错误';
+
+  @override
+  String get logCauses => '按原因合并警告和错误';
+
+  @override
+  String get manageSettingFavorites => '管理常用设置';
+
+  @override
+  String get addSettingFavorite => '加入常用设置';
+
+  @override
+  String get removeSettingFavorite => '移出常用设置';
+
+  @override
+  String get navigationKeywords => '导航栏 底部导航 悬浮 固定';
+
+  @override
+  String get historyCurrent => '当前文件';
+
+  @override
+  String get historyCompareTo => '对比至';
+
+  @override
+  String get historyUpdated => '配置已更新 · 查看变化';
+
+  @override
+  String get historyRefresh => '订阅更新前';
+
+  @override
+  String get historyEdit => '文件编辑前';
+
+  @override
+  String get historyRestore => '版本恢复前';
+
+  @override
+  String get historyPairUnavailable => '无法对比这两个文件';
+
+  @override
+  String get historyMembers => '策略组成员变化';
+
+  @override
+  String get historyMembersHint => '按目标文件中的序号显示同名组明列的成员增减，不含动态节点源和脚本结果';
+
+  @override
+  String get memberDeltaTitle => '与上次加载相比的成员变化';
+
+  @override
+  String get ruleImpact => '预览规则影响';
+
+  @override
+  String get impactBefore => '修改前';
+
+  @override
+  String get impactAfter => '修改后';
+
+  @override
+  String get impactHint => '按所示配置的规则顺序，仅检查与本条有关的冲突，不展开规则集，不保存或应用更改';
+
+  @override
+  String get impactInactive => '当前配置的规则表未包含这条规则';
+
+  @override
+  String get usagePeriod => '统计周期';
+
+  @override
+  String get usageDaily => '按日（90 天，UTC）';
+
+  @override
+  String get usageMonthly => '按月（12 个月，UTC）';
+
+  @override
+  String groupInUseBy(Object name, Object feature) {
+    return '$feature 仍在使用「$name」';
+  }
 }

@@ -13,7 +13,7 @@ import 'package:fl_clash/widgets/config_item.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
-extension on NtpOverrideKey {
+extension NtpSettingLabels on NtpOverrideKey {
   String label(AppLocalizations l) => switch (this) {
     NtpOverrideKey.enable => l.status,
     NtpOverrideKey.server => l.server,

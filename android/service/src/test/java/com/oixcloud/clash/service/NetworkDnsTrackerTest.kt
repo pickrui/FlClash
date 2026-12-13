@@ -16,10 +16,12 @@ class NetworkDnsTrackerTest {
         var fired = false
     }
 
-    private class Fixture {
+    private class Fixture(autoComplete: Boolean = true) {
+        val replies = mutableListOf<() -> Unit>()
         var time = 100L
         val pending = mutableListOf<Pending>()
         val updates = mutableListOf<List<String>>()
+        val transports = mutableListOf<Int?>()
         var resets = 0
         val tracker = NetworkDnsTracker<String>(
             now = { time },
@@ -31,6 +33,10 @@ class NetworkDnsTrackerTest {
             },
             publish = { updates.add(it) },
             reset = { resets++ },
+            onTransport = { kind, done ->
+                transports.add(kind)
+                if (autoComplete) done() else replies.add(done)
+            },
         )
 
         fun add(name: String, priority: Int, dns: List<String> = listOf(name)) {
@@ -49,6 +55,44 @@ class NetworkDnsTrackerTest {
             }
             time = target
         }
+    }
+
+    @Test
+    fun pendingNetworkPublicationCannotOvertakeTheLatestLabel() {
+        val f = Fixture(autoComplete = false)
+        f.add("cell", 100)
+        f.advance(200)
+        f.tracker.capabilitiesChanged("cell", 4)
+        f.tracker.lost("cell")
+        f.add("wifi", 0)
+        f.advance(200)
+        assertEquals(listOf(100), f.transports)
+        f.replies.single().invoke()
+        assertEquals(listOf(100, 0), f.transports)
+        f.replies.last().invoke()
+        f.tracker.lost("wifi")
+        assertEquals(listOf(100, 0, null), f.transports)
+    }
+
+    @Test
+    fun labelsFollowSettledPhysicalNetworksWithoutTriggeringResets() {
+        val f = Fixture()
+        f.add("cell", 4)
+        f.add("wifi", 100)
+        f.tracker.capabilitiesChanged("wifi", 0)
+        f.advance(200)
+        assertEquals(listOf(0), f.transports)
+        assertEquals(0, f.resets)
+        f.tracker.lost("wifi")
+        f.advance(200)
+        f.tracker.lost("cell")
+        assertEquals(listOf(0, 4, null), f.transports)
+        assertEquals(1, f.resets)
+        f.add("cell", 100)
+        f.advance(200)
+        f.tracker.capabilitiesChanged("cell", 4)
+        assertEquals(listOf(0, 4, null, 100, 4), f.transports)
+        assertEquals(1, f.resets)
     }
 
     @Test

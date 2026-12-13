@@ -29,6 +29,7 @@ class TestProfiles extends Profiles {
   @override
   Future<void> del(int id, {bool reportOnWait = true}) async {
     state = state.where((profile) => profile.id != id).toList();
+    forgetProfileSettings(id);
   }
 
   @override

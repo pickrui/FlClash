@@ -16,11 +16,13 @@ class ScriptConfigPreviewPage extends StatelessWidget {
     required this.title,
     required this.content,
     required this.changes,
+    this.onFlow,
   });
 
   final String title;
   final String content;
   final ScriptConfigChanges changes;
+  final VoidCallback? onFlow;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +30,12 @@ class ScriptConfigPreviewPage extends StatelessWidget {
     return Scaffold(
       title: l10n.scriptChanges,
       actions: [
+        if (onFlow != null)
+          IconButton(
+            tooltip: l10n.configFlow,
+            onPressed: onFlow,
+            icon: const GlyphIcon(AppGlyphs.split),
+          ),
         IconButton(
           tooltip: l10n.scriptFullConfig,
           onPressed: () => BaseNavigator.push(

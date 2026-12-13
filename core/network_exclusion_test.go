@@ -58,7 +58,7 @@ func TestNetworkExclusionPreservesRunIntentAcrossConfigAndManualStop(t *testing.
 	if !handleStartListener() || listener.GetPorts().MixedPort != port {
 		t.Fatal("listener not started")
 	}
-	handleSetNetworkExcluded(true)
+	handleSetNetworkExcluded(true, false)
 	if !isRunning || listener.GetPorts().MixedPort != 0 {
 		t.Fatal("exclusion did not preserve intent and close listener")
 	}
@@ -69,17 +69,73 @@ func TestNetworkExclusionPreservesRunIntentAcrossConfigAndManualStop(t *testing.
 	if !handleStartListener() || listener.GetPorts().MixedPort != 0 {
 		t.Fatal("explicit start bypassed exclusion")
 	}
-	handleSetNetworkExcluded(false)
+	handleSetNetworkExcluded(false, false)
 	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		t.Fatalf("listener did not resume: %v", err)
 	}
 	conn.Close()
-	handleSetNetworkExcluded(true)
+	handleSetNetworkExcluded(true, false)
 	handleStopListener()
-	handleSetNetworkExcluded(false)
+	handleSetNetworkExcluded(false, false)
 	if isRunning || listener.GetPorts().MixedPort != 0 {
 		t.Fatal("network change undid manual stop")
+	}
+}
+
+func TestNetworkExclusionResumeRetriesOccupiedMixedPort(t *testing.T) {
+	resetSuspendTestState(t)
+	old := networkExcluded
+	t.Cleanup(func() { handleStopListener(); networkExcluded = old })
+	port := freeMixedPort(t)
+	currentConfig = &config.Config{General: &config.General{MixedPort: port, BindAddress: "127.0.0.1"}}
+	networkExcluded = false
+	if !handleStartListener() || !handleSetNetworkExcluded(true, true) {
+		t.Fatal("could not pause listener")
+	}
+	busy, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	if handleSetNetworkExcluded(false, true) || !networkExcluded || !isRunning || listener.GetPorts().MixedPort != 0 {
+		t.Fatal("occupied listener reported restored or lost run intent")
+	}
+	busy.Close()
+	if !handleSetNetworkExcluded(false, true) || networkExcluded || listener.GetPorts().MixedPort != port {
+		t.Fatal("free port did not recover")
+	}
+	handleStopListener()
+	if !handleSetNetworkExcluded(false, true) || isRunning {
+		t.Fatal("manual stop must win")
+	}
+}
+
+func TestNetworkExclusionTunResumeRequiresActualSystemProxyPort(t *testing.T) {
+	resetSuspendTestState(t)
+	old := networkExcluded
+	t.Cleanup(func() { handleStopListener(); networkExcluded = old })
+	port := freeMixedPort(t)
+	currentConfig = &config.Config{General: &config.General{MixedPort: port, BindAddress: "127.0.0.1"}}
+	options := `{"system-proxy-port":` + strconv.Itoa(port) + `}`
+	handleStopListener()
+	handleSetNetworkExcluded(true, true)
+	busy, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	if !handleSetNetworkExcluded(false, true) || isRunning || startTunListener(options) || isRunning {
+		t.Fatal("resuming TUN accepted a port occupied while paused")
+	}
+	busy.Close()
+	currentConfig.General.MixedPort = 0
+	if startTunListener(options) || isRunning {
+		t.Fatal("proxy port different from the actual listener was accepted")
+	}
+	currentConfig.General.MixedPort = port
+	if !startTunListener(options) || !isRunning || listener.GetPorts().MixedPort != port {
+		t.Fatal("TUN resume failed after releasing the required port")
 	}
 }
 

@@ -96,6 +96,7 @@ abstract class Metadata with _$Metadata {
     @Default('') String destinationIP,
     @Default('') String destinationPort,
     @Default('') String host,
+    @JsonKey(includeIfNull: false) String? sniffHost,
     DnsMode? dnsMode,
     @Default('') String process,
     @Default('') String processPath,
@@ -198,7 +199,8 @@ extension TrackerInfoExt on TrackerInfo {
   bool get shouldSuppressOutput => hasCloudDestination(Secrets.isCloudHost);
 
   bool hasCloudDestination(bool Function(String value) isCloudHost) =>
-      isCloudHost(metadata.host);
+      isCloudHost(metadata.host) ||
+      (metadata.sniffHost != null && isCloudHost(metadata.sniffHost!));
 
   String get desc {
     if (metadata.host == managedDnsLabel) return managedDnsLabel;
@@ -415,8 +417,12 @@ abstract class Group with _$Group {
     int? nodeCount,
     String? revision,
     @Default(false) bool hasUsableProxy,
+    @Default(0) int membersAdded,
+    @Default(0) int membersRemoved,
     String? now,
     String? fixed,
+    String? sceneBase,
+    @Default({}) Map<String, int> avoided,
     bool? hidden,
     String? testUrl,
     @Default('') String dialerProxy,
@@ -437,7 +443,16 @@ extension GroupsExt on List<Group> {
 }
 
 extension GroupExt on Group {
+  String? get memberDelta => membersAdded == 0 && membersRemoved == 0
+      ? null
+      : '+$membersAdded −$membersRemoved';
+
+  String get groupLabel => memberDelta == null ? name : '$name  $memberDelta';
+
   String get realNow => now ?? '';
+
+  String get savedSelection =>
+      type.isComputedSelected ? fixed ?? '' : sceneBase ?? realNow;
 
   String displayNameFor(String proxyName) {
     final proxy = all.firstWhereOrNull((item) => item.name == proxyName);

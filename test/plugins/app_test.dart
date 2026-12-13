@@ -312,7 +312,12 @@ void main() {
 
     expect(await App().initShortcuts(), isTrue);
 
-    expect(labels, {'start': 'Start', 'stop': 'Stop', 'toggle': 'Toggle'});
+    expect(labels, {
+      'start': 'Start',
+      'stop': 'Stop',
+      'toggle': 'Toggle',
+      'panel': 'Quick actions',
+    });
   });
 
   test(

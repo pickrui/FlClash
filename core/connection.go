@@ -26,7 +26,7 @@ func handleGetTotalTraffic(onlyStatisticsProxy bool) Traffic {
 }
 
 func handleResetTraffic() {
-	statistic.DefaultManager.ResetStatistic()
+	resetUsage()
 }
 
 func handleGetConnectionCount() int {

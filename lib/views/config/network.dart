@@ -777,8 +777,12 @@ List<Widget> outboundItems({required bool isDesktop, required bool isLinux}) {
   ];
 }
 
+enum NetworkSection { system, options, tun, outbound }
+
 class NetworkListView extends StatelessWidget {
-  const NetworkListView({super.key});
+  const NetworkListView({super.key, this.section});
+
+  final NetworkSection? section;
 
   @override
   Widget build(BuildContext context) {
@@ -788,21 +792,26 @@ class NetworkListView extends StatelessWidget {
         bottom: 16 + context.bottomInset,
       ),
       children: [
-        if (system.isAndroid) const VpnSections(),
-        if (system.isDesktop) const SystemProxySection(),
-        const NetworkOptionsSection(),
-        TunSection(
-          isDesktop: system.isDesktop,
-          isLinux: system.isLinux,
-          isWindows: system.isWindows,
-        ),
-        generateSection(
-          title: context.appLocalizations.outbound,
-          items: outboundItems(
+        if (section == null || section == NetworkSection.system) ...[
+          if (system.isAndroid) const VpnSections(),
+          if (system.isDesktop) const SystemProxySection(),
+        ],
+        if (section == null || section == NetworkSection.options)
+          const NetworkOptionsSection(),
+        if (section == null || section == NetworkSection.tun)
+          TunSection(
             isDesktop: system.isDesktop,
             isLinux: system.isLinux,
+            isWindows: system.isWindows,
           ),
-        ),
+        if (section == null || section == NetworkSection.outbound)
+          generateSection(
+            title: context.appLocalizations.outbound,
+            items: outboundItems(
+              isDesktop: system.isDesktop,
+              isLinux: system.isLinux,
+            ),
+          ),
       ],
     );
   }

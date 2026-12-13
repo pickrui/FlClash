@@ -34,7 +34,7 @@ Group _withoutSelection(Group group) {
             _hasSelection(proxy) ? proxy.copyWith(now: '') : proxy,
         ]
       : group.all;
-  return group.copyWith(now: '', revision: null, all: all);
+  return group.copyWith(now: '', sceneBase: null, revision: null, all: all);
 }
 
 bool _hasSelection(Proxy proxy) => proxy.now?.isNotEmpty ?? false;
@@ -74,6 +74,35 @@ Map<String, Object?> delayArguments(Ref ref) => {
   'directTestUrl': defaultDirectTestUrl,
   'delays': ref.watch(delaysAtLastTestBatchProvider),
 };
+
+@riverpod
+int? nodeProfileId(Ref ref) {
+  final current = ref.watch(currentProfileIdProvider);
+  final applied = ref.watch(
+    appliedSetupStateProvider.select((s) => s?.profileId),
+  );
+  return current == applied ? current : null;
+}
+
+@riverpod
+DelayMap stabilityAtLastTestBatch(Ref ref) {
+  ref.watch(sortNumProvider);
+  Timer? refresh;
+  ref.onDispose(() => refresh?.cancel());
+  ref.listen(delayMeasurementsProvider, (_, history) {
+    if (history.isEmpty) {
+      ref.invalidateSelf();
+      return;
+    }
+    refresh ??= Timer(const Duration(seconds: 2), ref.invalidateSelf);
+  });
+  final result = <String, Map<String, int?>>{};
+  for (final entry in ref.read(delayMeasurementsProvider).entries) {
+    final rank = stabilityRank(entry.value);
+    if (rank != null) (result[entry.key.url] ??= {})[entry.key.name] = rank;
+  }
+  return result;
+}
 
 @riverpod
 GroupsState filterGroupsState(Ref ref, String query) {
@@ -171,7 +200,7 @@ int? getDelay(Ref ref, {required String proxyName, String? testUrl}) {
 }
 
 @riverpod
-DateTime? getDelayMeasuredAt(
+DelayHistory? getDelayHistory(
   Ref ref, {
   required String proxyName,
   String? testUrl,

@@ -11,6 +11,27 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'session transitions carry the stopped session separately from suspension',
+    () async {
+      final states = <(bool, String)>[];
+      final listener = _Listener(
+        listenerState: (active, ended) => states.add((active, ended)),
+      );
+      coreEventManager.addListener(listener);
+      addTearDown(() => coreEventManager.removeListener(listener));
+      coreEventsFromData([
+        for (final (active, ended) in [(false, ''), (false, 'old'), (true, '')])
+          {
+            'type': 'listenerState',
+            'data': {'available': active, 'ended': ended},
+          },
+      ]).forEach(coreEventManager.sendEvent);
+      await pumpEventQueue();
+      expect(states, [(false, ''), (false, 'old'), (true, '')]);
+    },
+  );
+
   test('listeners may change during synchronous event delivery', () async {
     final calls = <String>[];
     final removed = _Listener(loaded: (_) => calls.add('removed'));
@@ -113,11 +134,17 @@ void main() {
 class _Listener with CoreEventListener {
   _Listener({
     this.loaded,
+    this.listenerState,
     this.crash,
     this.requestTraffic,
     this.requestsClosed,
   });
   final void Function(String)? loaded;
+  final void Function(bool, String)? listenerState;
+
+  @override
+  void onListenerState(bool available, String ended) =>
+      listenerState?.call(available, ended);
   final FutureOr<void> Function(String)? crash;
   final void Function(Map<String, RequestTraffic>)? requestTraffic;
   final void Function(Set<String>)? requestsClosed;

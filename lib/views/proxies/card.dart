@@ -6,6 +6,10 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/network_error.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/proxies/delay_history.dart';
+import 'package:fl_clash/features/proxies/group_choice.dart';
+import 'package:fl_clash/features/proxies/avoidance.dart';
+import 'package:fl_clash/views/network_scenes.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -20,12 +24,13 @@ void selectGroupProxy(
   required String groupName,
   required GroupType groupType,
   required String proxyName,
+  bool reselect = false,
 }) {
   final isComputedSelected = groupType.isComputedSelected;
   if (isComputedSelected || groupType == GroupType.Selector) {
     final currentProxyName = ref.read(getProxyNameProvider(groupName));
     final nextProxyName = switch (isComputedSelected) {
-      true => currentProxyName == proxyName ? '' : proxyName,
+      true => !reselect && currentProxyName == proxyName ? '' : proxyName,
       false => proxyName,
     };
     ref
@@ -76,9 +81,10 @@ class ProxyCard extends StatelessWidget {
 
   Measure get measure => globalState.measure;
 
-  void _handleSelect(WidgetRef ref) {
+  void _handleSelect(WidgetRef ref, {bool reselect = false}) {
     selectGroupProxy(
       ref,
+      reselect: reselect,
       groupName: groupName,
       groupType: groupType,
       proxyName: proxy.name,
@@ -107,9 +113,12 @@ class ProxyCard extends StatelessWidget {
     WidgetRef ref, {
     required bool inUse,
     required bool pinned,
+    required bool avoided,
+    required bool favorite,
     required bool addable,
   }) {
     final appLocalizations = context.appLocalizations;
+    final id = ref.watch(nodeProfileIdProvider);
     return [
       if (groupType == GroupType.Selector)
         PopupMenuItem(
@@ -125,6 +134,93 @@ class ProxyCard extends StatelessWidget {
           checked: pinned,
           onPressed: () => _handleSelect(ref),
         ),
+      if (ref.watch(
+        getDelayHistoryProvider(
+          proxyName: proxy.name,
+          testUrl: testUrl,
+        ).select((history) => history != null),
+      ))
+        PopupMenuItem(
+          glyph: AppGlyphs.history,
+          label: appLocalizations.probeHistory,
+          onPressed: () {
+            final target = computeDelayTestTarget(
+              proxyName: proxy.name,
+              groups: ref.read(groupsProvider),
+              defaultTestUrl: ref.read(realTestUrlProvider(testUrl)),
+            );
+            if (target != null) {
+              showNestedSheet<void>(
+                context,
+                builder: (_) => DelayHistorySheet(target: target),
+              );
+            }
+          },
+        ),
+      if (id != null && ref.watch(liveSessionProvider))
+        PopupMenuItem(
+          glyph: AppGlyphs.info,
+          label: appLocalizations.choiceExplain,
+          onPressed: () {
+            if (!context.mounted || ref.read(nodeProfileIdProvider) != id) {
+              return;
+            }
+            final revision = ref
+                .read(groupsProvider)
+                .getGroup(groupName)
+                ?.revision;
+            if (revision == null || !ref.read(liveSessionProvider)) return;
+            showNestedSheet<void>(
+              context,
+              builder: (_) => GroupChoiceSheet(
+                profileId: id,
+                group: groupName,
+                name: proxy.name,
+                revision: revision,
+              ),
+            );
+          },
+        ),
+      if (id != null)
+        PopupMenuItem(
+          glyph: AppGlyphs.star,
+          label: appLocalizations.favorites,
+          checked: favorite,
+          onPressed: () {
+            if (!context.mounted || ref.read(nodeProfileIdProvider) != id) {
+              return;
+            }
+            ref
+                .read(appSettingProvider.notifier)
+                .update((s) => s.toggleFavorite(id, proxy.name));
+          },
+        ),
+      if (id != null &&
+          (groupType.isComputedSelected ||
+              groupType == GroupType.LoadBalance) &&
+          ref.watch(liveSessionProvider))
+        PopupMenuItem(
+          glyph: AppGlyphs.clock,
+          label: appLocalizations.avoidNode,
+          checked: avoided,
+          onPressed: () =>
+              chooseAvoidance(context, ref, id, groupName, proxy.name),
+        ),
+      if (id != null && groupType == GroupType.Selector)
+        PopupMenuItem(
+          glyph: AppGlyphs.wifi,
+          label: appLocalizations.networkScenes,
+          onPressed: () {
+            if (context.mounted && ref.read(nodeProfileIdProvider) == id) {
+              BaseNavigator.push<void>(
+                context,
+                NetworkScenesView(
+                  initial: (id: id, group: groupName, target: proxy.name),
+                ),
+              );
+            }
+          },
+        ),
       if (addable)
         PopupMenuItem(
           glyph: AppGlyphs.listAdd,
@@ -138,6 +234,8 @@ class ProxyCard extends StatelessWidget {
     BuildContext context, {
     required bool inUse,
     required bool pinned,
+    required bool avoided,
+    required bool favorite,
   }) {
     const selectionSize = 24.0;
     const selectionGap = 4.0;
@@ -146,7 +244,8 @@ class ProxyCard extends StatelessWidget {
     final hasSelectionBadge = inUse || pinned;
     final isLoose = type == ProxyCardType.loose;
     final maxLines = type == ProxyCardType.compact ? 1 : 2;
-    final name = nodeDisplayName(proxy.displayNameVia(dialerProxy));
+    final name =
+        '${avoided ? '⊘ ' : ''}${favorite ? '★ ' : ''}${nodeDisplayName(proxy.displayNameVia(dialerProxy))}';
     final nameStyle = AppTextStyle.subheadline
         .of(context)
         .copyWith(color: context.colorScheme.onSurface);
@@ -157,7 +256,8 @@ class ProxyCard extends StatelessWidget {
       style: nameStyle,
     );
     final rate = proxy.trafficRateTag;
-    final delayText = _DelayText(
+    Widget delayText([double? maxFailureWidth]) => _DelayText(
+      maxFailureWidth: maxFailureWidth,
       proxy: proxy,
       testUrl: testUrl,
       alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
@@ -215,16 +315,18 @@ class ProxyCard extends StatelessWidget {
           if (isLoose) ...[
             SizedBox(height: tagHeight, child: tags),
             const SizedBox(height: 6),
-            delayText,
+            delayText(),
           ] else
             SizedBox(
               height: tagHeight,
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(child: tags),
-                  delayText,
-                ],
+              child: LayoutBuilder(
+                builder: (_, bounds) => Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(child: tags),
+                    delayText(bounds.maxWidth * .6),
+                  ],
+                ),
               ),
             ),
         ],
@@ -274,6 +376,26 @@ class ProxyCard extends StatelessWidget {
               getProxyNameProvider(groupName)
                   .select((name) => name == proxy.name),
             );
+        final id = ref.watch(nodeProfileIdProvider);
+        final avoided =
+            id != null &&
+            (groupType.isComputedSelected ||
+                groupType == GroupType.LoadBalance) &&
+            ref.watch(liveSessionProvider) &&
+            avoiding(
+              ref.watch(
+                groupsProvider.select(
+                  (groups) => groups.getGroup(groupName)?.avoided[proxy.name],
+                ),
+              ),
+            );
+        final favorite =
+            id != null &&
+            ref.watch(
+              appSettingProvider.select(
+                (s) => s.favoriteNodes['$id']?.contains(proxy.name) ?? false,
+              ),
+            );
         final addable = ref.watch(
           currentProfileProvider.select(
             (profile) =>
@@ -287,12 +409,14 @@ class ProxyCard extends StatelessWidget {
             inUse: inUse,
             pinned: pinned,
             addable: addable,
+            favorite: favorite,
+            avoided: avoided,
           ),
           child: Card(
             radius: AppCorner.lg,
             enterActionsOnRight: true,
             key: key,
-            onPressed: () => _handleSelect(ref),
+            onPressed: () => _handleSelect(ref, reselect: avoided),
             isSelected: inUse,
             child: Container(
               alignment: Alignment.centerLeft,
@@ -312,7 +436,13 @@ class ProxyCard extends StatelessWidget {
                     )
                   : null,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _buildContents(context, inUse: inUse, pinned: pinned),
+              child: _buildContents(
+                context,
+                inUse: inUse,
+                pinned: pinned,
+                favorite: favorite,
+                avoided: avoided,
+              ),
             ),
           ),
         );
@@ -388,7 +518,10 @@ class _ProxyTags extends ConsumerWidget {
 }
 
 class _DelayText extends ConsumerStatefulWidget {
+  final double? maxFailureWidth;
+
   const _DelayText({
+    this.maxFailureWidth,
     required this.proxy,
     required this.testUrl,
     required this.alignment,
@@ -477,12 +610,15 @@ class _DelayTextState extends ConsumerState<_DelayText> {
     final delay = ref.watch(
       getDelayProvider(proxyName: widget.proxy.name, testUrl: widget.testUrl),
     );
-    final measuredAt = ref.watch(
-      getDelayMeasuredAtProvider(
+    final measurement = ref.watch(
+      getDelayHistoryProvider(
         proxyName: widget.proxy.name,
         testUrl: widget.testUrl,
-      ),
+      ).select((history) => history?.latest),
     );
+    final measuredAt = measurement?.time;
+    final l = context.appLocalizations;
+    final failure = probeFailureLabel(l, measurement?.failure);
     final now =
         measuredAt != null &&
             delay != null &&
@@ -555,28 +691,39 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                 : GestureDetector(
                     onTap: _handleTestCurrentDelay,
                     child: Tooltip(
-                      message: stale
-                          ? '$measuredTip\n${context.appLocalizations.delayMeasurementStale}'
-                          : measuredTip,
+                      message: [
+                        if (delay < 0) failure,
+                        if (measurement != null)
+                          measurement.manual
+                              ? l.probeConnectivity
+                              : l.probeHealth,
+                        measuredTip,
+                        if (stale) l.delayMeasurementStale,
+                      ].join('\n'),
                       child: _withFocusRing(
                         context,
-                        Text(
-                          delay > 0
-                              ? '$delay ms'
-                              : context.appLocalizations.delayTestFailed,
-                          maxLines: 1,
-                          style: AppTextStyle.caption2
-                              .of(context, emphasized: true)
-                              .copyWith(
-                                overflow: TextOverflow.ellipsis,
-                                color: stale
-                                    ? context.colorScheme.onSurfaceVariant
-                                    : context.colorScheme.delayColor(delay),
-                                decoration: stale
-                                    ? TextDecoration.underline
-                                    : null,
-                                decorationStyle: TextDecorationStyle.dotted,
-                              ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: delay < 0
+                                ? widget.maxFailureWidth ?? double.infinity
+                                : double.infinity,
+                          ),
+                          child: Text(
+                            delay > 0 ? '$delay ms' : failure,
+                            maxLines: 1,
+                            style: AppTextStyle.caption2
+                                .of(context, emphasized: true)
+                                .copyWith(
+                                  overflow: TextOverflow.ellipsis,
+                                  color: stale
+                                      ? context.colorScheme.onSurfaceVariant
+                                      : context.colorScheme.delayColor(delay),
+                                  decoration: stale
+                                      ? TextDecoration.underline
+                                      : null,
+                                  decorationStyle: TextDecorationStyle.dotted,
+                                ),
+                          ),
                         ),
                       ),
                     ),

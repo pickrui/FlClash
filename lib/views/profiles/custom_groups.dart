@@ -5,12 +5,14 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/overwrite/filter_preview.dart';
 import 'package:fl_clash/features/overwrite/overwrite_sheet.dart';
 import 'package:fl_clash/features/overwrite/proxy_group_editor.dart';
 import 'package:fl_clash/features/overwrite/routing_draft.dart';
 import 'package:fl_clash/features/overwrite/routing_issue.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/models/routing_issue.dart';
+import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
@@ -106,6 +108,61 @@ class _CustomProxyGroupsSectionState
     });
   }
 
+  String? _activeReference(Iterable<ProxyGroup> groups) {
+    final names = groups.map((g) => g.name).toSet();
+    final settings = ref.read(appSettingProvider);
+    final l = context.appLocalizations;
+    for (final module in settings.modulesFor(profileId)) {
+      if (!module.enabled) continue;
+      for (final name in module.exits.values) {
+        if (names.contains(name)) return l.groupInUseBy(name, l.routingModules);
+      }
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final item in ref.read(temporaryRulesProvider(profileId))) {
+      if (!item.activeAt(now)) continue;
+      final name = ruleTarget(item.rule.value);
+      if (name != null && names.contains(name)) {
+        return l.groupInUseBy(name, l.temporaryRules);
+      }
+    }
+    final scenes = settings.scenesFor(profileId);
+    if (!scenes.paused) {
+      for (final scene in scenes.rules) {
+        if (!scene.enabled) continue;
+        for (final name in [scene.group, scene.target]) {
+          if (names.contains(name)) {
+            return l.groupInUseBy(name, l.networkScenes);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _editConflict(ProxyGroup previous, ProxyGroup next) {
+    if (previous.name != next.name) return _activeReference([previous]);
+    if (previous.type != GroupType.Selector) return null;
+    final plan = ref.read(appSettingProvider).scenesFor(profileId);
+    if (plan.paused) return null;
+    bool canContain(ProxyGroup group, String target) =>
+        group.proxies?.contains(target) == true ||
+        group.use?.isNotEmpty == true ||
+        group.includeAll == true ||
+        group.includeAllProxies == true ||
+        group.includeAllProviders == true;
+    for (final scene in plan.rules) {
+      if (!scene.enabled || scene.group != previous.name) continue;
+      if (next.type != GroupType.Selector ||
+          (canContain(previous, scene.target) &&
+              !canContain(next, scene.target))) {
+        final l = context.appLocalizations;
+        return l.groupInUseBy(scene.group, l.networkScenes);
+      }
+    }
+    return null;
+  }
+
   Future<void> _edit(
     BuildContext context,
     WidgetRef ref, [
@@ -122,8 +179,12 @@ class _CustomProxyGroupsSectionState
       ...RuleTarget.ruleTargets,
       ...profile.profileProxies.map((item) => item.name),
     };
+    var originalNames = const <String>{};
     try {
-      rawConfig = await setupAction.getRoutingProfileConfig(profileId);
+      rawConfig = await setupAction.getRoutingProfileConfig(
+        profileId,
+        onOriginalNames: (names) => originalNames = names,
+      );
       providerSources = routingProviderSources(
         profile,
         rawConfig,
@@ -155,13 +216,62 @@ class _CustomProxyGroupsSectionState
     if (!context.mounted) {
       return;
     }
+    final types = routingGroupTypes(profile, rawConfig);
+    final nodes = filterCandidates(
+      profile,
+      rawConfig,
+      tailscaleRoutingTargets(ref.read(tailscaleNetworksProvider)),
+      groups: types,
+      originalNames: originalNames,
+    );
+    final availableProviders = (rawConfig['proxy-providers'] is Map)
+        ? (rawConfig['proxy-providers'] as Map).keys
+              .whereType<String>()
+              .toList()
+        : const <String>[];
+    Future<Map<String, dynamic>> preview(ProxyGroup draft) async {
+      if (!context.mounted || ref.read(profileProvider(profileId)) != profile) {
+        throw StateError('changed');
+      }
+      final providers = previewProviderNames(
+        profile,
+        group,
+        draft,
+        availableProviders,
+      );
+      final applied = ref.read(appliedSetupStateProvider);
+      final active =
+          applied?.profileId == profileId &&
+          applied?.profileLastUpdateDate ==
+              profile.lastUpdateDate?.millisecondsSinceEpoch &&
+          !profile.isoixCloudProfile;
+      final result = await ref
+          .read(coreCommandsProvider)
+          .previewFilters(
+            previewFilterArguments(
+              draft,
+              nodes,
+              types,
+              active ? providers : const [],
+            ),
+          );
+      if (!context.mounted ||
+          ref.read(appliedSetupStateProvider) != applied ||
+          ref.read(profileProvider(profileId)) != profile) {
+        throw StateError('changed');
+      }
+      if (!active && providers.isNotEmpty) result['partial'] = true;
+      return result;
+    }
+
     Profile? validatedProfile;
     final result = await showOverwriteSheet<ProxyGroup>(
       context: context,
       builder: (_) => ProxyGroupDialog(
         group: group,
         existingGroups: groups,
-        groupTypes: routingGroupTypes(profile, rawConfig),
+        groupTypes: types,
+        previewFilters: preview,
         providerSources: providerSources,
         reservedNames: reservedNames,
         availableMembers: customRoutingTargets(
@@ -169,11 +279,7 @@ class _CustomProxyGroupsSectionState
           rawConfig,
           tailscaleNetworks: ref.read(tailscaleNetworksProvider),
         ).where((name) => name != group?.name).toList(),
-        availableProviders: (rawConfig['proxy-providers'] is Map)
-            ? (rawConfig['proxy-providers'] as Map).keys
-                  .whereType<String>()
-                  .toList()
-            : const [],
+        availableProviders: availableProviders,
         validateFilters: ref.read(coreHandlerProvider).validateFilters,
         validate: (result) async {
           validatedProfile = null;
@@ -198,6 +304,10 @@ class _CustomProxyGroupsSectionState
             throw ProxyGroupEditBlocked(
               appLocalizations.existsTip(appLocalizations.name),
             );
+          }
+          if (group != null) {
+            final conflict = _editConflict(group, result);
+            if (conflict != null) throw ProxyGroupEditBlocked(conflict);
           }
           if (group != null && group.name != result.name) {
             final String? rawReference;
@@ -258,6 +368,13 @@ class _CustomProxyGroupsSectionState
       context.showNotifier(appLocalizations.routingChanged);
       return;
     }
+    if (group != null) {
+      final conflict = _editConflict(group, result);
+      if (conflict != null) {
+        context.showNotifier(conflict);
+        return;
+      }
+    }
     ref.read(profilesProvider.notifier).updateProfile(profileId, (profile) {
       return profile.copyAndPutCustomProxyGroup(result, previous: group);
     });
@@ -288,6 +405,11 @@ class _CustomProxyGroupsSectionState
       if (!mounted) return;
       if (ref.read(profileProvider(profileId)) != profile) {
         context.showNotifier(appLocalizations.routingChanged);
+        return;
+      }
+      final conflict = _activeReference(groups);
+      if (conflict != null) {
+        context.showNotifier(conflict);
         return;
       }
       for (final group in groups) {
@@ -326,7 +448,8 @@ class _CustomProxyGroupsSectionState
       final latestSetup = await ref.readSetupState(profileId);
       if (!mounted) return;
       if (ref.read(profileProvider(profileId)) != profile ||
-          latestSetup != setup) {
+          latestSetup != setup ||
+          _activeReference(groups) != null) {
         context.showNotifier(appLocalizations.routingChanged);
         return;
       }

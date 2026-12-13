@@ -17,13 +17,21 @@ part 'scaffold_actions.dart';
 part 'scaffold_search.dart';
 
 class AppBarSearchState {
-  const AppBarSearchState({required this.onSearch, this.query});
+  const AppBarSearchState({
+    required this.onSearch,
+    this.query,
+    this.queryRevision = 0,
+  });
 
   final ValueChanged<String> onSearch;
   final String? query;
+  final int queryRevision;
 
-  AppBarSearchState withQuery(String? query) =>
-      AppBarSearchState(onSearch: onSearch, query: query);
+  AppBarSearchState withQuery(String? query) => AppBarSearchState(
+    onSearch: onSearch,
+    query: query,
+    queryRevision: queryRevision,
+  );
 }
 
 /// Gives every page of an embedded flow the same way back, for the pages that
@@ -307,11 +315,12 @@ class ScaffoldState extends State<Scaffold>
     if (oldWidget.searchState != widget.searchState) {
       final wasSearching = _isSearch;
       final next = widget.searchState;
-      final query = oldWidget.searchState?.query == next?.query
-          ? _appBarState.value?.query
-          : next?.query;
+      final resetQuery =
+          oldWidget.searchState?.query != next?.query ||
+          oldWidget.searchState?.queryRevision != next?.queryRevision;
+      final query = resetQuery ? next?.query : _appBarState.value?.query;
       _appBarState.value = next?.withQuery(query);
-      if (next != null && oldWidget.searchState?.query != next.query) {
+      if (next != null && resetQuery) {
         _textController.text = next.query ?? '';
       }
       if (wasSearching != _isSearch || widget.searchState == null) {
@@ -756,7 +765,7 @@ class ScaffoldState extends State<Scaffold>
           appBar,
           if (barSearch)
             Positioned.fill(child: _buildBarSearch(fills: _searchFillsBar)),
-          if (_isSearch || _sorting)
+          if ((barSearch && _isSearch) || _sorting)
             BackLayerScope(
               onBack: _handleExitAppBarLayer,
               child: const SizedBox.shrink(),

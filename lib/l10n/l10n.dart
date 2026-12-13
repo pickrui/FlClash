@@ -3099,7 +3099,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreOnlyConfig.
   ///
   /// In en, this message translates to:
-  /// **'Restore configuration files only'**
+  /// **'Restore everything except app settings'**
   String get restoreOnlyConfig;
 
   /// No description provided for @restoreAllData.
@@ -4671,7 +4671,7 @@ abstract class AppLocalizations {
   /// No description provided for @groupFilterHint.
   ///
   /// In en, this message translates to:
-  /// **'Filters automatically included and provider nodes. Manually selected members are always kept.'**
+  /// **'Inclusion applies to automatic and provider nodes. Name and type exclusions also affect manual members.'**
   String get groupFilterHint;
 
   /// No description provided for @groupTypeSelect.
@@ -5553,7 +5553,7 @@ abstract class AppLocalizations {
   /// No description provided for @diagSuspended.
   ///
   /// In en, this message translates to:
-  /// **'Traffic forwarding is paused by the current Wi-Fi exclusion setting'**
+  /// **'Traffic forwarding is paused by a timer or a network rule'**
   String get diagSuspended;
 
   /// No description provided for @diagCoreHint.
@@ -8796,11 +8796,11 @@ abstract class AppLocalizations {
   /// **'groups'**
   String get groupCountUnit;
 
-  /// No description provided for @groupTimeoutCount.
+  /// No description provided for @groupFailureCount.
   ///
   /// In en, this message translates to:
-  /// **'{count} timed out'**
-  String groupTimeoutCount(Object count);
+  /// **'{count} failed'**
+  String groupFailureCount(Object count);
 
   /// No description provided for @ipType.
   ///
@@ -11308,6 +11308,1152 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conditions on one field match any of them, on different fields all.'**
   String get httpConditionTip;
+
+  /// No description provided for @probeTransportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer failed'**
+  String get probeTransportError;
+
+  /// No description provided for @probeVpnNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN not ready'**
+  String get probeVpnNotReady;
+
+  /// No description provided for @probeVpnProtect.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN socket protection failed'**
+  String get probeVpnProtect;
+
+  /// No description provided for @probeQueueTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue timeout'**
+  String get probeQueueTimeout;
+
+  /// No description provided for @probeUnexpectedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Unexpected HTTP status'**
+  String get probeUnexpectedStatus;
+
+  /// No description provided for @probeMissingNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Node unavailable'**
+  String get probeMissingNode;
+
+  /// No description provided for @probeConnectivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual test · Connectivity only'**
+  String get probeConnectivity;
+
+  /// No description provided for @probeHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic health check'**
+  String get probeHealth;
+
+  /// No description provided for @probeHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Test history'**
+  String get probeHistory;
+
+  /// No description provided for @probeRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 10 probes'**
+  String get probeRecent;
+
+  /// No description provided for @probeSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Passed'**
+  String get probeSuccess;
+
+  /// No description provided for @probeMedian.
+  ///
+  /// In en, this message translates to:
+  /// **'Median'**
+  String get probeMedian;
+
+  /// No description provided for @probeSpread.
+  ///
+  /// In en, this message translates to:
+  /// **'Max − min'**
+  String get probeSpread;
+
+  /// No description provided for @prependProfileRule.
+  ///
+  /// In en, this message translates to:
+  /// **'First in this profile’s added rules'**
+  String get prependProfileRule;
+
+  /// No description provided for @prependCustomRule.
+  ///
+  /// In en, this message translates to:
+  /// **'First in this profile’s custom rules'**
+  String get prependCustomRule;
+
+  /// No description provided for @scriptOutputRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Script output'**
+  String get scriptOutputRules;
+
+  /// No description provided for @filterPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial preview · Some members are unavailable'**
+  String get filterPartial;
+
+  /// No description provided for @filterLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter is too long'**
+  String get filterLimit;
+
+  /// No description provided for @filterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches · Check the fallback before saving'**
+  String get filterEmpty;
+
+  /// No description provided for @favorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get favorites;
+
+  /// No description provided for @recentNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently selected'**
+  String get recentNodes;
+
+  /// No description provided for @sortStability.
+  ///
+  /// In en, this message translates to:
+  /// **'Stability (3+ probes)'**
+  String get sortStability;
+
+  /// No description provided for @failedRequestsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed connections'**
+  String get failedRequestsLabel;
+
+  /// No description provided for @diagRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing configuration'**
+  String get diagRouting;
+
+  /// No description provided for @diagTakeover.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic capture'**
+  String get diagTakeover;
+
+  /// No description provided for @diagSamplesPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Tested samples passed'**
+  String get diagSamplesPassed;
+
+  /// No description provided for @diagCheckFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Check first'**
+  String get diagCheckFirst;
+
+  /// No description provided for @diagChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection or profile changed. Check again'**
+  String get diagChanged;
+
+  /// No description provided for @ruleTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule test'**
+  String get ruleTest;
+
+  /// No description provided for @ruleTestRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Test match'**
+  String get ruleTestRun;
+
+  /// No description provided for @ruleTestScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate the loaded rule table only. No DNS, connections or live group selection. Actual routing may differ.'**
+  String get ruleTestScope;
+
+  /// No description provided for @ruleSourcePort.
+  ///
+  /// In en, this message translates to:
+  /// **'Source port'**
+  String get ruleSourcePort;
+
+  /// No description provided for @ruleCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Candidate rule'**
+  String get ruleCandidate;
+
+  /// No description provided for @ruleTestIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Unresolved rules before the result'**
+  String get ruleTestIncomplete;
+
+  /// No description provided for @ruleTestContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires runtime context'**
+  String get ruleTestContext;
+
+  /// No description provided for @ruleNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No confirmed match'**
+  String get ruleNoMatch;
+
+  /// No description provided for @temporaryRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary rules'**
+  String get temporaryRules;
+
+  /// No description provided for @temporarySession.
+  ///
+  /// In en, this message translates to:
+  /// **'Until disconnect'**
+  String get temporarySession;
+
+  /// No description provided for @temporaryManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Until removed'**
+  String get temporaryManual;
+
+  /// No description provided for @temporaryPromote.
+  ///
+  /// In en, this message translates to:
+  /// **'Make permanent'**
+  String get temporaryPromote;
+
+  /// No description provided for @temporaryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New connections in rule mode only. Newer rules take priority after traffic blocks. The original subscription is unchanged.'**
+  String get temporaryHint;
+
+  /// No description provided for @temporaryExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get temporaryExpired;
+
+  /// No description provided for @temporaryPendingRemoval.
+  ///
+  /// In en, this message translates to:
+  /// **'Removal not applied'**
+  String get temporaryPendingRemoval;
+
+  /// No description provided for @profileHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile history'**
+  String get profileHistory;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No earlier version is available'**
+  String get historyEmpty;
+
+  /// No description provided for @historyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive time · Up to 5 local versions, 8 MiB per file'**
+  String get historyHint;
+
+  /// No description provided for @historyCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get historyCompare;
+
+  /// No description provided for @deltaLegend.
+  ///
+  /// In en, this message translates to:
+  /// **'+ added · − removed · Δ modified · # first changed positions'**
+  String get deltaLegend;
+
+  /// No description provided for @deltaOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Order changed'**
+  String get deltaOrder;
+
+  /// No description provided for @restoreRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore version'**
+  String get restoreRevision;
+
+  /// No description provided for @restoreRevisionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the source file after validation. Personal overrides stay in place. The next subscription refresh may replace it again.'**
+  String get restoreRevisionHint;
+
+  /// No description provided for @historyDiffUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot compare these files. The selected version will still be validated before restore.'**
+  String get historyDiffUnavailable;
+
+  /// No description provided for @usageRuleType.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule type'**
+  String get usageRuleType;
+
+  /// No description provided for @usageHourly.
+  ///
+  /// In en, this message translates to:
+  /// **'By hour (up to 7 days)'**
+  String get usageHourly;
+
+  /// No description provided for @usageHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic history'**
+  String get usageHistory;
+
+  /// No description provided for @usageSinceReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Since last reset'**
+  String get usageSinceReset;
+
+  /// No description provided for @usagePrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Before last reset'**
+  String get usagePrevious;
+
+  /// No description provided for @usageCellular.
+  ///
+  /// In en, this message translates to:
+  /// **'Cellular'**
+  String get usageCellular;
+
+  /// No description provided for @usageEthernet.
+  ///
+  /// In en, this message translates to:
+  /// **'Ethernet'**
+  String get usageEthernet;
+
+  /// No description provided for @usageRetain.
+  ///
+  /// In en, this message translates to:
+  /// **'Save traffic totals'**
+  String get usageRetain;
+
+  /// No description provided for @usageHistoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'From now on, save only upload and download totals on this device: hourly for 7 days, daily for 90 days and monthly for 12 months. Days and months use UTC. No domain or app names are saved.'**
+  String get usageHistoryHint;
+
+  /// No description provided for @usageScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes direct and proxy traffic. Network means the current environment, not the outbound interface. Details show only recent connections.'**
+  String get usageScope;
+
+  /// No description provided for @usageDisableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop recording and delete all saved traffic totals?'**
+  String get usageDisableHint;
+
+  /// No description provided for @usageClearHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all saved traffic totals? Current counters will not change.'**
+  String get usageClearHint;
+
+  /// No description provided for @usageStorageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Local history is unavailable or incomplete'**
+  String get usageStorageFailed;
+
+  /// No description provided for @dnsLookup.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS diagnostics'**
+  String get dnsLookup;
+
+  /// No description provided for @dnsLookupRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Query DNS'**
+  String get dnsLookupRun;
+
+  /// No description provided for @dnsLookupCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS server IP'**
+  String get dnsLookupCustom;
+
+  /// No description provided for @dnsLookupScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Queries A and AAAA using the Core resolver, before hosts or fake-IP mapping. Enter a DNS server (port 53) or enable system DNS to send the domain to those servers too.'**
+  String get dnsLookupScope;
+
+  /// No description provided for @dnsLookupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the domain and the optional DNS server IP'**
+  String get dnsLookupInvalid;
+
+  /// No description provided for @dnsLookupBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another query is running'**
+  String get dnsLookupBusy;
+
+  /// No description provided for @dnsLookupSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Same response code and addresses'**
+  String get dnsLookupSame;
+
+  /// No description provided for @dnsLookupDifferent.
+  ///
+  /// In en, this message translates to:
+  /// **'Different response code or addresses'**
+  String get dnsLookupDifferent;
+
+  /// No description provided for @dnsLookupPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial answer, not compared'**
+  String get dnsLookupPartial;
+
+  /// No description provided for @dnsCacheOrigin.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached from'**
+  String get dnsCacheOrigin;
+
+  /// No description provided for @networkScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'Network scenes'**
+  String get networkScenes;
+
+  /// No description provided for @sceneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For new connections, the first match in each group takes priority. Manual picks last until a network change. Wi-Fi exclusions take precedence.'**
+  String get sceneHint;
+
+  /// No description provided for @scenePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause scenes'**
+  String get scenePause;
+
+  /// No description provided for @sceneManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual selection takes priority'**
+  String get sceneManual;
+
+  /// No description provided for @sceneResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Use scene now'**
+  String get sceneResume;
+
+  /// No description provided for @sceneSpecific.
+  ///
+  /// In en, this message translates to:
+  /// **'Specific Wi-Fi (SSID)'**
+  String get sceneSpecific;
+
+  /// No description provided for @sceneNoSsid.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi name unavailable. Check location access.'**
+  String get sceneNoSsid;
+
+  /// No description provided for @sceneLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 64 scenes per profile'**
+  String get sceneLimit;
+
+  /// No description provided for @sceneSsidLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a Wi-Fi name (1–32 UTF-8 bytes)'**
+  String get sceneSsidLimit;
+
+  /// No description provided for @sceneActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied to the group'**
+  String get sceneActive;
+
+  /// No description provided for @sceneMiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Different network'**
+  String get sceneMiss;
+
+  /// No description provided for @sceneExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy paused on this network'**
+  String get sceneExcluded;
+
+  /// No description provided for @sceneShadowed.
+  ///
+  /// In en, this message translates to:
+  /// **'An earlier scene matched'**
+  String get sceneShadowed;
+
+  /// No description provided for @moveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get moveUp;
+
+  /// No description provided for @moveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get moveDown;
+
+  /// No description provided for @routingModules.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing modules'**
+  String get routingModules;
+
+  /// No description provided for @routingModuleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile on this device only. Static rules run in order after temporary rules. Other sections and scripts are ignored.'**
+  String get routingModuleHint;
+
+  /// No description provided for @routingModuleUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Public HTTPS file without credentials, query or redirects'**
+  String get routingModuleUrl;
+
+  /// No description provided for @routingModuleConditional.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditional or parameterized modules are not supported'**
+  String get routingModuleConditional;
+
+  /// No description provided for @routingModuleExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an outbound for every policy. If one is missing, the entire module is skipped.'**
+  String get routingModuleExit;
+
+  /// No description provided for @routingModuleSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped · source lines'**
+  String get routingModuleSkipped;
+
+  /// No description provided for @avoidNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporarily avoid'**
+  String get avoidNode;
+
+  /// No description provided for @stopAvoiding.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop avoiding'**
+  String get stopAvoiding;
+
+  /// No description provided for @avoidNodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New connections in this group prefer other available nodes. Ends when you stop, switch profiles or select this node again.'**
+  String get avoidNodeHint;
+
+  /// No description provided for @ruleConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule conflicts'**
+  String get ruleConflicts;
+
+  /// No description provided for @ruleConflictHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks the saved configuration after running any enabled profile script. Does not apply changes or expand rule sets. Groups, temporary rules and IP resolution can change the outcome.'**
+  String get ruleConflictHint;
+
+  /// No description provided for @conflictNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No conflicts found in the checks performed'**
+  String get conflictNone;
+
+  /// No description provided for @conflictPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a portion of the rules or results is shown'**
+  String get conflictPartial;
+
+  /// No description provided for @conflictDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate of an earlier rule'**
+  String get conflictDuplicate;
+
+  /// No description provided for @conflictCovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered by an earlier rule'**
+  String get conflictCovered;
+
+  /// No description provided for @conflictPossible.
+  ///
+  /// In en, this message translates to:
+  /// **'May be covered by an earlier rule'**
+  String get conflictPossible;
+
+  /// No description provided for @configFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Override steps'**
+  String get configFlow;
+
+  /// No description provided for @configFlowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This preview compares the loaded profile, script output if enabled, and the result after app settings and personal overrides. It does not change the active configuration.'**
+  String get configFlowHint;
+
+  /// No description provided for @flowRuleOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule order in this preview'**
+  String get flowRuleOrder;
+
+  /// No description provided for @flowPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed paths · * hides custom keys · positions start at 1'**
+  String get flowPaths;
+
+  /// No description provided for @flowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first 40 paths'**
+  String get flowMore;
+
+  /// No description provided for @flowUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This configuration is too large or complex to compare. The full preview is still available.'**
+  String get flowUnavailable;
+
+  /// No description provided for @choiceExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Group selection details'**
+  String get choiceExplain;
+
+  /// No description provided for @choiceHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent changes'**
+  String get choiceHistory;
+
+  /// No description provided for @choiceObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Change observed'**
+  String get choiceObserved;
+
+  /// No description provided for @choiceAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Last automatic pick'**
+  String get choiceAuto;
+
+  /// No description provided for @choiceNotApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Preference not in use'**
+  String get choiceNotApplied;
+
+  /// No description provided for @choiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Health check failed'**
+  String get choiceUnavailable;
+
+  /// No description provided for @choiceConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP dial results'**
+  String get choiceConnections;
+
+  /// No description provided for @choiceSuggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Worth comparing'**
+  String get choiceSuggestion;
+
+  /// No description provided for @choiceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 20 final TCP attempts per member within 15 minutes, including any required first write. Destinations can affect results. Suggestions need at least 5 samples on each side and a clear difference. No automatic switching.'**
+  String get choiceHint;
+
+  /// No description provided for @choiceMinimum.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest at selection'**
+  String get choiceMinimum;
+
+  /// No description provided for @choiceRetained.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept the node within tolerance'**
+  String get choiceRetained;
+
+  /// No description provided for @restoreInvalidated.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup or local data changed. Review the restore again.'**
+  String get restoreInvalidated;
+
+  /// No description provided for @restoreRestartRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart the app to finish recovering the backup before making any more changes.'**
+  String get restoreRestartRequired;
+
+  /// No description provided for @restoreSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Select what to restore'**
+  String get restoreSelected;
+
+  /// No description provided for @restoreReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review changes'**
+  String get restoreReview;
+
+  /// No description provided for @restoreCollision.
+  ///
+  /// In en, this message translates to:
+  /// **'Same name'**
+  String get restoreCollision;
+
+  /// No description provided for @restoreGlobalRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Global rules'**
+  String get restoreGlobalRules;
+
+  /// No description provided for @restorePickHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles include their own rules. Select global rules, nodes and resources separately. Matching IDs can be updated. Items not selected are kept.'**
+  String get restorePickHint;
+
+  /// No description provided for @restoreScriptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Script links are not restored. Link scripts manually before using them.'**
+  String get restoreScriptHint;
+
+  /// No description provided for @restoreHistoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Replacing or deleting profiles clears their local history, modules, scenes, temporary rules, saved filters, pinned apps, favorites and recent nodes.'**
+  String get restoreHistoryHint;
+
+  /// No description provided for @restoreNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to restore'**
+  String get restoreNoChanges;
+
+  /// No description provided for @requestShelf.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved filters'**
+  String get requestShelf;
+
+  /// No description provided for @saveRequestFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this filter'**
+  String get saveRequestFilter;
+
+  /// No description provided for @invertRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Invert matches'**
+  String get invertRequests;
+
+  /// No description provided for @invertRequestsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Invert the search and filters within the current status.'**
+  String get invertRequestsHint;
+
+  /// No description provided for @followedApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned apps'**
+  String get followedApps;
+
+  /// No description provided for @pinRequestApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin this app'**
+  String get pinRequestApp;
+
+  /// No description provided for @unpinRequestApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin app'**
+  String get unpinRequestApp;
+
+  /// No description provided for @requestChooseProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply a profile to use saved filters.'**
+  String get requestChooseProfile;
+
+  /// No description provided for @requestLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove a saved item first.'**
+  String get requestLimit;
+
+  /// No description provided for @requestShelfHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only saved filters and pinned apps are stored locally for this profile.'**
+  String get requestShelfHint;
+
+  /// No description provided for @recentFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent failures'**
+  String get recentFailures;
+
+  /// No description provided for @recentFailuresHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only retained connections, grouped by target and reason, newest failure first.'**
+  String get recentFailuresHint;
+
+  /// No description provided for @quickPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause proxy'**
+  String get quickPause;
+
+  /// No description provided for @quickResume.
+  ///
+  /// In en, this message translates to:
+  /// **'End timed pause'**
+  String get quickResume;
+
+  /// No description provided for @quickResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to resume'**
+  String get quickResuming;
+
+  /// No description provided for @quickPauseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps may connect directly while paused. When time is up, network rules still apply. Stopping manually cancels the timer.'**
+  String get quickPauseHint;
+
+  /// No description provided for @quickExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Last observed exit'**
+  String get quickExit;
+
+  /// No description provided for @quickTestGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Test group latency'**
+  String get quickTestGroup;
+
+  /// No description provided for @quickChooseNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Select node'**
+  String get quickChooseNode;
+
+  /// No description provided for @tailscaleLastConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Last TCP connection this session'**
+  String get tailscaleLastConnection;
+
+  /// No description provided for @tailscaleLastHandshake.
+  ///
+  /// In en, this message translates to:
+  /// **'Last handshake'**
+  String get tailscaleLastHandshake;
+
+  /// No description provided for @tailscalePeerRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Peer relay'**
+  String get tailscalePeerRelay;
+
+  /// No description provided for @tailscaleRelayRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred DERP region'**
+  String get tailscaleRelayRegion;
+
+  /// No description provided for @tailscalePrimaryRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary subnet routes'**
+  String get tailscalePrimaryRoutes;
+
+  /// No description provided for @tailscaleSubnetsAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Subnet routes accepted · automatic routing skips overlapping local networks'**
+  String get tailscaleSubnetsAccepted;
+
+  /// No description provided for @tailscaleProbe.
+  ///
+  /// In en, this message translates to:
+  /// **'Test device latency'**
+  String get tailscaleProbe;
+
+  /// No description provided for @tailscaleProbeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the device and network. A missing reply alone does not mean the device is offline.'**
+  String get tailscaleProbeHelp;
+
+  /// No description provided for @tailscalePeerChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Device unavailable · return to the device list'**
+  String get tailscalePeerChanged;
+
+  /// No description provided for @tailscaleReportedPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Last reported path'**
+  String get tailscaleReportedPath;
+
+  /// No description provided for @appTrafficRanking.
+  ///
+  /// In en, this message translates to:
+  /// **'Top apps by traffic'**
+  String get appTrafficRanking;
+
+  /// No description provided for @lastRunTraffic.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic before last reset'**
+  String get lastRunTraffic;
+
+  /// No description provided for @nodeQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Node quality'**
+  String get nodeQuality;
+
+  /// No description provided for @dashboardSummaries.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary cards'**
+  String get dashboardSummaries;
+
+  /// No description provided for @logFold.
+  ///
+  /// In en, this message translates to:
+  /// **'Fold identical warnings and errors'**
+  String get logFold;
+
+  /// No description provided for @logCauses.
+  ///
+  /// In en, this message translates to:
+  /// **'Group warnings and errors by cause'**
+  String get logCauses;
+
+  /// No description provided for @manageSettingFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage favorites'**
+  String get manageSettingFavorites;
+
+  /// No description provided for @addSettingFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get addSettingFavorite;
+
+  /// No description provided for @removeSettingFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get removeSettingFavorite;
+
+  /// No description provided for @navigationKeywords.
+  ///
+  /// In en, this message translates to:
+  /// **'navigation bar bottom tabs'**
+  String get navigationKeywords;
+
+  /// No description provided for @historyCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current file'**
+  String get historyCurrent;
+
+  /// No description provided for @historyCompareTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare to'**
+  String get historyCompareTo;
+
+  /// No description provided for @historyUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile updated · View changes'**
+  String get historyUpdated;
+
+  /// No description provided for @historyRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Before subscription update'**
+  String get historyRefresh;
+
+  /// No description provided for @historyEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Before file edit'**
+  String get historyEdit;
+
+  /// No description provided for @historyRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before restore'**
+  String get historyRestore;
+
+  /// No description provided for @historyPairUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to compare these files'**
+  String get historyPairUnavailable;
+
+  /// No description provided for @historyMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Group membership changes'**
+  String get historyMembers;
+
+  /// No description provided for @historyMembersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Counts explicit entries in same-name groups, by destination file position. Excludes dynamic sources and scripts.'**
+  String get historyMembersHint;
+
+  /// No description provided for @memberDeltaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Members since the previous load'**
+  String get memberDeltaTitle;
+
+  /// No description provided for @ruleImpact.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview rule impact'**
+  String get ruleImpact;
+
+  /// No description provided for @impactBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get impactBefore;
+
+  /// No description provided for @impactAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'After'**
+  String get impactAfter;
+
+  /// No description provided for @impactHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows conflicts involving this rule in the indicated profile, in rule order. Nothing is saved or applied. Rule sets are not expanded.'**
+  String get impactHint;
+
+  /// No description provided for @impactInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'This rule is not included in the selected profile’s rule table.'**
+  String get impactInactive;
+
+  /// No description provided for @usagePeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Group by'**
+  String get usagePeriod;
+
+  /// No description provided for @usageDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily (90 days, UTC)'**
+  String get usageDaily;
+
+  /// No description provided for @usageMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly (12 months, UTC)'**
+  String get usageMonthly;
+
+  /// No description provided for @groupInUseBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is still used by {feature}'**
+  String groupInUseBy(Object name, Object feature);
 }
 
 class _AppLocalizationsDelegate

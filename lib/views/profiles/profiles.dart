@@ -8,13 +8,11 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/javascript.dart';
 import 'package:fl_clash/common/layout.dart';
 import 'package:fl_clash/common/network_error.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/overwrite/proxy_chain.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/services/cloud_api_service.dart'
@@ -33,7 +31,9 @@ import 'package:flutter/widgets.dart';
 import 'add.dart';
 import 'custom_profile.dart';
 import 'edit.dart';
-import 'script_config_preview.dart';
+import 'config_flow.dart';
+import 'profile_history.dart';
+import 'rule_conflicts.dart';
 
 double _profileItemHeight(BuildContext context) {
   final measure = MeasureScope.of(context);
@@ -69,6 +69,7 @@ class _ProfilesViewState extends State<ProfilesView> {
             false;
     setState(() => _isUpdating = true);
     final messages = <UpdatingMessage>[];
+    final changed = <ProfileRevision>[];
     try {
       await runWithConcurrency(
         items: remoteProfiles,
@@ -76,7 +77,13 @@ class _ProfilesViewState extends State<ProfilesView> {
         isCurrent: isCurrent,
         action: (profile) async {
           try {
-            await profileAction.updateProfile(profile, showLoading: true);
+            ProfileRevision? receipt;
+            await profileAction.updateProfile(
+              profile,
+              showLoading: true,
+              onArchived: (item) => receipt = item,
+            );
+            if (receipt != null) changed.add(receipt!);
           } catch (error) {
             if (CloudApiException.isHandledUnauthorized(error)) return;
             messages.add(
@@ -93,11 +100,9 @@ class _ProfilesViewState extends State<ProfilesView> {
     } finally {
       if (mounted) setState(() => _isUpdating = false);
     }
-    if (mounted &&
-        isCurrent() &&
-        (route?.isCurrent ?? true) &&
-        messages.isNotEmpty) {
-      showUpdatingFailures(context, messages);
+    if (mounted && isCurrent() && (route?.isCurrent ?? true)) {
+      if (messages.isNotEmpty) showUpdatingFailures(context, messages);
+      if (changed.isNotEmpty) showProfileChanges(context, changed);
     }
   }
 
@@ -372,49 +377,23 @@ class ProfileItem extends ConsumerWidget {
     }
   }
 
-  static final _previewing = <int>{};
-
   Future<void> _handlePreview(BuildContext context) async {
-    if (profile.isoixCloudProfile || !_previewing.add(profile.id)) return;
+    if (profile.isoixCloudProfile) return;
     final setupAction = context.setupAction;
 
     try {
-      ScriptConfigChanges? changes;
-      final configMap = await setupAction.getProfileWithId(
-        profile.id,
-        onScriptChanges: (value) => changes = value,
-      );
-      if (configMap.isEmpty) {
-        return;
+      final page = await buildRuntimePreview(setupAction, profile);
+      if (context.mounted && page != null) {
+        pushNestedPage<String>(context, page);
       }
-      final content = await encodeYamlTask(configMap);
-      if (!context.mounted) {
-        return;
-      }
-
-      final previewPage = changes == null
-          ? EditorPage(title: profile.realLabel, content: content)
-          : ScriptConfigPreviewPage(
-              title: profile.realLabel,
-              content: content,
-              changes: changes!,
-            );
-      pushNestedPage<String>(context, previewPage);
     } catch (error) {
       if (context.mounted) context.showNotifier(error.toString());
-    } finally {
-      _previewing.remove(profile.id);
     }
   }
 
   Future updateProfile(BuildContext context) async {
-    final commonAction = context.commonAction;
-    final profileAction = context.profileAction;
-
     if (!profile.isUpdatable) return;
-    await commonAction.loadingRun(() async {
-      await profileAction.updateProfile(profile, showLoading: true);
-    }, tag: LoadingTag.profiles);
+    await refreshWithHistory(context, profile);
   }
 
   void _handleShowEditExtendPage(BuildContext context) {
@@ -544,6 +523,12 @@ class ProfileItem extends ConsumerWidget {
     final isUrl = profile.type == ProfileType.url;
     final isCustom = profile.type == ProfileType.custom;
     final isoixCloud = profile.isoixCloudProfile;
+    final conflicts = PopupMenuItem(
+      glyph: AppGlyphs.rules,
+      label: appLocalizations.ruleConflicts,
+      onPressed: () =>
+          BaseNavigator.push(context, RuleConflictsView(profileId: profile.id)),
+    );
     return [
       PopupMenuItem(
         glyph: AppGlyphs.edit,
@@ -561,6 +546,7 @@ class ProfileItem extends ConsumerWidget {
           label: appLocalizations.runtimeConfig,
           onPressed: () => _handlePreview(context),
         ),
+        if (!isoixCloud) conflicts,
       ] else
         PopupMenuItem(
           glyph: AppGlyphs.puzzle,
@@ -589,6 +575,16 @@ class ProfileItem extends ConsumerWidget {
               label: appLocalizations.runtimeConfig,
               onPressed: () => _handlePreview(context),
             ),
+            conflicts,
+            if (profile.includeConfigFileInPortableBackup)
+              PopupMenuItem(
+                glyph: AppGlyphs.clock,
+                label: appLocalizations.profileHistory,
+                onPressed: () => BaseNavigator.push(
+                  context,
+                  ProfileHistoryView(profileId: profile.id),
+                ),
+              ),
             if (isUrl)
               PopupMenuItem(
                 glyph: AppGlyphs.copy,

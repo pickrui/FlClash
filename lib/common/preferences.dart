@@ -297,6 +297,9 @@ Config sanitizeConfigForPreferences(Config config) {
   final networkProps = config.networkProps;
   return config.copyWith(
     davProps: davProps?.copyWith(password: ''),
+    appSettingProps: config.appSettingProps.withProfileLocals(
+      defaultAppSettingProps,
+    ),
     patchClashConfig: config.patchClashConfig.copyWith(secret: ''),
     networkProps: networkProps.copyWith(
       authentication: networkProps.authentication.copyWith(password: ''),

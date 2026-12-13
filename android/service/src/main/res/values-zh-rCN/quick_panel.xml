@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_panel">快捷操作</string>
+    <string name="quick_running">运行中</string>
+    <string name="quick_paused">已暂停</string>
+    <string name="quick_stopped">未运行</string>
+</resources>

@@ -7,8 +7,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/task.dart';
+import 'package:fl_clash/features/connection/rule_source.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/models/rule_table.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MakeRealProfileState overlayState({
@@ -34,7 +36,383 @@ MakeRealProfileState overlayState({
 );
 
 void main() {
+  test(
+    'impact builds both actual rule tables, respecting order, exits and scope',
+    () async {
+      const local = Rule(id: 1, value: 'DOMAIN,local.test,REJECT');
+      const global = Rule(id: 2, value: 'DOMAIN,g.test,DIRECT');
+      const custom = Rule(id: 3, value: 'MATCH,REJECT');
+      const candidate = Rule(id: 4, value: 'DOMAIN,sub.test,DIRECT');
+      const prior = TemporaryRule(
+        rule: Rule(id: 5, value: 'DOMAIN,x.test,DIRECT'),
+        until: 0,
+        created: 1,
+      );
+      final data = overlayState(
+        rawConfig: {
+          'rules': ['MATCH,DIRECT'],
+        },
+        addedRules: [local, global],
+        rules: [custom],
+      ).copyWith(globalRuleIds: {2}, temporaryRules: [prior], blockQuic: true);
+      Future<RuleImpact?> preview(
+        RuleEditScope scope, {
+        Rule? old,
+        Rule next = candidate,
+        MakeRealProfileState? input,
+      }) => compareRuleEdit(input ?? data, (
+        scope: scope,
+        before: old,
+        after: next,
+      ), scripted: false);
+      for (final e in {
+        RuleEditScope.temporary: 1,
+        RuleEditScope.profile: 2,
+        RuleEditScope.global: 3,
+        RuleEditScope.prependCustom: 4,
+        RuleEditScope.custom: 5,
+      }.entries) {
+        final result = (await preview(e.key))!;
+        expect(result.before, isNull);
+        expect(result.after.focus, e.value, reason: e.key.name);
+        expect(
+          result.after.lines[e.value],
+          e.key == RuleEditScope.temporary
+              ? 'TEMP-${candidate.value},until=0'
+              : candidate.value,
+        );
+      }
+      final update = (await preview(
+        RuleEditScope.global,
+        old: global,
+        next: global.copyWith(value: 'DOMAIN,g.test,Office', customExit: true),
+        input: data.copyWith(exitTargets: {'Office': 'REJECT'}),
+      ))!;
+      expect(update.before!.focus, 3);
+      expect(update.before!.lines[3], global.value);
+      expect(update.after.focus, 3);
+      expect(update.after.lines[3], 'DOMAIN,g.test,REJECT');
+      expect(update.after.lines.length, update.before!.lines.length);
+      expect(data.addedRules, [local, global]);
+      expect(
+        await preview(
+          RuleEditScope.global,
+          old: global,
+          next: global,
+          input: data.copyWith(addedRules: [local]),
+        ),
+        isNull,
+      );
+      expect(
+        await preview(
+          RuleEditScope.global,
+          input: data.copyWith(overwriteType: OverwriteType.custom),
+        ),
+        isNull,
+      );
+      expect(
+        await preview(
+          RuleEditScope.custom,
+          input: data.copyWith(managedProfile: true),
+        ),
+        isNull,
+      );
+      expect(
+        await preview(
+          RuleEditScope.temporary,
+          next: candidate.copyWith(value: 'DOMAIN,x.test,missing'),
+        ),
+        isNull,
+      );
+      await expectLater(
+        preview(
+          RuleEditScope.profile,
+          old: local.copyWith(value: 'DOMAIN,old.test,DIRECT'),
+          next: local,
+        ),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'both sides share the same bounded active set without session values',
+    () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      const old = Rule(id: 1, value: 'DOMAIN,a.test,DIRECT');
+      final data = overlayState(rawConfig: {}, addedRules: [old]).copyWith(
+        temporaryRules: [
+          TemporaryRule(
+            rule: const Rule(id: 2, value: 'DOMAIN,past.test,DIRECT'),
+            until: now - 1,
+            created: 1,
+          ),
+          TemporaryRule(
+            rule: const Rule(id: 3, value: 'DOMAIN,soon.test,DIRECT'),
+            until: now + 60000,
+            created: 2,
+          ),
+          const TemporaryRule(
+            rule: Rule(id: 4, value: 'DOMAIN,session.test,DIRECT'),
+            until: 0,
+            created: 3,
+            session: 'do-not-share',
+          ),
+        ],
+      );
+      final pair = (await compareRuleEdit(data, (
+        scope: RuleEditScope.profile,
+        before: old,
+        after: old.copyWith(value: 'DOMAIN,a.test,REJECT'),
+      ), scripted: false))!;
+      for (final side in [pair.before!, pair.after]) {
+        expect(side.focus, 2);
+        expect(side.lines.take(2), [
+          'TEMP-DOMAIN,soon.test,DIRECT,until=0',
+          'TEMP-DOMAIN,session.test,DIRECT,until=0',
+        ]);
+      }
+      expect(data.temporaryRules.last.session, 'do-not-share');
+    },
+  );
+
+  test(
+    'rule impact does not populate provider caches or touch a saved draft',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('impact-');
+      addTearDown(() => directory.delete(recursive: true));
+      final data =
+          overlayState(
+            rawConfig: {
+              'proxy-groups': [
+                {
+                  'name': 'Selection',
+                  'type': 'select',
+                  'use': ['Library'],
+                },
+              ],
+              'rules': ['MATCH,DIRECT'],
+            },
+          ).copyWith(
+            profilesPath: directory.path,
+            clashProviders: [
+              ClashProvider(
+                id: 1,
+                kind: ProviderKind.proxy,
+                label: 'Library',
+                content: utf8.encode('proxies: [{name: A, type: direct}]'),
+              ),
+            ],
+          );
+      final delta = await compareRuleEdit(data, (
+        scope: RuleEditScope.profile,
+        before: null,
+        after: const Rule(id: 1, value: 'DOMAIN,x.test,DIRECT'),
+      ), scripted: false);
+      expect(delta!.after.focus, 0);
+      expect(await directory.list().toList(), isEmpty);
+      await makeRealProfileTask(data);
+      expect(await directory.list().toList(), isNotEmpty);
+    },
+  );
+
+  test(
+    'routing modules retain order, attribution and atomic group gating',
+    () async {
+      const module = RoutingModule(
+        id: 11,
+        name: 'Module',
+        rules: ['DOMAIN,a.test,Exit', 'DOMAIN,b.test,REJECT'],
+        exits: {'Exit': 'Group', 'REJECT': 'REJECT'},
+      );
+      final fallback = module.copyWith(
+        id: 12,
+        exits: {'Exit': 'DIRECT', 'REJECT': 'REJECT'},
+      );
+      for (final keep in [true, false]) {
+        RuleLayout? layout;
+        final result = await makeRealProfileTask(
+          overlayState(
+            rawConfig: {
+              'proxies': [
+                if (!keep) {'name': 'Group', 'type': 'direct'},
+              ],
+              'proxy-groups': [
+                if (keep)
+                  {
+                    'name': 'Group',
+                    'type': 'select',
+                    'proxies': ['DIRECT'],
+                  },
+              ],
+              'rules': ['MATCH,DIRECT'],
+            },
+            addedRules: const [Rule(id: 2, value: 'DOMAIN,other.test,DIRECT')],
+          ).copyWith(
+            blockQuic: true,
+            temporaryRules: const [
+              TemporaryRule(
+                rule: Rule(id: 5, value: 'DOMAIN,tmp.test,DIRECT'),
+                until: 0,
+                created: 1,
+              ),
+            ],
+            routingModules: [
+              module.copyWith(id: 1, enabled: false),
+              module,
+              fallback,
+            ],
+          ),
+          onRuleLayout: (value) => layout = value,
+        );
+        expect(result['rules'], [
+          'AND,((NETWORK,udp),(DST-PORT,443)),REJECT',
+          'TEMP-DOMAIN,tmp.test,DIRECT,until=0',
+          if (keep) ...['DOMAIN,a.test,Group', 'DOMAIN,b.test,REJECT'],
+          'DOMAIN,a.test,DIRECT',
+          'DOMAIN,b.test,REJECT',
+          'DOMAIN,other.test,DIRECT',
+          'MATCH,DIRECT',
+        ]);
+        expect(layout!.length, (result['rules'] as List).length);
+        final origin = layout!.locate(layout!.length - 3)!;
+        expect(origin.layer, RuleLayer.routingModule);
+        expect(layout!.moduleAt(origin.index), (module: fallback, index: 1));
+        expect(layout!.locate(layout!.length - 2)!.layer, RuleLayer.added);
+      }
+    },
+  );
+  test(
+    'temporary policies respect blockers, group removal, timers and lookup',
+    () async {
+      final config = await makeRealProfileTask(
+        overlayState(
+          rawConfig: {
+            'proxies': [
+              {'name': 'removed', 'type': 'direct'},
+            ],
+            'rules': ['MATCH,DIRECT'],
+          },
+        ).copyWith(
+          blockQuic: true,
+          temporaryRules: const [
+            TemporaryRule(
+              rule: Rule(id: 4, value: 'DOMAIN,old.test,DIRECT'),
+              until: 1,
+              created: 4,
+            ),
+            TemporaryRule(
+              rule: Rule(id: 3, value: 'DOMAIN,new.test,removed'),
+              until: 0,
+              created: 3,
+            ),
+            TemporaryRule(
+              rule: Rule(id: 2, value: 'PROCESS-NAME,app,REJECT'),
+              until: 0,
+              created: 2,
+            ),
+          ],
+        ),
+      );
+      expect(config['rules'], [
+        'AND,((NETWORK,udp),(DST-PORT,443)),REJECT',
+        'TEMP-PROCESS-NAME,app,REJECT,until=0',
+        'MATCH,DIRECT',
+      ]);
+      expect(rulesRequireProcessLookup(config), isTrue);
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('externally replaceable tables cannot claim a local origin', () async {
+    RuleLayout? layout;
+    final state =
+        overlayState(
+          rawConfig: {
+            'rules': ['MATCH,DIRECT'],
+          },
+        ).copyWith(
+          realPatchConfig: const ClashConfig(
+            externalController: ExternalControllerStatus.open,
+            secret: 'local-fixture-controller',
+          ),
+        );
+    final config = await makeRealProfileTask(
+      state,
+      onRuleLayout: (value) => layout = value,
+    );
+    expect(config['external-controller'], isNotEmpty);
+    expect(layout, isNull);
+    final local = await makeRealProfileTask(
+      state,
+      previewOnly: true,
+      onRuleLayout: (value) => layout = value,
+    );
+    expect(local, config);
+    expect(layout?.locate(0)?.layer, RuleLayer.profile);
+  });
+
+  test('identical tracker keys never jump to a guessed source', () {
+    final rules = RuleTable.fromJson({
+      'rules': [
+        for (final target in ['Proxy', 'DIRECT', 'Proxy'])
+          {'type': 'Domain', 'payload': 'a.test', 'target': target},
+      ],
+    });
+    expect(rules.holds(0, type: 'Domain', payload: 'a.test'), isTrue);
+    expect(List.generate(3, rules.canLocate), [false, true, false]);
+  });
+
+  test('locates rules across inserted tailnet and final custom MATCH without exporting metadata', () async {
+    late RuleLayout layout;
+    final config = await makeRealProfileTask(
+      overlayState(
+        rawConfig: {
+          'rules': ['MATCH,REJECT'],
+        },
+        rules: const [
+          Rule(id: 1, value: 'DOMAIN,one.test,DIRECT'),
+          Rule(id: 2, value: 'MATCH,DIRECT'),
+        ],
+        addedRules: const [Rule(id: 3, value: 'DOMAIN,two.test,REJECT')],
+      ).copyWith(
+        blockQuic: true,
+        blockWebRtc: true,
+        tailscaleNetworks: const [
+          TailscaleNetwork(id: 'a', name: 'Home', stateId: 'home-state'),
+        ],
+      ),
+      onRuleLayout: (value) => layout = value,
+    );
+    expect(config['rules'], [
+      'SNIFF-PROTOCOL,stun,REJECT-DROP',
+      'AND,((NETWORK,udp),(DST-PORT,443)),REJECT',
+      'DOMAIN,two.test,REJECT',
+      'DOMAIN,one.test,DIRECT',
+      'TAILNET,Home,Home',
+      'MATCH,DIRECT',
+      'MATCH,REJECT',
+    ]);
+    expect(layout.length, 7);
+    expect(List.generate(layout.length, layout.locate), [
+      (layer: RuleLayer.webRtc, index: 0),
+      (layer: RuleLayer.quic, index: 0),
+      (layer: RuleLayer.added, index: 0),
+      (layer: RuleLayer.custom, index: 0),
+      (layer: RuleLayer.tailnet, index: 0),
+      (layer: RuleLayer.custom, index: 1),
+      (layer: RuleLayer.profile, index: 0),
+    ]);
+    final start = DateTime(2026);
+    final applied = (layout: layout, since: start, scripted: false);
+    expect(appliedOrigin(applied, -1, 7, start), isNull);
+    expect(appliedOrigin(applied, 7, 7, start), isNull);
+    expect(appliedOrigin(applied, 2, 8, start), isNull);
+    expect(appliedOrigin(applied, 2, 7, DateTime(2025)), isNull);
+    expect(appliedOrigin(applied, 2, 7, start), layout.locate(2));
+    expect(config.containsKey('layout'), isFalse);
+  });
 
   test(
     'managed nodes retain their definition when sharing global custom nodes',

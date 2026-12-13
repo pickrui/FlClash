@@ -134,6 +134,18 @@ func TestNodePagesSummarySearchSortSelectionAndRevision(t *testing.T) {
 	if sorted.Items[0].Name != "Node-250" || sorted.Items[1].Name != "Node-002" {
 		t.Fatalf("wrong delay ordering: %v", sorted.Items[:2])
 	}
+	request.Sort = "recent"
+	request.Preferred = []string{"Node-267", "Node-002", "missing"}
+	prioritized := handleGetProxyPage(request)
+	if prioritized.Items[0].Name != "Node-267" || prioritized.Items[1].Name != "Node-002" || prioritized.Items[2].Name != "Node-000" {
+		t.Fatalf("incorrect preferred sorting: %#v", prioritized.Items[:3])
+	}
+	request.Sort = "stability"
+	request.Stability = map[string]map[string]int{"https://example.test/check": {"Node-002": 100, "Node-250": 8}, "https://different.test": {"Node-001": 200}}
+	stable := handleGetProxyPage(request)
+	if stable.Items[0].Name != "Node-002" || stable.Items[1].Name != "Node-250" || stable.Items[2].Name != "Node-000" {
+		t.Fatalf("incorrect stability ordering: %#v", stable.Items[:3])
+	}
 	request.Sort = ""
 	request.HideTimeout, request.Delays = true, map[string]map[string]int{"https://example.test/check": {"Node-299": -1, "Node-250": -1}}
 	filtered := handleGetProxyPage(request)

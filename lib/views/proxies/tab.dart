@@ -209,9 +209,58 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   }
 }
 
+class ProxyGroupPicker extends ConsumerStatefulWidget {
+  const ProxyGroupPicker({
+    super.key,
+    required this.profileId,
+    required this.name,
+    this.pickOnly = false,
+  });
+  final bool pickOnly;
+  final int profileId;
+  final String name;
+
+  @override
+  ConsumerState<ProxyGroupPicker> createState() => _ProxyGroupPickerState();
+}
+
+class _ProxyGroupPickerState extends ConsumerState<ProxyGroupPicker> {
+  String _search = '';
+  @override
+  Widget build(BuildContext context) {
+    final active = ref.watch(nodeProfileIdProvider);
+    final group = active == widget.profileId
+        ? ref.watch(groupsProvider.select((all) => all.getGroup(widget.name)))
+        : null;
+    final style = ref.watch(proxiesStyleSettingProvider);
+    return Scaffold(
+      title: widget.name,
+      searchState: AppBarSearchState(
+        onSearch: (query) => setState(() => _search = query),
+      ),
+      body: group == null
+          ? Center(child: Text(context.appLocalizations.routingChanged))
+          : AppBarClearance(
+              child: WidthBuilder(
+                builder: (_, width) => ProxyGroupView(
+                  group: group,
+                  storageKey: 'tray-${widget.profileId}-${group.name}',
+                  columns: getProxiesColumns(max(width - 32, 0), style.layout),
+                  cardType: style.cardType,
+                  query: _search,
+                  pickOnly: widget.pickOnly,
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 class ProxyGroupView extends ConsumerStatefulWidget {
   final Group group;
   final String storageKey;
+  final bool pickOnly;
+  final String? query;
   final int columns;
   final ProxyCardType cardType;
 
@@ -219,6 +268,8 @@ class ProxyGroupView extends ConsumerStatefulWidget {
     super.key,
     required this.group,
     required this.storageKey,
+    this.pickOnly = false,
+    this.query,
     required this.columns,
     required this.cardType,
   });
@@ -246,7 +297,7 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
     final pages = ref.read(
       nodePagesProvider((
         group: widget.group.name,
-        query: ref.read(queryProvider(QueryTag.proxies)),
+        query: widget.query ?? ref.read(queryProvider(QueryTag.proxies)),
       )),
     );
     final selectedIndex = await pages.locateSelected();
@@ -270,7 +321,7 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
     final pages = ref.watch(
       nodePagesProvider((
         group: group.name,
-        query: ref.watch(queryProvider(QueryTag.proxies)),
+        query: widget.query ?? ref.watch(queryProvider(QueryTag.proxies)),
       )),
     );
     if (pages.initialized && pages.total == 0) {
@@ -303,6 +354,23 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
             final proxy = pages.at(index);
             if (proxy == null) {
               return NodePagePlaceholder(pages: pages, index: index);
+            }
+            if (widget.pickOnly) {
+              return Card(
+                key: ProxyKey(proxy.name, index),
+                onPressed: () => Navigator.of(context).pop(proxy),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      proxy.displayNameVia(group.dialerProxy),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              );
             }
             final cardType = widget.cardType;
             return MemoBuilder(

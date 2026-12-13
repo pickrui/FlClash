@@ -5,6 +5,9 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/features/overwrite/rule.dart';
+import 'package:fl_clash/features/connection/connection_rule.dart';
+import 'package:fl_clash/models/common.dart' show Metadata;
+import 'package:fl_clash/models/profile.dart' show Profile;
 import 'package:fl_clash/features/overwrite/overwrite_sheet.dart';
 import 'package:fl_clash/features/overwrite/routing_target_picker.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -22,6 +25,119 @@ import 'package:material_ui/material_ui.dart' as material show Scaffold;
 import '../helpers/test_app.dart';
 
 void main() {
+  test(
+    'connection rules go to the layer the selected profile actually uses',
+    () {
+      const item = Rule(id: 1, value: 'DOMAIN,example.com,Media');
+      const fallback = Rule(id: 2, value: 'MATCH,DIRECT');
+      const profile = Profile(
+        id: 1,
+        autoUpdateDuration: Duration.zero,
+        overwriteType: OverwriteType.custom,
+        customRules: [fallback],
+      );
+      final custom = connectionRuleDraft(profile, [item], item)!;
+      expect(custom.profile.customRules, [item, fallback]);
+      expect(custom.prepend, isEmpty);
+      expect(connectionRuleDraft(custom.profile, [], item), isNull);
+      for (final type in [
+        OverwriteType.standard,
+        OverwriteType.merge,
+        OverwriteType.script,
+      ]) {
+        final normal = profile.copyWith(overwriteType: type);
+        final draft = connectionRuleDraft(normal, [], item)!;
+        expect(draft.profile, normal);
+        expect(draft.prepend, [item]);
+        expect(
+          connectionRuleDraft(normal, [item.copyWith(customExit: true)], item),
+          isNull,
+        );
+      }
+    },
+  );
+
+  test(
+    'connection presets keep an exact host and avoid inferred parent domains',
+    () {
+      final choices = connectionRulePresets(
+        const Metadata(
+          host: 'api.example.co.uk.',
+          destinationIP: '198.18.0.2',
+          process: 'org.app',
+          processPath: '/usr/bin/app',
+        ),
+      );
+      expect(choices.keys.first, RuleAction.DOMAIN);
+      expect(choices[RuleAction.DOMAIN_SUFFIX], 'api.example.co.uk');
+      expect(choices[RuleAction.PROCESS_NAME], 'org.app');
+      expect(choices[RuleAction.PROCESS_PATH], '/usr/bin/app');
+      expect(choices.containsKey(RuleAction.IP_CIDR), isFalse);
+      expect(
+        connectionRulePresets(const Metadata(destinationIP: '2001:db8::1')),
+        {RuleAction.IP_CIDR6: '2001:db8::1/128'},
+      );
+      expect(connectionRulePresets(const Metadata(host: '192.0.2.1')), {
+        RuleAction.IP_CIDR: '192.0.2.1/32',
+      });
+      expect(
+        connectionRulePresets(
+          const Metadata(host: 'a,REJECT', process: 'bad\nname'),
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets('connection form allows switching to a prefilled process', (
+    tester,
+  ) async {
+    Rule? result;
+    Rule? preview;
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: material.Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showOverwriteSheet<Rule>(
+                  context: context,
+                  builder: (_) => AddedRuleForm(
+                    preview: (_, value) => preview = value,
+                    destination: 'Work',
+                    presets: connectionRulePresets(
+                      const Metadata(
+                        host: 'api.example.org',
+                        process: 'org.example',
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('api.example.org'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('added-rule-type')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(DecorationListItem, 'PROCESS-NAME'));
+    await tester.pumpAndSettle();
+    expect(find.text('org.example'), findsOneWidget);
+    await tester.tap(find.byTooltip(currentAppLocalizations.ruleImpact));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(preview?.value, 'PROCESS-NAME,org.example,DIRECT');
+    await tester.tap(find.byTooltip(currentAppLocalizations.confirm));
+    await tester.pumpAndSettle();
+    expect(result?.value, 'PROCESS-NAME,org.example,DIRECT');
+  });
+
   for (final (bottomInset, textScale, locale, target) in [
     (48.0, 1.0, const Locale('en'), 'Media'),
     (24.0, 1.5, const Locale('fr'), 'Media'),

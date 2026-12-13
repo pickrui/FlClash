@@ -184,7 +184,16 @@ class AddedRuleForm extends StatefulWidget {
   /// The custom exits other added rules already go to.
   final Iterable<String> exits;
 
+  final Map<RuleAction, String> presets;
+  final String? destination;
+  final bool temporary;
+  final void Function(BuildContext, Rule)? preview;
+
   const AddedRuleForm({
+    this.presets = const {},
+    this.destination,
+    this.temporary = false,
+    this.preview,
     super.key,
     this.rule,
     this.targets = const [],
@@ -213,7 +222,8 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
   bool _noResolve = false;
   bool _src = false;
   List<String> get _targetItems => {
-    ...RuleTarget.ruleTargetNames,
+    if (widget.temporary) ...const ['DIRECT', 'REJECT', 'REJECT-DROP'] else
+      ...RuleTarget.ruleTargetNames,
     ...widget.targets,
     if (!_target.exit && _target.name.isNotEmpty) _target.name,
   }.toList();
@@ -246,8 +256,9 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
       _src = parsedRule.src;
       return;
     }
-    _ruleAction = RuleAction.addedRuleActions.first;
-    _contentController.clear();
+    _ruleAction =
+        widget.presets.keys.firstOrNull ?? RuleAction.addedRuleActions.first;
+    _contentController.text = widget.presets[_ruleAction] ?? '';
     _target = (name: RuleTarget.DIRECT.value, exit: false);
     _noResolve = false;
     _src = false;
@@ -312,7 +323,7 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
     return null;
   }
 
-  void _handleSubmit() {
+  void _handleSubmit({bool preview = false}) {
     if (_submitted || ModalRoute.of(context)?.isCurrent == false) return;
     if (_issue != null) {
       setState(() => _attempted = true);
@@ -333,6 +344,10 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
       value: parsedRule.value,
       customExit: target.exit,
     );
+    if (preview) {
+      widget.preview?.call(context, rule);
+      return;
+    }
     _submitted = true;
     context.safeNestedPop(rule);
   }
@@ -381,7 +396,7 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
         options: _targetItems,
         value: _target,
         groupNames: widget.groupNames,
-        exits: _exits,
+        exits: widget.presets.isEmpty && !widget.temporary ? _exits : null,
       ),
     );
     if (selected == null ||
@@ -444,12 +459,23 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
         title: widget.rule != null ? l.editRule : l.addRule,
         saveLabel: l.confirm,
         onSave: _handleSubmit,
+        actions: [
+          if (widget.preview != null)
+            IconButtonData(
+              glyph: AppGlyphs.eye,
+              tooltip: l.ruleImpact,
+              onPressed: () => _handleSubmit(preview: true),
+            ),
+        ],
         scrollController: _scroll,
         error: issue?.message,
         children: [
           generateSection(
             title: l.basicInfo,
-            footer: _ruleAction.getDesc(context),
+            footer: [
+              ?widget.destination,
+              _ruleAction.getDesc(context),
+            ].join('\n'),
             items: [
               _choice(
                 key: const Key('added-rule-type'),
@@ -459,14 +485,28 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
                   title: l.ruleName,
                   sections: [
                     SelectionSection(
-                      items: RuleAction.addedRuleActions,
+                      items: {
+                        ...widget.presets.keys,
+                        ...widget.temporary
+                            ? temporaryActions
+                            : RuleAction.addedRuleActions,
+                      }.toList(),
                       subtitleBuilder: (context, action) =>
                           action.getDesc(context),
                     ),
                   ],
                   value: _ruleAction,
                   label: (action) => action.value,
-                  onChanged: (action) => _ruleAction = action,
+                  onChanged: (action) {
+                    final preset = widget.presets[action];
+                    if (preset != null &&
+                        (_contentController.text ==
+                                widget.presets[_ruleAction] ||
+                            _contentController.text.isEmpty)) {
+                      _contentController.text = preset;
+                    }
+                    _ruleAction = action;
+                  },
                 ),
               ),
               FormRow(

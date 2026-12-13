@@ -501,8 +501,12 @@ class _StartOnBootItemState extends State<StartOnBootItem> {
   }
 }
 
+enum GeneralSection { startup, inbound, connection, core, logs }
+
 class GeneralView extends ConsumerWidget {
-  const GeneralView({super.key, this.platform});
+  const GeneralView({super.key, this.platform, this.section});
+
+  final GeneralSection? section;
 
   final TargetPlatform? platform;
 
@@ -619,51 +623,57 @@ class GeneralView extends ConsumerWidget {
           bottom: 16 + context.bottomInset,
         ),
         children: [
-          generateSection(
-            title: appLocalizations.startupAndBackground,
-            items: _startupItems(
-              appLocalizations,
-              isAndroid: isAndroid,
-              isDesktop: isDesktop,
-              isMacOS: target == TargetPlatform.macOS,
-              isWindows: target == TargetPlatform.windows,
+          if (section == null || section == GeneralSection.startup)
+            generateSection(
+              title: appLocalizations.startupAndBackground,
+              items: _startupItems(
+                appLocalizations,
+                isAndroid: isAndroid,
+                isDesktop: isDesktop,
+                isMacOS: target == TargetPlatform.macOS,
+                isWindows: target == TargetPlatform.windows,
+              ),
+              footer: [
+                if (isDesktop) appLocalizations.silentLaunchDesc,
+                if (isAndroid && !safeModeBuild)
+                  appLocalizations.startOnBootDesc,
+                appLocalizations.autoRunDesc,
+                if (isAndroid) appLocalizations.suspendOnIdleDesc,
+                appLocalizations.onDemandDesc,
+              ].join('\n'),
             ),
-            footer: [
-              if (isDesktop) appLocalizations.silentLaunchDesc,
-              if (isAndroid && !safeModeBuild) appLocalizations.startOnBootDesc,
-              appLocalizations.autoRunDesc,
-              if (isAndroid) appLocalizations.suspendOnIdleDesc,
-              appLocalizations.onDemandDesc,
-            ].join('\n'),
-          ),
-          generateSection(
-            title: appLocalizations.inbound,
-            items: _inboundItems(
-              authentication: authentication,
-              externalController: externalController,
+          if (section == null || section == GeneralSection.inbound)
+            generateSection(
+              title: appLocalizations.inbound,
+              items: _inboundItems(
+                authentication: authentication,
+                externalController: externalController,
+              ),
+              footer: [
+                appLocalizations.externalControllerDesc,
+                appLocalizations.authenticationDesc,
+              ].join('\n'),
             ),
-            footer: [
-              appLocalizations.externalControllerDesc,
-              appLocalizations.authenticationDesc,
-            ].join('\n'),
-          ),
-          generateSection(
-            title: appLocalizations.connection,
-            items: _connectionItems(closeConnections: closeConnections),
-            footer: appLocalizations.autoCloseConnectionsDesc,
-          ),
-          OverrideSection(
-            title: appLocalizations.core,
-            spec: _generalOverrideSpec,
-            items: _coreItems(),
-            footer: [appLocalizations.autoIpv6Desc],
-          ),
-          generateSection(
-            title: appLocalizations.logsAndDiagnostics,
-            items: const [OpenLogsItem()],
-            footer: appLocalizations.logcatDesc,
-            last: true,
-          ),
+          if (section == null || section == GeneralSection.connection)
+            generateSection(
+              title: appLocalizations.connection,
+              items: _connectionItems(closeConnections: closeConnections),
+              footer: appLocalizations.autoCloseConnectionsDesc,
+            ),
+          if (section == null || section == GeneralSection.core)
+            OverrideSection(
+              title: appLocalizations.core,
+              spec: _generalOverrideSpec,
+              items: _coreItems(),
+              footer: [appLocalizations.autoIpv6Desc],
+            ),
+          if (section == null || section == GeneralSection.logs)
+            generateSection(
+              title: appLocalizations.logsAndDiagnostics,
+              items: const [OpenLogsItem()],
+              footer: appLocalizations.logcatDesc,
+              last: true,
+            ),
         ],
       ),
     );

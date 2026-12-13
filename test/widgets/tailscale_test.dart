@@ -5,7 +5,11 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/features/form/form_row.dart';
+import 'package:fl_clash/providers/core_commands.dart';
+import 'package:fl_clash/views/tailscale/peer.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -25,6 +29,8 @@ import 'package:material_ui/material_ui.dart'
 import '../helpers/fake_tailscale_backend.dart';
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
+
+class _PeerHandler extends Mock implements CoreHandlerInterface {}
 
 const _home = TailscaleNetwork(id: 'home', name: 'Home', stateId: 'state');
 
@@ -52,9 +58,12 @@ Future<(FakeTailscaleBackend, ProviderContainer)> _pump(
   List<TailscaleNetwork> networks = const [],
   TailscaleStatus? status,
   Object? statusError,
+  Size viewport = const Size(1000, 2400),
+  _PeerHandler? commands,
+  Profile? profile,
   FakeTailscaleBackend? testBackend,
 }) async {
-  tester.view.physicalSize = const Size(1000, 2400);
+  tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final backend = (testBackend ?? FakeTailscaleBackend())
@@ -64,10 +73,15 @@ Future<(FakeTailscaleBackend, ProviderContainer)> _pump(
     TestApp(
       locale: const Locale('en'),
       overrides: [
-        viewSizeProvider.overrideWithBuild((_, _) => const Size(1000, 2400)),
+        viewSizeProvider.overrideWithBuild((_, _) => viewport),
         tailscaleNetworksProvider.overrideWithBuild((_, _) => networks),
+        if (commands != null) coreCommandsProvider.overrideWithValue(commands),
         tailscaleBackendProvider.overrideWithValue(backend),
-        profilesProvider.overrideWithBuild((_, _) => const []),
+        profilesProvider.overrideWithBuild((_, _) => [?profile]),
+        if (profile != null) ...[
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+          nodeProfileIdProvider.overrideWithValue(profile.id),
+        ],
       ],
       child: page,
     ),
@@ -433,6 +447,213 @@ void main() {
     expect(find.text('Allow local network access'), findsOneWidget);
     await _unmount(tester);
   });
+
+  test(
+    'device rules only cover the exact node addresses and valid full name',
+    () {
+      const peer = TailscaleDevice(
+        ticket: 'one',
+        name: 'Nas.home.test.',
+        addresses: [
+          '100.64.0.5',
+          'fd7a:115c:a1e0::5',
+          'invalid,REJECT',
+          '::',
+          '127.0.0.1',
+          'fe80::3%en0',
+        ],
+        primaryRoutes: ['198.51.100.0/24'],
+      );
+      final rules = tailscalePeerRules(_home, peer);
+      expect(rules, [
+        'DOMAIN,nas.home.test,Home',
+        'IP-CIDR,100.64.0.5/32,Home,no-resolve',
+        'IP-CIDR6,fd7a:115c:a1e0::5/128,Home,no-resolve',
+      ]);
+      for (final name in [
+        'nas',
+        '*.test',
+        'invalid,REJECT.test',
+        'x..test',
+        '100.64.0.5',
+      ]) {
+        expect(
+          tailscalePeerRules(_home, peer.copyWith(name: name)),
+          rules.skip(1),
+        );
+      }
+      expect(
+        tailscalePeerRules(_home.copyWith(name: 'x,REJECT'), peer),
+        isEmpty,
+      );
+      expect(tailscalePeerRules(_home, peer.copyWith(expired: true)), isEmpty);
+    },
+  );
+
+  final detailed = _running.copyWith(
+    health: const ['Test control warning'],
+    acceptRoutes: true,
+    peers: [
+      _running.peers.single.copyWith(
+        ticket: 'active',
+        primaryRoutes: const ['198.51.100.0/24'],
+        lastTcp: DateTime(2026, 5, 1, 12, 30, 10).millisecondsSinceEpoch,
+        lastHandshake: DateTime(2026, 5, 1, 12, 30, 11).millisecondsSinceEpoch,
+        relay: 'test',
+      ),
+    ],
+  );
+
+  testWidgets(
+    'only the selected device is tested and the result path comes from its pong',
+    (tester) async {
+      final handler = _PeerHandler();
+      final (backend, _) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: detailed,
+        commands: handler,
+      );
+      expect(find.text('Test control warning'), findsOneWidget);
+      await tester.tap(find.text('Devices (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('office').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(TailscalePeerPage), findsOneWidget);
+      expect(find.text('198.51.100.0/24'), findsWidgets);
+      expect(find.text('2026-05-01 12:30:10'), findsOneWidget);
+      expect(find.text('2026-05-01 12:30:11'), findsOneWidget);
+      verifyNever(() => handler.pingTailscaleDevice(any()));
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) async => {'millis': 12.5, 'path': 'peer'});
+      await tester.tap(find.text('Test device latency'));
+      await tester.pumpAndSettle();
+      expect(
+        verify(() => handler.pingTailscaleDevice(captureAny())).captured.single,
+        {'name': 'Home', 'ticket': 'active'},
+      );
+      expect(find.textContaining('12.5 ms · Peer relay'), findsOneWidget);
+      backend.nextStatus = detailed.copyWith(peers: const []);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Device unavailable'), findsOneWidget);
+      expect(find.textContaining('12.5 ms'), findsNothing);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'a timeout does not mark the peer offline or persist after the ticket changes',
+    (tester) async {
+      final handler = _PeerHandler();
+      final (backend, _) = await _pump(
+        tester,
+        const TailscalePeerPage(network: _home, ticket: 'active'),
+        networks: const [_home],
+        status: detailed,
+        commands: handler,
+        viewport: const Size(320, 1100),
+      );
+      await tester.pumpAndSettle();
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) async => {'timedOut': true});
+      await tester.tap(find.text('Test device latency'));
+      await tester.pumpAndSettle();
+      expect(find.text('Timeout'), findsOneWidget);
+      expect(find.text('Online'), findsWidgets);
+      final reply = Completer<Map<String, dynamic>>();
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) => reply.future);
+      await tester.tap(find.text('Test device latency'));
+      await tester.pump();
+      backend.nextStatus = detailed.copyWith(
+        peers: [detailed.peers.single.copyWith(ticket: 'new')],
+      );
+      await tester.pump(const Duration(seconds: 5));
+      reply.complete({'millis': 8.1, 'path': 'derp', 'region': 'test'});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Device unavailable'), findsOneWidget);
+      expect(find.textContaining('8.1 ms'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'expired keys disable probing and replacing the control identity drops a pending reply',
+    (tester) async {
+      final handler = _PeerHandler();
+      final (backend, container) = await _pump(
+        tester,
+        const TailscalePeerPage(network: _home, ticket: 'active'),
+        networks: const [_home],
+        status: detailed.copyWith(keyExpired: true),
+        commands: handler,
+      );
+      for (final next in [
+        detailed.copyWith(
+          peers: [detailed.peers.single.copyWith(expired: true)],
+        ),
+        detailed,
+      ]) {
+        expect(find.textContaining('Node key has expired'), findsOneWidget);
+        await tester.tap(find.text('Test device latency'));
+        verifyNever(() => handler.pingTailscaleDevice(any()));
+        backend.nextStatus = next;
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+      final reply = Completer<Map<String, dynamic>>();
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) => reply.future);
+      await tester.tap(find.text('Test device latency'));
+      await tester.pump();
+      verify(() => handler.pingTailscaleDevice(any())).called(1);
+      container
+          .read(tailscaleNetworksProvider.notifier)
+          .put(_home.copyWith(stateId: 'another'));
+      reply.complete({'millis': 19, 'path': 'direct'});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Device unavailable'), findsOneWidget);
+      expect(find.textContaining('19.0 ms'), findsNothing);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'a device rule asks for confirmation and refuses a replaced identity',
+    (tester) async {
+      const rule = 'DOMAIN,office.tail1234.ts.net,Home';
+      final (_, container) = await _pump(
+        tester,
+        const TailscalePeerPage(network: _home, ticket: 'active'),
+        networks: const [_home],
+        profile: const Profile(
+          id: 1,
+          label: 'My profile',
+          autoUpdateDuration: Duration.zero,
+        ),
+        status: detailed,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add rule'));
+      await tester.pumpAndSettle();
+      expect(find.text('My profile'), findsOneWidget);
+      expect(find.textContaining('100.64.0.3/32'), findsOneWidget);
+      await tester.tap(find.text(rule));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('My profile · First'), findsWidgets);
+      container
+          .read(tailscaleNetworksProvider.notifier)
+          .put(_home.copyWith(stateId: 'replaced'));
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Device unavailable'), findsOneWidget);
+      expect(container.read(profileAddedRulesProvider(1).exists), isFalse);
+      await _unmount(tester);
+    },
+  );
 
   testWidgets('a status failure after leaving the page is ignored', (
     tester,

@@ -13,6 +13,8 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/views/proxies/providers.dart';
+import 'package:fl_clash/views/profiles/config_flow.dart';
+import 'package:fl_clash/views/profiles/profile_history.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -20,11 +22,7 @@ import 'package:flutter/widgets.dart';
 const _statSpacing = 8.0;
 
 Future<void> syncProfile(WidgetRef ref, Profile profile) async {
-  await ref.read(commonActionProvider.notifier).loadingRun(() async {
-    await ref
-        .read(profileActionProvider.notifier)
-        .updateProfile(profile, showLoading: true);
-  }, tag: LoadingTag.profiles);
+  await refreshWithHistory(ref.context, profile);
 }
 
 void showProfileDetailSheet(BuildContext context) {
@@ -51,25 +49,22 @@ ProfileStats profileStatsOf(
 class ProfileDetailSheet extends ConsumerWidget {
   const ProfileDetailSheet({super.key});
 
-  void _handlePreview(BuildContext context, Profile profile) {
+  Future<void> _handlePreview(BuildContext context, Profile profile) async {
     if (profile.isoixCloudProfile) return;
-    final setupAction = context.setupAction;
-    unawaited(
-      pushNestedPage<String>(
-        context,
-        EditorPage(
-          title: profile.realLabel,
-          readOnly: true,
-          load: profile.type == ProfileType.custom
-              ? () async => CodeForgeDocument.fromText(
-                  await encodeYamlTask(
-                    await setupAction.getProfileWithId(profile.id),
-                  ),
-                )
-              : () async => openEditorFile((await profile.file).path),
-        ),
-      ),
-    );
+    try {
+      final page = profile.type == ProfileType.custom
+          ? await buildRuntimePreview(context.setupAction, profile)
+          : EditorPage(
+              title: profile.realLabel,
+              readOnly: true,
+              load: () async => openEditorFile((await profile.file).path),
+            );
+      if (context.mounted && page != null) {
+        unawaited(pushNestedPage<String>(context, page));
+      }
+    } catch (error) {
+      if (context.mounted) context.showNotifier(error.toString());
+    }
   }
 
   @override

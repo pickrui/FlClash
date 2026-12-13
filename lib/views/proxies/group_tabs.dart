@@ -162,7 +162,7 @@ class _GroupTabsState extends State<GroupTabs> {
             items: [
               for (final (index, group) in widget.groups.indexed)
                 PopupMenuItem(
-                  label: group.name,
+                  label: group.groupLabel,
                   checked: index == widget.controller.index,
                   onPressed: () => _select(index),
                 ),
@@ -192,7 +192,7 @@ class _GroupTabsState extends State<GroupTabs> {
             end: index < last ? _tabSpacing : 0,
           ),
           child: _GroupTab(
-            name: groups[index].name,
+            name: groups[index].groupLabel,
             isFixed: _isFixed(groups[index]),
             index: index,
             selected: _selected,
@@ -285,7 +285,9 @@ class _TabExtents {
     ).horizontal;
     final textScaler = MediaQuery.textScalerOf(context);
     final lock = textScaler.scale(_lockSize) + _lockGap;
-    final labels = [for (final group in groups) (group.name, _isFixed(group))];
+    final labels = [
+      for (final group in groups) (group.groupLabel, _isFixed(group)),
+    ];
     final key = (
       _LabelsKey(labels),
       style,

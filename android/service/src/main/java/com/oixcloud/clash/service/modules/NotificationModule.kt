@@ -17,6 +17,7 @@ import com.oixcloud.clash.common.Components
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.common.QuickAction
 import com.oixcloud.clash.common.quickIntent
+import com.oixcloud.clash.common.quickPanelIntent
 import com.oixcloud.clash.common.receiveBroadcastFlow
 import com.oixcloud.clash.common.startForeground
 import com.oixcloud.clash.common.tickerFlow
@@ -49,7 +50,9 @@ class NotificationModule(private val service: Service) : Module() {
 
     private val NotificationParams.extended: ExtendedNotificationParams
         get() = ExtendedNotificationParams(
-            title, stopText, onlyStatisticsProxy, speedTexts.read(onlyStatisticsProxy), showStopAction
+            title, stopText, onlyStatisticsProxy,
+            if (State.networkExcluded) service.getString(R.string.quick_paused) else speedTexts.read(onlyStatisticsProxy),
+            showStopAction,
         )
 
     override fun onInstall() {
@@ -120,6 +123,7 @@ class NotificationModule(private val service: Service) : Module() {
         }
     }
 
+    private val panelIntent by lazy { quickPanelIntent.toPendingIntent }
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
 
     private fun update(params: ExtendedNotificationParams): Unit = synchronized(lock) {
@@ -129,6 +133,7 @@ class NotificationModule(private val service: Service) : Module() {
                 setContentTitle(params.title)
                 setContentText(params.contentText)
                 clearActions()
+                addAction(0, service.getString(R.string.quick_panel), panelIntent)
                 if (params.showStopAction) {
                     addAction(0, params.stopText, stopIntent)
                 }

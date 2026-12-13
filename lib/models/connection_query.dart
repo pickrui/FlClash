@@ -22,6 +22,8 @@ enum ConnectionField implements RecordField<TrackerInfo> {
   host,
   app,
   exit,
+  node,
+  group,
   rule,
   net,
   ip;
@@ -33,6 +35,8 @@ enum ConnectionField implements RecordField<TrackerInfo> {
       ConnectionField.host => appLocalizations.host,
       ConnectionField.app => appLocalizations.app,
       ConnectionField.exit => appLocalizations.outboundExit,
+      ConnectionField.node => appLocalizations.proxyNode,
+      ConnectionField.group => appLocalizations.proxyGroup,
       ConnectionField.rule => appLocalizations.rule,
       ConnectionField.net => appLocalizations.protocol,
       ConnectionField.ip => 'IP',
@@ -42,10 +46,23 @@ enum ConnectionField implements RecordField<TrackerInfo> {
   @override
   Iterable<String> valuesOf(TrackerInfo trackerInfo) {
     final metadata = trackerInfo.metadata;
+    final domain = metadata.host.isNotEmpty
+        ? metadata.host
+        : metadata.sniffHost ?? '';
     return switch (this) {
-      ConnectionField.host => [metadata.host, trackerInfo.title],
+      ConnectionField.host => [
+        trackerInfo.title,
+        if (metadata.host.isEmpty && domain.isNotEmpty) domain,
+        if (domain.endsWith('.')) domain.substring(0, domain.length - 1),
+      ],
       ConnectionField.app => [metadata.process, metadata.processPath],
       ConnectionField.exit => trackerInfo.chains,
+      ConnectionField.node => [
+        if (trackerInfo.chains.isNotEmpty) trackerInfo.chains.first,
+      ],
+      ConnectionField.group => [
+        if (trackerInfo.chains.length > 1) trackerInfo.chains.last,
+      ],
       ConnectionField.rule => [
         trackerRuleText(currentAppLocalizations, trackerInfo),
       ],
@@ -140,6 +157,10 @@ class RecordCondition<T extends Object> {
 
   bool holds(T item) {
     if (match == ConditionMatch.equals) {
+      if (identical(field, ConnectionField.node) ||
+          identical(field, ConnectionField.group)) {
+        return field.valuesOf(item).contains(value);
+      }
       return field
           .valuesOf(item)
           .any((value) => value.toLowerCase() == _needle);

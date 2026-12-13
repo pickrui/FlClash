@@ -47,6 +47,53 @@ enum DiagnosticFix {
   retestProxies,
 }
 
+enum DiagnosticLayer {
+  routing,
+  capture,
+  resolution,
+  connection,
+  response,
+  clock,
+}
+
+NetworkDiagnosticCheck? priorityCheck(Iterable<NetworkDiagnosticCheck> checks) {
+  const order = [
+    'profile',
+    'core',
+    'listener',
+    'tun',
+    'systemProxy',
+    'capture',
+    'clock',
+    'dnsSigning',
+    'coreDns',
+    'oixDns',
+    'systemDns',
+    'systemPath',
+    'proxyPath',
+    'udp',
+  ];
+  for (final status in [
+    DiagnosticStatus.failed,
+    DiagnosticStatus.warning,
+    DiagnosticStatus.unknown,
+  ]) {
+    NetworkDiagnosticCheck? first;
+    var rank = order.length + 1;
+    for (final check in checks) {
+      if (check.status != status) continue;
+      final index = order.indexOf(check.id);
+      final position = index < 0 ? order.length : index;
+      if (position < rank) {
+        first = check;
+        rank = position;
+      }
+    }
+    if (first != null) return first;
+  }
+  return null;
+}
+
 class NetworkDiagnosticCheck {
   final String id;
   final String title;
@@ -55,6 +102,28 @@ class NetworkDiagnosticCheck {
   final String? suggestion;
   final DiagnosticFix? fix;
   final String? reportData;
+  final bool unexpectedResponse;
+
+  DiagnosticLayer? get stage => switch (id) {
+    'profile' => DiagnosticLayer.routing,
+    'core' ||
+    'listener' ||
+    'tun' ||
+    'systemProxy' ||
+    'capture' => DiagnosticLayer.capture,
+    'coreDns' ||
+    'oixDns' ||
+    'systemDns' ||
+    'dnsSigning' => DiagnosticLayer.resolution,
+    'systemPath' || 'proxyPath' =>
+      unexpectedResponse
+          ? DiagnosticLayer.response
+          : DiagnosticLayer.connection,
+    'udp' => DiagnosticLayer.connection,
+    'clock' => DiagnosticLayer.clock,
+    _ => null,
+  };
+
   const NetworkDiagnosticCheck(
     this.id,
     this.title,
@@ -63,6 +132,7 @@ class NetworkDiagnosticCheck {
     this.suggestion,
     this.fix,
     this.reportData,
+    this.unexpectedResponse = false,
   ]);
 }
 
@@ -102,6 +172,7 @@ String? managedDNSReportData(Object? raw) {
 class NetworkDiagnosticSnapshot {
   final bool profileApplied, running, suspended, systemProxy, tun, oixCloud;
   final int port;
+  final int? profileId, profileRevision, appliedId, appliedRevision;
 
   /// Whether a profile is selected at all. Applying a profile can only be
   /// offered as a fix when one exists.
@@ -120,12 +191,20 @@ class NetworkDiagnosticSnapshot {
     required this.oixCloud,
     required this.port,
     this.authenticated = false,
+    this.profileId,
+    this.appliedId,
+    this.profileRevision,
+    this.appliedRevision,
   });
 
   // Unrelated profile writes recompute an equal snapshot; runs must survive.
   @override
   bool operator ==(Object other) =>
       other is NetworkDiagnosticSnapshot &&
+      other.profileId == profileId &&
+      other.profileRevision == profileRevision &&
+      other.appliedId == appliedId &&
+      other.appliedRevision == appliedRevision &&
       other.profileApplied == profileApplied &&
       other.profileSelected == profileSelected &&
       other.running == running &&
@@ -138,6 +217,10 @@ class NetworkDiagnosticSnapshot {
 
   @override
   int get hashCode => Object.hash(
+    profileId,
+    profileRevision,
+    appliedId,
+    appliedRevision,
     profileApplied,
     profileSelected,
     running,
@@ -154,11 +237,13 @@ class DiagnosticProbeResult {
   final bool passed;
   final String detail;
   final int elapsedMilliseconds;
+  final bool didRespond;
   const DiagnosticProbeResult(
     this.passed,
     this.detail,
-    this.elapsedMilliseconds,
-  );
+    this.elapsedMilliseconds, {
+    this.didRespond = false,
+  });
 }
 
 String describeDiagnosticError(Object error) =>
@@ -322,11 +407,13 @@ class LiveNetworkDiagnosticBackend implements NetworkDiagnosticBackend {
         ].map((url) async {
           final stopwatch = Stopwatch()..start();
           var passed = false;
+          var didRespond = false;
           String detail;
           try {
             final response = await dio
                 .get<ResponseBody>(url, cancelToken: token)
                 .timeout(const Duration(seconds: 6));
+            didRespond = response.statusCode != null;
             await response.data?.stream.listen(null).cancel();
             if (response.statusCode == 204) {
               passed = true;
@@ -347,12 +434,16 @@ class LiveNetworkDiagnosticBackend implements NetworkDiagnosticBackend {
               );
             }
           } catch (error) {
+            if (error is DioException && error.response?.statusCode != null) {
+              didRespond = true;
+            }
             detail = describeDiagnosticError(error);
           }
           return DiagnosticProbeResult(
             passed,
             detail,
             stopwatch.elapsedMilliseconds,
+            didRespond: didRespond,
           );
         }),
       );
@@ -946,6 +1037,10 @@ class NetworkDiagnosticService {
       ].join('\n'),
       result.passed == 2 ? null : hint,
       result.passed == 2 ? null : fix,
+      null,
+      result.passed < 2 &&
+          result.probes.length == 2 &&
+          result.probes.every((probe) => probe.passed || probe.didRespond),
     );
   }
 }

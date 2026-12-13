@@ -184,7 +184,7 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 		handleStopListener()
 		return false
 	}
-	if !handleStartListener() {
+	if !startTunListener(options) {
 		tunHandler.close()
 		tunHandler = nil
 		handleStopListener()
@@ -192,8 +192,6 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 	}
 	return true
 }
-
-var systemDnsUpdates latestUpdates
 
 func handleUpdateDns(value string) {
 	var addresses []string
@@ -204,6 +202,7 @@ func handleUpdateDns(value string) {
 		log.Infoln("[DNS] updateDns %s", value)
 		dns.UpdateSystemDNS(addresses)
 		dns.FlushCacheWithDefaultResolver()
+		probeRouteRevision.Add(1)
 	})
 }
 
@@ -243,8 +242,16 @@ func QuickSetup(initParams, setupParams string, answer func(string)) {
 func SetEventListener(listener func([]byte)) {
 	defer recoverExport("setEventListener")
 	eventListenerLock.Lock()
-	defer eventListenerLock.Unlock()
 	eventListener = listener
+	eventListenerLock.Unlock()
+	if listener != nil {
+		// The Android service can already be suspended before the UI binds.
+		go func() {
+			runLock.Lock()
+			defer runLock.Unlock()
+			notifyListenerLocked("")
+		}()
+	}
 }
 
 func GetTraffic(onlyStatisticsProxy bool) string {

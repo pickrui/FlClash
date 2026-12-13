@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/views/profiles/rule_conflicts.dart';
 import 'package:fl_clash/features/form/error_banner.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/features/overwrite/rule.dart';
@@ -341,7 +342,8 @@ List<Rule> readQuickEditRules(
 
 class CustomRulesView extends ConsumerStatefulWidget {
   final int profileId;
-  const CustomRulesView({super.key, required this.profileId});
+  final Rule? focusRule;
+  const CustomRulesView({super.key, required this.profileId, this.focusRule});
   @override
   ConsumerState<CustomRulesView> createState() => _CustomRulesViewState();
 }
@@ -352,6 +354,22 @@ class _CustomRulesViewState extends ConsumerState<CustomRulesView> {
   final _searchTexts = Expando<String>();
   var _selected = <Rule>{};
   bool _deleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final rule = widget.focusRule;
+    if (rule == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(profileProvider(profileId))?.customRules.contains(rule) !=
+          true) {
+        context.showNotifier(appLocalizations.routingChanged);
+        return;
+      }
+      _edit(context, ref, rule);
+    });
+  }
 
   void _update(WidgetRef ref, List<Rule> rules) {
     ref.read(profilesProvider.notifier).updateProfile(profileId, (profile) {
@@ -407,6 +425,7 @@ class _CustomRulesViewState extends ConsumerState<CustomRulesView> {
       context: context,
       builder: (_) => CustomRuleEditorDialog(
         rule: rule,
+        preview: previewForRule(profile, RuleEditScope.custom, rule),
         groupNames: routingGroupTypes(profile, raw).keys.toSet(),
         targets: customRoutingTargets(
           profile,

@@ -19,6 +19,7 @@ import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/connection/recent_failures.dart';
 import 'package:fl_clash/views/connection/requests.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
@@ -251,6 +252,214 @@ void main() {
 
     expect(built, 0);
     expect(targetOf('alpha.test'), findsOneWidget);
+    await teardownView(tester);
+  });
+
+  void applyProfile() {
+    container.listen(appSettingProvider, (_, _) {});
+    container.listen(currentProfileIdProvider, (_, _) {});
+    container.read(currentProfileIdProvider.notifier).value = 1;
+    container.read(appliedSetupStateProvider.notifier).value = const SetupState(
+      profileId: 1,
+      profileLastUpdateDate: null,
+      overwriteType: OverwriteType.standard,
+      addedRules: [],
+      proxyChains: [],
+      profileProxies: [],
+      customProxyGroups: [],
+      customRules: [],
+      script: null,
+      dns: Dns(),
+    );
+  }
+
+  testWidgets(
+    'save and reapply a search including inversion, then apply it again after typing',
+    (tester) async {
+      applyProfile();
+      seedRequests([
+        _tracker(id: 'a', host: 'alpha.test'),
+        _tracker(id: 'b', host: 'beta.test'),
+      ]);
+      await pumpRequests(tester, size: _listSize);
+      final l = currentAppLocalizations;
+      Future<void> tap(Finder item) async {
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip(l.search));
+      await tester.enterText(find.byType(TextField), 'host:alpha');
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip(l.invertRequests));
+      expect(targetOf('alpha.test'), findsNothing);
+      expect(targetOf('beta.test'), findsWidgets);
+      await tap(find.byTooltip(l.requestShelf));
+      await tap(find.text(l.saveRequestFilter));
+      await tester.enterText(dialogField, 'Other sites');
+      await tap(find.text(l.submit));
+      expect(
+        container.read(appSettingProvider).shelfFor(1).filters.single.query,
+        'host:alpha',
+      );
+      await tap(find.text('Other sites'));
+      for (final query in ['host:beta', 'host:beta']) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        expect(targetOf('alpha.test'), findsWidgets);
+        await tap(find.byTooltip(l.requestShelf));
+        await tap(find.text('Other sites'));
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .controller
+              .text,
+          'host:alpha',
+        );
+        expect(targetOf('alpha.test'), findsNothing);
+        expect(targetOf('beta.test'), findsWidgets);
+      }
+      await tap(find.byTooltip(l.requestShelf));
+      await tap(find.byTooltip(l.remove));
+      expect(container.read(appSettingProvider).shelfFor(1).filters, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      container.read(currentProfileIdProvider.notifier).value = 2;
+      await tester.pumpAndSettle();
+      expect(targetOf('alpha.test'), findsWidgets);
+      expect(targetOf('beta.test'), findsWidgets);
+      expect(find.byType(EditableText), findsNothing);
+      await teardownView(tester);
+    },
+  );
+
+  testWidgets(
+    'application pins are scoped and stale menu actions do not cross log replacement',
+    (tester) async {
+      applyProfile();
+      final a = _tracker(id: 'a', host: 'alpha.test');
+      seedRequests([a, _tracker(id: 'b', host: 'beta.test', process: 'other')]);
+      await pumpRequests(tester, size: _listSize);
+      final l = currentAppLocalizations;
+      PopupMenuItem command(String label) => trackerInfoMenuItems(
+        tester.element(rowOf('a')),
+        a,
+      ).singleWhere((v) => v.label == label);
+      command(l.pinRequestApp).onPressed!();
+      await tester.pump();
+      expect(container.read(appSettingProvider).shelfFor(1).apps, ['curl']);
+      await tester.tap(find.byTooltip(l.requestShelf));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('curl').last);
+      await tester.pumpAndSettle();
+      expect(targetOf('alpha.test'), findsWidgets);
+      expect(targetOf('beta.test'), findsNothing);
+      final unpin = command(l.unpinRequestApp);
+      seedRequests([a]);
+      unpin.onPressed!();
+      expect(container.read(appSettingProvider).shelfFor(1).apps, ['curl']);
+      await tester.pumpAndSettle();
+      command(l.unpinRequestApp).onPressed!();
+      expect(container.read(appSettingProvider).shelfFor(1).apps, isEmpty);
+      container.read(currentProfileIdProvider.notifier).value = 2;
+      seedRequests([_tracker(id: 'c', host: 'other.test', process: 'other')]);
+      await tester.pumpAndSettle();
+      expect(targetOf('other.test'), findsWidgets);
+      await teardownView(tester);
+    },
+  );
+
+  test('failure groups count raw failures by time, target and reason', () {
+    seedRequests([
+      _failed(id: 'old', second: 1),
+      _failed(id: 'a', second: 3),
+      _failed(id: 'b', second: 2).copyWith(
+        failure: const ConnectionFailure(kind: ConnectionFailureKind.dns),
+      ),
+      _tracker(id: 'open'),
+      _failed(id: 'c', second: 3, chains: const ['Elsewhere']),
+      _failed(id: 'd', second: 4, host: 'other.test'),
+    ]);
+    final groups = recentFailures(
+      container.read(requestsProvider),
+      DateTime.utc(2026, 1, 1, 0, 0, 2),
+    );
+    expect(groups.values.map((row) => row.map((item) => item.id)), [
+      ['d'],
+      ['c', 'a'],
+      ['b'],
+    ]);
+    expect(groups.keys.last.kind, ConnectionFailureKind.dns);
+  });
+
+  testWidgets(
+    'recent failures open the original records and never reuse replaced ids',
+    (tester) async {
+      final now = DateTime.now();
+      final a = _tracker(id: 'a', host: '', process: '').copyWith(
+        closedAt: now.subtract(const Duration(minutes: 20)),
+        failure: const ConnectionFailure(kind: ConnectionFailureKind.dns),
+      );
+      seedRequests([a, a.copyWith(id: 'b')], closedCapacity: 2);
+      await pumpRequests(tester, size: const Size(320, 720));
+      final l = currentAppLocalizations;
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip(l.requestShelf));
+      await tap(find.text(l.recentFailures));
+      expect(find.text(l.noFailedConnections), findsWidgets);
+      await tap(find.text(l.purchaseMinutes(15)).last);
+      await tap(find.text(l.purchaseHours(1)).last);
+      expect(find.textContaining('×2'), findsWidgets);
+      await tap(find.text('1.1.1.1').last);
+      expect(find.byType(RelatedConnectionRow), findsNWidgets(2));
+      for (final text in ['1.1.1.1', a.closedAt!.showTime]) {
+        expect(
+          find.descendant(
+            of: find.byType(RelatedConnectionRow),
+            matching: find.text(text),
+          ),
+          findsNWidgets(2),
+        );
+      }
+      addRequest(a.copyWith(id: 'c'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RelatedConnectionRow), findsOneWidget);
+      await tap(find.byType(RelatedConnectionRow));
+      expect(find.byType(TrackerInfoDetailView), findsWidgets);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      seedRequests([a]);
+      await tester.pumpAndSettle();
+      expect(find.byType(RelatedConnectionRow), findsNothing);
+      expect(find.text(l.noFailedConnections), findsWidgets);
+      await teardownView(tester);
+    },
+  );
+
+  testWidgets('a closed profile cannot accept a delayed save', (tester) async {
+    applyProfile();
+    seedRequests([_failed(id: 'a')]);
+    await pumpRequests(
+      tester,
+      size: const Size(320, 720),
+      status: ConnectionStatus.failed,
+    );
+    final l = currentAppLocalizations;
+    await tester.tap(find.byTooltip(l.requestShelf));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.saveRequestFilter));
+    await tester.pumpAndSettle();
+    await tester.enterText(dialogField, 'Failures');
+    container.read(currentProfileIdProvider.notifier).value = 2;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.submit));
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingProvider).requestShelves, isEmpty);
+    expect(tester.takeException(), isNull);
     await teardownView(tester);
   });
 

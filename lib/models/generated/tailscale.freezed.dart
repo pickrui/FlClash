@@ -321,7 +321,7 @@ as String,
 /// @nodoc
 mixin _$TailscaleDevice {
 
- String get name; String get hostName; String get os; List<String> get addresses; bool get online; bool get direct; String get relay; bool get exitNodeOption; bool get exitNode;
+ String get ticket; int? get lastTcp; int? get lastHandshake; List<String> get primaryRoutes; bool get expired; bool get peerRelay; String get name; String get hostName; String get os; List<String> get addresses; bool get online; bool get direct; String get relay; bool get exitNodeOption; bool get exitNode;
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -335,20 +335,20 @@ $TailscaleDeviceCopyWith<TailscaleDevice> get copyWith => _$TailscaleDeviceCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleDevice;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleDevice&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.hostName, _this.hostName) || other.hostName == _this.hostName)&&(identical(other.os, _this.os) || other.os == _this.os)&&const DeepCollectionEquality().equals(other.addresses, _this.addresses)&&(identical(other.online, _this.online) || other.online == _this.online)&&(identical(other.direct, _this.direct) || other.direct == _this.direct)&&(identical(other.relay, _this.relay) || other.relay == _this.relay)&&(identical(other.exitNodeOption, _this.exitNodeOption) || other.exitNodeOption == _this.exitNodeOption)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleDevice&&(identical(other.ticket, _this.ticket) || other.ticket == _this.ticket)&&(identical(other.lastTcp, _this.lastTcp) || other.lastTcp == _this.lastTcp)&&(identical(other.lastHandshake, _this.lastHandshake) || other.lastHandshake == _this.lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _this.primaryRoutes)&&(identical(other.expired, _this.expired) || other.expired == _this.expired)&&(identical(other.peerRelay, _this.peerRelay) || other.peerRelay == _this.peerRelay)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.hostName, _this.hostName) || other.hostName == _this.hostName)&&(identical(other.os, _this.os) || other.os == _this.os)&&const DeepCollectionEquality().equals(other.addresses, _this.addresses)&&(identical(other.online, _this.online) || other.online == _this.online)&&(identical(other.direct, _this.direct) || other.direct == _this.direct)&&(identical(other.relay, _this.relay) || other.relay == _this.relay)&&(identical(other.exitNodeOption, _this.exitNodeOption) || other.exitNodeOption == _this.exitNodeOption)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleDevice;
-  return Object.hash(runtimeType,_this.name,_this.hostName,_this.os,const DeepCollectionEquality().hash(_this.addresses),_this.online,_this.direct,_this.relay,_this.exitNodeOption,_this.exitNode);
+  return Object.hash(runtimeType,_this.ticket,_this.lastTcp,_this.lastHandshake,const DeepCollectionEquality().hash(_this.primaryRoutes),_this.expired,_this.peerRelay,_this.name,_this.hostName,_this.os,const DeepCollectionEquality().hash(_this.addresses),_this.online,_this.direct,_this.relay,_this.exitNodeOption,_this.exitNode);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleDevice;
-  return 'TailscaleDevice(name: ${_this.name}, hostName: ${_this.hostName}, os: ${_this.os}, addresses: ${_this.addresses}, online: ${_this.online}, direct: ${_this.direct}, relay: ${_this.relay}, exitNodeOption: ${_this.exitNodeOption}, exitNode: ${_this.exitNode})';
+  return 'TailscaleDevice(ticket: ${_this.ticket}, lastTcp: ${_this.lastTcp}, lastHandshake: ${_this.lastHandshake}, primaryRoutes: ${_this.primaryRoutes}, expired: ${_this.expired}, peerRelay: ${_this.peerRelay}, name: ${_this.name}, hostName: ${_this.hostName}, os: ${_this.os}, addresses: ${_this.addresses}, online: ${_this.online}, direct: ${_this.direct}, relay: ${_this.relay}, exitNodeOption: ${_this.exitNodeOption}, exitNode: ${_this.exitNode})';
 }
 
 
@@ -359,7 +359,7 @@ abstract mixin class $TailscaleDeviceCopyWith<$Res>  {
   factory $TailscaleDeviceCopyWith(TailscaleDevice value, $Res Function(TailscaleDevice) _then) = _$TailscaleDeviceCopyWithImpl;
 @useResult
 $Res call({
- String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
+ String ticket, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
 });
 
 
@@ -376,9 +376,15 @@ class _$TailscaleDeviceCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? ticket = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
   return _then(TailscaleDevice(
-name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+ticket: null == ticket ? _self.ticket : ticket // ignore: cast_nullable_to_non_nullable
+as String,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
+as int?,lastHandshake: freezed == lastHandshake ? _self.lastHandshake : lastHandshake // ignore: cast_nullable_to_non_nullable
+as int?,primaryRoutes: null == primaryRoutes ? _self.primaryRoutes : primaryRoutes // ignore: cast_nullable_to_non_nullable
+as List<String>,expired: null == expired ? _self.expired : expired // ignore: cast_nullable_to_non_nullable
+as bool,peerRelay: null == peerRelay ? _self.peerRelay : peerRelay // ignore: cast_nullable_to_non_nullable
+as bool,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,hostName: null == hostName ? _self.hostName : hostName // ignore: cast_nullable_to_non_nullable
 as String,os: null == os ? _self.os : os // ignore: cast_nullable_to_non_nullable
 as String,addresses: null == addresses ? _self.addresses : addresses // ignore: cast_nullable_to_non_nullable
@@ -472,10 +478,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleDevice() when $default != null:
-return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   return orElse();
 
 }
@@ -493,10 +499,10 @@ return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleDevice():
-return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -513,10 +519,10 @@ return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleDevice() when $default != null:
-return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   return null;
 
 }
@@ -528,9 +534,21 @@ return $default(_that.name,_that.hostName,_that.os,_that.addresses,_that.online,
 @JsonSerializable()
 
 class _TailscaleDevice implements TailscaleDevice {
-  const _TailscaleDevice({this.name = '', this.hostName = '', this.os = '',  List<String> addresses = const [], this.online = false, this.direct = false, this.relay = '', this.exitNodeOption = false, this.exitNode = false}): _addresses = addresses;
+  const _TailscaleDevice({this.ticket = '', this.lastTcp, this.lastHandshake,  List<String> primaryRoutes = const [], this.expired = false, this.peerRelay = false, this.name = '', this.hostName = '', this.os = '',  List<String> addresses = const [], this.online = false, this.direct = false, this.relay = '', this.exitNodeOption = false, this.exitNode = false}): _primaryRoutes = primaryRoutes,_addresses = addresses;
   factory _TailscaleDevice.fromJson(Map<String, dynamic> json) => _$TailscaleDeviceFromJson(json);
 
+@override@JsonKey() final  String ticket;
+@override final  int? lastTcp;
+@override final  int? lastHandshake;
+ final  List<String> _primaryRoutes;
+@override@JsonKey() List<String> get primaryRoutes {
+  if (_primaryRoutes is EqualUnmodifiableListView) return _primaryRoutes;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_primaryRoutes);
+}
+
+@override@JsonKey() final  bool expired;
+@override@JsonKey() final  bool peerRelay;
 @override@JsonKey() final  String name;
 @override@JsonKey() final  String hostName;
 @override@JsonKey() final  String os;
@@ -560,18 +578,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleDevice&&(identical(other.name, name) || other.name == name)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.os, os) || other.os == os)&&const DeepCollectionEquality().equals(other.addresses, _addresses)&&(identical(other.online, online) || other.online == online)&&(identical(other.direct, direct) || other.direct == direct)&&(identical(other.relay, relay) || other.relay == relay)&&(identical(other.exitNodeOption, exitNodeOption) || other.exitNodeOption == exitNodeOption)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleDevice&&(identical(other.ticket, ticket) || other.ticket == ticket)&&(identical(other.lastTcp, lastTcp) || other.lastTcp == lastTcp)&&(identical(other.lastHandshake, lastHandshake) || other.lastHandshake == lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _primaryRoutes)&&(identical(other.expired, expired) || other.expired == expired)&&(identical(other.peerRelay, peerRelay) || other.peerRelay == peerRelay)&&(identical(other.name, name) || other.name == name)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.os, os) || other.os == os)&&const DeepCollectionEquality().equals(other.addresses, _addresses)&&(identical(other.online, online) || other.online == online)&&(identical(other.direct, direct) || other.direct == direct)&&(identical(other.relay, relay) || other.relay == relay)&&(identical(other.exitNodeOption, exitNodeOption) || other.exitNodeOption == exitNodeOption)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,name,hostName,os,const DeepCollectionEquality().hash(_addresses),online,direct,relay,exitNodeOption,exitNode);
+    return Object.hash(runtimeType,ticket,lastTcp,lastHandshake,const DeepCollectionEquality().hash(_primaryRoutes),expired,peerRelay,name,hostName,os,const DeepCollectionEquality().hash(_addresses),online,direct,relay,exitNodeOption,exitNode);
 }
 
 @override
 String toString() {
-    return 'TailscaleDevice(name: $name, hostName: $hostName, os: $os, addresses: $addresses, online: $online, direct: $direct, relay: $relay, exitNodeOption: $exitNodeOption, exitNode: $exitNode)';
+    return 'TailscaleDevice(ticket: $ticket, lastTcp: $lastTcp, lastHandshake: $lastHandshake, primaryRoutes: $primaryRoutes, expired: $expired, peerRelay: $peerRelay, name: $name, hostName: $hostName, os: $os, addresses: $addresses, online: $online, direct: $direct, relay: $relay, exitNodeOption: $exitNodeOption, exitNode: $exitNode)';
 }
 
 
@@ -582,7 +600,7 @@ abstract mixin class _$TailscaleDeviceCopyWith<$Res> implements $TailscaleDevice
   factory _$TailscaleDeviceCopyWith(_TailscaleDevice value, $Res Function(_TailscaleDevice) _then) = __$TailscaleDeviceCopyWithImpl;
 @override @useResult
 $Res call({
- String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
+ String ticket, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
 });
 
 
@@ -599,9 +617,15 @@ class __$TailscaleDeviceCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? ticket = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
   return _then(_TailscaleDevice(
-name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+ticket: null == ticket ? _self.ticket : ticket // ignore: cast_nullable_to_non_nullable
+as String,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
+as int?,lastHandshake: freezed == lastHandshake ? _self.lastHandshake : lastHandshake // ignore: cast_nullable_to_non_nullable
+as int?,primaryRoutes: null == primaryRoutes ? _self._primaryRoutes : primaryRoutes // ignore: cast_nullable_to_non_nullable
+as List<String>,expired: null == expired ? _self.expired : expired // ignore: cast_nullable_to_non_nullable
+as bool,peerRelay: null == peerRelay ? _self.peerRelay : peerRelay // ignore: cast_nullable_to_non_nullable
+as bool,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,hostName: null == hostName ? _self.hostName : hostName // ignore: cast_nullable_to_non_nullable
 as String,os: null == os ? _self.os : os // ignore: cast_nullable_to_non_nullable
 as String,addresses: null == addresses ? _self._addresses : addresses // ignore: cast_nullable_to_non_nullable
@@ -621,7 +645,7 @@ as bool,
 /// @nodoc
 mixin _$TailscaleStatus {
 
-@JsonKey(name: 'state') String get rawState; String get authUrl; String get error; String get tailnet; String get magicDnsSuffix; bool get keyExpired; List<String> get health; TailscaleDevice? get self; List<TailscaleDevice> get peers;
+@JsonKey(name: 'state') String get rawState; String get authUrl; String get error; String get tailnet; String get magicDnsSuffix; bool get acceptRoutes; bool get keyExpired; List<String> get health; TailscaleDevice? get self; List<TailscaleDevice> get peers;
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -635,20 +659,20 @@ $TailscaleStatusCopyWith<TailscaleStatus> get copyWith => _$TailscaleStatusCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleStatus;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleStatus&&(identical(other.rawState, _this.rawState) || other.rawState == _this.rawState)&&(identical(other.authUrl, _this.authUrl) || other.authUrl == _this.authUrl)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.tailnet, _this.tailnet) || other.tailnet == _this.tailnet)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix)&&(identical(other.keyExpired, _this.keyExpired) || other.keyExpired == _this.keyExpired)&&const DeepCollectionEquality().equals(other.health, _this.health)&&(identical(other.self, _this.self) || other.self == _this.self)&&const DeepCollectionEquality().equals(other.peers, _this.peers));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleStatus&&(identical(other.rawState, _this.rawState) || other.rawState == _this.rawState)&&(identical(other.authUrl, _this.authUrl) || other.authUrl == _this.authUrl)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.tailnet, _this.tailnet) || other.tailnet == _this.tailnet)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix)&&(identical(other.acceptRoutes, _this.acceptRoutes) || other.acceptRoutes == _this.acceptRoutes)&&(identical(other.keyExpired, _this.keyExpired) || other.keyExpired == _this.keyExpired)&&const DeepCollectionEquality().equals(other.health, _this.health)&&(identical(other.self, _this.self) || other.self == _this.self)&&const DeepCollectionEquality().equals(other.peers, _this.peers));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleStatus;
-  return Object.hash(runtimeType,_this.rawState,_this.authUrl,_this.error,_this.tailnet,_this.magicDnsSuffix,_this.keyExpired,const DeepCollectionEquality().hash(_this.health),_this.self,const DeepCollectionEquality().hash(_this.peers));
+  return Object.hash(runtimeType,_this.rawState,_this.authUrl,_this.error,_this.tailnet,_this.magicDnsSuffix,_this.acceptRoutes,_this.keyExpired,const DeepCollectionEquality().hash(_this.health),_this.self,const DeepCollectionEquality().hash(_this.peers));
 }
 
 @override
 String toString() {
   final _this = this as TailscaleStatus;
-  return 'TailscaleStatus(rawState: ${_this.rawState}, authUrl: ${_this.authUrl}, error: ${_this.error}, tailnet: ${_this.tailnet}, magicDnsSuffix: ${_this.magicDnsSuffix}, keyExpired: ${_this.keyExpired}, health: ${_this.health}, self: ${_this.self}, peers: ${_this.peers})';
+  return 'TailscaleStatus(rawState: ${_this.rawState}, authUrl: ${_this.authUrl}, error: ${_this.error}, tailnet: ${_this.tailnet}, magicDnsSuffix: ${_this.magicDnsSuffix}, acceptRoutes: ${_this.acceptRoutes}, keyExpired: ${_this.keyExpired}, health: ${_this.health}, self: ${_this.self}, peers: ${_this.peers})';
 }
 
 
@@ -659,7 +683,7 @@ abstract mixin class $TailscaleStatusCopyWith<$Res>  {
   factory $TailscaleStatusCopyWith(TailscaleStatus value, $Res Function(TailscaleStatus) _then) = _$TailscaleStatusCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool keyExpired, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
+@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
 });
 
 
@@ -676,14 +700,15 @@ class _$TailscaleStatusCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? keyExpired = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
   return _then(TailscaleStatus(
 rawState: null == rawState ? _self.rawState : rawState // ignore: cast_nullable_to_non_nullable
 as String,authUrl: null == authUrl ? _self.authUrl : authUrl // ignore: cast_nullable_to_non_nullable
 as String,error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
 as String,tailnet: null == tailnet ? _self.tailnet : tailnet // ignore: cast_nullable_to_non_nullable
 as String,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
-as String,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore: cast_nullable_to_non_nullable
+as String,acceptRoutes: null == acceptRoutes ? _self.acceptRoutes : acceptRoutes // ignore: cast_nullable_to_non_nullable
+as bool,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore: cast_nullable_to_non_nullable
 as bool,health: null == health ? _self.health : health // ignore: cast_nullable_to_non_nullable
 as List<String>,self: freezed == self ? _self.self : self // ignore: cast_nullable_to_non_nullable
 as TailscaleDevice?,peers: null == peers ? _self.peers : peers // ignore: cast_nullable_to_non_nullable
@@ -784,10 +809,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleStatus() when $default != null:
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
   return orElse();
 
 }
@@ -805,10 +830,10 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleStatus():
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -825,10 +850,10 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleStatus() when $default != null:
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.health,_that.self,_that.peers);case _:
   return null;
 
 }
@@ -840,7 +865,7 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 @JsonSerializable()
 
 class _TailscaleStatus implements TailscaleStatus {
-  const _TailscaleStatus({@JsonKey(name: 'state') this.rawState = '', this.authUrl = '', this.error = '', this.tailnet = '', this.magicDnsSuffix = '', this.keyExpired = false,  List<String> health = const [], this.self,  List<TailscaleDevice> peers = const []}): _health = health,_peers = peers;
+  const _TailscaleStatus({@JsonKey(name: 'state') this.rawState = '', this.authUrl = '', this.error = '', this.tailnet = '', this.magicDnsSuffix = '', this.acceptRoutes = false, this.keyExpired = false,  List<String> health = const [], this.self,  List<TailscaleDevice> peers = const []}): _health = health,_peers = peers;
   factory _TailscaleStatus.fromJson(Map<String, dynamic> json) => _$TailscaleStatusFromJson(json);
 
 @override@JsonKey(name: 'state') final  String rawState;
@@ -848,6 +873,7 @@ class _TailscaleStatus implements TailscaleStatus {
 @override@JsonKey() final  String error;
 @override@JsonKey() final  String tailnet;
 @override@JsonKey() final  String magicDnsSuffix;
+@override@JsonKey() final  bool acceptRoutes;
 @override@JsonKey() final  bool keyExpired;
  final  List<String> _health;
 @override@JsonKey() List<String> get health {
@@ -878,18 +904,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleStatus&&(identical(other.rawState, rawState) || other.rawState == rawState)&&(identical(other.authUrl, authUrl) || other.authUrl == authUrl)&&(identical(other.error, error) || other.error == error)&&(identical(other.tailnet, tailnet) || other.tailnet == tailnet)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix)&&(identical(other.keyExpired, keyExpired) || other.keyExpired == keyExpired)&&const DeepCollectionEquality().equals(other.health, _health)&&(identical(other.self, self) || other.self == self)&&const DeepCollectionEquality().equals(other.peers, _peers));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleStatus&&(identical(other.rawState, rawState) || other.rawState == rawState)&&(identical(other.authUrl, authUrl) || other.authUrl == authUrl)&&(identical(other.error, error) || other.error == error)&&(identical(other.tailnet, tailnet) || other.tailnet == tailnet)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix)&&(identical(other.acceptRoutes, acceptRoutes) || other.acceptRoutes == acceptRoutes)&&(identical(other.keyExpired, keyExpired) || other.keyExpired == keyExpired)&&const DeepCollectionEquality().equals(other.health, _health)&&(identical(other.self, self) || other.self == self)&&const DeepCollectionEquality().equals(other.peers, _peers));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,rawState,authUrl,error,tailnet,magicDnsSuffix,keyExpired,const DeepCollectionEquality().hash(_health),self,const DeepCollectionEquality().hash(_peers));
+    return Object.hash(runtimeType,rawState,authUrl,error,tailnet,magicDnsSuffix,acceptRoutes,keyExpired,const DeepCollectionEquality().hash(_health),self,const DeepCollectionEquality().hash(_peers));
 }
 
 @override
 String toString() {
-    return 'TailscaleStatus(rawState: $rawState, authUrl: $authUrl, error: $error, tailnet: $tailnet, magicDnsSuffix: $magicDnsSuffix, keyExpired: $keyExpired, health: $health, self: $self, peers: $peers)';
+    return 'TailscaleStatus(rawState: $rawState, authUrl: $authUrl, error: $error, tailnet: $tailnet, magicDnsSuffix: $magicDnsSuffix, acceptRoutes: $acceptRoutes, keyExpired: $keyExpired, health: $health, self: $self, peers: $peers)';
 }
 
 
@@ -900,7 +926,7 @@ abstract mixin class _$TailscaleStatusCopyWith<$Res> implements $TailscaleStatus
   factory _$TailscaleStatusCopyWith(_TailscaleStatus value, $Res Function(_TailscaleStatus) _then) = __$TailscaleStatusCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool keyExpired, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
+@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
 });
 
 
@@ -917,14 +943,15 @@ class __$TailscaleStatusCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? keyExpired = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
   return _then(_TailscaleStatus(
 rawState: null == rawState ? _self.rawState : rawState // ignore: cast_nullable_to_non_nullable
 as String,authUrl: null == authUrl ? _self.authUrl : authUrl // ignore: cast_nullable_to_non_nullable
 as String,error: null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
 as String,tailnet: null == tailnet ? _self.tailnet : tailnet // ignore: cast_nullable_to_non_nullable
 as String,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
-as String,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore: cast_nullable_to_non_nullable
+as String,acceptRoutes: null == acceptRoutes ? _self.acceptRoutes : acceptRoutes // ignore: cast_nullable_to_non_nullable
+as bool,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore: cast_nullable_to_non_nullable
 as bool,health: null == health ? _self._health : health // ignore: cast_nullable_to_non_nullable
 as List<String>,self: freezed == self ? _self.self : self // ignore: cast_nullable_to_non_nullable
 as TailscaleDevice?,peers: null == peers ? _self._peers : peers // ignore: cast_nullable_to_non_nullable

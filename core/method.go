@@ -9,6 +9,7 @@ package core
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -188,6 +189,76 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		if decodeMethodArguments(call, response, &params) {
 			response.success(handleValidateProxies(params.Proxies))
 		}
+	case usageMethod:
+		params := usageQuery{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handleUsage(params)
+			if err != nil {
+				response.failure("usage_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case dnsLookupMethod:
+		params := dnsLookupParams{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handleDNSLookup(params)
+			if err != nil {
+				response.failure("dnsLookup_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case networkScenesMethod:
+		params := sceneRequest{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handleSceneRequest(params)
+			if err != nil {
+				response.failure("networkScenes_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case avoidNodeMethod:
+		params := avoidRequest{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handleAvoidNode(params)
+			if err != nil {
+				response.failure("avoidNode_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case explainGroupMethod:
+		params := groupChoiceRequest{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handleExplainGroup(params)
+			if err != nil {
+				response.failure("explainGroup_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case pingTailscaleDeviceMethod:
+		params := tailscalePingRequest{}
+		if decodeMethodArguments(call, response, &params) {
+			result, err := handlePingTailscaleDevice(params)
+			if err != nil {
+				response.failure("pingTailscaleDevice_failed", "Operation unavailable", nil)
+				return
+			}
+			response.success(result)
+		}
+	case previewFiltersMethod:
+		params := filterPreviewParams{}
+		if decodeMethodArguments(call, response, &params) {
+			preview, err := previewFilters(params)
+			if err != nil {
+				response.failure("filter_preview_failed", "Filter preview unavailable", nil)
+				return
+			}
+			response.success(preview)
+		}
 	case validateFiltersMethod:
 		params := FiltersParams{}
 		if decodeMethodArguments(call, response, &params) {
@@ -325,9 +396,13 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		if !decodeMethodArguments(call, response, params) {
 			return
 		}
-		response.commandResult(handleSetupConfig(params))
+		response.commandResult(setupWithScenes(params))
 	case getProxyGroupsMethod:
-		response.success(handleGetProxyGroups())
+		if groups := handleGetProxyGroups(); groups == nil {
+			response.failure("profile_detached", "Group table replaced", nil)
+		} else {
+			response.success(groups)
+		}
 	case getProxyPageMethod:
 		var params nodePageRequest
 		if decodeMethodArguments(call, response, &params) {
@@ -482,6 +557,23 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 			return
 		}
 		response.success(text)
+	case ruleSessionMethod:
+		response.success(temporarySessionID())
+	case testRuleMethod:
+		var params ruleProbeParams
+		if !decodeMethodArguments(call, response, &params) {
+			return
+		}
+		result, err := probeRules(params)
+		if err != nil {
+			if errors.Is(err, errProbeMetadata) {
+				response.failure("invalid_rule_probe", err.Error(), nil)
+			} else {
+				response.failure("core_error", err.Error(), nil)
+			}
+			return
+		}
+		response.success(result)
 	case getRulesMethod:
 		response.success(handleGetRules())
 	case dumpRuleSetMethod:
@@ -529,12 +621,13 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		response.success(nil)
 	case setNetworkExcludedMethod:
 		params := struct {
-			Excluded bool `json:"excluded"`
+			Excluded     bool `json:"excluded"`
+			RequireMixed bool `json:"requireMixed"`
 		}{}
 		if !decodeMethodArguments(call, response, &params) {
 			return
 		}
-		response.success(handleSetNetworkExcluded(params.Excluded))
+		response.success(handleSetNetworkExcluded(params.Excluded, params.RequireMixed))
 	case startListenerMethod:
 		response.methodResult(startListener())
 	case stopListenerMethod:

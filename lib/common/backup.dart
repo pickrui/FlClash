@@ -8,7 +8,6 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
-import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_module.dart';
@@ -429,7 +428,23 @@ MigrationData prepareRestoredScripts(
         _getScriptPath(homePath, id.toString());
     return script.copyWith(id: id);
   }).toList();
+  final config = data.configMap;
+  final settings = config?['appSettingProps'];
+  final options = settings is Map ? settings['scriptOptions'] : null;
   return data.copyWith(
+    configMap: config != null && settings is Map && options is Map
+        ? {
+            ...config,
+            'appSettingProps': {
+              ...Map<String, dynamic>.from(settings),
+              'scriptOptions': {
+                for (final (index, script) in data.scripts.indexed)
+                  if (options.containsKey('${script.id}'))
+                    '${scripts[index].id}': options['${script.id}'],
+              },
+            },
+          }
+        : config,
     profiles: data.profiles.map((profile) {
       return profile.copyWith(
         overwriteType: profile.overwriteType == OverwriteType.script
@@ -865,12 +880,23 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
       throw const BackupException(BackupFailure.invalid);
     }
     final legacyOutputPath = join(restoreDirPath, 'legacy-output');
+    final legacyProfiles = (restoreConfigMap['profiles'] as List).length;
+    final scripts = restoreConfigMap['scripts'] as List?;
+    final legacyScripts = scripts != null && scripts.isNotEmpty
+        ? scripts.length
+        : ((restoreConfigMap['scriptProps'] as Map?)?['scripts'] as List?)
+                  ?.length ??
+              0;
     migrationData = await migrateLegacyBackup(
       restoreConfigMap,
       sourcePath: restoreDirPath,
       targetPath: legacyOutputPath,
       livePath: homeDirPath,
     );
+    if (migrationData.profiles.length != legacyProfiles ||
+        migrationData.scripts.length != legacyScripts) {
+      throw const BackupException(BackupFailure.invalid);
+    }
     return migrationData.copyWith(
       configMap: narrowLegacy172Bypass(migrationData.configMap),
     );
@@ -883,19 +909,14 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
   }
   final database = Database(NativeDatabase(backupDatabaseFile));
   try {
-    final results = await Future.wait([
-      database.profilesDao.all().get(),
-      database.scriptsDao.all().get(),
-      database.rules.all().map((item) => item.toRule()).get(),
-      database.profileRuleLinks.all().map((item) => item.toLink()).get(),
-      database.clashProvidersDao.all().get(),
-      database.iconSetsDao.all().get(),
-      database.mitmModulesDao.query().get(),
-      database.customProxiesDao.all().get(),
-    ]);
-    final profiles = results[0].cast<Profile>();
-    final scripts = results[1].cast<Script>();
-    final profileIds = {for (final profile in profiles) profile.id};
+    final MigrationData state;
+    try {
+      state = await database.restoreState();
+    } catch (_) {
+      throw const BackupException(BackupFailure.invalid);
+    }
+    final profiles = state.profiles;
+    final scripts = state.scripts;
     final profilesMigration = profiles
         .where((item) => item.includeConfigFileInPortableBackup)
         .map(
@@ -917,7 +938,7 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
       }
     }
     final modules = <MitmModule>[];
-    for (final module in results[6].cast<MitmModule>()) {
+    for (final module in state.mitmModules) {
       if (module.resources.values.any((name) => !_isMitmResourceName(name))) {
         throw const BackupException(BackupFailure.invalid);
       }
@@ -952,18 +973,13 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
     }
     return migrationData.copyWith(
       mitmModules: modules,
-      customProxies: results[7].cast<ProfileProxy>(),
+      customProxies: state.customProxies,
       profiles: profiles,
       scripts: scripts,
-      rules: results[2].cast<Rule>(),
-      // A link to a profile skipped as unreadable would fail its foreign key.
-      links: [
-        for (final link in results[3].cast<ProfileRuleLink>())
-          if (link.profileId == null || profileIds.contains(link.profileId))
-            link,
-      ],
-      clashProviders: results[4].cast<ClashProvider>(),
-      iconSets: results[5].cast<IconSet>(),
+      rules: state.rules,
+      links: state.links,
+      clashProviders: state.clashProviders,
+      iconSets: state.iconSets,
       fileMigrations: fileMigrations,
     );
   } finally {

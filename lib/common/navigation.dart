@@ -16,6 +16,8 @@ class Navigation {
   Widget Function(BuildContext, PageLabel)? pageBuilder;
   Future<void> Function(BuildContext)? cloudLoginPresenter;
   void Function(BuildContext)? networkDiagnosticsPresenter;
+  void Function(BuildContext)? failedConnectionsPresenter;
+  void Function(BuildContext, int, String)? proxyGroupPresenter;
   Future<UpdateDownloadAction?> Function(
     BuildContext,
     AppUpdateInfo,

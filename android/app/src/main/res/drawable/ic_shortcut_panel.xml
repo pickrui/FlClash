@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="@color/shortcut_background"
+        android:pathData="M24,2 A22,22 0 1 1 24,46 A22,22 0 1 1 24,2 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M13,16H17 M24,16H35 M13,24H25 M32,24H35 M13,32H17 M24,32H35" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M20,12.5a3.5,3.5 0,1 0,0.1,0 M28,20.5a3.5,3.5 0,1 0,0.1,0 M20,28.5a3.5,3.5 0,1 0,0.1,0" />
+</vector>

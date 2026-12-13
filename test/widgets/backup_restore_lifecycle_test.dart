@@ -12,6 +12,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/dav_client.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart'
+    show MigrationData, Profile, DAVProps;
+import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/views/restore_review.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/state.dart';
@@ -95,6 +99,49 @@ class _Backups extends BackupAction {
     return create();
   }
 
+  RestorePlan? applied;
+  Future<void>? preparing;
+
+  @override
+  Future<bool> reviewRestore(
+    RestoreOption option, {
+    required String backupPath,
+    required Future<RestorePlan?> Function(RestorePreview) confirm,
+  }) async {
+    if (preparing != null) await preparing;
+    const profile = Profile(
+      id: 1,
+      label: 'Alpha',
+      autoUpdateDuration: Duration.zero,
+    );
+    final preview = RestorePreview(
+      option: option,
+      strategy: RestoreStrategy.override,
+      backup: MigrationData(
+        configMap: const {
+          'backupPlatform': 'ios',
+          'backupAppVersion': '0.9.5+5',
+        },
+        profiles: [
+          profile,
+          profile.copyWith(id: 2, label: 'Beta'),
+        ],
+      ),
+      current: MigrationData(
+        profiles: [
+          profile.copyWith(label: 'Original', scriptId: 7),
+          profile.copyWith(id: 3),
+        ],
+      ),
+      home: '/fixture',
+    );
+    final plan = await confirm(preview);
+    if (plan == null || plan.empty) return false;
+    applied = plan;
+    await restore(option, backupPath: backupPath);
+    return true;
+  }
+
   @override
   Future<void> restore(RestoreOption option, {String? backupPath}) {
     restores.add((option, backupPath));
@@ -104,6 +151,7 @@ class _Backups extends BackupAction {
 
 class _Common extends CommonAction {
   final errors = <Object>[];
+  bool busy = false;
   @override
   void build() {}
   @override
@@ -113,6 +161,7 @@ class _Common extends CommonAction {
     required LoadingTag? tag,
     bool silence = false,
   }) async {
+    busy = true;
     if (tag != null) ref.read(loadingProvider(tag).notifier).value = true;
     try {
       return await futureFunction();
@@ -120,6 +169,7 @@ class _Common extends CommonAction {
       errors.add(error);
       return null;
     } finally {
+      busy = false;
       if (tag != null) ref.read(loadingProvider(tag).notifier).value = false;
     }
   }
@@ -128,6 +178,27 @@ class _Common extends CommonAction {
 class _Dav extends Fake implements DAVClient {
   Future<void> Function() result = () async {};
   final deleted = <String>[];
+  late String path;
+  final downloads = <(String, int?)>[];
+  @override
+  final Completer<bool> pingCompleter = Completer<bool>()..complete(true);
+  @override
+  void cancelConnectionCheck() {}
+  @override
+  Future<List<DavBackup>> listBackups() async => [
+    DavBackup(
+      name: 'remote.zip',
+      device: 'Test-phone',
+      time: DateTime(2026),
+      size: 3,
+    ),
+  ];
+  @override
+  Future<String> restore(String name, {int? size}) async {
+    downloads.add((name, size));
+    return path;
+  }
+
   @override
   Future<void> remove(String name) {
     deleted.add(name);
@@ -161,13 +232,27 @@ void main() {
   });
   tearDown(() => active.dispose());
 
-  Future<BuildContext> open(WidgetTester tester, {Widget? dialog}) async {
-    const size = Size(800, 1200);
+  Future<BuildContext> open(
+    WidgetTester tester, {
+    Widget? dialog,
+    _Dav? dav,
+    Size size = const Size(800, 1200),
+    double scale = 1,
+  }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       TestApp(
+        textScaler: TextScaler.linear(scale),
         overrides: [
+          if (dav != null)
+            davSettingProvider.overrideWithBuild(
+              (_, _) => const DAVProps(
+                uri: 'https://backup.test',
+                user: 'me',
+                password: '',
+              ),
+            ),
           backupActionProvider.overrideWith(() => backups),
           commonActionProvider.overrideWith(() => common),
           viewSizeProvider.overrideWithBuild((_, _) => size),
@@ -182,7 +267,9 @@ void main() {
                         valueListenable: active,
                         builder: (_, value, child) =>
                             PageActivityScope(isActive: value, child: child!),
-                        child: const BackupAndRestore(),
+                        child: BackupAndRestore(
+                          createClient: dav == null ? null : (_) => dav,
+                        ),
                       ),
                     ),
                   ),
@@ -200,19 +287,49 @@ void main() {
     find.ancestor(of: find.text(text), matching: find.byType(ListItem)),
   );
 
-  Future<void> selectBackup(WidgetTester tester) async {
+  Future<void> selectBackup(
+    WidgetTester tester, {
+    bool selective = false,
+  }) async {
     final selections = files.selections;
     await tester.tap(find.text(appLocalizations.restoreFromFileDesc));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.runAsync(
-      () => tester.tap(find.text(appLocalizations.restoreOnlyConfig)),
+      () => tester.tap(
+        find.text(
+          selective
+              ? appLocalizations.restoreSelected
+              : appLocalizations.restoreOnlyConfig,
+        ),
+      ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(files.selections, selections + 1);
+  }
+
+  Future<void> confirmRestore(
+    WidgetTester tester, {
+    bool cancel = false,
+  }) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final dialog = find.byType(RestoreReviewDialog);
+    expect(dialog, findsOneWidget);
+    expect(find.textContaining('ios · 0.9.5+5'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.text(
+          cancel ? appLocalizations.cancel : appLocalizations.restore,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
   }
 
   Future<void> cover(WidgetTester tester, BuildContext context) async {
@@ -318,6 +435,7 @@ void main() {
       );
       files.select = () async => _SelectedBackup();
       await selectBackup(tester);
+      await confirmRestore(tester);
       await tester.pumpAndSettle();
       expect(backups.restores, [
         (RestoreOption.onlyProfiles, '/fixture/backup.zip'),
@@ -344,6 +462,196 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('nothing is restored when the review is cancelled', (
+    tester,
+  ) async {
+    files.select = () async => _SelectedBackup();
+    await open(tester);
+    await selectBackup(tester);
+    expect(backups.restores, isEmpty);
+    await confirmRestore(tester, cancel: true);
+    await tester.pumpAndSettle();
+    expect(backups.restores, isEmpty);
+    expect(common.errors, isEmpty);
+    expect(item(tester, appLocalizations.restoreFromFileDesc).onTap, isNotNull);
+  });
+
+  testWidgets('inactive page drops both late preview and late confirmation', (
+    tester,
+  ) async {
+    files.select = () async => _SelectedBackup();
+    final preparing = Completer<void>();
+    backups.preparing = preparing.future;
+    await open(tester);
+    await selectBackup(tester);
+    active.value = false;
+    await tester.pump();
+    preparing.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(RestoreReviewDialog), findsNothing);
+    active.value = true;
+    await tester.pump();
+    await selectBackup(tester);
+    await tester.pump(const Duration(milliseconds: 350));
+    active.value = false;
+    await tester.pump();
+    await confirmRestore(tester);
+    await tester.pumpAndSettle();
+    expect(backups.restores, isEmpty);
+    expect(common.errors, isEmpty);
+  });
+
+  testWidgets(
+    'custom selection previews only checked items and never deletes',
+    (tester) async {
+      files.select = () async => _SelectedBackup();
+      await open(tester);
+      await selectBackup(tester, selective: true);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(find.byType(RestoreSelectionSheet), findsOneWidget);
+      expect(backups.restores, isEmpty);
+      await tester.tap(find.text('Alpha'));
+      await tester.pump();
+      expect(
+        find.textContaining(appLocalizations.restoreCollision),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip(appLocalizations.preview));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(find.text(appLocalizations.restoreHistoryHint), findsOneWidget);
+      expect(find.text(appLocalizations.restoreScriptHint), findsOneWidget);
+      expect(backups.restores, isEmpty);
+      await confirmRestore(tester);
+      await tester.pumpAndSettle();
+      expect(common.errors, isEmpty);
+      expect(backups.restores, [
+        (RestoreOption.selected, '/fixture/backup.zip'),
+      ]);
+      final plan = backups.applied!;
+      expect(plan.settings, isFalse);
+      expect(plan.overwrite, isFalse);
+      expect(plan.parts, {RestorePart.profiles});
+      final impact = plan.impacts[RestorePart.profiles]!;
+      expect(
+        [impact.added, impact.replaced, impact.removed, impact.conflicts],
+        [0, 1, 0, 1],
+      );
+    },
+  );
+
+  testWidgets(
+    'a narrow enlarged review keeps the destructive choice accessible',
+    (tester) async {
+      const profile = Profile(
+        id: 1,
+        label: 'Alpha',
+        autoUpdateDuration: Duration.zero,
+      );
+      final preview = RestorePreview(
+        option: RestoreOption.all,
+        strategy: RestoreStrategy.override,
+        backup: const MigrationData(
+          configMap: {
+            'backupPlatform': 'android',
+            'backupAppVersion': '0.9.5+77',
+          },
+        ),
+        current: const MigrationData(profiles: [profile]),
+        home: '/fixture',
+      );
+      await open(
+        tester,
+        size: const Size(320, 600),
+        scale: 1.35,
+        dialog: RestoreReviewDialog(
+          preview: preview,
+          plan: preview.plan(),
+          device: 'Some-phone-with-a-long-label',
+        ),
+      );
+      expect(
+        find.textContaining('${appLocalizations.delete} 1', findRichText: true),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text(appLocalizations.cancel));
+      await tester.pumpAndSettle();
+      expect(find.byType(RestoreReviewDialog), findsNothing);
+    },
+  );
+
+  testWidgets('settings-only replacement warns even on a legacy backup', (
+    tester,
+  ) async {
+    final preview = RestorePreview(
+      option: RestoreOption.selected,
+      strategy: RestoreStrategy.override,
+      backup: const MigrationData(configMap: {'version': 1}),
+      current: const MigrationData(),
+      home: '/fixture',
+    );
+    await open(
+      tester,
+      dialog: RestoreReviewDialog(
+        preview: preview,
+        plan: preview.plan(parts: {RestorePart.settings}),
+      ),
+    );
+    expect(
+      find.text('${appLocalizations.source} · ${appLocalizations.unknown}'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<AlertDialog>(find.byType(AlertDialog)).destructive,
+      isTrue,
+    );
+    expect(find.text(appLocalizations.restoreScriptHint), findsNothing);
+    await tester.tap(find.text(appLocalizations.cancel));
+    await tester.pumpAndSettle();
+  });
+
+  for (final cancel in [true, false]) {
+    testWidgets('WebDAV downloads once and cleans up (cancel: $cancel)', (
+      tester,
+    ) async {
+      final dav = _Dav()..path = '${directory.path}/remote.zip';
+      await tester.runAsync(() => File(dav.path).writeAsBytes([1, 2, 3]));
+      await open(tester, dav: dav);
+      Future<void> choose(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await choose(find.text(appLocalizations.restoreFromWebDAVDesc));
+      await choose(find.textContaining('Test-phone'));
+      await choose(find.text(appLocalizations.restoreAllData));
+      await tester.pump();
+      expect(find.textContaining('Test-phone · ios · 0.9.5+5'), findsOneWidget);
+      expect(dav.downloads, [('remote.zip', 3)]);
+      expect(File(dav.path).existsSync(), isTrue);
+      await confirmRestore(tester, cancel: cancel);
+      for (var i = 0; i < 100 && common.busy; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 2)),
+        );
+        await tester.pump();
+      }
+      expect(common.busy, isFalse);
+      await tester.pumpAndSettle();
+      expect(File(dav.path).existsSync(), isFalse);
+      expect(
+        backups.restores,
+        cancel ? isEmpty : equals([(RestoreOption.all, dav.path)]),
+      );
+      expect(dav.downloads, hasLength(1));
+      expect(common.errors, isEmpty);
+    });
+  }
+
   testWidgets('a failed restore releases the controls for retry', (
     tester,
   ) async {
@@ -352,6 +660,7 @@ void main() {
     files.select = () async => _SelectedBackup();
     await open(tester);
     await selectBackup(tester);
+    await confirmRestore(tester);
     await tester.pumpAndSettle();
     expect(common.errors, [same(failure)]);
     expect(item(tester, appLocalizations.localBackupDesc).onTap, isNotNull);
@@ -359,6 +668,7 @@ void main() {
 
     backups.restoreResult = () async {};
     await selectBackup(tester);
+    await confirmRestore(tester);
     await tester.pumpAndSettle();
     expect(backups.restores, hasLength(2));
     expect(
@@ -375,6 +685,7 @@ void main() {
     files.select = () async => _SelectedBackup();
     final context = await open(tester);
     await selectBackup(tester);
+    await confirmRestore(tester);
     expect(backups.restores, hasLength(1));
     await cover(tester, context);
     restoring.complete();

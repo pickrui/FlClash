@@ -16,6 +16,30 @@ import 'system.dart';
 import 'keyboard.dart';
 import 'window.dart';
 
+const trayGroupLimit = 16;
+const trayNodeLimit = 40;
+
+Iterable<Group> trayGroups(TrayState state) => [
+  for (final group in state.groups)
+    if (group.name == state.activeGroup) group,
+  for (final group in state.groups)
+    if (group.name != state.activeGroup) group,
+].take(trayGroupLimit);
+
+Map<String, Object?> trayPageArguments(TrayState state, Group group) => {
+  'group': group.name,
+  'revision': group.revision,
+  'limit': trayNodeLimit,
+  'sort': 'favorites',
+  'preferred': <String>{
+    if (group.realNow.isNotEmpty) group.realNow,
+    ?state.pinned[group.name],
+    ?group.fixed,
+    ...state.favorites,
+    ...state.recent,
+  }.toList(),
+};
+
 class Tray {
   static Tray? _instance;
   final bool isMacOS;
@@ -166,48 +190,125 @@ class Tray {
       );
     }
     menuItems.add(const native.TrayMenuSeparator());
-    if (isMacOS) {
-      for (final group in trayState.groups) {
-        final subMenuItems = <native.TrayMenuItem>[];
-        final selectedName = group.realNow;
-        for (final proxy in group.all) {
-          subMenuItems.add(
-            native.TrayMenuCheckbox(
-              label: proxy.displayNameVia(group.dialerProxy),
-              detail: delayText(trayState.delays[group.name]?[proxy.name]),
-              checked: selectedName == proxy.name,
+    for (final group in trayGroups(trayState)) {
+      final selectedName = group.realNow;
+      final computed = group.type.isComputedSelected;
+      final selectable = computed || group.type == GroupType.Selector;
+      final fixed = trayState.pinned[group.name] ?? group.fixed ?? '';
+      final delays = trayState.delays[group.name];
+      final nodes = {for (final p in group.all) p.name: p};
+      final ordered = <String>{
+        if (nodes.containsKey(selectedName)) selectedName,
+        if (nodes.containsKey(fixed)) fixed,
+        ...trayState.favorites.where(nodes.containsKey),
+        ...trayState.recent.where(nodes.containsKey),
+        ...nodes.keys,
+      }.take(trayNodeLimit);
+      menuItems.add(
+        native.TrayMenuSubmenu(
+          label: group.name,
+          detail: delayText(delays?[selectedName]),
+          items: [
+            native.TrayMenuAction(
+              label: appLocalizations.delayTest,
               onSelected: () {
-                appController.changeProxyDebounce(group.name, proxy.name);
+                if (appController.trayIsCurrent(trayState, group)) {
+                  appController.delayTestGroups([group]);
+                }
               },
             ),
-          );
-        }
-        menuItems.add(
-          native.TrayMenuSubmenu(
-            label: group.name,
-            detail: delayText(trayState.delays[group.name]?[selectedName]),
-            items: [
+            if (selectedName.isNotEmpty)
               native.TrayMenuAction(
-                label: appLocalizations.delayTest,
-                onSelected: () => appController.delayTestGroups([group]),
+                label: '${appLocalizations.planInUse} · $selectedName',
+                enabled: false,
               ),
-              const native.TrayMenuSeparator(),
-              ...subMenuItems,
-            ],
-          ),
-        );
-      }
-      if (trayState.groups.isNotEmpty) {
+            if (computed)
+              native.TrayMenuCheckbox(
+                label: appLocalizations.auto,
+                checked: fixed.isEmpty,
+                onSelected: () {
+                  if (fixed.isNotEmpty) {
+                    appController.selectTrayProxy(trayState, group, '');
+                  }
+                },
+              ),
+            const native.TrayMenuSeparator(),
+            for (final name in ordered)
+              native.TrayMenuCheckbox(
+                label:
+                    '${trayState.favorites.contains(name) ? '★ ' : ''}${nodes[name]!.displayNameVia(group.dialerProxy)}',
+                detail: [
+                  if (computed && fixed == name) appLocalizations.preferred,
+                  if (trayState.recent.contains(name))
+                    appLocalizations.recentNodes,
+                  ?delayText(delays?[name]),
+                ].join(' · '),
+                checked: selectedName == name,
+                enabled: selectable,
+                onSelected: () =>
+                    appController.selectTrayProxy(trayState, group, name),
+              ),
+            if ((group.nodeCount ?? group.all.length) > ordered.length)
+              native.TrayMenuAction(
+                label: appLocalizations.more,
+                onSelected: () => appController.openTrayGroup(trayState, group),
+              ),
+          ],
+        ),
+      );
+    }
+    if (trayState.groups.isNotEmpty) {
+      if (trayState.groups.length > trayGroupLimit) {
         menuItems.add(
           native.TrayMenuAction(
-            label: appLocalizations.delayTest,
-            detail: shortcut(HotAction.delayTest),
-            onSelected: () => appController.delayTestGroups(trayState.groups),
+            label: appLocalizations.more,
+            onSelected: () => appController.openTrayGroup(trayState),
           ),
         );
-        menuItems.add(const native.TrayMenuSeparator());
       }
+      menuItems.add(
+        native.TrayMenuAction(
+          label: appLocalizations.delayTest,
+          detail: shortcut(HotAction.delayTest),
+          onSelected: () {
+            if (trayState.groups.every(
+              (g) => appController.trayIsCurrent(trayState, g),
+            )) {
+              appController.delayTestGroups(trayState.groups);
+            }
+          },
+        ),
+      );
+      menuItems.add(const native.TrayMenuSeparator());
     }
+    if (trayState.profiles.isNotEmpty) {
+      menuItems.add(
+        native.TrayMenuSubmenu(
+          label: appLocalizations.profiles,
+          items: [
+            for (final entry in trayState.profiles.entries)
+              native.TrayMenuCheckbox(
+                label: entry.value,
+                checked: entry.key == trayState.profileId,
+                onSelected: () => appController.switchTrayProfile(entry.key),
+              ),
+          ],
+        ),
+      );
+    }
+    menuItems.add(
+      native.TrayMenuAction(
+        label: appLocalizations.diagTitle,
+        onSelected: () => appController.openTrayDiagnosis(),
+      ),
+    );
+    menuItems.add(
+      native.TrayMenuAction(
+        label: appLocalizations.failedRequestsLabel,
+        onSelected: () => appController.openTrayDiagnosis(failures: true),
+      ),
+    );
+    menuItems.add(const native.TrayMenuSeparator());
     if (trayState.isStart) {
       menuItems.add(
         native.TrayMenuCheckbox(

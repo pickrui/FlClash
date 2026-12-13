@@ -17,6 +17,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/restore_review.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,14 +45,17 @@ Future<bool?> _runBackupTask(
 );
 
 class BackupAndRestore extends ConsumerStatefulWidget {
-  const BackupAndRestore({super.key});
+  const BackupAndRestore({super.key, this.createClient});
+  final DAVClientFactory? createClient;
 
   @override
   ConsumerState<BackupAndRestore> createState() => _BackupAndRestoreState();
 }
 
 class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
-  final _davConnection = DAVConnectionController();
+  late final _davConnection = DAVConnectionController(
+    createClient: widget.createClient,
+  );
 
   @override
   void initState() {
@@ -169,14 +173,18 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
         child: const RestoreOptionsDialog(),
       );
       if (option == null || !_isCurrentPage) return false;
-      final path = await client.restore(
-        name,
-        size: backups.where((backup) => backup.name == name).firstOrNull?.size,
-      );
+      final selected = backups
+          .where((backup) => backup.name == name)
+          .firstOrNull;
+      final path = await client.restore(name, size: selected?.size);
       try {
         if (!_isCurrentPage) return false;
-        await backupAction.restore(option, backupPath: path);
-        return true;
+        return await _review(
+          backupAction,
+          option,
+          path,
+          device: selected?.device,
+        );
       } finally {
         await File(path).safeDelete();
       }
@@ -211,8 +219,39 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
       final file = await picker.pickerFile();
       final path = file?.path;
       if (path == null || !_isCurrentPage) return false;
-      await backupAction.restore(option, backupPath: path);
-      return true;
+      return _review(backupAction, option, path);
+    },
+  );
+
+  Future<bool> _review(
+    BackupAction action,
+    RestoreOption option,
+    String path, {
+    String? device,
+  }) => action.reviewRestore(
+    option,
+    backupPath: path,
+    confirm: (preview) async {
+      if (!_isCurrentPage) return null;
+      final RestorePlan plan;
+      if (option == RestoreOption.selected) {
+        final selection = await showNestedSheet<RestoreSelection>(
+          context,
+          builder: (_) => RestoreSelectionSheet(preview: preview),
+        );
+        if (!_isCurrentPage || selection == null) return null;
+        plan = preview.plan(profileIds: selection.ids, parts: selection.parts);
+      } else {
+        plan = preview.plan();
+      }
+      final confirmed = await globalState.showCommonDialog<bool>(
+        child: RestoreReviewDialog(
+          preview: preview,
+          plan: plan,
+          device: device,
+        ),
+      );
+      return _isCurrentPage && confirmed == true ? plan : null;
     },
   );
 
@@ -490,6 +529,10 @@ class RestoreOptionsDialog extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
       child: Wrap(
         children: [
+          ListItem(
+            onTap: () => closePage(context, RestoreOption.selected),
+            title: Text(appLocalizations.restoreSelected),
+          ),
           ListItem(
             onTap: () => closePage(context, RestoreOption.onlyProfiles),
             title: Text(appLocalizations.restoreOnlyConfig),

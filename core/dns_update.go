@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 )
 
+var systemDnsUpdates latestUpdates
+
 // Updates run in order on their own goroutines; one already superseded is dropped.
 type latestUpdates struct {
 	mu  sync.Mutex

@@ -9,7 +9,9 @@ import 'dart:io';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/state.dart' show sessionRulesProvider;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
@@ -69,6 +71,93 @@ void main() {
     await restorePaths();
     await root.delete(recursive: true);
   });
+
+  for (final fail in [false, true]) {
+    test('detached profile cleanup requires a successful deletion: fail=$fail', () async {
+      const temp = TemporaryRule(
+        rule: Rule(id: 3, value: 'DOMAIN,example.test,DIRECT'),
+        until: 0,
+        created: 1,
+      );
+      const settings = AppSettingProps(
+        routingModules: {
+          '2': [
+            RoutingModule(
+              id: 9,
+              name: 'Office',
+              rules: ['DOMAIN,example.test,Route'],
+              exits: {'Route': 'DIRECT'},
+            ),
+          ],
+        },
+        networkScenes: {
+          '2': ScenePlan(
+            rules: [NetworkScene(group: 'A', target: 'B', kind: 'wifi')],
+          ),
+        },
+        temporaryRules: {
+          '2': [temp],
+        },
+        favoriteNodes: {
+          '1': ['keep'],
+          '2': ['remove'],
+        },
+        recentNodes: {
+          '2': ['remove'],
+        },
+        requestShelves: {
+          '2': RequestShelf(apps: ['sample']),
+        },
+      );
+      const sessions = {
+        1: [temp],
+        2: [temp],
+      };
+      container.listen(appSettingProvider, (_, _) {});
+      container.read(appSettingProvider.notifier).update((_) => settings);
+      container.read(sessionRulesProvider.notifier).update((_) => sessions);
+      final owner = container.read(profilesProvider.notifier);
+      if (fail) {
+        await db.database.customStatement(
+          "CREATE TRIGGER reject_profile BEFORE DELETE ON ${db.database.profiles.actualTableName} BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+        );
+        final previous = FlutterError.onError;
+        FlutterError.onError = (_) {};
+        try {
+          await expectLater(
+            owner.del(2, reportOnWait: false),
+            throwsA(anything),
+          );
+        } finally {
+          FlutterError.onError = previous;
+        }
+      } else {
+        await owner.del(2, reportOnWait: false);
+      }
+      await waitForPendingDatabaseWrites();
+      await container.pump();
+      final profiles = await db.database.profilesDao.all().get();
+      expect(profiles.any((p) => p.id == 2), fail);
+      expect(
+        container.read(appSettingProvider),
+        fail
+            ? settings
+            : const AppSettingProps(
+                favoriteNodes: {
+                  '1': ['keep'],
+                },
+              ),
+      );
+      expect(
+        container.read(sessionRulesProvider),
+        fail
+            ? sessions
+            : const {
+                1: [temp],
+              },
+      );
+    });
+  }
 
   test('the global catalog can be edited without any profiles', () async {
     final owner = container.read(profilesProvider.notifier);

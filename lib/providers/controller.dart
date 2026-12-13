@@ -28,6 +28,7 @@ class AppController {
   final _providerCacheKeysInUse = <String>{};
   late final BuildContext _context;
   late final WidgetRef _ref;
+  int _trayRequest = 0;
   Future<void> _logFileWrite = Future.value();
   final _logWriteBudget = LogWriteBudget(maxBytes: logBufferMaxBytes);
   Future<void> _preferencesWriteTail = Future.value();
@@ -120,6 +121,12 @@ class AppController {
     }
   }
 
+  void _requireStorageAvailable() {
+    if (_preferencesWritesSuspended || databaseWritesSuspended) {
+      throw appLocalizations.restoreRestartRequired;
+    }
+  }
+
   Future<void> _saveConfigSerialized(Config value) {
     final operation = _preferencesWriteTail.then(
       (_) => preferences.saveConfig(value),
@@ -141,6 +148,7 @@ class AppController {
 
   void _setAppliedSetupState(SetupState? value) {
     if (value == null) {
+      _ref.read(appliedRulesProvider.notifier).value = null;
       _appliedProfileConfig = null;
       _appliedSetupParams = null;
       _appliedAndroidProfile = null;
@@ -161,12 +169,16 @@ class AppController {
     _ref.read(profilesProvider.notifier).replaceFromDatabase(profiles);
     _ref.read(scriptsProvider.notifier).replaceFromDatabase(scripts);
     _setAppliedSetupState(null);
+    _ref.invalidate(sessionRulesProvider);
     _ref.invalidate(addedRuleStreamProvider);
     _ref.invalidate(mitmModulesProvider);
     _ref.invalidate(setupStateProvider);
     _ref.read(currentProfileIdProvider.notifier).value =
         config.currentProfileId;
     if (!restoreConfig) {
+      _ref
+          .read(appSettingProvider.notifier)
+          .update((s) => s.withProfileLocals(config.appSettingProps));
       return;
     }
     _ref.read(patchClashConfigProvider.notifier).value = config.patchClashConfig

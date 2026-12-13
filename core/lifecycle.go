@@ -69,6 +69,7 @@ func handleInitClash(params *InitParams) bool {
 	}
 	restoreManagedDeviceDNS()
 	resetGeoLifecycle()
+	startUsage(params)
 	isInit.Store(true)
 	return true
 }
@@ -92,12 +93,14 @@ func handleShutdown() bool {
 	// An apply that held runLock may have restarted the scheduler after stopGeoLifecycle.
 	stopGeoScheduler()
 	handleStopLog()
-	isRunning = false
+	endListenerSessionLocked()
 	listener.StopListener()
 	// Port forwards outlive a stop, as upstream, but not an in-process reinit.
 	listener.PatchTunnel(nil, nil)
 	closeCurrentProviders()
 	executor.Shutdown()
+	stopUsage()
+	clearScenes()
 	currentConfig = nil
 	runningConfigInMemory = false
 	flushReclaimOwnership()
@@ -109,7 +112,7 @@ func handleCrash() {
 	panic("handle invoke crash")
 }
 
-var quickSetupConfig = handleSetupConfig
+var quickSetupConfig = setupWithScenes
 
 func runQuickSetup(initParamsString, setupParamsString string, answer func(string)) {
 	answered := false
@@ -146,6 +149,10 @@ func runQuickSetup(initParamsString, setupParamsString string, answer func(strin
 	message := quickSetupConfig(setupParams)
 	if message != "" {
 		handleStopListener()
+	} else {
+		runLock.Lock()
+		notifyListenerLocked("")
+		runLock.Unlock()
 	}
 	reply(message)
 }

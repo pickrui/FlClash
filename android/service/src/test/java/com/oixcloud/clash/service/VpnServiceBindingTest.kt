@@ -212,8 +212,18 @@ class VpnServiceBindingTest {
         )
         ShadowVpnService.setPrepareResult(Intent("another.vpn.took.over"))
 
-        service.setNetworkExcluded(false)
-
+        runBlocking {
+            State.runLock.withLock {
+                val run = State.running.runId
+                val pause = TimedPause { 0L }
+                assertTrue(pause.change(run, run, 15) {})
+                val applied = mutableListOf<Boolean>()
+                val policy = NetworkPolicyReconciler(service::setNetworkExcluded, {}, applied::add)
+                assertFalse(pause.change(run, run, 0) { policy.apply(it) })
+                assertFalse(applied.contains(false))
+                assertEquals(0L, pause.remaining(run))
+            }
+        }
         assertTrue("A lost VPN slot must stop the service", stopped.await(5, TimeUnit.SECONDS))
         runBlocking { withTimeout(5_000) { State.runLock.withLock {} } }
         assertNull(State.delegate)

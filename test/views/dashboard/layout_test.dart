@@ -359,6 +359,9 @@ void main() {
   });
 
   testWidgets('larger text grows the box of every line', (tester) async {
+    container
+        .read(appSettingProvider.notifier)
+        .update((s) => s.copyWith(dashboardWidgets: DashboardWidget.values));
     container.read(localIpProvider.notifier).value = '192.168.100.200';
     List<String> clipped() => [
       for (final paragraph in tester.renderObjectList<RenderParagraph>(

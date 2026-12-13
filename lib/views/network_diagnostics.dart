@@ -42,10 +42,18 @@ final networkDiagnosticSnapshotProvider = Provider<NetworkDiagnosticSnapshot>((
 ) {
   final profile = ref.watch(currentProfileProvider);
   final patch = ref.watch(patchClashConfigProvider);
+  final applied = ref.watch(appliedSetupStateProvider);
+  final revision = profile?.lastUpdateDate?.millisecondsSinceEpoch;
   return NetworkDiagnosticSnapshot(
+    profileId: profile?.id,
+    profileRevision: revision,
+    appliedId: applied?.profileId,
+    appliedRevision: applied?.profileLastUpdateDate,
     profileSelected: profile != null,
     profileApplied:
-        profile != null && globalState.lastSetupState?.profileId == profile.id,
+        profile != null &&
+        applied?.profileId == profile.id &&
+        applied?.profileLastUpdateDate == revision,
     running: ref.watch(isStartProvider),
     suspended: ref.watch(suspendProvider),
     systemProxy: ref.watch(proxyStateProvider).systemProxy,
@@ -86,6 +94,12 @@ class _NetworkDiagnosticsPageState
   CancelToken? _token;
   bool _running = false;
   bool _canceled = false;
+  bool _changed = false;
+  NetworkDiagnosticSnapshot? _snapshot;
+
+  String get _incomplete => _changed
+      ? context.appLocalizations.diagChanged
+      : context.appLocalizations.diagCanceled;
   bool _fixing = false;
   bool _editing = false;
   DateTime? _started;
@@ -95,11 +109,22 @@ class _NetworkDiagnosticsPageState
   @override
   void initState() {
     super.initState();
-    ref.listenManual(networkDiagnosticSnapshotProvider, (_, _) {
-      if (_running && mounted) {
-        _token?.cancel();
-        setState(() => _canceled = true);
+    void invalidate() {
+      if (_snapshot == null || !mounted || _fixing || _editing || _canceled) {
+        return;
       }
+      _token?.cancel();
+      setState(() {
+        _changed = true;
+        _canceled = true;
+      });
+    }
+
+    ref.listenManual(networkDiagnosticSnapshotProvider, (_, next) {
+      if (_snapshot != next) invalidate();
+    });
+    ref.listenManual(appliedSetupStateProvider, (before, next) {
+      if (before != next) invalidate();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_run());
@@ -114,13 +139,14 @@ class _NetworkDiagnosticsPageState
 
   Future<void> _run() async {
     if (_busy) return;
-    // The applied-profile part of the snapshot is not reactive; rebuild it
-    // before marking the run active so this refresh cannot cancel the run.
+    _snapshot = null;
     ref.invalidate(networkDiagnosticSnapshotProvider);
     final snapshot = ref.read(networkDiagnosticSnapshotProvider);
     final token = CancelToken();
     _token = token;
     setState(() {
+      _snapshot = snapshot;
+      _changed = false;
       _checks.clear();
       _running = true;
       _canceled = false;
@@ -161,7 +187,11 @@ class _NetworkDiagnosticsPageState
   }
 
   Future<void> _fix(DiagnosticFix fix) async {
-    if (_busy) return;
+    if (_busy ||
+        _canceled ||
+        ref.read(networkDiagnosticSnapshotProvider) != _snapshot) {
+      return;
+    }
     setState(() => _fixing = true);
     var applied = false;
     try {
@@ -269,10 +299,30 @@ class _NetworkDiagnosticsPageState
     };
   }
 
+  String get _summary {
+    final l = context.appLocalizations;
+    final focus = priorityCheck(_checks);
+    if (focus == null) {
+      return _checks.any((check) => check.status == DiagnosticStatus.passed)
+          ? l.diagSamplesPassed
+          : l.diagUnknown;
+    }
+    final stage = switch (focus.stage) {
+      DiagnosticLayer.routing => l.diagRouting,
+      DiagnosticLayer.capture => l.diagTakeover,
+      DiagnosticLayer.resolution => 'DNS',
+      DiagnosticLayer.connection => l.connection,
+      DiagnosticLayer.response => 'HTTP · ${l.response}',
+      DiagnosticLayer.clock => l.diagClock,
+      null => focus.title,
+    };
+    return '${focus.status == DiagnosticStatus.unknown ? l.diagUnknown : l.diagCheckFirst} · $stage';
+  }
+
   String _report() => [
     '${ref.read(networkDiagnosticReportHeaderProvider)} — ${context.appLocalizations.diagTitle}',
     _started?.toIso8601String() ?? '',
-    if (_canceled) context.appLocalizations.diagCanceled,
+    if (_canceled) _incomplete else _summary,
     context.appLocalizations.diagScope,
     for (final check in _checks) ...[
       '\n[${_status(check.status)}] ${check.title}',
@@ -296,6 +346,8 @@ class _NetworkDiagnosticsPageState
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final caption = context.listCaptionStyle;
+    final complete = !_canceled && !_busy && _checks.isNotEmpty;
+    final focus = complete ? priorityCheck(_checks) : null;
     return Scaffold(
       title: l.diagTitle,
       isLoading: _busy,
@@ -331,13 +383,21 @@ class _NetworkDiagnosticsPageState
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
-                _fixing ? l.diagFixing : l.diagCanceled,
+                _fixing ? l.diagFixing : _incomplete,
                 style: AppTextStyle.subheadline
                     .of(context, emphasized: true)
                     .copyWith(color: context.colorScheme.onSurface),
               ),
             ),
-          for (final check in _checks)
+          if (complete)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(_summary, style: AppTextStyle.headline.of(context)),
+            ),
+          for (final check in [
+            ?focus,
+            ..._checks.where((check) => check != focus),
+          ])
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: _buildCheck(check),
@@ -379,6 +439,16 @@ class _NetworkDiagnosticsPageState
     };
     final settings = _settingsFor(check);
     final guide = check.id == 'systemProxy' || check.id == 'capture';
+    final failures =
+        check.id == 'proxyPath' &&
+            (check.status == DiagnosticStatus.failed ||
+                check.status == DiagnosticStatus.warning)
+        ? navigation.failedConnectionsPresenter
+        : null;
+    final openProfiles =
+        check.id == 'profile' &&
+        check.status == DiagnosticStatus.failed &&
+        check.fix == null;
     return RaisedPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,13 +481,40 @@ class _NetworkDiagnosticsPageState
           ),
           if (check.suggestion case final suggestion?)
             Text(suggestion, style: context.listSubtitleStyle),
-          if (check.fix != null || guide || settings != null)
+          if (!_canceled &&
+              (check.fix != null ||
+                  guide ||
+                  settings != null ||
+                  failures != null ||
+                  openProfiles))
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (openProfiles)
+                    TonalButton(
+                      size: TonalButtonSize.compact,
+                      glyph: AppGlyphs.settings,
+                      label: l.profiles,
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              ref
+                                      .read(currentPageLabelProvider.notifier)
+                                      .value =
+                                  PageLabel.profiles;
+                              Navigator.of(context).maybePop();
+                            },
+                    ),
+                  if (failures != null)
+                    TonalButton(
+                      size: TonalButtonSize.compact,
+                      glyph: AppGlyphs.info,
+                      label: l.failedRequestsLabel,
+                      onPressed: _busy ? null : () => failures(context),
+                    ),
                   if (guide)
                     TonalButton(
                       size: TonalButtonSize.compact,

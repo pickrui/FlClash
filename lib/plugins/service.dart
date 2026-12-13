@@ -25,11 +25,17 @@ class ServiceRunState {
   final DateTime? startTime;
   final VpnOptions? vpnOptions;
   final bool localNetworkAccess;
+  final String runId;
+  final Duration? remainingPause;
+  final bool networkExcluded;
 
   const ServiceRunState({
     this.startTime,
     this.vpnOptions,
     this.localNetworkAccess = true,
+    this.runId = '',
+    this.remainingPause,
+    this.networkExcluded = false,
   });
 
   factory ServiceRunState.decode(String? value) {
@@ -49,6 +55,15 @@ class ServiceRunState {
       startTime: DateTime.fromMillisecondsSinceEpoch(ms),
       vpnOptions: VpnOptions.fromJson(options),
       localNetworkAccess: data['localNetworkAccess'] as bool? ?? true,
+      runId: data['runId'] as String? ?? '',
+      remainingPause: switch (data['pauseRemainingMillis']) {
+        null => null,
+        final int ms when ms >= 0 && ms <= 3600000 => Duration(
+          milliseconds: ms,
+        ),
+        _ => throw StateError('Invalid timed pause'),
+      },
+      networkExcluded: data['networkExcluded'] as bool? ?? false,
     );
   }
 }
@@ -172,6 +187,13 @@ class Service {
       throw ServiceStartException(failure, error.message);
     }
   }
+
+  Future<bool> setTimedPause(String runId, int minutes) async =>
+      await methodChannel.invokeMethod<bool>('setTimedPause', {
+        'runId': runId,
+        'minutes': minutes,
+      }) ??
+      false;
 
   Future<bool> stop() async {
     return await methodChannel.invokeMethod<bool>('stop') ?? false;

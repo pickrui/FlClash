@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_app_name" translatable="false">FlClash</string>
+    <string name="quick_panel">Quick actions</string>
+    <string name="quick_running">Running</string>
+    <string name="quick_paused">Paused</string>
+    <string name="quick_stopped">Stopped</string>
+</resources>

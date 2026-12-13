@@ -289,6 +289,89 @@ abstract class CoreHandlerInterface with CoreInterface {
         'filters': filters,
       }, filters.length);
 
+  Future<String> ruleSession() =>
+      _invokeRequiredMethod<String>(method: CoreMethod.ruleSession);
+
+  Future<Map<String, dynamic>> testRule(Map<String, Object?> arguments) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.testRule,
+      arguments: arguments,
+      timeout: const Duration(seconds: 4),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> usage(Map<String, Object?> arguments) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.usage,
+      arguments: arguments,
+      timeout: const Duration(seconds: 5),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> dnsLookup(Map<String, Object?> arguments) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.dnsLookup,
+      arguments: arguments,
+      timeout: const Duration(seconds: 7),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> networkScenes(
+    Map<String, Object?> arguments,
+  ) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.networkScenes,
+      arguments: arguments,
+      timeout: const Duration(seconds: 5),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> avoidNode(Map<String, Object?> arguments) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.avoidNode,
+      arguments: arguments,
+      timeout: const Duration(seconds: 5),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> explainGroup(
+    Map<String, Object?> arguments,
+  ) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.explainGroup,
+      arguments: arguments,
+      timeout: const Duration(seconds: 5),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> pingTailscaleDevice(
+    Map<String, Object?> arguments,
+  ) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.pingTailscaleDevice,
+      arguments: arguments,
+      timeout: const Duration(seconds: 8),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> previewFilters(
+    Map<String, Object?> arguments,
+  ) async {
+    final result = await _invokeRequiredMethod<Map>(
+      method: CoreMethod.previewFilters,
+      arguments: arguments,
+      timeout: const Duration(seconds: 2),
+    );
+    return Map<String, dynamic>.from(result);
+  }
+
   Future<Map<int, String>> _validationIssues(
     CoreMethod method,
     Map<String, Object?> arguments,

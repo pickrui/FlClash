@@ -429,6 +429,75 @@ void main() {
     );
   });
 
+  test('portable preferences exclude node shortcuts', () {
+    const config = Config(
+      themeProps: defaultThemeProps,
+      appSettingProps: AppSettingProps(
+        routingModules: {
+          '1': [
+            RoutingModule(
+              id: 3,
+              name: 'module.private',
+              url: 'https://example.test/local-file.conf',
+              rules: ['DOMAIN,module.private,DIRECT'],
+              exits: {'DIRECT': 'DIRECT'},
+            ),
+          ],
+        },
+        temporaryRules: {
+          '1': [
+            TemporaryRule(
+              rule: Rule(id: 1, value: 'DOMAIN,private-temp.test,REJECT'),
+              created: 1,
+              until: 0,
+            ),
+          ],
+        },
+        favoriteNodes: {
+          '1': ['hidden-favorite'],
+        },
+        recentNodes: {
+          '2': ['hidden-recent'],
+        },
+        requestShelves: {
+          '2': RequestShelf(
+            apps: ['private-app'],
+            filters: [
+              RequestPreset(
+                name: 'private-filter',
+                status: 'active',
+                query: 'private-host',
+              ),
+            ],
+          ),
+        },
+      ),
+    );
+    final backup = createBackupConfigMap(config, 3);
+    expect(backup.toString(), isNot(contains('hidden-favorite')));
+    expect(backup.toString(), isNot(contains('hidden-recent')));
+    expect(backup.toString(), isNot(contains('private-temp.test')));
+    expect(backup.toString(), isNot(contains('module.private')));
+    expect(backup.toString(), isNot(contains('local-file.conf')));
+    expect(
+      (backup['appSettingProps'] as Map).containsKey('requestShelves'),
+      isFalse,
+    );
+    final mirror = jsonEncode(sanitizeConfigForPreferences(config));
+    for (final label in [
+      'private-app',
+      'private-filter',
+      'private-host',
+      'module.private',
+      'hidden-favorite',
+      'hidden-recent',
+      'private-temp.test',
+    ]) {
+      expect(mirror, isNot(contains(label)));
+      expect(backup.toString(), isNot(contains(label)));
+    }
+  });
+
   test('backup config excludes WebDAV passwords', () {
     const secret = 'do-not-back-up-this-password';
     const config = Config(
