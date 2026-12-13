@@ -264,7 +264,7 @@ class _CloudLoginPageState extends ConsumerState<CloudLoginPage> {
       busy: isLoading,
       onClose: _handleClose,
       children: [
-        ErrorBanner(message: issue),
+        ErrorBanner(message: issue ?? accountState.error),
         InputLock(
           locked: isLoading,
           child: _withToken

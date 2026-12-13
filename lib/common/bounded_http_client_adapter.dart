@@ -13,11 +13,15 @@ import 'http_read_race.dart';
 
 /// Receives a complete, bounded response before a read can win a route race.
 class BoundedHttpClientAdapter implements HttpClientAdapter {
-  BoundedHttpClientAdapter(this._inner, {required this.maxBytes})
-    : assert(maxBytes > 0);
+  BoundedHttpClientAdapter(
+    this._inner, {
+    required this.maxBytes,
+    this.readForbiddenBody,
+  }) : assert(maxBytes > 0);
 
   final HttpClientAdapter _inner;
   final int maxBytes;
+  final bool Function(ResponseBody)? readForbiddenBody;
 
   @override
   Future<ResponseBody> fetch(
@@ -33,6 +37,25 @@ class BoundedHttpClientAdapter implements HttpClientAdapter {
       // A 304 can declare the full representation's size without carrying it.
       _discard(response.stream);
       return _withBytes(response, Uint8List(0));
+    }
+    if (response.statusCode == HttpStatus.forbidden &&
+        readForbiddenBody?.call(response) == true) {
+      // A small optional reason may refine a refusal. Never lose the status
+      // to a broken or stalled body, and never delay other authentication errors.
+      try {
+        final bytes = await _read(
+          response,
+          options,
+          cancelFuture,
+          refusal: true,
+        );
+        return _withBytes(response, bytes);
+      } catch (error) {
+        if (error is DioException && error.type == DioExceptionType.cancel) {
+          rethrow;
+        }
+        return _withBytes(response, Uint8List(0));
+      }
     }
     if (response.statusCode == HttpStatus.unauthorized ||
         response.statusCode == HttpStatus.forbidden) {
@@ -67,8 +90,10 @@ class BoundedHttpClientAdapter implements HttpClientAdapter {
   Future<Uint8List> _read(
     ResponseBody response,
     RequestOptions options,
-    Future<void>? cancelFuture,
-  ) {
+    Future<void>? cancelFuture, {
+    bool refusal = false,
+  }) {
+    final limit = refusal && maxBytes > 16384 ? 16384 : maxBytes;
     final result = Completer<Uint8List>();
     final bytes = BytesBuilder(copy: false);
     StreamSubscription<Uint8List>? subscription;
@@ -83,8 +108,11 @@ class BoundedHttpClientAdapter implements HttpClientAdapter {
     }
 
     void resetReceiveTimeout() {
+      if (refusal && receiveTimer != null) return;
       receiveTimer?.cancel();
-      final timeout = options.receiveTimeout;
+      final timeout = refusal
+          ? const Duration(milliseconds: 500)
+          : options.receiveTimeout;
       if (timeout == null || timeout <= Duration.zero) return;
       receiveTimer = Timer(timeout, () {
         fail(
@@ -101,8 +129,8 @@ class BoundedHttpClientAdapter implements HttpClientAdapter {
       subscription = response.stream.listen(
         (chunk) {
           if (result.isCompleted) return;
-          if (bytes.length + chunk.length > maxBytes) {
-            fail(ReadSizeLimitException(maxBytes));
+          if (bytes.length + chunk.length > limit) {
+            fail(ReadSizeLimitException(limit));
             return;
           }
           bytes.add(chunk);

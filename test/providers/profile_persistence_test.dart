@@ -299,6 +299,36 @@ void main() {
     expect(await file.readAsString(), 'new successful save');
   });
 
+  test(
+    'team token snapshots expire without using a selected seat id',
+    () async {
+      const profile = Profile(
+        id: 73,
+        url: 'oixcloud://managed',
+        autoUpdateDuration: Duration(hours: 1),
+      );
+      registerCanFetchManagedConfig(() => true, isTeamToken: () => true);
+      addTearDown(() => registerCanFetchManagedConfig(() => true));
+      registerFetchManagedConfig(
+        (_, {required sealer}) async => (Uint8List(1), 'expire=1'),
+      );
+      final prepared = await profile.prepareUpdate();
+      expect(prepared.profile.teamMemberId, isNull);
+      expect(prepared.profile.isTeamTokenProfile, isTrue);
+      expect(prepared.profile.teamExpired, isTrue);
+      final migrated = mergePersistedProfile(
+        profile,
+        prepared.profile,
+        preserveCurrentState: true,
+      );
+      expect(migrated.isTeamTokenProfile, isTrue);
+      expect(migrated.teamExpired, isTrue);
+      expect(profile.isTeamProfile, isFalse);
+      expect(profile.teamExpired, isFalse);
+      prepared.discard();
+    },
+  );
+
   test('prepared managed bytes are installed only by the commit', () async {
     const profile = Profile(
       id: 3,

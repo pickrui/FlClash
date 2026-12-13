@@ -64,6 +64,25 @@ void _cardTest(
 }
 
 void main() {
+  _cardTest('a direct team token shows the member and the shared pool', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    final profile = ValueNotifier(
+      _cloudProfile(planRank: 80).copyWith(
+        isTeamToken: true,
+        memberUsed: '2 GB',
+        totalUsed: '13 GB',
+        totalTraffic: '50 GB',
+      ),
+    );
+    addTearDown(profile.dispose);
+    await _pumpCard(tester, profile);
+    expect(find.textContaining('Team member'), findsOneWidget);
+    expect(find.text('My usage this cycle · 2 GB'), findsOneWidget);
+    expect(find.text('Shared traffic 13 GB / 50 GB'), findsOneWidget);
+  });
+
   _cardTest('separates member usage from the shared team pool', (tester) async {
     tester.view.physicalSize = const Size(320, 720);
     final plan = _cloudProfile(planRank: 40)

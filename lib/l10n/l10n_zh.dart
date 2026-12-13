@@ -10,6 +10,15 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get cloudTeamMember => '团队成员';
+
+  @override
+  String get cloudTeamTokenPaused => '团队席位已暂停，请联系团队管理员';
+
+  @override
+  String get cloudTeamTokenExpired => '团队 Token 已失效，请向团队管理员领取新 Token';
+
+  @override
   String get cloudPersonalPlan => '个人套餐';
 
   @override

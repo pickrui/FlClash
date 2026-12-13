@@ -1,4 +1,7 @@
 {
+  "cloudTeamMember": "团队成员",
+  "cloudTeamTokenPaused": "团队席位已暂停，请联系团队管理员",
+  "cloudTeamTokenExpired": "团队 Token 已失效，请向团队管理员领取新 Token",
   "cloudPersonalPlan": "个人套餐",
   "cloudTeamPaused": "已暂停",
   "cloudTeamDepleted": "共享流量已用尽",

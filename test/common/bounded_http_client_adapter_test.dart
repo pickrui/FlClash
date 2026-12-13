@@ -138,6 +138,25 @@ void main() {
     expect(cancelled, true);
   });
 
+  for (final kind in ['oversized', 'broken', 'hanging', 'partial']) {
+    test('optional forbidden reason preserves 403 on $kind streams', () async {
+      final stream = StreamController<Uint8List>();
+      final pending = BoundedHttpClientAdapter(
+        _Adapter(ResponseBody(stream.stream, 403)),
+        maxBytes: 1 << 20,
+        readForbiddenBody: (_) => true,
+      ).fetch(RequestOptions(), null, null);
+      if (kind == 'partial') stream.add(Uint8List(1));
+      if (kind == 'oversized') stream.add(Uint8List(16385));
+      if (kind == 'broken') stream.addError(StateError('broken stream'));
+      final response = await pending.timeout(const Duration(seconds: 2));
+      expect(response.statusCode, 403);
+      expect(await response.stream.expand((chunk) => chunk).toList(), isEmpty);
+      expect(stream.hasListener, isFalse);
+      await stream.close();
+    });
+  }
+
   for (final status in [304, 401, 403]) {
     test(
       'HTTP $status is authoritative despite an oversized hanging body',

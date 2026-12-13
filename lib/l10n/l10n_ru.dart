@@ -10,6 +10,17 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get cloudTeamMember => 'Участник команды';
+
+  @override
+  String get cloudTeamTokenPaused =>
+      'Доступ приостановлен. Обратитесь к администратору команды.';
+
+  @override
+  String get cloudTeamTokenExpired =>
+      'Токен команды недействителен. Запросите новый токен у администратора команды.';
+
+  @override
   String get cloudPersonalPlan => 'Личный тариф';
 
   @override

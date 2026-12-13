@@ -1,4 +1,7 @@
 {
+  "cloudTeamMember": "Membre de l’équipe",
+  "cloudTeamTokenPaused": "Accès suspendu. Contactez l’administrateur de l’équipe.",
+  "cloudTeamTokenExpired": "Jeton d’équipe invalide. Demandez-en un nouveau à l’administrateur.",
   "cloudPersonalPlan": "Forfait personnel",
   "cloudTeamPaused": "En pause",
   "cloudTeamDepleted": "Données partagées épuisées",

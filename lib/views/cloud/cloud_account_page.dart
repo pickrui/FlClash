@@ -494,7 +494,7 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
                   const SizedBox(height: cloudSectionGap),
                   CloudAnnouncementCard(notices: state.announcements),
                 ],
-                _buildStoreEntry(profile),
+                if (!profile.isTeamToken) _buildStoreEntry(profile),
                 generateSection(
                   items: [
                     ListItem(

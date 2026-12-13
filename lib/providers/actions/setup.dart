@@ -1273,10 +1273,11 @@ extension SetupControllerExt on AppController {
         _ref.read(profilesProvider).getProfile(profileId);
     await waitForCloudBootstrapBeforeUpdate(source);
     if (!isCurrentApply()) return false;
-    if (source?.teamMemberId != null) {
+    if (source != null && source.isTeamProfile) {
       final account = _ref.read(cloudAccountProvider);
       if (!account.isLoggedIn ||
-          account.selectedMemberId != source!.teamMemberId ||
+          account.selectedMemberId != source.teamMemberId ||
+          source.isTeamTokenProfile != (account.profile?.isTeamToken == true) ||
           source.teamExpired ||
           currentProfile() == null) {
         return false;
@@ -1350,9 +1351,9 @@ extension SetupControllerExt on AppController {
       suspendOnIdle: _ref.read(networkSettingProvider).suspendOnIdle,
     );
     String? runtimeConfigDigest;
-    final teamExpiry = latestProfile?.teamMemberId == null
-        ? null
-        : latestProfile?.subscriptionInfo?.expire;
+    final teamExpiry = latestProfile?.isTeamProfile == true
+        ? latestProfile?.subscriptionInfo?.expire
+        : null;
     final appliedDigest = system.isAndroid
         ? appliedConfigDigest(yamlString, updatedSetupParams)
         : null;

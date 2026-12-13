@@ -1,4 +1,7 @@
 {
+  "cloudTeamMember": "Team member",
+  "cloudTeamTokenPaused": "Team seat paused. Contact your team administrator.",
+  "cloudTeamTokenExpired": "Team token no longer valid. Ask your team administrator for a new token.",
   "cloudPersonalPlan": "Personal plan",
   "cloudTeamPaused": "Paused",
   "cloudTeamDepleted": "Shared data exhausted",

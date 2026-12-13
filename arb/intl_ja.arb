@@ -1,4 +1,7 @@
 {
+  "cloudTeamMember": "チームメンバー",
+  "cloudTeamTokenPaused": "チームの利用が一時停止されています。管理者にお問い合わせください",
+  "cloudTeamTokenExpired": "チームトークンが無効です。管理者に再発行を依頼してください",
   "cloudPersonalPlan": "個人プラン",
   "cloudTeamPaused": "一時停止中",
   "cloudTeamDepleted": "共有通信量を使い切りました",

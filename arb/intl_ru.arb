@@ -1,4 +1,7 @@
 {
+  "cloudTeamMember": "Участник команды",
+  "cloudTeamTokenPaused": "Доступ приостановлен. Обратитесь к администратору команды.",
+  "cloudTeamTokenExpired": "Токен команды недействителен. Запросите новый токен у администратора команды.",
   "cloudPersonalPlan": "Личный тариф",
   "cloudTeamPaused": "Приостановлен",
   "cloudTeamDepleted": "Общий трафик исчерпан",

@@ -10,6 +10,17 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get cloudTeamMember => 'Miembro del equipo';
+
+  @override
+  String get cloudTeamTokenPaused =>
+      'Plaza pausada. Contacta con el administrador del equipo.';
+
+  @override
+  String get cloudTeamTokenExpired =>
+      'Token de equipo no válido. Pide otro al administrador del equipo.';
+
+  @override
   String get cloudPersonalPlan => 'Plan personal';
 
   @override

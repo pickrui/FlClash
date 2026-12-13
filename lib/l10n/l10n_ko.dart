@@ -10,6 +10,15 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get cloudTeamMember => '팀 구성원';
+
+  @override
+  String get cloudTeamTokenPaused => '팀 이용이 일시 중지되었습니다. 팀 관리자에게 문의하세요.';
+
+  @override
+  String get cloudTeamTokenExpired => '팀 토큰이 유효하지 않습니다. 팀 관리자에게 새 토큰을 요청하세요.';
+
+  @override
   String get cloudPersonalPlan => '개인 요금제';
 
   @override

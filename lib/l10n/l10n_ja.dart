@@ -10,6 +10,15 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get cloudTeamMember => 'チームメンバー';
+
+  @override
+  String get cloudTeamTokenPaused => 'チームの利用が一時停止されています。管理者にお問い合わせください';
+
+  @override
+  String get cloudTeamTokenExpired => 'チームトークンが無効です。管理者に再発行を依頼してください';
+
+  @override
   String get cloudPersonalPlan => '個人プラン';
 
   @override

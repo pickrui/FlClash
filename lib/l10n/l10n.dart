@@ -108,6 +108,24 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @cloudTeamMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Team member'**
+  String get cloudTeamMember;
+
+  /// No description provided for @cloudTeamTokenPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Team seat paused. Contact your team administrator.'**
+  String get cloudTeamTokenPaused;
+
+  /// No description provided for @cloudTeamTokenExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Team token no longer valid. Ask your team administrator for a new token.'**
+  String get cloudTeamTokenExpired;
+
   /// No description provided for @cloudPersonalPlan.
   ///
   /// In en, this message translates to:

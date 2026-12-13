@@ -158,7 +158,8 @@ extension ProfilesControllerExt on AppController {
           true;
 
       if (profile.isoixCloudProfile &&
-          !await profile.hasLocalConfigSnapshot()) {
+          (profile.needsTeamTokenMigration ||
+              !await profile.hasLocalConfigSnapshot())) {
         shouldUpdate = true;
       }
 

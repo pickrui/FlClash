@@ -55,6 +55,10 @@ class AndroidSetupPersistence {
 
 Profile mergeRefreshedProfile(Profile current, Profile refreshed) {
   return current.copyWith(
+    // Keep the local seat label when refreshing a pre-team managed snapshot.
+    url: current.isoixCloudProfile && refreshed.isTeamProfile
+        ? refreshed.url
+        : current.url,
     label: current.label.isNotEmpty ? current.label : refreshed.label,
     lastUpdateDate: refreshed.lastUpdateDate,
     lastCheckDate: refreshed.lastCheckDate,

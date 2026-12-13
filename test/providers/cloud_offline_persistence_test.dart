@@ -158,6 +158,53 @@ void main() {
       );
     }
   }
+  test(
+    'legacy default snapshot is retained until the team refresh replaces it',
+    () async {
+      final cached = account.toJson()..remove('isTeamToken');
+      await mockPreferences({
+        'cloud_token': 'saved-session',
+        'cloud_profile': jsonEncode(cached),
+      });
+      final file = await snapshot();
+      final bytes = await file.readAsBytes();
+      for (var restart = 0; restart < 2; restart++) {
+        await reopenDatabase();
+        final notifier = _RestoredAccount(
+          () async => (
+            profile: account.copyWith(isTeamToken: true),
+            announcements: const <CloudNotification>[],
+            tokenClient: null,
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            cloudAccountProvider.overrideWith(() => notifier),
+            currentProfileIdProvider.overrideWithBuild((_, _) => managed.id),
+          ],
+        );
+        try {
+          container
+              .read(profilesProvider.notifier)
+              .replaceFromDatabase(await database.profilesDao.all().get());
+          await container.read(cloudAccountProvider.notifier).ensureReady();
+          expect(container.read(profilesProvider), [managed]);
+          expect(managed.needsTeamTokenMigration, isTrue);
+          registerFetchManagedConfig(
+            (_, {required sealer}) async => (bytes, 'expire=4102444800'),
+          );
+          final pending = await managed.prepareMissingSnapshot();
+          expect(pending?.profile.isTeamTokenProfile, isTrue);
+          expect(pending?.profile.selectedMap, managed.selectedMap);
+          pending?.discard();
+          expect(await file.readAsBytes(), bytes);
+        } finally {
+          container.dispose();
+        }
+      }
+    },
+  );
+
   for (final expired in [false, true]) {
     test(
       'selected seat is not replaced by personal access (expired: $expired)',
