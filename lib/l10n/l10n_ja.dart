@@ -16,6 +16,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudTeamPaused => '一時停止中';
 
   @override
+  String get cloudTeamDepleted => '共有通信量を使い切りました';
+
+  @override
+  String get cloudTeamOutside => '席数の上限を超えています';
+
+  @override
+  String get cloudTeamEnded => 'チームプラン終了';
+
+  @override
+  String get cloudTeamNoLines => '利用可能な回線なし';
+
+  @override
   String get cloudTeamUnavailable => 'チームを利用できません';
 
   @override

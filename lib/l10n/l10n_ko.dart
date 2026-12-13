@@ -16,6 +16,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cloudTeamPaused => '일시 중지됨';
 
   @override
+  String get cloudTeamDepleted => '공유 데이터 소진';
+
+  @override
+  String get cloudTeamOutside => '좌석 한도 초과';
+
+  @override
+  String get cloudTeamEnded => '팀 요금제 종료';
+
+  @override
+  String get cloudTeamNoLines => '사용 가능한 경로 없음';
+
+  @override
   String get cloudTeamUnavailable => '팀을 이용할 수 없음';
 
   @override

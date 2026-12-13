@@ -519,7 +519,12 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
   Widget _buildPlans(CloudAccountState state, bool busy) {
     final strings = currentAppLocalizations;
     final connected = ref.watch(isStartProvider);
-    Widget choice(int? id, String title, [String? status]) {
+    Widget choice(
+      int? id,
+      String title, {
+      String? status,
+      bool enabled = true,
+    }) {
       final selected = state.selectedMemberId == id;
       return Semantics(
         selected: selected,
@@ -527,31 +532,37 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
           title: Text(title),
           subtitle: status == null ? null : Text(status),
           trailing: selected ? const GlyphIcon(AppGlyphs.check) : null,
-          onTap: busy || connected || selected || status != null
+          onTap: busy || connected || selected || !enabled
               ? null
               : () => ref.read(cloudAccountProvider.notifier).selectMember(id),
         ),
       );
     }
 
+    Widget teamChoice(CloudTeam team) {
+      final enabled = !team.paused && team.plan?.canFetchManagedConfig == true;
+      final status = switch (team.statusReason) {
+        'depleted' when enabled => strings.cloudTeamDepleted,
+        _ when enabled => null,
+        'outside' => strings.cloudTeamOutside,
+        'expired' => strings.cloudTeamEnded,
+        'no_lines' => strings.cloudTeamNoLines,
+        _ when team.paused => strings.cloudTeamPaused,
+        _ => strings.cloudTeamUnavailable,
+      };
+      return choice(team.id, team.title, status: status, enabled: enabled);
+    }
+
     return generateSection(
       items: [
         choice(null, strings.cloudPersonalPlan),
-        for (final team in state.profile!.teams)
-          choice(
-            team.id,
-            team.title,
-            team.paused
-                ? strings.cloudTeamPaused
-                : team.plan?.canFetchManagedConfig == true
-                ? null
-                : strings.cloudTeamUnavailable,
-          ),
+        for (final team in state.profile!.teams) teamChoice(team),
         if (state.selectedMemberId != null && state.selectedTeam == null)
           choice(
             state.selectedMemberId,
             '#${state.selectedMemberId}',
-            strings.cloudTeamUnavailable,
+            status: strings.cloudTeamUnavailable,
+            enabled: false,
           ),
         if (connected)
           ListItem(

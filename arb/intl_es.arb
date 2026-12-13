@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "Plan personal",
   "cloudTeamPaused": "En pausa",
+  "cloudTeamDepleted": "Datos compartidos agotados",
+  "cloudTeamOutside": "Límite de plazas superado",
+  "cloudTeamEnded": "Plan de equipo finalizado",
+  "cloudTeamNoLines": "Sin rutas disponibles",
   "cloudTeamUnavailable": "Equipo no disponible",
   "cloudSwitchDisconnected": "Desconéctate antes de cambiar de plan",
   "cloudMemberUsage": "Mi consumo del ciclo",

@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "Личный тариф",
   "cloudTeamPaused": "Приостановлен",
+  "cloudTeamDepleted": "Общий трафик исчерпан",
+  "cloudTeamOutside": "Превышен лимит мест",
+  "cloudTeamEnded": "Командный тариф завершён",
+  "cloudTeamNoLines": "Нет доступных маршрутов",
   "cloudTeamUnavailable": "Команда недоступна",
   "cloudSwitchDisconnected": "Перед сменой тарифа отключитесь",
   "cloudMemberUsage": "Мой расход за период",

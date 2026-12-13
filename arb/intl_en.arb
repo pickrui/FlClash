@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "Personal plan",
   "cloudTeamPaused": "Paused",
+  "cloudTeamDepleted": "Shared data exhausted",
+  "cloudTeamOutside": "Seat limit exceeded",
+  "cloudTeamEnded": "Team plan ended",
+  "cloudTeamNoLines": "No available routes",
   "cloudTeamUnavailable": "Team unavailable",
   "cloudSwitchDisconnected": "Disconnect before switching plans",
   "cloudMemberUsage": "My usage this cycle",

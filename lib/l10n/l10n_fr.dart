@@ -16,6 +16,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cloudTeamPaused => 'En pause';
 
   @override
+  String get cloudTeamDepleted => 'Données partagées épuisées';
+
+  @override
+  String get cloudTeamOutside => 'Nombre de places dépassé';
+
+  @override
+  String get cloudTeamEnded => 'Forfait d’équipe terminé';
+
+  @override
+  String get cloudTeamNoLines => 'Aucune route disponible';
+
+  @override
   String get cloudTeamUnavailable => 'Équipe indisponible';
 
   @override

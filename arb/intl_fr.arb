@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "Forfait personnel",
   "cloudTeamPaused": "En pause",
+  "cloudTeamDepleted": "Données partagées épuisées",
+  "cloudTeamOutside": "Nombre de places dépassé",
+  "cloudTeamEnded": "Forfait d’équipe terminé",
+  "cloudTeamNoLines": "Aucune route disponible",
   "cloudTeamUnavailable": "Équipe indisponible",
   "cloudSwitchDisconnected": "Déconnectez-vous avant de changer de forfait",
   "cloudMemberUsage": "Ma consommation sur la période",

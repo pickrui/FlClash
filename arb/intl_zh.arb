@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "个人套餐",
   "cloudTeamPaused": "已暂停",
+  "cloudTeamDepleted": "共享流量已用尽",
+  "cloudTeamOutside": "超出席位上限",
+  "cloudTeamEnded": "团队套餐已结束",
+  "cloudTeamNoLines": "无可用线路",
   "cloudTeamUnavailable": "团队不可用",
   "cloudSwitchDisconnected": "请先断开连接再切换套餐",
   "cloudMemberUsage": "本人本期用量",

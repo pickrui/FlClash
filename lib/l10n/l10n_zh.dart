@@ -16,6 +16,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudTeamPaused => '已暂停';
 
   @override
+  String get cloudTeamDepleted => '共享流量已用尽';
+
+  @override
+  String get cloudTeamOutside => '超出席位上限';
+
+  @override
+  String get cloudTeamEnded => '团队套餐已结束';
+
+  @override
+  String get cloudTeamNoLines => '无可用线路';
+
+  @override
   String get cloudTeamUnavailable => '团队不可用';
 
   @override

@@ -16,6 +16,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudTeamPaused => 'Paused';
 
   @override
+  String get cloudTeamDepleted => 'Shared data exhausted';
+
+  @override
+  String get cloudTeamOutside => 'Seat limit exceeded';
+
+  @override
+  String get cloudTeamEnded => 'Team plan ended';
+
+  @override
+  String get cloudTeamNoLines => 'No available routes';
+
+  @override
   String get cloudTeamUnavailable => 'Team unavailable';
 
   @override

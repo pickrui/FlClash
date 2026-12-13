@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "개인 요금제",
   "cloudTeamPaused": "일시 중지됨",
+  "cloudTeamDepleted": "공유 데이터 소진",
+  "cloudTeamOutside": "좌석 한도 초과",
+  "cloudTeamEnded": "팀 요금제 종료",
+  "cloudTeamNoLines": "사용 가능한 경로 없음",
   "cloudTeamUnavailable": "팀을 이용할 수 없음",
   "cloudSwitchDisconnected": "연결을 끊고 요금제를 전환하세요",
   "cloudMemberUsage": "이번 주기 내 사용량",

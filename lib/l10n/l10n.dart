@@ -120,6 +120,30 @@ abstract class AppLocalizations {
   /// **'Paused'**
   String get cloudTeamPaused;
 
+  /// No description provided for @cloudTeamDepleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared data exhausted'**
+  String get cloudTeamDepleted;
+
+  /// No description provided for @cloudTeamOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'Seat limit exceeded'**
+  String get cloudTeamOutside;
+
+  /// No description provided for @cloudTeamEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Team plan ended'**
+  String get cloudTeamEnded;
+
+  /// No description provided for @cloudTeamNoLines.
+  ///
+  /// In en, this message translates to:
+  /// **'No available routes'**
+  String get cloudTeamNoLines;
+
   /// No description provided for @cloudTeamUnavailable.
   ///
   /// In en, this message translates to:

@@ -1,6 +1,10 @@
 {
   "cloudPersonalPlan": "個人プラン",
   "cloudTeamPaused": "一時停止中",
+  "cloudTeamDepleted": "共有通信量を使い切りました",
+  "cloudTeamOutside": "席数の上限を超えています",
+  "cloudTeamEnded": "チームプラン終了",
+  "cloudTeamNoLines": "利用可能な回線なし",
   "cloudTeamUnavailable": "チームを利用できません",
   "cloudSwitchDisconnected": "接続を切ってからプランを切り替えてください",
   "cloudMemberUsage": "今期の自分の使用量",

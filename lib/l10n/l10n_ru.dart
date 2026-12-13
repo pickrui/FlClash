@@ -16,6 +16,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cloudTeamPaused => 'Приостановлен';
 
   @override
+  String get cloudTeamDepleted => 'Общий трафик исчерпан';
+
+  @override
+  String get cloudTeamOutside => 'Превышен лимит мест';
+
+  @override
+  String get cloudTeamEnded => 'Командный тариф завершён';
+
+  @override
+  String get cloudTeamNoLines => 'Нет доступных маршрутов';
+
+  @override
   String get cloudTeamUnavailable => 'Команда недоступна';
 
   @override

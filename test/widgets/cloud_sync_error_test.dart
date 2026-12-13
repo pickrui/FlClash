@@ -345,6 +345,45 @@ void main() {
     },
   );
 
+  testWidgets('team reasons describe a seat without deciding access', (
+    tester,
+  ) async {
+    final account = _RecoveryAccount()
+      ..initialProfile = _profile().copyWith(
+        planRank: 0,
+        teams: [
+          CloudTeam(
+            id: 12,
+            name: '#13',
+            teamName: '#12',
+            paused: false,
+            statusReason: 'depleted',
+            plan: _profile(),
+          ),
+          const CloudTeam(
+            id: 13,
+            name: '#13',
+            teamName: '#12',
+            paused: true,
+            statusReason: 'outside',
+          ),
+          const CloudTeam(id: 14, name: 'Lab', paused: true),
+        ],
+      );
+    await _pumpCloudPage(tester, () async {}, account: account);
+    await tester.pumpAndSettle();
+    expect(find.text('Shared data exhausted'), findsOneWidget);
+    expect(find.text('Seat limit exceeded'), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
+    for (final id in [13, 12]) {
+      final choice = find.text('#12 · #13 · #$id');
+      await tester.ensureVisible(choice);
+      await tester.tap(choice);
+      await tester.pump();
+    }
+    expect(account.selections, [12]);
+  });
+
   testWidgets('temporary recovery also refreshes the failed node filter', (
     tester,
   ) async {
@@ -700,6 +739,10 @@ class _RecoveryAccount extends _FailedAccount {
   CloudProfile? initialProfile;
   bool returnEmptyProfile = false;
   var unauthorized = 0;
+  final selections = <int?>[];
+
+  @override
+  Future<void> selectMember(int? id) async => selections.add(id);
 
   @override
   Future<void> handleUnauthorized() async => unauthorized++;
