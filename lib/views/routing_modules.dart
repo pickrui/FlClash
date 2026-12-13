@@ -25,6 +25,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'profiles/profile_history.dart';
+import 'routing_module_editor.dart';
+
+enum _Source { local, file, clipboard, url }
+
+typedef _SaveModules = Future<bool> Function(
+  BuildContext page,
+  List<RoutingModule> candidate,
+);
 
 Future<String?> _choose(
   BuildContext context,
@@ -51,24 +59,28 @@ class RoutingModulesView extends ConsumerStatefulWidget {
 class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
   bool _busy = false;
   static const _equal = ListEquality<RoutingModule>();
+  static const _maxModules = 32;
 
-  Future<RoutingImport?> _read(RoutingModule? previous) async {
+  bool _current(Profile profile, List<RoutingModule> modules) =>
+      mounted &&
+      ref.read(currentProfileProvider) == profile &&
+      _equal.equals(
+        modules,
+        ref.read(appSettingProvider).modulesFor(profile.id),
+      );
+
+  Future<RoutingImport?> _read(
+    RoutingModule? previous,
+    _Source selected,
+  ) async {
     final l = context.appLocalizations;
     var url = previous?.url ?? '';
-    final selected = previous != null
-        ? l.importUrl
-        : await _choose(context, l.routingModules, [
-            l.clipboardImport,
-            l.importFile,
-            l.importUrl,
-          ]);
-    if (selected == null || !mounted) return null;
     String text;
-    if (selected == l.importFile) {
+    if (selected == _Source.file) {
       final file = await picker.pickerFile();
       if (file == null) return null;
       text = utf8.decode(await file.readBytes(maxBytes: maxRoutingModuleBytes));
-    } else if (selected == l.importUrl) {
+    } else if (selected == _Source.url) {
       if (previous == null) {
         final result = await globalState.showCommonDialog<String>(
           child: InputDialog(
@@ -98,74 +110,67 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
 
   Future<void> _change(
     Profile profile,
-    List<RoutingModule> modules,
-    Future<List<RoutingModule>?> Function() next, {
-    bool retry = false,
-  }) async {
-    if (_busy) return;
+    List<RoutingModule> modules, [
+    Future<void> Function(_SaveModules save)? edit,
+  ]) async {
+    if (_busy || !_current(profile, modules)) return;
     final l = context.appLocalizations;
     final id = profile.id;
-    bool current() =>
-        mounted &&
-        ref.read(currentProfileProvider) == profile &&
-        _equal.equals(modules, ref.read(appSettingProvider).modulesFor(id));
-    if (!current()) return;
+    var changed = false;
+    Future<bool> save(BuildContext page, List<RoutingModule> candidate) async {
+      if (!_current(profile, modules)) {
+        page.showNotifier(l.routingChanged);
+        return false;
+      }
+      if (_equal.equals(candidate, modules)) return true;
+      final updated = ref.read(appSettingProvider).saveModules(id, candidate);
+      if (candidate.length > _maxModules ||
+          (candidate.length >= modules.length &&
+              utf8.encode(jsonEncode(updated.routingModules)).length >
+                  2 * 1024 * 1024)) {
+        page.showNotifier(l.ruleSetSizeTip);
+        return false;
+      }
+      final error = await validateCustomRoutingDraft(
+        ref,
+        profile,
+        routingModules: candidate,
+      );
+      if (!page.mounted || !mounted) return false;
+      if (!_current(profile, modules)) {
+        page.showNotifier(l.routingChanged);
+        return false;
+      }
+      if (error.isNotEmpty) {
+        final redact = profile.isoixCloudProfile && error != l.coreNotConnected;
+        page.showNotifier(redact ? l.profileParseErrorDesc : error);
+        return false;
+      }
+      ref
+          .read(appSettingProvider.notifier)
+          .update((s) => s.saveModules(id, candidate));
+      changed = true;
+      return true;
+    }
+
     setState(() => _busy = true);
     try {
-      final candidate = await next();
-      if (candidate == null ||
-          !mounted ||
-          (!retry && _equal.equals(candidate, modules))) {
-        return;
-      }
-      if (!current()) {
-        context.showNotifier(l.routingChanged);
-        return;
-      }
-      if (!retry) {
-        final updated = ref.read(appSettingProvider).saveModules(id, candidate);
-        if (candidate.length > 32 ||
-            (candidate.length >= modules.length &&
-                utf8.encode(jsonEncode(updated.routingModules)).length >
-                    2 * 1024 * 1024)) {
-          throw RoutingImportError.limit;
-        }
-        final error = await validateCustomRoutingDraft(
-          ref,
-          profile,
-          routingModules: candidate,
-        );
-        if (!mounted) return;
-        if (!current() || error.isNotEmpty) {
-          context.showNotifier(
-            !current()
-                ? l.routingChanged
-                : profile.isoixCloudProfile
-                ? l.profileParseErrorDesc
-                : error,
-          );
+      if (edit != null) {
+        await edit(save);
+        if (!changed ||
+            !mounted ||
+            ref.read(currentProfileProvider) != profile) {
           return;
         }
-        ref
-            .read(appSettingProvider.notifier)
-            .update((s) => s.saveModules(id, candidate));
       }
       final ok = await ref
           .read(setupActionProvider.notifier)
-          .applyProfileSettled(silence: true, force: retry);
+          .applyProfileSettled(silence: true, force: edit == null);
       if (!ok && mounted) {
         context.showNotifier(l.routingApplyFailed);
       }
     } catch (e) {
-      if (mounted) {
-        context.showNotifier(switch (e) {
-          RoutingImportError.conditional => l.routingModuleConditional,
-          RoutingImportError.limit => l.ruleSetSizeTip,
-          RoutingImportError.empty => l.ruleSetEmptyTip,
-          FormatException() => l.ruleSetInvalidTip,
-          _ => l.operationFailed,
-        });
-      }
+      if (mounted) context.showNotifier(routingModuleError(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -189,37 +194,71 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
               validRoutingTarget(g.name))
             g.name,
     };
-    void edit(int? index, {bool read = false}) {
+    void edit(int? index, {_Source? source}) {
       if (profile == null) return;
-      _change(profile, modules, () async {
+      if (index == null && modules.length >= _maxModules) {
+        context.showNotifier(l.requestLimit);
+        return;
+      }
+      _change(profile, modules, (save) async {
         final previous = index == null ? null : modules[index];
-        final input = read ? await _read(previous) : null;
-        if (!mounted ||
-            !context.mounted ||
-            read && input == null ||
-            ref.read(currentProfileProvider) != profile) {
-          return null;
+        var selected = source;
+        if (previous == null && selected == null) {
+          final choices = {
+            l.newLocalRoutingModule: _Source.local,
+            l.clipboardImport: _Source.clipboard,
+            l.importFile: _Source.file,
+            l.importUrl: _Source.url,
+          };
+          selected =
+              choices[await _choose(context, l.routingModules, choices.keys)];
+          if (selected == null ||
+              !context.mounted ||
+              !_current(profile, modules)) {
+            return;
+          }
         }
-        final result = await BaseNavigator.push<RoutingModule>(
+        final local = selected == _Source.local;
+        RoutingImport? input;
+        if (local) {
+          final draft = await editLocalRoutingModule(
+            context,
+            canSave: () => _current(profile, modules),
+          );
+          if (draft == null) return;
+          input = (module: draft, skipped: const []);
+        } else if (selected != null) {
+          input = await _read(previous, selected);
+          if (input == null) return;
+        }
+        if (!context.mounted || !mounted) return;
+        if (!local && !_current(profile, modules)) {
+          context.showNotifier(l.routingChanged);
+          return;
+        }
+        await BaseNavigator.push<void>(
           context,
           RoutingModulePreview(
             module: input?.module ?? previous!,
             skipped: input?.skipped ?? const [],
             targets: targets,
-            previous: read ? previous : null,
+            previous: input != null ? previous : null,
+            localDraft: local,
+            onSave: (page, result) => save(
+              page,
+              index == null
+                  ? [...modules, result]
+                  : ([...modules]..[index] = result),
+            ),
           ),
         );
-        if (result == null) return null;
-        return index == null
-            ? [...modules, result]
-            : ([...modules]..[index] = result);
       });
     }
 
     Widget panel(int i) {
       final m = modules[i];
       void move(int? position, {bool toggle = false}) {
-        _change(profile!, modules, () async {
+        _change(profile!, modules, (save) async {
           final list = [...modules]..removeAt(i);
           if (position == null) {
             final yes = await globalState.showMessage(
@@ -228,11 +267,11 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
               destructive: true,
               confirmText: l.remove,
             );
-            if (yes != true) return null;
+            if (yes != true || !context.mounted) return;
           } else {
             list.insert(position, toggle ? m.copyWith(enabled: !m.enabled) : m);
           }
-          return list;
+          await save(context, list);
         });
       }
 
@@ -252,7 +291,7 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
                 subtitle: Text(
                   [
                     '${l.rules} · ${m.rules.length}',
-                    if (m.url.isNotEmpty) Uri.tryParse(m.url)?.host ?? '',
+                    m.url.isEmpty ? l.local : Uri.tryParse(m.url)?.host ?? '',
                     if (m.enabled &&
                         ready &&
                         !targets.containsAll(m.exits.values))
@@ -277,7 +316,7 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
                       size: TonalButtonSize.compact,
                       glyph: AppGlyphs.refresh,
                       label: l.update,
-                      onPressed: () => edit(i, read: true),
+                      onPressed: () => edit(i, source: _Source.url),
                     ),
                   if (i > 0)
                     TonalButton(
@@ -310,12 +349,18 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
     return Scaffold(
       title: l.routingModules,
       isLoading: _busy,
+      iconActions: [
+        if (modules.isNotEmpty)
+          IconButtonData(
+            glyph: AppGlyphs.info,
+            tooltip: l.routingModuleExamples,
+            onPressed: () => showRoutingModuleGuide(context),
+          ),
+      ],
       primaryAction: IconButtonData(
         glyph: AppGlyphs.add,
         tooltip: l.add,
-        onPressed: profile != null && !_busy
-            ? () => edit(null, read: true)
-            : null,
+        onPressed: profile != null && !_busy ? () => edit(null) : null,
       ),
       body: ListView(
         padding: context.listInsets.page(
@@ -323,7 +368,12 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
           bottom: 24 + context.bottomInset,
         ),
         children: [
-          Text(profile?.realLabel ?? l.diagProfileHint),
+          Text(
+            profile == null
+                ? l.diagProfileHint
+                : l.currentProfileLabel(profile.realLabel),
+          ),
+          const SizedBox(height: 6),
           Text(l.routingModuleHint, style: context.listSubtitleStyle),
           if (!ready && profile != null)
             Text(l.proxyGroupsAfterStart, style: context.listSubtitleStyle),
@@ -334,11 +384,31 @@ class _RoutingModulesViewState extends ConsumerState<RoutingModulesView> {
                 size: TonalButtonSize.compact,
                 glyph: AppGlyphs.refresh,
                 label: l.retry,
-                onPressed: () =>
-                    _change(profile, modules, () async => modules, retry: true),
+                onPressed: () => _change(profile, modules),
               ),
             ),
-          if (modules.isEmpty) ListItem(title: Text(l.noData)),
+          if (modules.isEmpty) ...[
+            const SizedBox(height: 16),
+            RaisedPanel(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  Text(l.routingModuleExamples, style: context.listTitleStyle),
+                  const RoutingModuleGuide(),
+                  if (profile != null)
+                    TonalButton(
+                      glyph: AppGlyphs.add,
+                      label: l.newLocalRoutingModule,
+                      onPressed: _busy
+                          ? null
+                          : () => edit(null, source: _Source.local),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (profile != null)
             for (final i in modules.asMap().keys) panel(i),
         ],
@@ -355,37 +425,89 @@ class RoutingModulePreview extends StatefulWidget {
     this.skipped = const [],
     this.targets,
     this.focus,
+    this.localDraft = false,
+    this.onSave,
   });
   final RoutingModule module;
   final RoutingModule? previous;
   final List<int> skipped;
   final Set<String>? targets;
   final int? focus;
+  final bool localDraft;
+  final Future<bool> Function(BuildContext, RoutingModule)? onSave;
   @override
   State<RoutingModulePreview> createState() => _RoutingModulePreviewState();
 }
 
 class _RoutingModulePreviewState extends State<RoutingModulePreview> {
+  bool _saving = false;
   late RoutingModule _module = widget.module;
-  late final _changes = configDeltas(
-    {'rules': widget.previous?.rules},
-    {'rules': _module.rules},
-  );
+  late var _skipped = widget.skipped;
+  late var _changes = _compare();
+  List<ConfigDelta> _compare() =>
+      configDeltas({'rules': widget.previous?.rules}, {'rules': _module.rules});
+
+  Future<void> _save() async {
+    final save = widget.onSave;
+    final targets = widget.targets;
+    if (_saving || save == null || targets == null) return;
+    final l = context.appLocalizations;
+    if (_module.name.isEmpty || !targets.containsAll(_module.exits.values)) {
+      context.showNotifier(
+        _module.name.isEmpty ? l.routingModuleNameError : l.outboundUnavailable,
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      if (await save(context, _module) && mounted) closePage(context);
+    } catch (error) {
+      if (mounted) context.showNotifier(routingModuleError(context, error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<bool> _onPop(BuildContext page) async {
+    if (_saving) return false;
+    final answer = await globalState.showSaveChanges(context: page);
+    if (answer == true && mounted) await _save();
+    return answer == false;
+  }
+
+  Future<void> _editRules() async {
+    final draft = await editLocalRoutingModule(context, previous: _module);
+    if (draft == null || !mounted) return;
+    setState(() {
+      final changed = !const ListEquality<String>().equals(
+        _module.rules,
+        draft.rules,
+      );
+      _module = draft;
+      if (changed) {
+        _skipped = const [];
+        if (widget.previous != null) _changes = _compare();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final targets = widget.targets;
+    final editable = targets != null && !_saving;
     final mapped = targets == null || targets.containsAll(_module.exits.values);
     final rules = _module.rules;
-    return Scaffold(
+    final page = Scaffold(
       title: l.preview,
-      primaryAction: targets == null
+      isLoading: _saving,
+      primaryAction: widget.onSave == null || targets == null
           ? null
           : IconButtonData(
               glyph: AppGlyphs.save,
               tooltip: l.save,
-              onPressed: mapped && _module.name.isNotEmpty
-                  ? () => Navigator.of(context).pop(_module)
+              onPressed: !_saving && mapped && _module.name.isNotEmpty
+                  ? _save
                   : null,
             ),
       body: PrismListView(
@@ -395,31 +517,33 @@ class _RoutingModulePreviewState extends State<RoutingModulePreview> {
         ),
         itemCount: rules.length + 1,
         itemBuilder: (context, i) {
-          if (i != 0) return ListItem(title: Text('$i · ${rules[i - 1]}'));
+          if (i != 0) {
+            return ListItem(title: routingModuleLine(context, i, rules[i - 1]));
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
               ListItem(
                 title: Text(_module.name.isEmpty ? l.name : _module.name),
-                subtitle: _module.url.isEmpty
-                    ? null
-                    : Text(Uri.parse(_module.url).host),
+                subtitle: Text(
+                  _module.url.isEmpty ? l.local : Uri.parse(_module.url).host,
+                ),
                 trailing: targets == null
                     ? null
                     : const GlyphIcon(AppGlyphs.edit),
-                onTap: targets == null
+                onTap: !editable
                     ? null
                     : () async {
                         final name = await globalState.showCommonDialog<String>(
                           child: InputDialog(
                             title: l.name,
                             value: _module.name,
-                            maxLength: 64,
+                            maxLength: TextInputLimits.name,
                             validator: (v) =>
-                                validRoutingTarget(v?.trim() ?? '')
+                                validRoutingModuleName(v?.trim() ?? '')
                                 ? null
-                                : l.required,
+                                : l.routingModuleNameError,
                           ),
                         );
                         if (mounted && name != null) {
@@ -431,11 +555,21 @@ class _RoutingModulePreviewState extends State<RoutingModulePreview> {
               ),
               if (widget.focus case final int index)
                 Text('${l.connectionRuleIndex(index + 1)} · ${rules[index]}'),
+              if (targets != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TonalButton(
+                    size: TonalButtonSize.compact,
+                    glyph: AppGlyphs.edit,
+                    label: l.editRule,
+                    onPressed: editable ? _editRules : null,
+                  ),
+                ),
               if (widget.previous != null)
                 ConfigDeltaSection(changes: _changes, title: l.update),
-              if (widget.skipped.isNotEmpty)
+              if (_skipped.isNotEmpty)
                 Text(
-                  '${l.routingModuleSkipped} (${widget.skipped.length}): ${widget.skipped.take(12).join(', ')}${widget.skipped.length > 12 ? '…' : ''}',
+                  '${l.routingModuleSkipped} (${_skipped.length}): ${_skipped.take(12).join(', ')}${_skipped.length > 12 ? '…' : ''}',
                 ),
               if (targets != null)
                 Text(l.routingModuleExit, style: context.listSubtitleStyle),
@@ -448,7 +582,7 @@ class _RoutingModulePreviewState extends State<RoutingModulePreview> {
                   trailing: targets == null
                       ? null
                       : const GlyphIcon(AppGlyphs.edit),
-                  onTap: targets == null
+                  onTap: !editable
                       ? null
                       : () async {
                           final value = await _choose(
@@ -471,6 +605,11 @@ class _RoutingModulePreviewState extends State<RoutingModulePreview> {
           );
         },
       ),
+    );
+    final dirty = widget.localDraft || _module != widget.module;
+    return PopGuard(
+      onPop: _saving || dirty ? _onPop : null,
+      child: ExcludeFocus(excluding: _saving, child: page),
     );
   }
 }

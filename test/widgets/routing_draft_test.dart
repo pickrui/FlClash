@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:code_forge/code_forge.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/core/controller.dart';
@@ -21,6 +22,7 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/providers/tailscale.dart';
+import 'package:fl_clash/views/routing_modules.dart';
 import 'package:fl_clash/views/tailscale/peer.dart';
 
 import '../helpers/fake_tailscale_backend.dart';
@@ -33,6 +35,8 @@ import 'package:yaml/yaml.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
+import '../plugins/code_forge/support.dart'
+    show focusEditor, initEditorNative, settle, typeText;
 
 const _groups = [
   ProxyGroup(name: 'Old', type: GroupType.Selector, proxies: ['DIRECT']),
@@ -73,10 +77,11 @@ class _Core implements CoreController {
 }
 
 class _Ready extends CoreAction {
+  bool ready = true;
   @override
   void build() {}
   @override
-  Future<bool> ensureCoreReady() async => true;
+  Future<bool> ensureCoreReady() async => ready;
 }
 
 class _Saved extends ProfileAddedRules {
@@ -90,6 +95,16 @@ class _Saved extends ProfileAddedRules {
 }
 
 class _Setup extends SetupAction {
+  int applied = 0;
+  @override
+  Future<bool> applyProfileSettled({
+    bool silence = false,
+    bool force = false,
+  }) async {
+    applied++;
+    return true;
+  }
+
   List<Map<String, dynamic>>? rawProxies;
   Map<String, dynamic>? composed;
   final String path;
@@ -184,6 +199,99 @@ void main() {
 
   const home = TailscaleNetwork(id: 'home', stateId: 'abcd', name: 'Home');
   const line = 'DOMAIN,nas.home.test,Home';
+  testWidgets('a disconnected core cannot report an unsaved draft as saved', (
+    tester,
+  ) async {
+    await open(tester);
+    (editor.read(coreActionProvider.notifier) as _Ready).ready = false;
+    final result = await tester.runAsync(
+      () => validateCustomRoutingDraft(editor, _profile),
+    );
+    expect(result, currentAppLocalizations.coreNotConnected);
+    expect(setup.applied, 0);
+    expect(core.configs, isEmpty);
+  });
+
+  testWidgets(
+    'module draft survives a failed check, applies once and reopens',
+    (tester) async {
+      await tester.runAsync(initEditorNative);
+      const original = RoutingModule(
+        id: 12,
+        name: 'Sites',
+        rules: ['DOMAIN,old.test,Office'],
+        exits: {'Office': 'DIRECT'},
+      );
+      final ready = _Ready()..ready = false;
+      final container = ProviderContainer(
+        overrides: [
+          currentProfileProvider.overrideWith((_) => _profile),
+          appSettingProvider.overrideWithBuild(
+            (_, _) => const AppSettingProps().saveModules(1, [original]),
+          ),
+          setupStateProvider(1).overrideWith(
+            (_) async => _state.copyWith(routingModules: [original]),
+          ),
+          coreActionProvider.overrideWith(() => ready),
+          setupActionProvider.overrideWith(() => setup),
+          coreHandlerProvider.overrideWith((_) => core),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(child: RoutingModulesView()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
+      Future<CodeForgeController> edit() async {
+        await tester.tap(find.text(l.edit));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.editRule));
+        await settle(tester);
+        await tester.pumpAndSettle();
+        return tester.widget<CodeForge>(find.byType(CodeForge)).controller;
+      }
+
+      final controller = await edit();
+      expect(controller.text, original.rules.single);
+      await focusEditor(tester);
+      controller.selection = const TextSelection(
+        baseOffset: 7,
+        extentOffset: 10,
+      );
+      await typeText(tester, controller, 'new');
+      const changed = 'DOMAIN,new.test,Office';
+      expect(controller.text, changed);
+      await tester.tap(find.byTooltip(l.save));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l.save));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutingModulePreview), findsOneWidget);
+      expect(find.text(changed), findsOneWidget);
+      expect(container.read(appSettingProvider).modulesFor(1), [original]);
+      expect(setup.applied, 0);
+      ready.ready = true;
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.save));
+      for (var i = 0; i < 150 && setup.applied == 0; i++) {
+        await settle(tester, 1);
+      }
+      expect(setup.applied, 1);
+      await tester.pumpAndSettle();
+      expect(core.configs.single['rules'], contains('DOMAIN,new.test,DIRECT'));
+      expect(container.read(appSettingProvider).modulesFor(1), [
+        original.copyWith(rules: [changed]),
+      ]);
+      expect((await edit()).text, changed);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final alias in [false, true]) {
     testWidgets(
       alias

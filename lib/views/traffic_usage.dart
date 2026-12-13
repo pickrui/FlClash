@@ -270,7 +270,12 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
         ),
         itemCount: rows.length + 1,
         itemBuilder: (context, index) {
-          if (index > 0) return _row(rows[index - 1], report!.total);
+          if (index > 0) {
+            return ItemPositionProvider(
+              position: ItemPosition.get(index - 1, rows.length),
+              child: _row(rows[index - 1], report!.total),
+            );
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -320,9 +325,10 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
                     ),
                 ],
               ),
-              if (!connected || _failed)
-                Text(l.diagCoreUnknown)
-              else if (report != null) ...[
+              if (!connected || _failed) ...[
+                const ListSectionGap(),
+                ListItem(title: Text(l.diagCoreUnknown)),
+              ] else if (report != null) ...[
                 if (_dimension == UsageDimension.history)
                   generateSection(
                     title: l.usageHistory,
@@ -345,6 +351,7 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
                         ),
                     ],
                   ),
+                const ListSectionGap(),
                 if (rows.isEmpty) ListItem(title: Text(l.noData)),
               ],
             ],

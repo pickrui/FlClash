@@ -2014,6 +2014,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get readFullAnnouncement => 'Читать полностью';
 
   @override
+  String get previousAnnouncement => 'Предыдущее объявление';
+
+  @override
+  String get nextAnnouncement => 'Следующее объявление';
+
+  @override
   String get serviceCheckFailed => 'Проверка сервиса не удалась';
 
   @override
@@ -6826,6 +6832,33 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get routingModules => 'Модули маршрутизации';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return 'Текущий профиль: $name';
+  }
+
+  @override
+  String get newLocalRoutingModule => 'Создать локальный модуль';
+
+  @override
+  String get routingModuleExamples => 'Формат и примеры';
+
+  @override
+  String get routingModuleFormat =>
+      'Одно правило на строку: тип,условие,действие. Укажите домен, диапазон IP, порт или имя процесса. В качестве действия используйте DIRECT, REJECT или имя группы политик.';
+
+  @override
+  String get routingModuleExampleHint =>
+      'Первое правило задаёт прямое подключение к домену и его поддоменам. Второе блокирует диапазон IP. Введите название вверху, измените правила и проверьте их перед сохранением.';
+
+  @override
+  String get routingModuleLocalEdit =>
+      'Сделать модуль локальным? После сохранения он перестанет обновляться с исходного URL.';
+
+  @override
+  String get routingModuleNameError =>
+      'Введите название модуля длиной от 1 до 64 символов без запятых и переносов строк.';
 
   @override
   String get routingModuleHint =>

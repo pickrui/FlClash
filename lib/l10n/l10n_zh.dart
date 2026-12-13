@@ -1894,6 +1894,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readFullAnnouncement => '阅读全文';
 
   @override
+  String get previousAnnouncement => '上一条公告';
+
+  @override
+  String get nextAnnouncement => '下一条公告';
+
+  @override
   String get serviceCheckFailed => '服务检测失败';
 
   @override
@@ -6344,6 +6350,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get routingModules => '分流模块';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return '当前配置：$name';
+  }
+
+  @override
+  String get newLocalRoutingModule => '新建本地模块';
+
+  @override
+  String get routingModuleExamples => '格式与示例';
+
+  @override
+  String get routingModuleFormat =>
+      '每行一条：类型,匹配内容,出口。支持域名、IP 网段、端口和进程名。出口可填 DIRECT、REJECT 或策略组名';
+
+  @override
+  String get routingModuleExampleHint =>
+      '示例让指定域名及其子域名直连，拒绝连接示例网段。新建时在顶部填写名称，修改规则后预览并保存';
+
+  @override
+  String get routingModuleLocalEdit => '转为本地模块吗？保存后将不再从原网址更新';
+
+  @override
+  String get routingModuleNameError => '请输入 1–64 个字符的模块名称，不能包含逗号或换行';
 
   @override
   String get routingModuleHint => '仅用于本机当前配置。静态规则按顺序在临时分流之后执行，不导入其他区段和脚本';

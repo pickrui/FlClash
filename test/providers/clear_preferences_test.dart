@@ -351,7 +351,7 @@ class _DelayedTokenExchange extends CloudAccountNotifier {
           commission: '0',
           points: '0',
         ),
-        announcement: null,
+        announcements: const <CloudNotification>[],
         tokenClient: 'other-client',
       );
 

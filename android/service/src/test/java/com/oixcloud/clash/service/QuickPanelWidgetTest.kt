@@ -43,6 +43,7 @@ class QuickPanelWidgetTest {
     }
 
     @Test
+    @Config(sdk = [24, 28])
     fun statusAndTapUseTheRemoteSessionWithoutStartingIt() {
         val app = RuntimeEnvironment.getApplication()
         GlobalState.init(app)

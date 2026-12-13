@@ -14,7 +14,7 @@ internal class NetworkDnsTracker<N>(
     private val onTransport: (Int?, () -> Unit) -> Unit = { _, done -> done() },
 ) {
     private class Info(var priority: Int) {
-        var dns = emptyList<String>()
+        var dns: List<String>? = null
         var losingUntil = 0L
         var revision: Any? = null
         var cancel: (() -> Unit)? = null
@@ -51,6 +51,14 @@ internal class NetworkDnsTracker<N>(
     @Synchronized
     fun available(network: N, priority: Int) {
         networks.getOrPut(network) { Info(priority) }.priority = priority
+        update()
+    }
+
+    @Synchronized
+    fun seed(network: N, priority: Int?, dns: List<String>?) {
+        val info = networks[network] ?: return
+        if (info.priority == 100 && priority != null) info.priority = priority
+        if (info.dns == null) info.dns = dns?.distinct()
         update()
     }
 
@@ -101,7 +109,7 @@ internal class NetworkDnsTracker<N>(
 
     private fun updateDns(time: Long) {
         val dns = networks.values.asSequence()
-            .filter { it.dns.isNotEmpty() }
+            .filter { !it.dns.isNullOrEmpty() }
             .minByOrNull { it.score(time) }
             ?.dns ?: emptyList()
         if (dns == pendingDns) return

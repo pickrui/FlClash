@@ -485,17 +485,20 @@ class _StartOnBootItemState extends State<StartOnBootItem> {
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    if (_enabled == null && !_busy) {
+    final enabled = _enabled;
+    if (enabled == null) {
       return ListItem(
         title: Text(l.startOnBoot),
-        subtitle: Text(l.operationFailed),
-        trailing: Text(l.retry),
-        onTap: _sync,
+        subtitle: _busy ? null : Text(l.operationFailed),
+        trailing: _busy
+            ? const SizedBox(width: Switch.trackWidth + Switch.edgeInset)
+            : Text(l.retry),
+        onTap: _busy ? null : _sync,
       );
     }
     return ListItem.toggle(
       title: Text(l.startOnBoot),
-      value: _enabled ?? false,
+      value: enabled,
       onChanged: _busy ? null : _sync,
     );
   }

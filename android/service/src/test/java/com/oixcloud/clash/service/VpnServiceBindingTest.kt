@@ -109,6 +109,7 @@ class VpnServiceBindingTest {
     }
 
     @Test
+    @Config(sdk = [24, 28])
     fun alwaysOnStartRequestsInitializationAndTimesOutWithoutStickyRetries() {
         val controller = Robolectric.buildService(VpnService::class.java).create()
         val service = controller.get()

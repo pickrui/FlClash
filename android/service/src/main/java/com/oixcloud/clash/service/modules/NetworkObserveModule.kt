@@ -38,7 +38,9 @@ object NetworkObserver {
     private val request = NetworkRequest.Builder().apply {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
+        }
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
     }.build()
 
@@ -75,8 +77,18 @@ object NetworkObserver {
             },
         )
         val listener = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) =
+            override fun onAvailable(network: Network) {
                 session.available(network, priority = 100)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return
+                // Android 7 does not guarantee initial capabilities or link callbacks.
+                Handler(Looper.myLooper() ?: Looper.getMainLooper()).post {
+                    session.seed(
+                        network,
+                        connectivity.getNetworkCapabilities(network)?.let(::networkPriority),
+                        connectivity.getLinkProperties(network)?.dnsServers?.map { it.asSocketAddressText(53) },
+                    )
+                }
+            }
 
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
                 session.capabilitiesChanged(network, networkPriority(caps))

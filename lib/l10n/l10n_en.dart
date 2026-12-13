@@ -1994,6 +1994,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readFullAnnouncement => 'Read full announcement';
 
   @override
+  String get previousAnnouncement => 'Previous announcement';
+
+  @override
+  String get nextAnnouncement => 'Next announcement';
+
+  @override
   String get serviceCheckFailed => 'Service Check Failed';
 
   @override
@@ -6817,6 +6823,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get routingModules => 'Routing modules';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return 'Current profile: $name';
+  }
+
+  @override
+  String get newLocalRoutingModule => 'New local module';
+
+  @override
+  String get routingModuleExamples => 'Format and examples';
+
+  @override
+  String get routingModuleFormat =>
+      'One rule per line: type,match,target. Match a domain, IP range, port or process name. Use DIRECT, REJECT or a policy group as the target.';
+
+  @override
+  String get routingModuleExampleHint =>
+      'The first rule connects directly to the domain and its subdomains. The second blocks the IP range. Enter a name at the top, edit the rules, then preview and save.';
+
+  @override
+  String get routingModuleLocalEdit =>
+      'Convert to a local module? Saving will stop updates from the original URL.';
+
+  @override
+  String get routingModuleNameError =>
+      'Enter a module name of 1–64 characters without commas or line breaks.';
 
   @override
   String get routingModuleHint =>

@@ -160,6 +160,29 @@ class NetworkDnsTrackerTest {
     }
 
     @Test
+    fun initialSnapshotOnlyFillsGapsLeftByNetworkCallbacks() {
+        val f = Fixture()
+        f.tracker.available("cell", 100)
+        f.tracker.seed("cell", 4, listOf("mobile"))
+        f.advance(200)
+        assertEquals(listOf(4), f.transports)
+        assertEquals(listOf("mobile"), f.updates.last())
+
+        f.tracker.available("wifi", 100)
+        f.tracker.capabilitiesChanged("wifi", 0)
+        f.tracker.linkPropertiesChanged("wifi", emptyList())
+        f.tracker.seed("wifi", 4, listOf("stale"))
+        f.advance(200)
+        assertEquals(listOf(4, 0), f.transports)
+        assertEquals(listOf(listOf("mobile")), f.updates)
+        f.tracker.lost("wifi")
+        f.tracker.seed("wifi", 0, listOf("stale"))
+        f.advance(200)
+        assertEquals(listOf(4, 0, 4), f.transports)
+        assertEquals(listOf(listOf("mobile")), f.updates)
+    }
+
+    @Test
     fun availableNetworkWithoutDnsDoesNotEraseKnownResolvers() {
         val f = Fixture()
         f.add("cellular", 4)

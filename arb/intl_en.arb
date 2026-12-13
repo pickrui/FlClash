@@ -618,6 +618,8 @@
   "remaining": "Remaining: {value}",
   "announcement": "Announcement",
   "readFullAnnouncement": "Read full announcement",
+  "previousAnnouncement": "Previous announcement",
+  "nextAnnouncement": "Next announcement",
   "serviceCheckFailed": "Service Check Failed",
   "apiAvailable": "API service is operational",
   "checkApi": "Check API",
@@ -2254,6 +2256,18 @@
   "moveUp": "Move up",
   "moveDown": "Move down",
   "routingModules": "Routing modules",
+  "currentProfileLabel": "Current profile: {name}",
+  "@currentProfileLabel": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "newLocalRoutingModule": "New local module",
+  "routingModuleExamples": "Format and examples",
+  "routingModuleFormat": "One rule per line: type,match,target. Match a domain, IP range, port or process name. Use DIRECT, REJECT or a policy group as the target.",
+  "routingModuleExampleHint": "The first rule connects directly to the domain and its subdomains. The second blocks the IP range. Enter a name at the top, edit the rules, then preview and save.",
+  "routingModuleLocalEdit": "Convert to a local module? Saving will stop updates from the original URL.",
+  "routingModuleNameError": "Enter a module name of 1–64 characters without commas or line breaks.",
   "routingModuleHint": "This profile on this device only. Static rules run in order after temporary rules. Other sections and scripts are ignored.",
   "routingModuleUrl": "Public HTTPS file without credentials, query or redirects",
   "routingModuleConditional": "Conditional or parameterized modules are not supported",

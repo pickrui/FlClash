@@ -64,6 +64,7 @@ void main() {
             throw PlatformException(code: 'storage_unavailable');
           }
           return Map<String, Object>.from(persisted);
+        case 'setInt':
         case 'setString':
           if (throwOnWrite) {
             throw PlatformException(code: 'storage_unavailable');
@@ -119,6 +120,31 @@ void main() {
       expect(persisted['flutter.$configKey'], jsonEncode(saved));
       await preferences.saveShareState(shared);
       expect(persisted['flutter.sharedState'], jsonEncode(shared));
+    },
+  );
+
+  test(
+    'Android resume needs both the accepted config and team expiry',
+    () async {
+      await preferences.saveAppliedConfigMd5('accepted');
+      expect(
+        await preferences.canResumeAndroidConfig('accepted', null),
+        isTrue,
+      );
+      await preferences.saveAndroidTeamExpiry(1234);
+      expect(
+        await preferences.canResumeAndroidConfig('accepted', 1234),
+        isTrue,
+      );
+      expect(
+        await preferences.canResumeAndroidConfig('accepted', 5678),
+        isFalse,
+      );
+      expect(await preferences.canResumeAndroidConfig('other', 1234), isFalse);
+      expect(
+        await preferences.canResumeAndroidConfig('accepted', null),
+        isFalse,
+      );
     },
   );
 

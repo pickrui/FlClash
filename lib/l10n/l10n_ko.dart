@@ -1940,6 +1940,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get readFullAnnouncement => '공지 전체 읽기';
 
   @override
+  String get previousAnnouncement => '이전 공지';
+
+  @override
+  String get nextAnnouncement => '다음 공지';
+
+  @override
   String get serviceCheckFailed => '서비스 확인 실패';
 
   @override
@@ -6568,6 +6574,32 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get routingModules => '라우팅 모듈';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return '현재 프로필: $name';
+  }
+
+  @override
+  String get newLocalRoutingModule => '로컬 모듈 만들기';
+
+  @override
+  String get routingModuleExamples => '형식 및 예시';
+
+  @override
+  String get routingModuleFormat =>
+      '한 줄에 규칙 하나를 유형,조건,대상 형식으로 입력하세요. 조건에는 도메인, IP 범위, 포트, 프로세스 이름을 사용할 수 있고, 대상에는 DIRECT, REJECT 또는 정책 그룹 이름을 지정합니다.';
+
+  @override
+  String get routingModuleExampleHint =>
+      '첫 번째 규칙은 도메인과 하위 도메인에 직접 연결하고, 두 번째 규칙은 IP 범위를 차단합니다. 상단에 이름을 입력하고 규칙을 편집한 뒤 미리보기에서 확인하고 저장하세요.';
+
+  @override
+  String get routingModuleLocalEdit =>
+      '로컬 모듈로 전환할까요? 저장하면 원래 URL에서 더 이상 업데이트되지 않습니다.';
+
+  @override
+  String get routingModuleNameError => '쉼표와 줄바꿈을 제외하고 모듈 이름을 1~64자로 입력하세요.';
 
   @override
   String get routingModuleHint =>

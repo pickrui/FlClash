@@ -45,7 +45,7 @@ Get the latest build from this repository's [GitHub Releases](https://github.com
 
 | Platform | Packages | Notes |
 | --- | --- | --- |
-| Android 9 and later | APK for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`. |
+| Android 7.0 and later | APK for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`. |
 | Windows 10 and later | Installer (`.exe`) or portable `.zip`, for x64 and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. |
 | macOS 13 and later | DMG for Apple Silicon and Intel | Pick the build for your Mac's chip. |
 | Linux | `.deb`, `.rpm` and AppImage, for x64 and ARM64 | Arch Linux instructions are below. |

@@ -161,8 +161,9 @@ Future<String> validateCustomRoutingDraft(
     final setupAction = context.setupAction;
     final core = ref.read(coreHandlerProvider);
     final state = await ref.readSetupState(profile.id);
-    if (!context.mounted || !await coreAction.ensureCoreReady()) {
-      return appLocalizations.routingApplyFailed;
+    if (!context.mounted) return appLocalizations.routingApplyFailed;
+    if (!await coreAction.ensureCoreReady()) {
+      return appLocalizations.coreNotConnected;
     }
     if (!context.mounted) return appLocalizations.routingApplyFailed;
     final added = [...prependRules, ...state.addedRules];

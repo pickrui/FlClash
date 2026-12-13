@@ -3714,6 +3714,18 @@ abstract class AppLocalizations {
   /// **'Read full announcement'**
   String get readFullAnnouncement;
 
+  /// No description provided for @previousAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous announcement'**
+  String get previousAnnouncement;
+
+  /// No description provided for @nextAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Next announcement'**
+  String get nextAnnouncement;
+
   /// No description provided for @serviceCheckFailed.
   ///
   /// In en, this message translates to:
@@ -11896,6 +11908,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Routing modules'**
   String get routingModules;
+
+  /// No description provided for @currentProfileLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current profile: {name}'**
+  String currentProfileLabel(Object name);
+
+  /// No description provided for @newLocalRoutingModule.
+  ///
+  /// In en, this message translates to:
+  /// **'New local module'**
+  String get newLocalRoutingModule;
+
+  /// No description provided for @routingModuleExamples.
+  ///
+  /// In en, this message translates to:
+  /// **'Format and examples'**
+  String get routingModuleExamples;
+
+  /// No description provided for @routingModuleFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'One rule per line: type,match,target. Match a domain, IP range, port or process name. Use DIRECT, REJECT or a policy group as the target.'**
+  String get routingModuleFormat;
+
+  /// No description provided for @routingModuleExampleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The first rule connects directly to the domain and its subdomains. The second blocks the IP range. Enter a name at the top, edit the rules, then preview and save.'**
+  String get routingModuleExampleHint;
+
+  /// No description provided for @routingModuleLocalEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert to a local module? Saving will stop updates from the original URL.'**
+  String get routingModuleLocalEdit;
+
+  /// No description provided for @routingModuleNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a module name of 1–64 characters without commas or line breaks.'**
+  String get routingModuleNameError;
 
   /// No description provided for @routingModuleHint.
   ///

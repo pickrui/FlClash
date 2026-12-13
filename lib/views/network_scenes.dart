@@ -258,6 +258,7 @@ class _NetworkScenesViewState extends ConsumerState<NetworkScenesView>
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final id = ref.watch(currentProfileIdProvider);
+    final profile = ref.watch(currentProfileProvider);
     final plan = ref.watch(appSettingProvider.select((s) => s.scenesFor(id)));
     final applied = ref.watch(appliedSetupStateProvider);
     final editable = id != null && ref.watch(nodeProfileIdProvider) == id;
@@ -383,7 +384,7 @@ class _NetworkScenesViewState extends ConsumerState<NetworkScenesView>
         ),
         children: [
           Text(
-            '${ref.watch(currentProfileProvider)?.realLabel ?? l.diagProfileHint} · ${_label(kind)}',
+            '${profile == null ? l.diagProfileHint : l.currentProfileLabel(profile.realLabel)} · ${_label(kind)}',
           ),
           Text(l.sceneHint, style: context.listSubtitleStyle),
           if (id != null && plan.rules.isNotEmpty)

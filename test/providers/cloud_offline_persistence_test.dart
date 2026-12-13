@@ -185,7 +185,7 @@ void main() {
             profile: account.copyWith(
               teams: const [CloudTeam(id: 12, name: 'Fixture', paused: true)],
             ),
-            announcement: null,
+            announcements: const <CloudNotification>[],
             tokenClient: CloudApiService.clientId,
           );
         });
@@ -233,7 +233,7 @@ void main() {
               nodeAccess: [],
               expireTime: DateTime.utc(2000),
             ),
-            announcement: null,
+            announcements: const <CloudNotification>[],
             tokenClient: CloudApiService.clientId,
           );
         });

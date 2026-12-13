@@ -1912,6 +1912,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get readFullAnnouncement => '全文を読む';
 
   @override
+  String get previousAnnouncement => '前のお知らせ';
+
+  @override
+  String get nextAnnouncement => '次のお知らせ';
+
+  @override
   String get serviceCheckFailed => 'サービスチェック失敗';
 
   @override
@@ -6448,6 +6454,32 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get routingModules => 'ルーティングモジュール';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return '現在のプロファイル：$name';
+  }
+
+  @override
+  String get newLocalRoutingModule => 'ローカルモジュールを作成';
+
+  @override
+  String get routingModuleExamples => '書式と例';
+
+  @override
+  String get routingModuleFormat =>
+      '1 行に「種類,条件,接続先」の形式で 1 件ずつ入力します。ドメイン、IP 範囲、ポート、プロセス名を条件にでき、接続先には DIRECT、REJECT またはポリシーグループ名を指定します。';
+
+  @override
+  String get routingModuleExampleHint =>
+      '1 行目は指定したドメインとサブドメインに直接接続し、2 行目は指定した IP 範囲への接続を拒否します。上部に名前を入力し、ルールを編集してプレビューで確認してから保存してください。';
+
+  @override
+  String get routingModuleLocalEdit =>
+      'ローカルモジュールに変換しますか？保存すると元の URL から更新されなくなります。';
+
+  @override
+  String get routingModuleNameError => 'モジュール名はカンマや改行を含めず、1～64 文字で入力してください。';
 
   @override
   String get routingModuleHint =>

@@ -490,10 +490,9 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage> {
                         ? _nodeFilterRecovery?.result
                         : null,
                   ),
-                if (state.latestNotification case final notice?
-                    when notice.cleanMessage.isNotEmpty) ...[
+                if (state.announcements.isNotEmpty) ...[
                   const SizedBox(height: cloudSectionGap),
-                  CloudAnnouncementCard(notice: notice),
+                  CloudAnnouncementCard(notices: state.announcements),
                 ],
                 _buildStoreEntry(profile),
                 generateSection(

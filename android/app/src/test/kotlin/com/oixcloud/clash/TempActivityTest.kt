@@ -67,7 +67,7 @@ class TempActivityTest {
 
     // A boot needs a fresh State singleton: the tile test explicitly stops this process.
     @Test
-    @Config(sdk = [28, 34], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(sdk = [24, 28, 34], instrumentedPackages = ["com.oixcloud.clash"])
     fun enabledBootReceiverStartsFromTheSavedSelectionWithoutAnActivity() = checkBoot(running = false)
 
     @Test

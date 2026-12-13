@@ -9,16 +9,39 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/bounded_http_client_adapter.dart';
 import 'package:fl_clash/common/host_resolver.dart';
 import 'package:fl_clash/common/http.dart';
+import 'package:fl_clash/common/input_limits.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:yaml/yaml.dart';
 
 enum RoutingImportError { empty, limit, conditional }
 
+bool validRoutingModuleName(String name) =>
+    validRoutingTarget(name) && name.characters.length <= TextInputLimits.name;
+
+class RoutingModuleLineError implements Exception {
+  const RoutingModuleLineError(this.line);
+  final int line;
+}
+
 typedef RoutingImport = ({RoutingModule module, List<int> skipped});
+
+RoutingModule readLocalRoutingModule(
+  ({String text, RoutingModule? previous}) source,
+) => _parseRoutingModule((
+  text: source.text,
+  url: '',
+  previous: source.previous,
+), rulesOnly: true).module;
 
 RoutingImport readRoutingModule(
   ({String text, String url, RoutingModule? previous}) source,
-) {
+) => _parseRoutingModule(source, rulesOnly: false);
+
+RoutingImport _parseRoutingModule(
+  ({String text, String url, RoutingModule? previous}) source, {
+  required bool rulesOnly,
+}) {
   if (source.text.length > maxRoutingModuleBytes ||
       utf8.encode(source.text).length > maxRoutingModuleBytes) {
     throw RoutingImportError.limit;
@@ -56,6 +79,7 @@ RoutingImport readRoutingModule(
   void parse(int row, String line) {
     final rule = normalizeModuleRule(line);
     if (rule == null) {
+      if (rulesOnly) throw RoutingModuleLineError(row);
       skipped.add(row);
       return;
     }
@@ -70,7 +94,13 @@ RoutingImport readRoutingModule(
   if (first == null) throw RoutingImportError.empty;
   final comment = RegExp(r'\s(?:#|;|//).*');
   final head = first.replaceFirst(comment, '').trimRight();
-  if (!section.hasMatch(first) &&
+  if (rulesOnly) {
+    // Saved target names can contain YAML punctuation or inline comment markers.
+    for (final (i, raw) in lines.indexed) {
+      final line = raw.trim();
+      if (line.isNotEmpty) parse(i + 1, line);
+    }
+  } else if (!section.hasMatch(first) &&
       (!plainRule.hasMatch(head) || RegExp(r':(?:\s|$)').hasMatch(head))) {
     final config = loadYaml(text);
     if (config is! YamlMap || config['rules'] is! YamlList) {
@@ -116,14 +146,15 @@ RoutingImport readRoutingModule(
     }
   }
   if (rules.isEmpty) throw RoutingImportError.empty;
+  if (utf8.encode(rules.join('\n')).length > maxRoutingModuleBytes) {
+    throw RoutingImportError.limit;
+  }
   return (
     module: RoutingModule(
       id: old?.id ?? DateTime.now().microsecondsSinceEpoch,
       name:
           old?.name ??
-          (name != null && validRoutingTarget(name) && name.length <= 64
-              ? name
-              : ''),
+          (name != null && validRoutingModuleName(name) ? name : ''),
       rules: rules,
       exits: exits,
       url: source.url,

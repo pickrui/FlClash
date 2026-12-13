@@ -373,7 +373,11 @@ class _TemporaryRulesState extends ConsumerState<TemporaryRulesView> {
           bottom: 24 + context.bottomInset,
         ),
         children: [
-          Text(profile?.realLabel ?? l.diagProfileHint),
+          Text(
+            profile == null
+                ? l.diagProfileHint
+                : l.currentProfileLabel(profile.realLabel),
+          ),
           Text(l.temporaryHint, style: context.listSubtitleStyle),
           if (entries.isEmpty)
             Padding(

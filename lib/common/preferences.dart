@@ -153,6 +153,12 @@ class Preferences {
     return null;
   }
 
+  Future<bool> canResumeAndroidConfig(String digest, int? teamExpiry) async {
+    final store = await _loadSharedPreferences();
+    return store?.getString('applied_config_md5') == digest &&
+        store?.get('applied_team_expiry') == teamExpiry;
+  }
+
   Future<void> saveAndroidTeamExpiry(int? expiry) async {
     final store = await _loadSharedPreferences();
     const key = 'applied_team_expiry';

@@ -2018,6 +2018,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get readFullAnnouncement => 'Leer el aviso completo';
 
   @override
+  String get previousAnnouncement => 'Aviso anterior';
+
+  @override
+  String get nextAnnouncement => 'Aviso siguiente';
+
+  @override
   String get serviceCheckFailed => 'Error al comprobar el servicio';
 
   @override
@@ -6885,6 +6891,33 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get routingModules => 'Módulos de enrutamiento';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return 'Perfil actual: $name';
+  }
+
+  @override
+  String get newLocalRoutingModule => 'Nuevo módulo local';
+
+  @override
+  String get routingModuleExamples => 'Formato y ejemplos';
+
+  @override
+  String get routingModuleFormat =>
+      'Una regla por línea: tipo,coincidencia,destino. Puedes especificar un dominio, un rango de IP, un puerto o un proceso. Usa DIRECT, REJECT o un grupo de políticas como destino.';
+
+  @override
+  String get routingModuleExampleHint =>
+      'La primera regla conecta directamente con el dominio y sus subdominios. La segunda bloquea el rango de IP. Escribe un nombre arriba, edita las reglas y revisa la vista previa antes de guardar.';
+
+  @override
+  String get routingModuleLocalEdit =>
+      '¿Convertir en módulo local? Al guardar, dejará de actualizarse desde la URL original.';
+
+  @override
+  String get routingModuleNameError =>
+      'Escribe un nombre de 1 a 64 caracteres sin comas ni saltos de línea.';
 
   @override
   String get routingModuleHint =>

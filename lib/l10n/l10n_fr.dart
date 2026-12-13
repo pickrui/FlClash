@@ -2024,6 +2024,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get readFullAnnouncement => 'Lire l’annonce complète';
 
   @override
+  String get previousAnnouncement => 'Annonce précédente';
+
+  @override
+  String get nextAnnouncement => 'Annonce suivante';
+
+  @override
   String get serviceCheckFailed => 'Échec de la vérification du service';
 
   @override
@@ -6896,6 +6902,33 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get routingModules => 'Modules de routage';
+
+  @override
+  String currentProfileLabel(Object name) {
+    return 'Profil actuel : $name';
+  }
+
+  @override
+  String get newLocalRoutingModule => 'Nouveau module local';
+
+  @override
+  String get routingModuleExamples => 'Format et exemples';
+
+  @override
+  String get routingModuleFormat =>
+      'Une règle par ligne : type,critère,cible. Le critère peut être un domaine, une plage IP, un port ou un processus. Indiquez DIRECT, REJECT ou un groupe de stratégies comme cible.';
+
+  @override
+  String get routingModuleExampleHint =>
+      'La première règle accède directement au domaine et à ses sous-domaines. La seconde bloque la plage IP. Saisissez un nom en haut, modifiez les règles, puis vérifiez l’aperçu avant d’enregistrer.';
+
+  @override
+  String get routingModuleLocalEdit =>
+      'Convertir en module local ? Après enregistrement, le module ne sera plus mis à jour depuis l’URL d’origine.';
+
+  @override
+  String get routingModuleNameError =>
+      'Saisissez un nom de 1 à 64 caractères, sans virgule ni saut de ligne.';
 
   @override
   String get routingModuleHint =>

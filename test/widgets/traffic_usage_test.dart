@@ -32,14 +32,20 @@ Map<String, dynamic> result({String app = 'Browser', bool enabled = false}) => {
   'enabled': enabled,
 };
 
-Widget _screen(_Core core, {UsageDimension dimension = UsageDimension.app}) =>
-    TestApp(
-      overrides: [
-        coreCommandsProvider.overrideWithValue(core),
-        coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
-      ],
-      child: TrafficUsageView(dimension: dimension),
-    );
+Widget _screen(
+  _Core core, {
+  UsageDimension dimension = UsageDimension.app,
+  Locale? locale,
+  TextScaler? textScaler,
+}) => TestApp(
+  locale: locale,
+  textScaler: textScaler,
+  overrides: [
+    coreCommandsProvider.overrideWithValue(core),
+    coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
+  ],
+  child: TrafficUsageView(dimension: dimension),
+);
 
 void main() {
   test(
@@ -118,6 +124,52 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final dimension in [UsageDimension.app, UsageDimension.history]) {
+    testWidgets('wrapped ${dimension.name} note clears the first row', (
+      tester,
+    ) async {
+      final history = dimension == UsageDimension.history;
+      await tester.binding.setSurfaceSize(const Size(340, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final core = _Core();
+      when(() => core.usage(any())).thenAnswer((_) async {
+        final data = result(app: '');
+        if (history) data['rows'] = [];
+        return data;
+      });
+      await tester.pumpWidget(
+        _screen(
+          core,
+          dimension: dimension,
+          locale: const Locale('zh', 'CN'),
+          textScaler: TextScaler.linear(history ? 1.4 : 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
+      final note = find.text(history ? l.usageHistoryHint : l.usageScope);
+      final first = find.text(history ? l.noData : l.unknown);
+      expect(tester.getRect(note).height, greaterThan(20));
+      expect(
+        tester.getRect(first).top - tester.getRect(note).bottom,
+        greaterThanOrEqualTo(12),
+      );
+      if (!history) {
+        when(() => core.usage(any())).thenThrow(StateError('unavailable'));
+        await tester.tap(find.byTooltip(l.refresh));
+        await tester.pumpAndSettle();
+        expect(first, findsNothing);
+        expect(
+          tester.getRect(find.text(l.diagCoreUnknown)).top -
+              tester.getRect(note).bottom,
+          greaterThanOrEqualTo(12),
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('only a confirmed toggle enables local retention', (
     tester,

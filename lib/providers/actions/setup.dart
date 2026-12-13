@@ -1350,6 +1350,9 @@ extension SetupControllerExt on AppController {
       suspendOnIdle: _ref.read(networkSettingProvider).suspendOnIdle,
     );
     String? runtimeConfigDigest;
+    final teamExpiry = latestProfile?.teamMemberId == null
+        ? null
+        : latestProfile?.subscriptionInfo?.expire;
     final appliedDigest = system.isAndroid
         ? appliedConfigDigest(yamlString, updatedSetupParams)
         : null;
@@ -1358,7 +1361,7 @@ extension SetupControllerExt on AppController {
     var adopted =
         resume &&
         appliedDigest != null &&
-        appliedDigest == await preferences.getAppliedConfigMd5();
+        await preferences.canResumeAndroidConfig(appliedDigest, teamExpiry);
     if (adopted) {
       try {
         runtimeConfigDigest = ProviderContentFiles.digest(
@@ -1383,11 +1386,7 @@ extension SetupControllerExt on AppController {
         if (!isCurrentApply()) return false;
         if (appliedDigest != null) {
           await preferences.markAndroidConfigPending();
-          await preferences.saveAndroidTeamExpiry(
-            latestProfile?.teamMemberId == null
-                ? null
-                : latestProfile?.subscriptionInfo?.expire,
-          );
+          await preferences.saveAndroidTeamExpiry(teamExpiry);
           _androidSetupPersistence.invalidateRuntime();
           if (!isCurrentApply()) return false;
         }
