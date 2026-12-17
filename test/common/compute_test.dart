@@ -261,6 +261,43 @@ void main() {
   });
 
   group('computeDelayTestTargets', () {
+    test('provider members keep separate probes beside a profile network', () {
+      final scope = 'a' * 64;
+      final node = Proxy.fromJson({
+        'name': 'home',
+        'type': 'Direct',
+        'memberScope': scope,
+      });
+      const network = Proxy(name: 'home', type: 'Tailscale');
+      const url = 'https://probe.invalid/204';
+      final groups = [
+        Group(
+          name: 'subscribed',
+          type: GroupType.Selector,
+          now: 'home',
+          all: [node],
+        ),
+      ];
+      final targets = computeDelayTestTargets(
+        proxies: [network, node, node],
+        groups: groups,
+        defaultTestUrl: url,
+      );
+      expect(targets, [
+        (name: 'home', url: url),
+        (name: 'home', url: '$url#flclash-member-$scope'),
+      ]);
+      expect(
+        computeDelayTestTarget(
+          proxyName: 'subscribed',
+          groups: groups,
+          defaultTestUrl: url,
+        ),
+        targets.last,
+      );
+      expect(node.memberTestUrl(targets.last.url), targets.last.url);
+    });
+
     for (final nestedUrl in [null, 'https://nested.test/check']) {
       test(
         'keeps a nested scoped member identity (nested URL: $nestedUrl)',

@@ -93,7 +93,10 @@ mixin CoreInterface {
   );
 
   /// Null for a group, a built-in outbound or a node the config lacks.
-  Future<Map<String, dynamic>?> getProxyDefinition(String name);
+  Future<Map<String, dynamic>?> getProxyDefinition(
+    String name, {
+    String? memberScope,
+  });
 
   Future<Map<String, dynamic>> getRules();
   Future<String> dumpRuleSet(String providerName, String path);
@@ -631,10 +634,13 @@ abstract class CoreHandlerInterface with CoreInterface {
       );
 
   @override
-  Future<Map<String, dynamic>?> getProxyDefinition(String name) async {
+  Future<Map<String, dynamic>?> getProxyDefinition(
+    String name, {
+    String? memberScope,
+  }) async {
     return _invokeOptionalMethod<Map<String, dynamic>>(
       method: CoreMethod.getProxyDefinition,
-      arguments: {'name': name},
+      arguments: {'name': name, 'memberScope': ?memberScope},
     );
   }
 

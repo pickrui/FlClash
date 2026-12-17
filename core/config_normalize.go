@@ -8,14 +8,26 @@ package core
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/metacubex/mihomo/config"
 	"go.yaml.in/yaml/v3"
 )
 
+func unmarshalRawConfig(data []byte) (*config.RawConfig, error) {
+	raw, err := decodeRawConfig(data)
+	if err != nil {
+		return nil, err
+	}
+	if _, unnamed := raw.ProxyProvider[""]; unnamed {
+		return nil, errors.New("proxy provider name cannot be empty")
+	}
+	return raw, nil
+}
+
 // mihomo decodes an unquoted REALITY short-id as a YAML number (0123 is 83);
 // the scalar keeps its literal text, so retagging it restores the id.
-func unmarshalRawConfig(data []byte) (*config.RawConfig, error) {
+func decodeRawConfig(data []byte) (*config.RawConfig, error) {
 	if !bytes.Contains(data, []byte("short-id")) {
 		return config.UnmarshalRawConfig(data)
 	}

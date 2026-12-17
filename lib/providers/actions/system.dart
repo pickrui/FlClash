@@ -280,7 +280,7 @@ extension SystemControllerExt on AppController {
                   for (final proxy in group.all)
                     proxy.name: delayOf(
                       proxy.name,
-                      getRealTestUrl(group.testUrl),
+                      proxy.memberTestUrl(getRealTestUrl(group.testUrl)),
                     ).delay,
                 },
             },

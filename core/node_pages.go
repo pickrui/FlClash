@@ -100,6 +100,7 @@ func (group *nodeGroup) revision(request nodePageRequest, groups map[string]*nod
 		hash.WriteByte(0)
 		hash.WriteString(member.Type().String())
 		info := nodeDisplay(member)
+		hash.WriteString(info.MemberScope)
 		if info.MemberIndex != nil {
 			fmt.Fprintf(&hash, "/%d/%s", *info.MemberIndex, info.Type)
 		}
@@ -311,7 +312,9 @@ func resolveNodeDelay(proxy C.Proxy, testURL string, request nodePageRequest, gr
 	if !ok {
 		return nodeDelay{}
 	}
-	if leaf.Name() == "DIRECT" && request.DirectTestURL != "" {
+	if member, ok := leaf.(*concordMember); ok && member.info.MemberScope != "" {
+		testURL += memberProbeMarker + member.info.MemberScope
+	} else if leaf.Name() == "DIRECT" && request.DirectTestURL != "" {
 		testURL = request.DirectTestURL
 	}
 	probeable := true

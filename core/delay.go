@@ -15,6 +15,7 @@ import (
 	"iter"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -246,6 +247,8 @@ func (r *delayProbeRegistry) end(id int64) {
 // Manual probes accept any status, independent of a group's expected-status policy.
 var anyDelayTestStatus utils.IntRanges[uint16]
 
+const memberProbeMarker = "#flclash-member-"
+
 func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 	safeGo("asyncTestDelay", func() {
 		testUrl := cmp.Or(params.TestUrl, *probeTestURL.Load())
@@ -291,12 +294,24 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 		}
 		defer delaySem.Release(1)
 
+		request := map[string]any{"proxy": params.ProxyName, "url": testUrl, "timeout": timeout.Milliseconds()}
+		if i := strings.LastIndex(testUrl, memberProbeMarker); i >= 0 && len(testUrl)-i == len(memberProbeMarker)+64 {
+			runLock.Lock()
+			provider := concord.providerForScopeLocked(testUrl[i+len(memberProbeMarker):])
+			runLock.Unlock()
+			if provider == "" {
+				delayData.Failure = "missingProxy"
+				reply()
+				return
+			}
+			request["provider"], request["url"] = provider, testUrl[:i]
+		}
 		if concord != nil {
 			// Concord applies the current provider deadline after resolving the member.
 			var result struct {
 				Value int32 `json:"value"`
 			}
-			err := concord.request(runCtx, "delay.test", map[string]any{"proxy": params.ProxyName, "url": testUrl, "timeout": timeout.Milliseconds()}, &result)
+			err := concord.request(runCtx, "delay.test", request, &result)
 			if err != nil {
 				delayData.Failure = delayFailureReason(err)
 			} else {

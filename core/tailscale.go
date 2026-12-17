@@ -153,7 +153,7 @@ func updateTailscaleNetworks(previous map[string]constant.Proxy) {
 			_ = proxy.Adapter().Close()
 		}
 	}
-	for _, proxy := range tunnel.AllProxies() {
+	for _, proxy := range current {
 		if tailscale, ok := asTailscale(proxy); ok {
 			tailscale.Warm()
 		}

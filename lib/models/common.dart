@@ -380,6 +380,7 @@ abstract class Proxy with _$Proxy {
     required String type,
     String? now,
     @JsonKey(includeIfNull: false) int? memberIndex,
+    @JsonKey(includeIfNull: false) String? memberScope,
     double? trafficRate,
     @Default(false) bool hollow,
     @Default(false) bool http3,
@@ -390,7 +391,17 @@ abstract class Proxy with _$Proxy {
   factory Proxy.fromJson(Map<String, Object?> json) => _$ProxyFromJson(json);
 }
 
+bool isNetworkProxyType(String type) =>
+    const {'tailscale', 'zerotier', 'easytier'}.contains(type.toLowerCase());
+
 extension ProxyExt on Proxy {
+  String memberTestUrl(String url) {
+    final scope = memberScope;
+    if (scope == null) return url;
+    final marker = '#flclash-member-$scope';
+    return url.endsWith(marker) ? url : '$url$marker';
+  }
+
   String get displayType =>
       type.toLowerCase() == 'snell' && hollow ? 'Hollow' : type;
 

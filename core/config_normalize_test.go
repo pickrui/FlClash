@@ -104,3 +104,14 @@ func TestUnmarshalRawConfigIgnoresShortIdOutsideRealityOpts(t *testing.T) {
 		t.Fatalf("short-id outside reality-opts = %#v, want the number 1234", got)
 	}
 }
+
+func TestUnmarshalRawConfigRejectsUnnamedProxyProviders(t *testing.T) {
+	for _, extra := range []string{"", "proxies: [{name: edge, type: vless, reality-opts: {short-id: 0123}}]\n"} {
+		input := extra + `proxy-providers:
+  "": {type: inline, payload: [{name: node, type: direct}]}
+`
+		if _, err := unmarshalRawConfig([]byte(input)); err == nil {
+			t.Error("accepted a provider without a name")
+		}
+	}
+}

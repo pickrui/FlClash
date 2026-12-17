@@ -129,7 +129,10 @@ class ProxiesAction extends _$ProxiesAction {
   ) => _controller.providerEditorSaver(provider);
 
   /// Copies an ordinary subscription node into the shared custom library.
-  Future<void> addToLocalProxies(String proxyName) async {
+  Future<void> addToLocalProxies(
+    String proxyName, {
+    String? memberScope,
+  }) async {
     final profile = ref.read(currentProfileProvider);
     if (profile == null || profile.isoixCloudProfile) return;
     bool isCurrent() {
@@ -137,11 +140,13 @@ class ProxiesAction extends _$ProxiesAction {
       return current?.id == profile.id && current?.isoixCloudProfile == false;
     }
 
-    final definition = await ref
+    final source = await ref
         .read(coreHandlerProvider)
-        .getProxyDefinition(proxyName);
+        .getProxyDefinition(proxyName, memberScope: memberScope);
     if (!isCurrent()) return;
-    if (definition == null) {
+    final definition = source == null ? null : normalizeProfileProxyMap(source);
+    final type = definition?['type'];
+    if (definition == null || type is! String || isNetworkProxyType(type)) {
       globalState.showNotifier(appLocalizations.noData);
       return;
     }
@@ -385,7 +390,7 @@ extension ProxiesControllerExt on AppController {
     final target = computeDelayTestTarget(
       proxyName: proxy.name,
       groups: groups,
-      defaultTestUrl: getRealTestUrl(testUrl),
+      defaultTestUrl: proxy.memberTestUrl(getRealTestUrl(testUrl)),
     );
     if (target == null) return;
     final generation = _joinDelayTest();

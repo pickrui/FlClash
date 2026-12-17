@@ -149,7 +149,7 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
     final testUrl = group.testUrl.takeFirstValid([defaultTestUrl]);
     final groupDelays = <String, int>{};
     for (final proxy in group.all) {
-      final delay = delayOf(proxy.name, testUrl).delay;
+      final delay = delayOf(proxy.name, proxy.memberTestUrl(testUrl)).delay;
       if (delay != 0) {
         groupDelays[proxy.name] = delay;
       }

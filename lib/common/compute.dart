@@ -41,9 +41,10 @@ class _ProxySelectionResolver {
       state = state.copyWith(group: true);
       // Scoped probes address a direct member, including an unchanged nested group.
       if (forDelay &&
-          Uri.tryParse(state.testUrl ?? '')?.fragment
-                  .startsWith('flclash-chain-') ==
-              true) {
+          (state.testUrl?.contains('#flclash-member-') == true ||
+              Uri.tryParse(state.testUrl ?? '')?.fragment
+                      .startsWith('flclash-chain-') ==
+                  true)) {
         return state;
       }
       if (group == null) return state;
@@ -62,9 +63,12 @@ class _ProxySelectionResolver {
       final memberIndex = group.all.indexWhere(
         (proxy) => proxy.name == selectedName,
       );
-      if (memberIndex != -1 &&
-          !GroupTypeExtension.valueList.contains(group.all[memberIndex].type)) {
-        return state;
+      if (memberIndex != -1) {
+        final member = group.all[memberIndex];
+        if (forDelay && member.memberScope != null && state.testUrl != null) {
+          return state.copyWith(testUrl: member.memberTestUrl(state.testUrl!));
+        }
+        if (!GroupTypeExtension.valueList.contains(member.type)) return state;
       }
     }
     return state;
@@ -118,7 +122,10 @@ List<DelayTestTarget> computeDelayTestTargets({
   final resolver = _ProxySelectionResolver(groups);
   final targets = <DelayTestTarget>{};
   for (final proxy in proxies) {
-    final target = resolver.delayTarget(proxy.name, defaultTestUrl);
+    final target = resolver.delayTarget(
+      proxy.name,
+      proxy.memberTestUrl(defaultTestUrl),
+    );
     if (target != null) {
       targets.add(target);
     }

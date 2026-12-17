@@ -138,7 +138,10 @@ const defaultTestUrl = 'http://cp.cloudflare.com/generate_204';
 const defaultDirectTestUrl = 'http://wifi.vivo.com.cn/generate_204';
 
 String getDelayTestUrl({required String proxyName, required String testUrl}) {
-  return proxyName == UsedProxy.DIRECT.value ? defaultDirectTestUrl : testUrl;
+  return proxyName == UsedProxy.DIRECT.value &&
+          !testUrl.contains('#flclash-member-')
+      ? defaultDirectTestUrl
+      : testUrl;
 }
 
 const stringListEquality = ListEquality<String>();

@@ -115,6 +115,7 @@ type ExternalProvider struct {
 }
 
 type ProxyGroupMember struct {
+	MemberScope string   `json:"memberScope,omitempty"`
 	MemberIndex *int     `json:"memberIndex,omitempty"`
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`

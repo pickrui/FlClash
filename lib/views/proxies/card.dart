@@ -47,11 +47,7 @@ bool _isAddableToCustomNodes(Proxy proxy, Profile profile) =>
     !profile.isoixCloudProfile &&
     !GroupType.values.any((type) => type.name == proxy.type) &&
     !RuleTarget.ruleTargets.contains(proxy.name) &&
-    !const {
-      'tailscale',
-      'zerotier',
-      'easytier',
-    }.contains(proxy.type.toLowerCase()) &&
+    !isNetworkProxyType(proxy.type) &&
     !profile.profileProxies.any((node) => node.name == proxy.name);
 
 final _leadingGlobe = RegExp(r'^\s*🌐\uFE0F?\s*');
@@ -99,7 +95,7 @@ class ProxyCard extends StatelessWidget {
     try {
       await ref
           .read(proxiesActionProvider.notifier)
-          .addToLocalProxies(proxy.name);
+          .addToLocalProxies(proxy.name, memberScope: proxy.memberScope);
     } catch (error) {
       globalState.showNotifier(
         userFacingErrorMessage(error, appLocalizations),
@@ -119,6 +115,9 @@ class ProxyCard extends StatelessWidget {
   }) {
     final appLocalizations = context.appLocalizations;
     final id = ref.watch(nodeProfileIdProvider);
+    final delayUrl = proxy.memberScope == null
+        ? testUrl
+        : proxy.memberTestUrl(ref.watch(realTestUrlProvider(testUrl)));
     return [
       if (groupType == GroupType.Selector)
         PopupMenuItem(
@@ -137,7 +136,7 @@ class ProxyCard extends StatelessWidget {
       if (ref.watch(
         getDelayHistoryProvider(
           proxyName: proxy.name,
-          testUrl: testUrl,
+          testUrl: delayUrl,
         ).select((history) => history != null),
       ))
         PopupMenuItem(
@@ -147,7 +146,7 @@ class ProxyCard extends StatelessWidget {
             final target = computeDelayTestTarget(
               proxyName: proxy.name,
               groups: ref.read(groupsProvider),
-              defaultTestUrl: ref.read(realTestUrlProvider(testUrl)),
+              defaultTestUrl: ref.read(realTestUrlProvider(delayUrl)),
             );
             if (target != null) {
               showNestedSheet<void>(
@@ -574,10 +573,15 @@ class _DelayTextState extends ConsumerState<_DelayText> {
   }
 
   void _handleTestCurrentDelay() {
+    final delayUrl = widget.proxy.memberScope == null
+        ? widget.testUrl
+        : widget.proxy.memberTestUrl(
+            ref.read(realTestUrlProvider(widget.testUrl)),
+          );
     if (ref.read(
           getDelayTestPhaseProvider(
             proxyName: widget.proxy.name,
-            testUrl: widget.testUrl,
+            testUrl: delayUrl,
           ),
         ) !=
         null) {
@@ -618,13 +622,18 @@ class _DelayTextState extends ConsumerState<_DelayText> {
   @override
   Widget build(BuildContext context) {
     final size = globalState.measure.textHeight(AppTextStyle.footnote);
+    final delayUrl = widget.proxy.memberScope == null
+        ? widget.testUrl
+        : widget.proxy.memberTestUrl(
+            ref.watch(realTestUrlProvider(widget.testUrl)),
+          );
     final delay = ref.watch(
-      getDelayProvider(proxyName: widget.proxy.name, testUrl: widget.testUrl),
+      getDelayProvider(proxyName: widget.proxy.name, testUrl: delayUrl),
     );
     final measurement = ref.watch(
       getDelayHistoryProvider(
         proxyName: widget.proxy.name,
-        testUrl: widget.testUrl,
+        testUrl: delayUrl,
       ).select((history) => history?.latest),
     );
     final measuredAt = measurement?.time;
@@ -650,7 +659,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         ref.watch(
           getDelayTestPhaseProvider(
             proxyName: widget.proxy.name,
-            testUrl: widget.testUrl,
+            testUrl: delayUrl,
           ),
         ) ??
         (delay == 0 ? DelayTestPhase.running : null);

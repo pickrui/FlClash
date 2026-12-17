@@ -560,11 +560,14 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		}
 		response.success(result)
 	case getProxyDefinitionMethod:
-		params := NameParams{}
+		params := struct {
+			Name        string `json:"name"`
+			MemberScope string `json:"memberScope"`
+		}{}
 		if !decodeMethodArguments(call, response, &params) {
 			return
 		}
-		result, err := handleGetProxyDefinition(params.Name)
+		result, err := handleScopedProxyDefinition(params.Name, params.MemberScope)
 		if err != nil {
 			response.failure("proxy_lookup_failed", "Proxy definition is unavailable", nil)
 			return

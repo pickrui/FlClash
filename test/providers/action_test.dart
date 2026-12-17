@@ -1592,6 +1592,63 @@ void main() {
       );
     });
 
+    test(
+      'import reads the selected provider member instead of its namesake',
+      () async {
+        final container = containerFor(
+          const Profile(id: 1, autoUpdateDuration: Duration.zero),
+        );
+        final scope = 'b' * 64;
+        when(() => handler.getProxyDefinition('HK', memberScope: scope))
+            .thenAnswer(
+              (_) async => {
+                'name': 'HK',
+                'type': 'socks5',
+                'server': 'member.invalid',
+                'port': 1080,
+              },
+            );
+        await container
+            .read(proxiesActionProvider.notifier)
+            .addToLocalProxies('HK', memberScope: scope);
+        expect(
+          container
+              .read(currentProfileProvider)!
+              .profileProxies
+              .single
+              .proxy['server'],
+          'member.invalid',
+        );
+        verifyNever(() => handler.getProxyDefinition('HK'));
+      },
+    );
+
+    test(
+      'a refreshed network cannot be copied through an older card',
+      () async {
+        final container = containerFor(
+          const Profile(id: 1, autoUpdateDuration: Duration.zero),
+        );
+        final scope = 'a' * 64;
+        for (final definition in [
+          {'name': 'HK', 'type': 'Tailscale'},
+          {'name': 'HK', 'type': ' tailscale '},
+          {'name': 'HK', 'type': 'socks5', ' type ': ' ZeroTier '},
+          {'name': 'HK', ' type ': 'easyTier'},
+        ]) {
+          when(() => handler.getProxyDefinition('HK', memberScope: scope))
+              .thenAnswer((_) async => definition);
+          await container
+              .read(proxiesActionProvider.notifier)
+              .addToLocalProxies('HK', memberScope: scope);
+          expect(
+            container.read(currentProfileProvider)!.profileProxies,
+            isEmpty,
+          );
+        }
+      },
+    );
+
     test('a node joins the current profile once under a free name', () async {
       final container = containerFor(
         const Profile(id: 1, autoUpdateDuration: Duration.zero),

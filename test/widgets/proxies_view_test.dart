@@ -949,6 +949,7 @@ void main() {
       Profile? current, {
       String name = 'Node',
       String type = 'Shadowsocks',
+      String? scope,
       bool tap = false,
     }) async {
       final action = _DelayAction();
@@ -971,7 +972,7 @@ void main() {
               height: 100,
               child: ProxyCard(
                 groupName: 'Group',
-                proxy: Proxy(name: name, type: type),
+                proxy: Proxy(name: name, type: type, memberScope: scope),
                 groupType: GroupType.Selector,
                 type: ProxyCardType.compact,
                 testUrl: null,
@@ -990,13 +991,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Add to custom nodes'));
         await tester.pumpAndSettle();
-        expect(action.copies, [name]);
+        expect(action.copies, [(name, scope)]);
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       return offered;
     }
 
+    expect(await offered(profile, tap: true, scope: 'a' * 64), isTrue);
     expect(await offered(profile, tap: true), isTrue);
     expect(await offered(null), isFalse);
     expect(await offered(profile.copyWith(url: 'oixcloud://managed')), isFalse);
@@ -2055,9 +2057,12 @@ class _DelayAction extends ProxiesAction {
     selections.add(proxyName);
   }
 
-  final copies = <String>[];
+  final copies = <(String, String?)>[];
   @override
-  Future<void> addToLocalProxies(String proxyName) async {
-    copies.add(proxyName);
+  Future<void> addToLocalProxies(
+    String proxyName, {
+    String? memberScope,
+  }) async {
+    copies.add((proxyName, memberScope));
   }
 }
