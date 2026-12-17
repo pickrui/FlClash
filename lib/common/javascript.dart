@@ -5,6 +5,8 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:convert';
 
+import 'package:fl_clash/common/oix_cloud.dart'
+    show managedScriptInput, restoreScriptRows;
 import 'package:fl_clash/common/yaml.dart' show configValuesEqual;
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/models/common.dart'
@@ -36,10 +38,14 @@ Future<Map<String, dynamic>> evaluateProfileScript(
   void Function(ScriptConfigChanges changes)? onChanges,
   Map<String, bool> options = const {},
 }) async {
-  final input = profileScriptInput(config);
+  final input = managedProfile
+      ? managedScriptInput(config)
+      : profileScriptInput(config);
   final result = await scriptEvaluator(
     script: applyScriptOptions(script, options),
-    config: jsonEncode(input),
+    config: managedProfile
+        ? '\u001erows/1\n${jsonEncode(input)}'
+        : jsonEncode(input),
   );
   for (final log in result.logs) {
     // A UI log callback must not change the script's outcome.
@@ -53,7 +59,19 @@ Future<Map<String, dynamic>> evaluateProfileScript(
   if (result.config == null) {
     throw 'script did not return a configuration object';
   }
-  final decoded = jsonDecode(result.config!);
+  final value = jsonDecode(result.config!);
+  final Object? decoded;
+  final List<dynamic> sources;
+  if (managedProfile) {
+    if (value is! List || value.length != 2 || value[1] is! List) {
+      throw 'script result is missing source rows';
+    }
+    decoded = value[0];
+    sources = value[1] as List<dynamic>;
+  } else {
+    decoded = value;
+    sources = const [];
+  }
   if (decoded is! Map<String, dynamic>) {
     throw 'script did not return a configuration object';
   }
@@ -63,6 +81,7 @@ Future<Map<String, dynamic>> evaluateProfileScript(
       await compute(compareScriptConfigs, (before: input, after: decoded)),
     );
   }
+  if (managedProfile) restoreScriptRows(config, decoded, sources);
   return decoded;
 }
 

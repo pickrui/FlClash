@@ -20,4 +20,5 @@ interface IRemoteInterface {
     String getRunState();
     void updateMitm(boolean enabled);
     void setTimedPause(in String runId, int minutes, in IResultInterface result);
+    void stopForRestart(in String runId, in IResultInterface result);
 }

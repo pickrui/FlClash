@@ -125,6 +125,9 @@ func profileTableCurrentLocked() bool {
 	if !profileTableBoundLocked() {
 		return true
 	}
+	if concord != nil {
+		return concord.profile != nil
+	}
 	global := proxySnapshot["GLOBAL"]
 	return global != nil && global == tunnel.ProxiesSnapshot()["GLOBAL"]
 }
@@ -137,6 +140,9 @@ func handleChangeProxy(params *ChangeProxyParams) ChangeProxyResult {
 	defer changeProxyLock.Unlock()
 	started := time.Now()
 	proxyName := *params.ProxyName
+	if concord != nil {
+		return concord.changeProxy(*params.GroupName, proxyName)
+	}
 	fallback, before, result := changeProxyLocked(*params.GroupName, proxyName)
 	if fallback == nil {
 		return result

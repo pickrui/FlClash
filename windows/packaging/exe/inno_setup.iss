@@ -88,6 +88,7 @@ function HelperReadRegistryString(Root: THandle; Key, Name: String; Flags: LongW
 var
   HelperRecoveryPending, HelperRestoreFailed: Boolean;
   LegacyHelperService, LegacyHelperRecovery: Boolean;
+  PortableHelperService, PortableHelperRecovery: Boolean;
   OldHelperSHA256, OldCoreSHA256: String;
   RestoreHelperService: Boolean;
   HelperOwnerSid: String;
@@ -184,11 +185,18 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+function PortableHelperDir: String;
+begin
+  Result := ExpandConstant('{autopf}\FlClashOixCloudHelper');
+end;
+
 function IsApplicationDirectory: Boolean;
 var
   AppPath: String;
   ResultCode: Integer;
 begin
+  Result := False;
+  if CompareText(AddBackslash(ExpandConstant('{app}')), AddBackslash(PortableHelperDir)) = 0 then Exit;
   AppPath := ExpandConstant('{app}\FlClash.exe');
   Result := not FileExists(AppPath);
   if Result then Exit;
@@ -201,7 +209,7 @@ begin
   if Result then Result := ResultCode = 0;
 end;
 
-function UnregisterHelperService(HelperPath: String; Legacy: Boolean): Boolean;
+function UnregisterHelperService(HelperPath: String; Legacy, PreservePortable: Boolean): Boolean;
 var
   Arguments: String;
   ResultCode: Integer;
@@ -209,6 +217,7 @@ begin
   Result := False;
   if not FileExists(HelperPath) then Exit;
   Arguments := 'uninstall';
+  if PreservePortable then Arguments := Arguments + ' --keep-portable';
   if not Legacy then Arguments := Arguments + HelperInstallLockArguments;
   Result := Exec(HelperPath, Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if Result then Result := ResultCode = 0;
@@ -236,6 +245,7 @@ var
   FlagAt: Integer;
 begin
   LegacyHelperService := False;
+  PortableHelperService := False;
   Result := ReadHelperRegistryString('SYSTEM\CurrentControlSet\Services\FlClashOixCloudHelper',
     'ImagePath', $10000006, ImagePath);
   if not Result and FileExists(ExpandConstant('{app}\FlClash.exe')) then
@@ -249,7 +259,13 @@ begin
   if not Result then Exit;
   FlagAt := Pos(' --owner-sid ', ImagePath);
   if FlagAt > 0 then
+  begin
     HelperOwnerSid := Trim(Copy(ImagePath, FlagAt + Length(' --owner-sid '), Length(ImagePath)));
+    ExpectedPath := PortableHelperDir + '\FlClashHelperService.exe';
+    ImagePath := Trim(Copy(ImagePath, 1, FlagAt - 1));
+    PortableHelperService := (CompareText(ImagePath, '"' + ExpectedPath + '"') = 0) or
+      (CompareText(ImagePath, ExpectedPath) = 0);
+  end;
 end;
 
 function TakeRecoveryField(var Value: String): String;
@@ -279,12 +295,14 @@ var
   i: Integer;
 begin
   HelperRecoveryPending := False;
+  PortableHelperRecovery := False;
   if not ReadHelperRegistryString(HelperRecoveryKey, 'Upgrade', 2, Value) then Exit;
   if TakeRecoveryField(Value) <> '2' then RaiseException('Unsupported FlClash helper recovery record');
   LegacyFlag := TakeRecoveryField(Value);
-  if (LegacyFlag <> '0') and (LegacyFlag <> '1') then
+  if (LegacyFlag <> '0') and (LegacyFlag <> '1') and (LegacyFlag <> '2') then
     RaiseException('Invalid FlClash helper recovery service');
   LegacyHelperRecovery := LegacyFlag = '1';
+  PortableHelperRecovery := LegacyFlag = '2';
   HelperOwnerSid := TakeRecoveryField(Value);
   if (HelperOwnerSid <> '') and (Copy(HelperOwnerSid, 1, 4) <> 'S-1-') then
     RaiseException('Invalid FlClash helper recovery account');
@@ -299,22 +317,33 @@ begin
   HelperRecoveryPending := True;
 end;
 
-function InstalledHash(Name: String): String;
+function InstalledHash(Directory, Name: String): String;
+var
+  Path: String;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\') + Name) then
-    Result := Lowercase(GetSHA256OfFile(ExpandConstant('{app}\') + Name));
+  Path := AddBackslash(Directory) + Name;
+  if FileExists(Path) then Result := Lowercase(GetSHA256OfFile(Path));
 end;
 
 procedure SaveHelperRecovery;
 var
-  RecordPrefix: String;
+  RecordPrefix, Directory: String;
 begin
   LegacyHelperRecovery := LegacyHelperService;
+  PortableHelperRecovery := PortableHelperService;
+  Directory := ExpandConstant('{app}');
   RecordPrefix := '2|0|';
   if LegacyHelperRecovery then RecordPrefix := '2|1|';
-  OldHelperSHA256 := InstalledHash('FlClashHelperService.exe');
-  OldCoreSHA256 := InstalledHash('FlClashCore.exe');
+  if PortableHelperRecovery then
+  begin
+    RecordPrefix := '2|2|';
+    Directory := PortableHelperDir;
+  end;
+  OldHelperSHA256 := InstalledHash(Directory, 'FlClashHelperService.exe');
+  OldCoreSHA256 := InstalledHash(Directory, 'FlClashCore.exe');
+  if PortableHelperRecovery and ((OldHelperSHA256 = '') or (OldCoreSHA256 = '')) then
+    RaiseException('The installed portable Helper or Core is missing');
   if not RegWriteStringValue(HKLM, HelperRecoveryKey, 'Upgrade',
     RecordPrefix + HelperOwnerSid + '|' + OldHelperSHA256 + '|' + OldCoreSHA256 + '|' + ExpandConstant('{app}')) then
     RaiseException('The FlClash helper recovery record could not be saved');
@@ -334,7 +363,7 @@ end;
 procedure RegisterHelperService(AllowUnchangedFiles: Boolean);
 var
   ResultCode: Integer;
-  HelperHash, CoreHash, HelperPath, Arguments: String;
+  HelperHash, CoreHash, HelperPath, Arguments, Directory: String;
   FilesComplete, RestoreLegacy: Boolean;
 begin
   RestoreHelperService := False;
@@ -342,9 +371,12 @@ begin
   try
     if HelperOwnerSid <> '' then
     begin
-      HelperHash := InstalledHash('FlClashHelperService.exe');
-      CoreHash := InstalledHash('FlClashCore.exe');
-      FilesComplete := (HelperHash = Lowercase(PackagedHelperSHA256)) and
+      Directory := ExpandConstant('{app}');
+      if AllowUnchangedFiles and PortableHelperRecovery then Directory := PortableHelperDir;
+      HelperHash := InstalledHash(Directory, 'FlClashHelperService.exe');
+      CoreHash := InstalledHash(Directory, 'FlClashCore.exe');
+      FilesComplete := not (AllowUnchangedFiles and PortableHelperRecovery) and
+        (HelperHash = Lowercase(PackagedHelperSHA256)) and
         (CoreHash = Lowercase(PackagedCoreSHA256));
       RestoreLegacy := False;
       if AllowUnchangedFiles and (OldHelperSHA256 <> '') and (OldCoreSHA256 <> '') then
@@ -357,7 +389,7 @@ begin
         RaiseException('The FlClash helper files are incomplete. Run the installer again to repair them');
       HelperPath := ExpandConstant('{tmp}\FlClashHelperService.exe');
       Arguments := 'install --owner-sid ' + HelperOwnerSid + ' --service-path "' +
-        ExpandConstant('{app}\FlClashHelperService.exe') + '"' + HelperInstallLockArguments;
+        AddBackslash(Directory) + 'FlClashHelperService.exe"' + HelperInstallLockArguments;
       if RestoreLegacy then
       begin
         HelperPath := ExpandConstant('{app}\FlClashHelperService.exe');
@@ -422,7 +454,7 @@ begin
     if HadHelperService and not HelperRecoveryPending then SaveHelperRecovery;
     HelperPath := ExpandConstant('{tmp}\FlClashHelperService.exe');
     if LegacyHelperService then HelperPath := ExpandConstant('{app}\FlClashHelperService.exe');
-    if not UnregisterHelperService(HelperPath, LegacyHelperService) then
+    if not UnregisterHelperService(HelperPath, LegacyHelperService, PortableHelperRecovery) then
       Result := 'The FlClash helper has not finished stopping. Please retry the installation';
   except
     Result := GetExceptionMessage;
@@ -478,7 +510,7 @@ end;
 procedure InitializeUninstallProgressForm;
 begin
   LoadHelperRecovery;
-  if not UnregisterHelperService(ExpandConstant('{app}\FlClashHelperService.exe'), False) then
+  if not UnregisterHelperService(ExpandConstant('{app}\FlClashHelperService.exe'), False, False) then
     RaiseException(CustomMessage('UninstallHelperFailed'));
   ClearHelperRecovery;
   KillProcesses;

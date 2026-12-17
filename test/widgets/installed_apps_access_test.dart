@@ -133,6 +133,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'an installed package keeps its row when another app is inserted',
+    (tester) async {
+      final api = InstalledAppsFake()
+        ..packages = [installedPackage('b.app'), installedPackage('c.app')];
+      final container = await openAccess(tester, api);
+      final row = find.byWidgetPredicate(
+        (w) => w is PackageListItem && w.package.packageName == 'b.app',
+      );
+      final original = tester.element(row);
+      api.packages = [installedPackage('a.app'), ...api.packages];
+      container.invalidate(installedAppsProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('a.app'), findsWidgets);
+      expect(tester.element(row), same(original));
+    },
+  );
+
   testWidgets('selecting another app rebuilds only its row', (tester) async {
     final api = InstalledAppsFake()
       ..packages = [

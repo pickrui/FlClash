@@ -6,6 +6,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/views/tailscale/dialers.dart';
 import 'package:fl_clash/views/profiles/rule_conflicts.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/features/overwrite/rule_preset.dart';
@@ -188,6 +189,7 @@ class _OverwriteViewState extends ConsumerState<OverwriteView>
           OverwriteModeSelector(profileId: widget.profileId),
           const RulesRequireRuleModeHint(),
           ProfileProxyChainsContent(profileId: widget.profileId),
+          SliverToBoxAdapter(child: TailnetDialers(widget.profileId)),
           _Content(widget.profileId),
           SliverToBoxAdapter(child: SizedBox(height: context.bottomInset)),
         ],

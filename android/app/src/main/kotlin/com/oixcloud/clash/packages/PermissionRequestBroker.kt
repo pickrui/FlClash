@@ -8,17 +8,23 @@ package com.oixcloud.clash.packages
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Coalesces one permission dialog, rejecting results from an older attachment. */
-internal class PermissionRequestBroker {
+internal class PermissionRequestBroker(private val latestOnly: Boolean = false) {
     private val lock = Any()
     private var code: Int? = null
     private val callbacks = mutableListOf<(Boolean) -> Unit>()
 
-    fun begin(callback: (Boolean) -> Unit): Int? = synchronized(lock) {
-        callbacks.add(callback)
-        if (code != null) return null
-        val next = 0x2000 + (nextCode.getAndIncrement() and Int.MAX_VALUE) % 0x6000
-        code = next
-        next
+    fun begin(callback: (Boolean) -> Unit): Int? {
+        val superseded: List<(Boolean) -> Unit>
+        val request = synchronized(lock) {
+            superseded = if (latestOnly) callbacks.toList() else emptyList()
+            if (latestOnly) callbacks.clear()
+            callbacks.add(callback)
+            if (code == null) {
+                (0x2000 + (nextCode.getAndIncrement() and Int.MAX_VALUE) % 0x6000).also { code = it }
+            } else null
+        }
+        superseded.forEach { runCatching { it(false) } }
+        return request
     }
 
     fun complete(requestCode: Int, granted: Boolean): Boolean {

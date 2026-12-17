@@ -100,6 +100,18 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
             handleStart(result)
         }
 
+        "stopForRestart" -> {
+            val runId = call.arguments as? String
+            launch {
+                try {
+                    result.success(!runId.isNullOrBlank() && State.stopForRestart(runId))
+                } catch (error: Exception) {
+                    result.error("service_error", error.message, null)
+                }
+            }
+            Unit
+        }
+
         "stop" -> {
             handleStop(result)
         }

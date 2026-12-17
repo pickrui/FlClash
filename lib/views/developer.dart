@@ -5,7 +5,6 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:math';
 
-import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/models/common.dart';
@@ -13,14 +12,14 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class DeveloperView extends ConsumerWidget {
   const DeveloperView({super.key});
 
-  Widget _getDeveloperList(BuildContext context, WidgetRef ref) {
-    final logsAction = context.logsAction;
+  Widget _getDeveloperList(BuildContext context) {
     final storeAction = context.storeAction;
     final backupAction = context.backupAction;
     final commonAction = context.commonAction;
@@ -28,41 +27,31 @@ class DeveloperView extends ConsumerWidget {
     return generateSection(
       title: appLocalizations.options,
       items: [
-        ListItem(
-          title: Text(appLocalizations.messageTest),
-          onTap: () {
-            context.showNotifier(appLocalizations.messageTestTip);
-          },
-        ),
-        ListItem(
-          title: Text(appLocalizations.logsTest),
-          onTap: () {
-            for (int i = 0; i < 1000; i++) {
-              logsAction.addLog(
-                Log.app(
-                  '[$i]${_generateRandomString(maxLength: 200, minLength: 20)}',
-                ),
-              );
-            }
-          },
-        ),
-        if (globalState.isPre)
+        if (kDebugMode) ...[
           ListItem(
-            title: Text(appLocalizations.crashTest),
-            onTap: () async {
-              final res = await globalState.showMessage(
-                message: TextSpan(text: appLocalizations.confirmForceCrashCore),
-              );
-              if (res != true) {
-                return;
-              }
-              ref.read(coreHandlerProvider).crash();
+            title: Text(appLocalizations.messageTest),
+            onTap: () {
+              context.showNotifier(appLocalizations.messageTestTip);
             },
           ),
-        ListItem(
-          title: Text(appLocalizations.liveStatusTest),
-          onTap: () => showLiveStatusPreview(context),
-        ),
+          ListItem(
+            title: Text(appLocalizations.logsTest),
+            onTap: () {
+              final logs = context.logsAction;
+              for (int i = 0; i < 1000; i++) {
+                logs.addLog(
+                  Log.app(
+                    '[$i]${_generateRandomString(maxLength: 200, minLength: 20)}',
+                  ),
+                );
+              }
+            },
+          ),
+          ListItem(
+            title: Text(appLocalizations.liveStatusTest),
+            onTap: () => showLiveStatusPreview(context),
+          ),
+        ],
         ListItem(
           title: Text(appLocalizations.clearData),
           onTap: () async {
@@ -111,7 +100,7 @@ class DeveloperView extends ConsumerWidget {
                 ),
               ],
             ),
-            _getDeveloperList(context, ref),
+            _getDeveloperList(context),
           ],
         ),
       ),

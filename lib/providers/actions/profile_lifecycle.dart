@@ -114,10 +114,21 @@ SharedState androidServiceStateForProfile(
 /// Refresh results and personal routing may have changed while it was open.
 @visibleForTesting
 Profile mergeProfileMetadata(Profile current, Profile edited) {
+  if (current.isoixCloudProfile) {
+    return current.copyWith(
+      autoUpdate: edited.autoUpdate,
+      autoUpdateDuration: edited.autoUpdateDuration,
+    );
+  }
   return current.copyWith(
     label: edited.label,
     url: edited.url,
     ageSecretKey: edited.ageSecretKey,
+    overrides: current.type == ProfileType.url
+        ? current.overrides.copyWith(
+            trustInbounds: edited.overrides.trustInbounds,
+          )
+        : current.overrides,
     autoUpdate: edited.autoUpdate,
     autoUpdateDuration: edited.autoUpdateDuration,
   );
@@ -157,6 +168,7 @@ Future<void> applyProfileAfterRefresh({
 Future<Profile> saveProfileRefresh(
   PreparedProfileUpdate prepared, {
   required SetupState? currentSetup,
+  bool preserveCurrentState = true,
   required Future<void> Function(SetupState setupState) validate,
 }) async {
   final saved = await prepared.save();
@@ -168,12 +180,98 @@ Future<Profile> saveProfileRefresh(
       ),
     );
   }
-  if (currentSetup != null &&
-      prepared.replacesSnapshot &&
-      currentSetup.readsSnapshotOf(saved.id)) {
-    await validate(currentSetup);
-  }
+  await validateProfileCandidate(
+    saved,
+    currentSetup: currentSetup,
+    preserveCurrentState: preserveCurrentState,
+    replacesSnapshot: prepared.replacesSnapshot,
+    validate: validate,
+  );
   return saved;
+}
+
+@visibleForTesting
+Future<void> validateProfileCandidate(
+  Profile saved, {
+  required SetupState? currentSetup,
+  required bool preserveCurrentState,
+  required bool replacesSnapshot,
+  required Future<void> Function(SetupState setupState) validate,
+}) async {
+  if (currentSetup != null && currentSetup.readsSnapshotOf(saved.id)) {
+    final candidate =
+        !preserveCurrentState &&
+            currentSetup.profileId == saved.id &&
+            currentSetup.profileType == ProfileType.url &&
+            !currentSetup.managedProfile
+        ? currentSetup.copyWith(
+            trustInbounds:
+                !saved.isoixCloudProfile && saved.overrides.trustInbounds,
+          )
+        : currentSetup;
+    if (replacesSnapshot ||
+        candidate.trustInbounds != currentSetup.trustInbounds) {
+      await validate(candidate);
+    }
+  }
+}
+
+@visibleForTesting
+Future<void> retireProfileIfCurrent({
+  required Future<void> Function() markPending,
+  required bool Function() stillActive,
+  required Future<void> Function() stop,
+  required void Function() invalidate,
+}) async {
+  try {
+    await markPending();
+  } finally {
+    if (stillActive()) {
+      try {
+        await stop();
+      } finally {
+        if (stillActive()) invalidate();
+      }
+    }
+  }
+}
+
+@visibleForTesting
+Future<void> settleProfileTrustEdit(
+  Profile saved, {
+  required Profile? Function() latest,
+  required SetupState? Function() applied,
+  required Future<bool> Function() apply,
+  required Future<void> Function() retire,
+}) async {
+  bool completed;
+  try {
+    completed = await apply();
+  } catch (_) {
+    completed = false;
+  }
+  final current = latest();
+  final runtime = applied();
+  final trusted = saved.overrides.trustInbounds;
+  final stamp = saved.lastUpdateDate?.millisecondsSinceEpoch;
+  final unchanged =
+      _sameProfileDownloadSource(current, saved) &&
+      current?.overrides.trustInbounds == trusted &&
+      current?.lastUpdateDate?.millisecondsSinceEpoch == stamp;
+  if (unchanged &&
+      completed &&
+      runtime?.profileId == saved.id &&
+      runtime?.trustInbounds == trusted &&
+      runtime?.profileLastUpdateDate == stamp) {
+    return;
+  }
+  // A failed reload can retain an older listener even after the user revoked it.
+  if (runtime?.profileId == saved.id &&
+      runtime?.trustInbounds == true &&
+      current?.overrides.trustInbounds != true) {
+    await retire();
+  }
+  throw const ProfileReapplyFailure();
 }
 
 class ProfileApplyScheduler {

@@ -154,7 +154,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   CodeForgeDocument? _document;
   CodeForgeDocument? _heldDocument;
   var _openGeneration = 0;
-  bool _busy = false;
+  bool _saving = false;
+  bool _waiting = false;
+  bool get _busy => _saving || _waiting;
   ({bool isDirty, bool canUndo, bool canRedo}) _barState = (
     isDirty: false,
     canUndo: false,
@@ -237,7 +239,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _syncBarState();
     final edit = widget.edit;
     if (controller != null && edit != null) {
-      unawaited(_applyEdit(controller, edit));
+      unawaited(controller.trackEdit(_applyEdit(controller, edit)));
     }
   }
 
@@ -247,12 +249,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
   ) async {
     final version = controller.contentVersion;
     final document = await CodeForgeDocument.fromText(edit(controller.text));
-    if (mounted &&
-        _editor?.controller == controller &&
-        controller.contentVersion == version) {
-      controller.replaceDocument(document);
+    try {
+      if (mounted && _editor?.controller == controller) {
+        controller.replaceDocument(document, expectedVersion: version);
+      }
+    } finally {
+      document.dispose();
     }
-    document.dispose();
   }
 
   @override
@@ -321,48 +324,51 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _editor?.search(replace: replace);
   }
 
-  void _commitComposing() {
-    _editor?.controller?.commitComposition();
+  Future<void> _handleSave() async {
+    if (!_readOnly && widget.onSave != null) await _finish(back: false);
   }
 
-  Future<void> _handleSave() async {
-    final onSave = widget.onSave;
-    if (onSave == null || _readOnly || _busy) return;
-    _commitComposing();
-    if (!_isDirty) return;
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
-      Navigator.of(context).popUntil((above) => above == route);
-    }
-    final content = _EditedContent(_editor!.controller!);
-    setState(() => _busy = true);
+  Future<bool> _handlePop(BuildContext context) => _finish(back: true);
+
+  Future<bool> _finish({required bool back}) async {
+    if (_busy) return false;
+    final controller = _editor?.controller;
+    if (controller == null) return back;
+    controller.commitComposition();
     try {
+      if (controller.hasPendingEdits) {
+        setState(() => _waiting = true);
+        await controller.waitForEdits();
+        if (!mounted || _editor?.controller != controller) return false;
+        controller.commitComposition();
+      }
+      if (!_isDirty || (back && widget.onPop == null)) return back;
+      final content = _EditedContent(controller);
+      setState(() => _saving = true);
+      if (back) {
+        final accepted = await widget.onPop!(
+          context,
+          _titleController.text,
+          content,
+        );
+        return accepted && mounted;
+      }
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        Navigator.of(context).popUntil((above) => above == route);
+      }
       await context.commonAction.safeRun(
-        () => onSave(context, _titleController.text, content),
+        () => widget.onSave!(context, _titleController.text, content),
         silence: false,
       );
+      return false;
     } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<bool> _handlePop(BuildContext context) async {
-    if (_busy) return false;
-    final onPop = widget.onPop;
-    _commitComposing();
-    if (onPop == null || !_isDirty) {
-      return true;
-    }
-    setState(() => _busy = true);
-    try {
-      final res = await onPop(
-        context,
-        _titleController.text,
-        _EditedContent(_editor!.controller!),
-      );
-      return res && context.mounted;
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _busy) {
+        setState(() {
+          _waiting = false;
+          _saving = false;
+        });
+      }
     }
   }
 
@@ -461,7 +467,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                 document: _document,
                 language: widget.language,
                 schema: widget.schema,
-                readOnly: _readOnly || _busy,
+                readOnly: _readOnly || _saving,
                 undoController: _undoController,
                 onReady: _handleReady,
               ),
@@ -793,8 +799,9 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
 
   void _showContextMenu(
     BuildContext context,
-    CodeForgeContextMenuRequest request,
-  ) {
+    CodeForgeContextMenuRequest request, {
+    bool follows = false,
+  }) {
     final appLocalizations = context.appLocalizations;
     final navigator = Navigator.of(context);
     final navigatorBox = navigator.context.findRenderObject();
@@ -804,10 +811,7 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
     final point = navigatorBox.globalToLocal(request.globalPosition);
     final controller = widget.controller;
     late final PopupRoute<void> route;
-    late final ValueNotifier<List<PopupMenuItem>> items;
-    late final ValueNotifier<Rect> anchor;
-    var selection = controller.selection;
-    var selectingAll = false;
+    final selection = controller.selection;
 
     void close() {
       if (route.isCurrent) navigator.pop();
@@ -823,7 +827,7 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
             );
     }
 
-    List<PopupMenuItem> menuItems() => [
+    final menuItems = <PopupMenuItem>[
       if (request.hasSelection && !request.readOnly)
         PopupMenuItem(
           glyph: AppGlyphs.cut,
@@ -856,24 +860,24 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
           glyph: AppGlyphs.selectAll,
           label: appLocalizations.selectAll,
           onPressed: () {
-            selectingAll = true;
+            final reopen = !system.isDesktop && route.isCurrent;
+            close();
             request.selectAll();
-            selectingAll = false;
-            selection = controller.selection;
-            if (!route.isCurrent) return;
-            items.value = menuItems();
+            if (!reopen) return;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (route.isActive) anchor.value = anchorRect();
+              if (mounted &&
+                  context.mounted &&
+                  ModalRoute.of(context)?.isCurrent == true) {
+                _showContextMenu(context, request, follows: true);
+              }
             });
           },
         ),
     ];
 
-    items = ValueNotifier(menuItems());
-    if (items.value.isEmpty) {
-      return;
-    }
-    anchor = ValueNotifier(anchorRect());
+    if (menuItems.isEmpty) return;
+    final items = ValueNotifier(menuItems);
+    final anchor = ValueNotifier(anchorRect());
     route = system.isDesktop
         ? AnchoredPopupRoute<void>(
             barrierLabel: UiLocalizations.of(context).close,
@@ -886,6 +890,7 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
             barrierLabel: UiLocalizations.of(context).close,
             items: items,
             selection: anchor,
+            follows: follows,
           );
     final version = controller.contentVersion;
     final composition = controller.imeComposition;
@@ -893,7 +898,6 @@ class _CodeEditorState extends ConsumerState<_CodeEditor> {
     final hadFocus = focusNode?.hasFocus ?? false;
     // Typing or a focus change reaches the editor with no pointer down.
     void closeOnceOutdated() {
-      if (selectingAll) return;
       final outdated =
           controller.selection != selection ||
           controller.contentVersion != version ||
@@ -1284,6 +1288,8 @@ class _FindField extends StatelessWidget {
     return ElasticPress(
       child: GooPane(
         child: SearchField(
+          autocorrect: false,
+          enableIMEPersonalizedLearning: false,
           height: _findButtonSize.button,
           glyph: glyph,
           hintText: hintText,
@@ -1329,7 +1335,6 @@ class _FindOptionToggle extends StatelessWidget {
                 minimumSize: Size.square(TonalButtonSize.compact.button),
                 padding: EdgeInsets.zero,
                 iconSize: TonalButtonSize.compact.icon,
-                visualDensity: VisualDensity.standard,
                 tapTargetSize: TapTargetSize.shrinkWrap,
               ),
             )

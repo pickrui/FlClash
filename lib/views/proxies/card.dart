@@ -196,8 +196,7 @@ class ProxyCard extends StatelessWidget {
           },
         ),
       if (id != null &&
-          (groupType.isComputedSelected ||
-              groupType == GroupType.LoadBalance) &&
+          groupType.supportsAvoidance &&
           ref.watch(liveSessionProvider))
         PopupMenuItem(
           glyph: AppGlyphs.clock,
@@ -379,8 +378,7 @@ class ProxyCard extends StatelessWidget {
         final id = ref.watch(nodeProfileIdProvider);
         final avoided =
             id != null &&
-            (groupType.isComputedSelected ||
-                groupType == GroupType.LoadBalance) &&
+            groupType.supportsAvoidance &&
             ref.watch(liveSessionProvider) &&
             avoiding(
               ref.watch(

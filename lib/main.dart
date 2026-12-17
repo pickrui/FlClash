@@ -103,20 +103,22 @@ Future<void> main(List<String> arguments) async {
     );
     await startupDiagnostics.run('firstFrame', () => firstFrame.future);
     startupDiagnostics.record('first_frame_ready');
-  } catch (e, s) {
+  } catch (e) {
     startupDiagnostics.record('aborted error=${errorLabel(e)}');
     render?.resume();
-    runApp(initFailureApp(e, s));
+    runApp(initFailureApp(e));
     await window?.showInitFailure(onExit: () => exit(0));
   }
 }
 
 @visibleForTesting
-Widget initFailureApp(Object error, StackTrace stack) {
-  commonPrint.log('Startup failed: $error\n$stack', logLevel: LogLevel.error);
+Widget initFailureApp(Object error) {
+  commonPrint.log(
+    'Startup failed: ${errorLabel(error)}',
+    logLevel: LogLevel.error,
+  );
   return InitErrorApp(
     error: error,
-    stack: stack,
     diagnostics: startupDiagnostics.text,
     onExit: () async => exit(0),
   );

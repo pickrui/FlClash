@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 package com.oixcloud.clash.service.models
 
+import com.google.gson.annotations.SerializedName
 import android.os.Parcelable
 import com.google.gson.JsonObject
 import com.oixcloud.clash.common.AccessControlMode
@@ -15,36 +16,40 @@ import java.net.InetAddress
 // constructor; state saved by an older version has no newer fields.
 @Parcelize
 data class AccessControlProps(
-    val enable: Boolean = false,
-    val mode: AccessControlMode = AccessControlMode.REJECT_SELECTED,
-    val acceptList: List<String> = emptyList(),
-    val rejectList: List<String> = emptyList(),
+    @field:SerializedName("enable") val enable: Boolean = false,
+    @field:SerializedName("mode") val mode: AccessControlMode = AccessControlMode.REJECT_SELECTED,
+    @field:SerializedName("acceptList") val acceptList: List<String> = emptyList(),
+    @field:SerializedName("rejectList") val rejectList: List<String> = emptyList(),
 ) : Parcelable
 
 @Parcelize
 data class VpnOptions(
-    val enable: Boolean = true,
-    val port: Int = 7890,
-    val ipv6: Boolean = false,
-    val dnsHijacking: Boolean = false,
-    val accessControlProps: AccessControlProps = AccessControlProps(),
-    val allowBypass: Boolean = true,
-    val systemProxy: Boolean = true,
-    val bypassDomain: List<String> = emptyList(),
-    val stack: String = "mixed",
-    val routeAddress: List<String> = emptyList(),
-    val excludeSSIDs: List<String> = emptyList(),
-    val excludeNetworks: List<String> = emptyList(),
-    val mtu: Int = DEFAULT_TUN_MTU,
-    val congestionController: String = "",
-) : Parcelable
+    @field:SerializedName("enable") val enable: Boolean = true,
+    @field:SerializedName("port") val port: Int = 7890,
+    @field:SerializedName("ipv6") val ipv6: Boolean = false,
+    @field:SerializedName("dnsHijacking") val dnsHijacking: Boolean = false,
+    @field:SerializedName("accessControlProps") val accessControlProps: AccessControlProps = AccessControlProps(),
+    @field:SerializedName("allowBypass") val allowBypass: Boolean = true,
+    @field:SerializedName("systemProxy") val systemProxy: Boolean = true,
+    @field:SerializedName("bypassDomain") val bypassDomain: List<String> = emptyList(),
+    @field:SerializedName("stack") val stack: String = "mixed",
+    @field:SerializedName("routes") val routeAddress: List<String>? = null,
+    @field:SerializedName("routeAddress") private val legacyRoutes: List<String>? = null,
+    @field:SerializedName("excludeSSIDs") val excludeSSIDs: List<String> = emptyList(),
+    @field:SerializedName("excludeNetworks") val excludeNetworks: List<String> = emptyList(),
+    @field:SerializedName("mtu") val mtu: Int = DEFAULT_TUN_MTU,
+    @field:SerializedName("congestionController") val congestionController: String = "",
+) : Parcelable {
+    val effectiveRoutes: List<String>
+        get() = routeAddress ?: legacyRoutes?.takeIf { it.isNotEmpty() } ?: listOf("0.0.0.0/0", "::/0")
+}
 
 data class ServiceRunState(
-    val runTime: Long = 0L,
-    val vpnOptions: VpnOptions? = null,
-    val runId: String = "",
-    val pauseRemainingMillis: Long? = null,
-    val networkExcluded: Boolean = false,
+    @field:SerializedName("runTime") val runTime: Long = 0L,
+    @field:SerializedName("vpnOptions") val vpnOptions: VpnOptions? = null,
+    @field:SerializedName("runId") val runId: String = "",
+    @field:SerializedName("pauseRemainingMillis") val pauseRemainingMillis: Long? = null,
+    @field:SerializedName("networkExcluded") val networkExcluded: Boolean = false,
 )
 
 const val DEFAULT_TUN_MTU = 9000
@@ -61,38 +66,19 @@ fun VpnOptions.tunOptions(resuming: Boolean): String = JsonObject().apply {
 
 data class CIDR(val address: InetAddress, val prefixLength: Int)
 
-fun VpnOptions.getIpv4RouteAddress(): List<CIDR> {
-    return routeAddress.filter {
-        it.isIpv4()
-    }.map {
-        it.toCIDR()
+fun VpnOptions.addRoutes(add: (InetAddress, Int) -> Unit) {
+    val routes = runCatching { effectiveRoutes.map(String::toCIDR) }
+    fun addFamily(fallback: InetAddress) {
+        try {
+            for (route in routes.getOrThrow()) {
+                if (route.address.javaClass == fallback.javaClass) add(route.address, route.prefixLength)
+            }
+        } catch (_: Exception) {
+            add(fallback, 0)
+        }
     }
-}
-
-fun VpnOptions.getIpv6RouteAddress(): List<CIDR> {
-    return routeAddress.filter {
-        it.isIpv6()
-    }.map {
-        it.toCIDR()
-    }
-}
-
-fun String.isIpv4(): Boolean {
-    val parts = split("/")
-    if (parts.size != 2) {
-        throw IllegalArgumentException("Invalid CIDR format")
-    }
-    val address = numericAddress(parts[0])
-    return address.address.size == 4
-}
-
-fun String.isIpv6(): Boolean {
-    val parts = split("/")
-    if (parts.size != 2) {
-        throw IllegalArgumentException("Invalid CIDR format")
-    }
-    val address = numericAddress(parts[0])
-    return address.address.size == 16
+    addFamily(InetAddress.getByName("0.0.0.0"))
+    if (ipv6) addFamily(InetAddress.getByName("::"))
 }
 
 // InetAddress.getByName resolves anything that is not a literal through DNS.

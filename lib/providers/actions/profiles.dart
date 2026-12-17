@@ -179,10 +179,23 @@ extension ProfilesControllerExt on AppController {
     }
   }
 
+  Future<Set<String>> _reservedLabels(int id) async {
+    if (_ref.read(profilesProvider).getProfile(id) == null) {
+      return const <String>{};
+    }
+    return database.clashProvidersDao.labels(ProviderKind.proxy);
+  }
+
   Future<void> putProfile(Profile profile, {bool reportOnWait = true}) async {
-    final reserved = _ref.read(profilesProvider).getProfile(profile.id) == null
-        ? const <String>{}
-        : await database.clashProvidersDao.labels(ProviderKind.proxy);
+    final reserved = await _reservedLabels(profile.id);
+    await _writeProfile(profile, reserved, reportOnWait: reportOnWait);
+  }
+
+  Future<void> _writeProfile(
+    Profile profile,
+    Set<String> reserved, {
+    required bool reportOnWait,
+  }) async {
     final profiles = _ref.read(profilesProvider);
     final previous = profiles.getProfile(profile.id);
     final next = profiles.copyAndAddProfile(profile).b;
@@ -208,16 +221,69 @@ extension ProfilesControllerExt on AppController {
     _ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }
 
-  Future<Profile> saveProfileMetadata(Profile edited) {
-    return storageLock.synchronized(() async {
+  Future<Profile> saveProfileMetadata(Profile edited) async {
+    final saved = await storageLock.synchronized(() async {
       final current = _ref.read(profilesProvider).getProfile(edited.id);
-      if (current == null) {
+      if (current == null ||
+          (!current.isoixCloudProfile &&
+              !_sameProfileDownloadSource(current, edited))) {
         throw StateError('profile is no longer available');
       }
       final profile = mergeProfileMetadata(current, edited);
-      await putProfile(profile, reportOnWait: false);
-      return profile;
+      if (_needsTrustApply(current, profile)) {
+        await validateProfileCandidate(
+          profile,
+          currentSetup: await _currentSetupState(),
+          preserveCurrentState: false,
+          replacesSnapshot: false,
+          validate: _validateSetupConfig,
+        );
+      }
+      final reserved = await _reservedLabels(edited.id);
+      final latest = _ref.read(profilesProvider).getProfile(edited.id);
+      if (latest == null ||
+          !_sameProfileDownloadSource(latest, current) ||
+          latest.lastUpdateDate != current.lastUpdateDate ||
+          latest.overrides.trustInbounds != current.overrides.trustInbounds) {
+        throw StateError('profile changed');
+      }
+      final merged = mergeProfileMetadata(latest, edited);
+      await _writeProfile(merged, reserved, reportOnWait: false);
+      return (latest, merged);
     });
+    await _applyTrustEdit(saved.$1, saved.$2);
+    return saved.$2;
+  }
+
+  bool _needsTrustApply(Profile? previous, Profile saved) {
+    if (previous == null ||
+        saved.type != ProfileType.url ||
+        saved.isoixCloudProfile) {
+      return false;
+    }
+    final runtime = _ref.read(appliedSetupStateProvider);
+    final trust = saved.overrides.trustInbounds;
+    return previous.overrides.trustInbounds != trust ||
+        (runtime?.profileId == saved.id && runtime?.trustInbounds != trust);
+  }
+
+  Future<bool> _applyTrustEdit(Profile? previous, Profile saved) async {
+    if (!_needsTrustApply(previous, saved)) return false;
+    final active = _ref.read(appliedSetupStateProvider)?.profileId == saved.id;
+    if (!active &&
+        (!_ref.read(isStartProvider) ||
+            _ref.read(currentProfileIdProvider) != saved.id)) {
+      return false;
+    }
+    await settleProfileTrustEdit(
+      saved,
+      latest: () => _ref.read(profilesProvider).getProfile(saved.id),
+      applied: () => _ref.read(appliedSetupStateProvider),
+      apply: () => applyProfileSettled(silence: true, force: true),
+      retire: () =>
+          retireProfileRuntime({saved.id}, _ref.read(currentProfileIdProvider)),
+    );
+    return true;
   }
 
   Future<List<ProfileRevision>> profileHistory(Profile profile) =>
@@ -343,9 +409,18 @@ extension ProfilesControllerExt on AppController {
         await appPath.getProfilePath(profile.id.toString()),
         () async {
           final updatedProfile = await update();
+          final before = _ref.read(profilesProvider).getProfile(profile.id);
+          final reserved = await _reservedLabels(profile.id);
           final currentProfile = _ref
               .read(profilesProvider)
               .getProfile(profile.id);
+          if (!_sameProfileDownloadSource(before, currentProfile) ||
+              (requireExisting && currentProfile == null) ||
+              before?.lastUpdateDate != currentProfile?.lastUpdateDate ||
+              before?.overrides.trustInbounds !=
+                  currentProfile?.overrides.trustInbounds) {
+            throw StateError('profile changed');
+          }
           previous = currentProfile;
           final profileToSave = currentProfile == null
               ? updatedProfile
@@ -354,7 +429,7 @@ extension ProfilesControllerExt on AppController {
                   updatedProfile,
                   preserveCurrentState: preserveCurrentState,
                 );
-          await putProfile(profileToSave, reportOnWait: false);
+          await _writeProfile(profileToSave, reserved, reportOnWait: false);
           return profileToSave;
         },
         onReplaced: (before, after, saved) async {
@@ -388,12 +463,32 @@ extension ProfilesControllerExt on AppController {
     bool requireExisting = false,
   }) async {
     await ensureCoreReadyOrThrow();
-    return persistProfile(
+    Profile? previous;
+    final saved = await persistProfile(
       profile,
-      () => profile.saveFile(bytes),
+      () async {
+        previous = _ref.read(profilesProvider).getProfile(profile.id);
+        if (previous != null &&
+            !_sameProfileDownloadSource(previous, profile)) {
+          throw appLocalizations.profileSourceAndFileChanged;
+        }
+        final updated = await profile.saveFile(bytes);
+        if (_needsTrustApply(previous, updated)) {
+          await validateProfileCandidate(
+            updated,
+            currentSetup: await _currentSetupState(),
+            preserveCurrentState: false,
+            replacesSnapshot: true,
+            validate: _validateSetupConfig,
+          );
+        }
+        return updated;
+      },
       invalidatePendingUpdates: true,
       requireExisting: requireExisting,
     );
+    await _applyTrustEdit(previous, saved);
+    return saved;
   }
 
   Future<void> updateProfiles() async {
@@ -436,6 +531,7 @@ extension ProfilesControllerExt on AppController {
     _profileUpdateRuns.begin(profile.id);
     var succeeded = false;
     try {
+      final previous = _ref.read(profilesProvider).getProfile(profile.id);
       final newProfile = await _updateProfileWithCertificateRetry(
         profile,
         preserveCurrentState: preserveCurrentState,
@@ -443,6 +539,10 @@ extension ProfilesControllerExt on AppController {
         onArchived: onArchived,
       );
       succeeded = true;
+      if (!preserveCurrentState &&
+          await _applyTrustEdit(previous, newProfile)) {
+        return newProfile;
+      }
       final forceApply =
           forceApplyIfCurrent &&
           profile.id == _ref.read(currentProfileIdProvider) &&
@@ -505,6 +605,7 @@ extension ProfilesControllerExt on AppController {
           return saveProfileRefresh(
             prepared,
             currentSetup: await _currentSetupState(),
+            preserveCurrentState: preserveCurrentState,
             validate: _validateSetupConfig,
           );
         },

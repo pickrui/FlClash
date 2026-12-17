@@ -10,6 +10,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/services/network_diagnostics.dart';
 import 'package:fl_clash/providers/network_diagnostic_fix.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -97,7 +98,7 @@ class _NetworkDiagnosticProxyGuideState
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final platform = Theme.of(context).platform;
+    final platform = defaultTargetPlatform;
     final auth = widget.snapshot.authenticated;
     final port = widget.snapshot.port;
     final validPort = port > 0 && port <= 65535;

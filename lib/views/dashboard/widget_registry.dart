@@ -13,6 +13,7 @@ extension DashboardWidgetView on DashboardWidget {
   Widget get card => buildCard();
 
   Widget buildCard({bool editing = false}) => switch (this) {
+    DashboardWidget.usageToday => UsageTodayCard(editing: editing),
     DashboardWidget.trafficRanking => TrafficSummaryCard(editing: editing),
     DashboardWidget.previousRun => TrafficSummaryCard(
       previous: true,
@@ -32,6 +33,7 @@ extension DashboardWidgetView on DashboardWidget {
   };
 
   Glyph get glyph => switch (this) {
+    DashboardWidget.usageToday => AppGlyphs.dataUsage,
     DashboardWidget.trafficRanking => AppGlyphs.swap,
     DashboardWidget.previousRun => AppGlyphs.history,
     DashboardWidget.nodeQuality => AppGlyphs.speed,
@@ -60,6 +62,7 @@ extension DashboardWidgetView on DashboardWidget {
       DashboardWidget.connectionStats => appLocalizations.connectionStats,
       DashboardWidget.intranetIp => appLocalizations.intranetIP,
       DashboardWidget.memoryInfo => appLocalizations.memoryInfo,
+      DashboardWidget.usageToday => appLocalizations.usageByDate,
       DashboardWidget.trafficRanking => appLocalizations.appTrafficRanking,
       DashboardWidget.previousRun => appLocalizations.lastRunTraffic,
       DashboardWidget.nodeQuality => appLocalizations.nodeQuality,

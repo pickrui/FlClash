@@ -18,11 +18,13 @@ import 'package:fl_clash/views/application_setting.dart';
 import 'package:fl_clash/views/config/network.dart' show SuspendOnIdleItem;
 import 'package:fl_clash/views/config/on_demand.dart';
 import 'package:fl_clash/views/config/override.dart';
+import 'package:fl_clash/views/usage/recording.dart';
 import 'package:fl_clash/views/config/user_agents.dart';
 
 import 'package:fl_clash/widgets/config_item.dart';
 import 'package:fl_clash/widgets/proxy_authentication.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,9 +240,16 @@ class ExternalControllerConfigItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    final (address, secret) = ref.watch(
+    if (!ref.watch(externalControllerEnabledProvider)) {
+      return const SizedBox.shrink();
+    }
+    final (address, secret, allowDashboard) = ref.watch(
       patchClashConfigProvider.select(
-        (state) => (state.externalControllerAddress, state.secret),
+        (state) => (
+          state.externalControllerAddress,
+          state.secret,
+          state.allowControllerCors,
+        ),
       ),
     );
     return ListItem(
@@ -256,13 +265,18 @@ class ExternalControllerConfigItem extends ConsumerWidget {
           builder: (_) => const _ExternalControllerForm(),
         );
       },
-      trailing: IconButton(
-        icon: const GlyphIcon(AppGlyphs.openExternal),
-        tooltip: appLocalizations.openDashboard,
-        onPressed: () {
-          _openExternalControllerDashboard(address, secret);
-        },
-      ),
+      trailing: !allowDashboard
+          ? null
+          : IconButton(
+              icon: const GlyphIcon(AppGlyphs.openExternal),
+              tooltip: appLocalizations.openDashboard,
+              onPressed: () {
+                if (ref.read(externalControllerEnabledProvider) &&
+                    ref.read(patchClashConfigProvider).allowControllerCors) {
+                  _openExternalControllerDashboard(address, secret);
+                }
+              },
+            ),
     );
   }
 }
@@ -335,6 +349,7 @@ class _ExternalControllerFormState
   }
 
   bool _save() {
+    if (!ref.read(externalControllerEnabledProvider)) return false;
     if (_issue() != null) {
       setState(() {
         _attempted = true;
@@ -361,7 +376,7 @@ class _ExternalControllerFormState
   }
 
   void _handleOpen() {
-    if (!_save()) {
+    if (!ref.read(patchClashConfigProvider).allowControllerCors || !_save()) {
       return;
     }
     _openExternalControllerDashboard(
@@ -372,13 +387,18 @@ class _ExternalControllerFormState
   }
 
   Future<void> _handleReset() async {
-    if (!await _confirmReset(context) || !mounted) return;
+    if (!await _confirmReset(context) ||
+        !mounted ||
+        !ref.read(externalControllerEnabledProvider)) {
+      return;
+    }
     ref
         .read(patchClashConfigProvider.notifier)
         .update(
           (state) => state.copyWith(
             externalControllerAddress: defaultExternalControllerAddress,
             secret: generateExternalControllerSecret(),
+            externalControllerCors: false,
           ),
         );
     closePage(context);
@@ -387,17 +407,28 @@ class _ExternalControllerFormState
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    if (!ref.watch(externalControllerEnabledProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !ref.read(externalControllerEnabledProvider)) {
+          closePage(context);
+        }
+      });
+      return const SizedBox.shrink();
+    }
     final issue = _attempted ? _issue() : null;
     return FormPage(
       title: appLocalizations.externalController,
       onSave: _handleUpdate,
       error: issue?.message,
       actions: [
-        IconButtonData(
-          glyph: AppGlyphs.openExternal,
-          tooltip: appLocalizations.openDashboard,
-          onPressed: _handleOpen,
-        ),
+        if (ref.watch(
+          patchClashConfigProvider.select((s) => s.allowControllerCors),
+        ))
+          IconButtonData(
+            glyph: AppGlyphs.openExternal,
+            tooltip: appLocalizations.openDashboard,
+            onPressed: _handleOpen,
+          ),
       ],
       children: [
         generateSection(
@@ -540,6 +571,7 @@ class GeneralView extends ConsumerWidget {
 
   List<Widget> _inboundItems({
     required bool authentication,
+    required bool controllerAllowed,
     required bool externalController,
   }) {
     return [
@@ -549,17 +581,26 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.allowLan,
         update: (state, value) => state.copyWith(allowLan: value),
       ),
-      _clashToggle(
-        title: (l) => l.externalController,
-        select: (state) =>
-            state.externalController == ExternalControllerStatus.open,
-        update: (state, value) => state.copyWith(
-          externalController: value
-              ? ExternalControllerStatus.open
-              : ExternalControllerStatus.close,
+      if (controllerAllowed)
+        _clashToggle(
+          title: (l) => l.externalController,
+          select: (state) =>
+              state.externalController == ExternalControllerStatus.open,
+          update: (state, value) => state.copyWith(
+            externalController: value
+                ? ExternalControllerStatus.open
+                : ExternalControllerStatus.close,
+          ),
         ),
-      ),
-      if (externalController) const ExternalControllerConfigItem(),
+      if (externalController) ...[
+        const ExternalControllerConfigItem(),
+        _clashToggle(
+          title: (l) => l.externalControllerCors,
+          select: (state) => state.externalControllerCors,
+          update: (state, value) =>
+              state.copyWith(externalControllerCors: value),
+        ),
+      ],
       const AuthenticationItem(),
       if (authentication) ...const [
         AuthenticationAccountItem(),
@@ -575,6 +616,7 @@ class GeneralView extends ConsumerWidget {
       const FindProcessItem(),
       const CloseConnectionsItem(),
       if (closeConnections) const ConnectionCloseScopeItem(),
+      const UsageRecordingItem(),
       const UsageItem(),
     ];
   }
@@ -599,7 +641,7 @@ class GeneralView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    final target = platform ?? Theme.of(context).platform;
+    final target = platform ?? defaultTargetPlatform;
     final isAndroid = target == TargetPlatform.android;
     final isDesktop = switch (target) {
       TargetPlatform.macOS ||
@@ -613,11 +655,11 @@ class GeneralView extends ConsumerWidget {
     final authentication = ref.watch(
       networkSettingProvider.select((state) => state.authentication.enable),
     );
-    final externalController = ref.watch(
-      patchClashConfigProvider.select(
-        (state) => state.externalController == ExternalControllerStatus.open,
-      ),
-    );
+    final showInbound = section == null || section == GeneralSection.inbound;
+    final controllerAllowed =
+        showInbound && ref.watch(externalControllerAllowedProvider);
+    final externalController =
+        controllerAllowed && ref.watch(externalControllerEnabledProvider);
     return BaseScaffold(
       title: appLocalizations.general,
       body: ListView(
@@ -645,15 +687,18 @@ class GeneralView extends ConsumerWidget {
                 appLocalizations.onDemandDesc,
               ].join('\n'),
             ),
-          if (section == null || section == GeneralSection.inbound)
+          if (showInbound)
             generateSection(
               title: appLocalizations.inbound,
               items: _inboundItems(
                 authentication: authentication,
+                controllerAllowed: controllerAllowed,
                 externalController: externalController,
               ),
               footer: [
-                appLocalizations.externalControllerDesc,
+                if (controllerAllowed) appLocalizations.externalControllerDesc,
+                if (externalController)
+                  appLocalizations.externalControllerCorsDesc,
                 appLocalizations.authenticationDesc,
               ].join('\n'),
             ),

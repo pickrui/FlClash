@@ -26,6 +26,25 @@ CoreOptions coreOptions(Ref ref) => CoreOptions(
   ),
 );
 
+final externalControllerAllowedProvider = Provider.autoDispose<bool>((ref) {
+  if (safeModeBuild) return false;
+  final managed = ref.watch(
+    currentProfileProvider.select((profile) => profile?.isoixCloudProfile),
+  );
+  if (managed == null) return ref.watch(currentProfileIdProvider) == null;
+  return !managed;
+});
+
+final externalControllerEnabledProvider = Provider.autoDispose<bool>(
+  (ref) =>
+      ref.watch(
+        patchClashConfigProvider.select(
+          (s) => s.externalController == ExternalControllerStatus.open,
+        ),
+      ) &&
+      ref.watch(externalControllerAllowedProvider),
+);
+
 @riverpod
 UpdateParams updateParams(Ref ref) {
   final findProcessMode = ref.watch(effectiveFindProcessModeProvider);
@@ -35,6 +54,7 @@ UpdateParams updateParams(Ref ref) {
   final suspendOnIdle = ref.watch(
     networkSettingProvider.select((state) => state.suspendOnIdle),
   );
+  final controllerDisabled = !ref.watch(externalControllerEnabledProvider);
   final options = ref.watch(coreOptionsProvider);
   return ref.watch(
     patchClashConfigProvider.select(
@@ -51,15 +71,19 @@ UpdateParams updateParams(Ref ref) {
             state.generalOverrideKeys.contains(GeneralOverrideKey.tcpConcurrent)
             ? state.tcpConcurrent
             : null,
+        externalControllerCors:
+            !controllerDisabled && state.allowControllerCors,
         externalController:
-            safeModeBuild ||
+            controllerDisabled ||
                 resolveExternalControllerSecret(state.secret).isEmpty
             ? ''
             : resolveExternalController(
                 state.externalController,
                 state.externalControllerAddress,
               ),
-        secret: resolveExternalControllerSecret(state.secret),
+        secret: controllerDisabled
+            ? ''
+            : resolveExternalControllerSecret(state.secret),
         unifiedDelay: true,
         mixedPort: safeModeBuild ? 0 : state.mixedPort,
         geoXUrl: state.geoXUrl.toJson().cast<String, String>(),
@@ -440,3 +464,30 @@ class HeldCoreStatus extends _$HeldCoreStatus {
     return ref.read(coreStatusProvider);
   }
 }
+
+typedef VpnRestartTarget = ({
+  String id,
+  VpnOptions options,
+  bool localNetworkAccess,
+});
+
+final vpnRestartTargetProvider = Provider.autoDispose<VpnRestartTarget?>((ref) {
+  final running = ref.watch(runningVpnOptionsProvider);
+  if (running == null ||
+      running.runId.isEmpty ||
+      running.paused ||
+      !ref.watch(isStartProvider) ||
+      ref.watch(coreStatusProvider) != CoreStatus.connected ||
+      ref.watch(suspendProvider)) {
+    return null;
+  }
+  final options = ref
+      .watch(sharedStateProvider.select((state) => state.vpnOptions))
+      ?.effective;
+  if (options == null || options == running.options.effective) return null;
+  return (
+    id: running.runId,
+    options: options,
+    localNetworkAccess: running.localNetworkAccess,
+  );
+});

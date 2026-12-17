@@ -18,6 +18,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -45,13 +46,13 @@ import com.oixcloud.clash.R
 import com.oixcloud.clash.common.Components
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.common.LocalNetworkAccess
-import com.oixcloud.clash.common.PendingCallback
 import com.oixcloud.clash.common.QuickAction
 import com.oixcloud.clash.common.quickIntent
 import com.oixcloud.clash.common.quickPanelIntent
 import com.oixcloud.clash.common.registerReceiverCompat
 import com.oixcloud.clash.common.shortcutId
 import com.oixcloud.clash.getPackageIconPath
+import com.oixcloud.clash.getPackageLabel
 import com.oixcloud.clash.latestMainProcessExit
 import com.oixcloud.clash.models.Package
 import com.oixcloud.clash.packages.PackageSnapshotCache
@@ -79,21 +80,27 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     companion object {
         const val VPN_PERMISSION_REQUEST_CODE = 1001
-        const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1002
         private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
         private val SHORTCUT_ORDER = listOf(QuickAction.START, QuickAction.STOP, QuickAction.TOGGLE)
     }
 
     private var activityRef: WeakReference<Activity>? = null
 
+    private var networkWatcher: DefaultNetworkWatcher? = null
     private lateinit var channel: MethodChannel
     private lateinit var flutterAssets: FlutterPlugin.FlutterAssets
 
     private lateinit var platformCalls: PlatformCallDispatcher
 
-    private val vpnPrepareCallback = PendingCallback<Boolean>()
+    private val vpnConsent = VpnConsent {
+        val intent = VpnService.prepare(GlobalState.application)
+            ?: return@VpnConsent VpnPreparation.GRANTED
+        val activity = activityRef?.get() ?: return@VpnConsent VpnPreparation.UNAVAILABLE
+        activity.startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
+        VpnPreparation.SHOWN
+    }
 
-    private val requestNotificationCallback = PendingCallback<Unit>()
+    private val notificationRequest = PermissionRequestBroker(latestOnly = true)
 
     private val packages = PackageSnapshotCache { loadPackages() }
     private val installedAppsRequest = PermissionRequestBroker()
@@ -208,6 +215,16 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 } else {
                     initShortcuts(labels, panel)
                     result.success(true)
+                }
+            }
+
+            "getPackageLabel" -> platformCalls.submit(result) {
+                if (hasInstalledAppsPermission()) {
+                    GlobalState.application.packageManager.getPackageLabel(
+                        call.argument<String>("packageName") ?: "",
+                    )
+                } else {
+                    null
                 }
             }
 
@@ -551,62 +568,38 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         localNetworkRequest.remove(callback)
     }
 
-    fun requestNotificationsPermission(callBack: (Unit) -> Unit) {
-        requestNotificationCallback.replace(callBack, Unit)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val permission = ContextCompat.checkSelfPermission(
-                GlobalState.application, Manifest.permission.POST_NOTIFICATIONS
-            )
-            if (permission == PackageManager.PERMISSION_GRANTED || isBlockNotification) {
-                invokeRequestNotificationCallback()
-                return
-            }
-            activityRef?.get()?.let {
-                ActivityCompat.requestPermissions(
-                    it,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    NOTIFICATION_PERMISSION_REQUEST_CODE
-                )
-            } ?: invokeRequestNotificationCallback()
+    fun requestNotificationsPermission(callback: (Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isBlockNotification ||
+            ContextCompat.checkSelfPermission(GlobalState.application, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            callback(true)
             return
-        } else {
-            invokeRequestNotificationCallback()
         }
-
+        val code = notificationRequest.begin(callback) ?: return
+        val activity = activityRef?.get()
+        if (activity == null) {
+            notificationRequest.complete(code, false)
+            return
+        }
+        try {
+            ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), code)
+        } catch (error: Exception) {
+            notificationRequest.complete(code, false)
+        }
     }
 
-    fun invokeRequestNotificationCallback() {
-        requestNotificationCallback.resolve(Unit)
-    }
-
-    fun cancelNotificationPreparation(callback: (Unit) -> Unit) {
-        requestNotificationCallback.cancel(callback)
+    fun cancelNotificationPreparation(callback: (Boolean) -> Unit) {
+        notificationRequest.remove(callback)
     }
 
     fun cancelVpnPreparation(callback: (Boolean) -> Unit) {
-        vpnPrepareCallback.cancel(callback)
+        vpnConsent.cancel(callback)
     }
 
     fun prepare(needPrepare: Boolean, callBack: (Boolean) -> Unit) {
-        vpnPrepareCallback.replace(callBack, false)
-        if (!needPrepare) {
-            invokeVpnPrepareCallback()
-            return
-        }
-        val intent = VpnService.prepare(GlobalState.application)
-        if (intent != null) {
-            activityRef?.get()?.let {
-                it.startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
-            } ?: invokeVpnPrepareCallback(false)
-            return
-        }
-        invokeVpnPrepareCallback()
+        vpnConsent.request(needPrepare, callBack)
     }
-
-    fun invokeVpnPrepareCallback(allowed: Boolean = true) {
-        vpnPrepareCallback.resolve(allowed)
-    }
-
 
     @Suppress("DEPRECATION")
     private fun isChinaPackage(packageName: String): Boolean {
@@ -678,6 +671,10 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         packages.invalidate()
         val context = flutterPluginBinding.applicationContext
         val attachedChannel = channel
+        networkWatcher = getSystemService(context, ConnectivityManager::class.java)?.let { manager ->
+            DefaultNetworkWatcher(manager) { attachedChannel.invokeMethod("networkChanged", it) }
+                .also { it.start() }
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (packageChangeReceiver !== this || intent?.data?.scheme != "package") return
@@ -700,6 +697,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        networkWatcher?.stop()
+        networkWatcher = null
         channel.setMethodCallHandler(null)
         val receiver = packageChangeReceiver
         packageChangeReceiver = null
@@ -709,8 +708,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         installedAppsRequest.cancel()
         localNetworkRequest.cancel()
         packages.invalidate()
-        invokeRequestNotificationCallback()
-        invokeVpnPrepareCallback(false)
+        notificationRequest.cancel()
+        vpnConsent.cancelAll()
         platformCalls.close()
     }
 
@@ -759,13 +758,13 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         detachActivityListeners()
         installedAppsRequest.cancel()
         localNetworkRequest.cancel()
-        invokeRequestNotificationCallback()
-        invokeVpnPrepareCallback(false)
+        notificationRequest.cancel()
+        vpnConsent.cancelAll()
     }
 
     private fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != VPN_PERMISSION_REQUEST_CODE) return false
-        invokeVpnPrepareCallback(resultCode == FlutterActivity.RESULT_OK)
+        vpnConsent.onResult(resultCode == FlutterActivity.RESULT_OK)
         return true
     }
 
@@ -773,6 +772,11 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         requestCode: Int, permissions: Array<String>, grantResults: IntArray
     ): Boolean {
         if (requestCode >= 0x2000) {
+            // Notification access is optional. Only a cancelled request aborts startup.
+            if (notificationRequest.complete(requestCode, grantResults.isNotEmpty())) {
+                isBlockNotification = grantResults.isNotEmpty()
+                return true
+            }
             val localGranted = permissions.contains(LocalNetworkAccess.permission) &&
                 grantResults.isNotEmpty() && LocalNetworkAccess.isGranted(GlobalState.application)
             if (localNetworkRequest.complete(requestCode, localGranted)) {
@@ -790,9 +794,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             }
             return false
         }
-        if (requestCode != NOTIFICATION_PERMISSION_REQUEST_CODE) return false
-        isBlockNotification = true
-        invokeRequestNotificationCallback()
-        return true
+        return false
     }
 }

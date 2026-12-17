@@ -11,7 +11,6 @@ import 'package:path/path.dart' as p;
 
 import 'build_cache.dart';
 import 'fingerprint.dart';
-import 'hardening.dart';
 import 'options.dart';
 import 'target.dart';
 import 'util.dart';
@@ -52,7 +51,6 @@ class GoBuilder {
     required this.cache,
     required this.notice,
     this.harnessInputs = const [],
-    required this.buildToolVersion,
   });
 
   final String rootDir;
@@ -60,7 +58,6 @@ class GoBuilder {
   final BuildCache cache;
   final BuildNotice notice;
   final List<String> harnessInputs;
-  final String? buildToolVersion;
 
   static const _mainPackage = './cmd/core';
 
@@ -74,14 +71,21 @@ class GoBuilder {
     final fileName = '${config.coreName}${target.executableExtension}';
     final outFile = p.join(outDir, fileName);
 
+    final env = _buildEnvironment(target);
     return cache.run(
       key: '${target.platformDir}-${target.goarch}-core',
-      fingerprint: () => _calculateFingerprint(target),
+      fingerprint: () => _calculateFingerprint(target, env),
       primaryOutput: outFile,
       notice: notice,
       build: () async {
-        final env = _buildEnvironment(target);
-        _log.info('Building Go core: $target');
+        _log.info('Building Concord: $target');
+        await runCommandStream(Platform.isWindows ? 'python' : 'python3', [
+          'tool/concord.py',
+          'build',
+          '--target',
+          target.concordTriple,
+          '--release',
+        ], workingDirectory: rootDir);
 
         // A failed build must not destroy the previous artifacts.
         final stagingDir = Directory(
@@ -98,11 +102,7 @@ class GoBuilder {
           replaceFile(staged, outFile);
 
           _log.info('Built: $outFile');
-          return [
-            outFile,
-            if (buildToolVersion case final version?)
-              await protectBinary(outFile, version: version, root: rootDir),
-          ];
+          return [outFile];
         } finally {
           if (stagingDir.existsSync()) {
             stagingDir.deleteSync(recursive: true);
@@ -112,34 +112,54 @@ class GoBuilder {
     );
   }
 
+  String _macosSdkRoot() {
+    final configured = Platform.environment['SDKROOT'];
+    if (configured != null && configured.isNotEmpty) return configured;
+    // Xcode's clang on the hook PATH does not infer the SDK for CGO's C++ link.
+    final result = runCommand('/usr/bin/xcrun', [
+      '--sdk',
+      'macosx',
+      '--show-sdk-path',
+    ]);
+    return (result.stdout as String).trim();
+  }
+
   Map<String, String> _buildEnvironment(Target target) => {
     ...goCacheEnvironment(rootDir: rootDir),
     // Use the release toolchain even when a newer global Go is installed.
     'GOTOOLCHAIN': 'go1.27.5',
     'GOOS': target.goos,
     'GOARCH': target.goarch,
-    'CGO_ENABLED': '0',
+    'CGO_ENABLED': '1',
+    if (target.goos == 'darwin') ...{
+      'MACOSX_DEPLOYMENT_TARGET':
+          Platform.environment['MACOSX_DEPLOYMENT_TARGET'] ?? '13.0',
+      if (Platform.isMacOS) 'SDKROOT': _macosSdkRoot(),
+    },
+    if (target.goos == 'windows')
+      'CC': target.goarch == 'arm64'
+          ? 'aarch64-w64-mingw32-clang'
+          : 'x86_64-w64-mingw32-clang',
   };
 
   List<String> _buildArguments(Target target, {String? outFile}) => [
     'build',
     '-trimpath',
+    '-buildvcs=false',
     '-ldflags=${config.goLdflags} ${config.coreSecretFlags}'.trimRight(),
     '-tags=${config.tags}',
     if (outFile != null) ...['-o', outFile],
     _mainPackage,
   ];
 
-  Future<Fingerprint> _calculateFingerprint(Target target) async {
-    final env = _buildEnvironment(target);
+  Future<Fingerprint> _calculateFingerprint(
+    Target target,
+    Map<String, String> env,
+  ) async {
     final builder = FingerprintBuilder(rootDir: rootDir)
       ..addValue('cache_schema', BuildCache.schemaVersion)
-      ..addValue('kind', 'go-core')
-      ..addValue('build_tool_version', buildToolVersion)
-      ..addValue(
-        'build_tool_lock',
-        buildToolVersion == null ? null : nativeToolLock(rootDir),
-      )
+      ..addValue('kind', 'concord-core')
+      ..addValue('rust_target', target.concordTriple)
       ..addValue('target', {'goos': target.goos, 'goarch': target.goarch})
       ..addValue('config', config.toFingerprintMap())
       ..addValue('environment', env)
@@ -180,6 +200,13 @@ class GoBuilder {
       if (File(goWorkSum).existsSync()) inputs.add(goWorkSum);
     }
     inputs.addAll(harnessInputs);
+    inputs.add(p.join(rootDir, 'tool', 'concord.py'));
+    inputs.add(p.join(rootDir, 'tool', 'concord', 'source.sha256'));
+    inputs.addAll(
+      Directory(
+        p.join(rootDir, '.private-build', 'concord'),
+      ).listSync(recursive: true).whereType<File>().map((f) => f.path),
+    );
 
     builder.addFiles(inputs);
     return builder.finishWithInputs();

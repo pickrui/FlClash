@@ -84,6 +84,12 @@ void main() {
     expect(notifier.checks, 1);
     notifier.updateRoute({'core-epoch': 2, 'picks-version': 2});
     expect(notifier.checks, 2);
+    notifier.updateRoute({'core-epoch': 1, 'picks-version': 8});
+    notifier.updateRoute({'core-epoch': 2, 'picks-version': 1});
+    expect(
+      notifier.matchesRoute({'core-epoch': 2, 'picks-version': 2}),
+      isTrue,
+    );
     notifier.updateRoute({'core-epoch': 'invalid', 'picks-version': 3});
     notifier.updateRoute({'core-epoch': 2, 'picks-version': 2});
     expect(notifier.checks, 2);

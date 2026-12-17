@@ -92,6 +92,47 @@ class QuickActionHandlerTest {
     }
 
     @Test
+    fun explicitStopReachesTheUiDuringTheStoppedPhaseOfARestart() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        var restart = true
+        var queries = 0
+        val handler = QuickActionHandler(
+            isRunning = { queries++; release.await(); false },
+            start = { error("unexpected start") },
+            stop = { error("cold stop") },
+            stopWithUi = { restart = false; true },
+        )
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) { handler.handle(QuickAction.STOP) }
+        val cancelledBeforeUnlock = !restart
+        release.complete(Unit)
+        stop.join()
+        assertTrue(cancelledBeforeUnlock)
+        assertEquals(0, queries)
+    }
+
+    @Test
+    fun stopWinsWhenAnEarlierStartIsCheckingTheService() = runBlocking {
+        for (action in listOf(QuickAction.START, QuickAction.TOGGLE)) {
+            val release = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            val handler = QuickActionHandler(
+                isRunning = { release.await(); false },
+                start = { events.add("start") },
+                stop = { error("cold stop") },
+                stopWithUi = { events.add("stop"); true },
+            )
+            val start = launch(start = CoroutineStart.UNDISPATCHED) { handler.handle(action) }
+            val stop = launch(start = CoroutineStart.UNDISPATCHED) { handler.handle(QuickAction.STOP) }
+            release.complete(Unit)
+            start.join()
+            stop.join()
+            assertEquals(action.name, listOf("stop"), events)
+            handler.handle(QuickAction.START)
+            assertEquals(listOf("stop", "start"), events)
+        }
+    }
+
+    @Test
     fun explicitActionsAreIdempotent() = runBlocking {
         var running = false
         var starts = 0

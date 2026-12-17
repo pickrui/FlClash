@@ -117,8 +117,8 @@ class FilesProvider : DocumentsProvider() {
         val root = context?.filesDir?.canonicalFile
             ?: throw FileNotFoundException("Root directory not found")
         val file = if (documentId == ROOT_DOCUMENT_ID) root else File(documentId).canonicalFile
-        if (file != root && !file.path.startsWith(root.path + File.separator)) {
-            throw FileNotFoundException("Document is outside the app directory")
+        if (isProtectedFilesProviderPath(root, file)) {
+            throw FileNotFoundException("Document is outside the allowed app files")
         }
         return file
     }
@@ -152,4 +152,24 @@ class FilesProvider : DocumentsProvider() {
     private fun resolveDocumentProjection(projection: Array<String>?): Array<String> {
         return projection ?: DEFAULT_DOCUMENT_COLUMNS
     }
+}
+
+internal fun isProtectedFilesProviderPath(root: File, file: File): Boolean {
+    if (file == root) {
+        return false
+    }
+    val prefix = "${root.path}${File.separator}"
+    if (!file.path.startsWith(prefix)) {
+        return true
+    }
+    val segments = file.path.removePrefix(prefix).split(File.separator)
+    val firstSegment = segments.first()
+    if (firstSegment == "mitm") {
+        val name = segments.getOrNull(1) ?: return false
+        return segments.size == 2 &&
+            (name == "ca.key" || name == "ca.crt" || name.startsWith(".ca.key.") || name.startsWith(".ca.crt."))
+    }
+    return firstSegment.startsWith("database.sqlite") ||
+        firstSegment == "shared_preferences.json" ||
+        firstSegment == "FlClash.lock"
 }

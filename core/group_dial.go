@@ -63,12 +63,17 @@ func (s *dialSeries) summary(now time.Time) dialSummary {
 	return out
 }
 
+type dialLog[K comparable] struct {
+	series map[K]*dialSeries
+	order  []K
+	next   int
+}
+
 type groupChoices struct {
-	mu       sync.Mutex
-	since    time.Time
-	series   map[dialEdge]*dialSeries
-	order    []dialEdge
-	next     int
+	mu    sync.Mutex
+	since time.Time
+	dialLog[dialEdge]
+	native   dialLog[[2]string]
 	switches map[proxyRef]*groupTimeline
 }
 
@@ -79,9 +84,8 @@ func (b *groupChoices) reset(active bool) {
 	defer b.mu.Unlock()
 	b.since = time.Time{}
 	b.switches = nil
-	b.series = nil
-	b.order = nil
-	b.next = 0
+	b.dialLog = dialLog[dialEdge]{}
+	b.native = dialLog[[2]string]{}
 	if active {
 		b.since = time.Now()
 	}
@@ -101,9 +105,6 @@ func (b *groupChoices) record(meta *C.Metadata, path []C.Proxy, started time.Tim
 	if b.since.IsZero() || started.Before(b.since) {
 		return
 	}
-	if b.series == nil {
-		b.series = make(map[dialEdge]*dialSeries)
-	}
 	for i, p := range path[1:] {
 		parent, ok := path[i].(*adapter.Proxy)
 		child, valid := p.(*adapter.Proxy)
@@ -111,21 +112,28 @@ func (b *groupChoices) record(meta *C.Metadata, path []C.Proxy, started time.Tim
 			continue
 		}
 		key := dialEdge{weak.Make(parent), weak.Make(child)}
-		row := b.series[key]
-		if row == nil {
-			if len(b.order) == groupDialLimit {
-				delete(b.series, b.order[b.next])
-				b.order[b.next] = key
-				b.next = (b.next + 1) % groupDialLimit
-			} else {
-				b.order = append(b.order, key)
-			}
-			row = &dialSeries{}
-			b.series[key] = row
-		}
-		row.samples[row.next] = sample
-		row.next = (row.next + 1) % groupDialSamples
+		b.append(key, sample)
 	}
+}
+
+func (b *dialLog[K]) append(key K, sample dialSample) {
+	if b.series == nil {
+		b.series = make(map[K]*dialSeries)
+	}
+	row := b.series[key]
+	if row == nil {
+		if len(b.order) == groupDialLimit {
+			delete(b.series, b.order[b.next])
+			b.order[b.next] = key
+			b.next = (b.next + 1) % groupDialLimit
+		} else {
+			b.order = append(b.order, key)
+		}
+		row = &dialSeries{}
+		b.series[key] = row
+	}
+	row.samples[row.next] = sample
+	row.next = (row.next + 1) % groupDialSamples
 }
 
 func (b *groupChoices) recent(group C.Proxy, now time.Time) map[*adapter.Proxy]dialSummary {

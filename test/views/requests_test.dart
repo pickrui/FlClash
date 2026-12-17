@@ -21,6 +21,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/connection/recent_failures.dart';
 import 'package:fl_clash/views/connection/requests.dart';
+import 'package:fl_clash/views/connection/capture_overview.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -467,7 +468,7 @@ void main() {
     await pumpRequests(tester);
 
     expect(find.text('No Connections yet'), findsOneWidget);
-    expect(find.text('Select a connection'), findsOneWidget);
+    expect(find.text('Capture overview'), findsOneWidget);
     expect(tester.takeException(), null);
 
     await teardownView(tester);
@@ -661,34 +662,18 @@ void main() {
 
     await pumpRequests(tester);
     final header = find.byType(TrackerInfoHeader);
-    final empty = find.text('Select a connection');
+    final empty = find.text('Capture overview');
     expect(header, findsNothing);
     expect(empty, findsOneWidget);
-    expect(
-      find.text(
-        'Its timeline, HTTP requests and connection details appear '
-        'here',
-      ),
-      findsOneWidget,
-    );
     final list = tester.getRect(find.byType(ScrollToEndBox));
     final segment = tester.getRect(
-      find.byType(ConnectedButtonBar<RequestsSegment>),
+      find.byType(SegmentedControl<RequestsSegment>),
     );
     expect(
       tester.getRect(find.byTooltip('Search')).left,
       greaterThan(list.right),
     );
-    expect(
-      tester
-          .getTopLeft(
-            find
-                .ancestor(of: empty, matching: find.byType(ClipRSuperellipse))
-                .first,
-          )
-          .dy,
-      segment.top,
-    );
+    expect(tester.getTopLeft(find.byType(CaptureOverview)).dy, segment.top);
 
     await tester.tap(targetOf('alpha.test'));
     await tester.pumpAndSettle();
@@ -1018,6 +1003,7 @@ void main() {
         _tracker(
           id: 'o$i',
           download: round * 100 + i,
+          chains: ['Exit $round'],
         ).copyWith(start: start.add(Duration(seconds: 3000 + i))),
     ];
     container.read(requestsProvider.notifier).value = ConnectionLog(2000)
@@ -1025,8 +1011,20 @@ void main() {
         .close([for (final c in closed) c.id], start);
     var round = 0;
 
-    await pumpRequests(tester, connectionsReader: () async => open(++round));
-    await tester.pump(const Duration(seconds: 2));
+    await pumpRequests(tester, connectionsReader: () async => open(round));
+    await tester.pumpAndSettle();
+    final mounted = find
+        .byType(TrackerInfoItem, skipOffstage: false)
+        .evaluate()
+        .length;
+    const id = 'o49';
+    int download() => tester
+        .widget<TrackerTraffic>(inRow(id, find.byType(TrackerTraffic)))
+        .trackerInfo
+        .download;
+    expect(rowOf(id).hitTestable(), findsOneWidget);
+    expect(download(), 49);
+    round++;
     var rows = 0;
     debugOnRebuildDirtyWidget = (element, _) {
       if (element.widget is TrackerInfoItem) {
@@ -1034,19 +1032,19 @@ void main() {
       }
     };
     addTearDown(() => debugOnRebuildDirtyWidget = null);
-    for (var frame = 0; frame < 90 && rows == 0; frame++) {
+    for (
+      var frame = 0;
+      frame < 90 && (rows == 0 || download() != 149);
+      frame++
+    ) {
       await tester.pump(const Duration(milliseconds: 16));
     }
     debugOnRebuildDirtyWidget = null;
 
+    expect(download(), 149);
     expect(rows, greaterThan(0));
     expect(rows, lessThan(60));
-    expect(
-      rows,
-      lessThanOrEqualTo(
-        find.byType(TrackerInfoItem, skipOffstage: false).evaluate().length,
-      ),
-    );
+    expect(rows, lessThanOrEqualTo(mounted));
 
     await teardownView(tester);
   });

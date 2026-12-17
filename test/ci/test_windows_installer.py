@@ -39,7 +39,8 @@ var
   RecoveryValue, DiskHelperHash, DiskCoreHash, OwnerSid: String;
   RecoveryExists, RecoveryWriteFailure, RecoveryDeleteFailure, MissingApp, MissingCore, HashReadFailure: Boolean;
   RecoveryReadError: LongWord;
-  HiddenServiceKey, MissingServiceImage: Boolean;
+  HiddenServiceKey, MissingServiceImage, PortableService, RestorePortable: Boolean;
+  PortableHelperHash, PortableCoreHash: String;
   SilentUninstall, ConfirmDataRemoval, DataMissing, DataReparse, DataAttrFailure, DataDeleteFailure: Boolean;
   DataChildAttrFailure, DataChildMissing, DataNotDirectory: Boolean;
   DataPrompts, DataErrors: Integer;
@@ -72,6 +73,7 @@ begin
     if AppDirectory = '' then AppDirectory := 'C:\app';
     Result := StringReplace(S, '{app}', AppDirectory, [rfReplaceAll]);
     Result := StringReplace(Result, '{tmp}', 'C:\tmp', [rfReplaceAll]);
+    Result := StringReplace(Result, '{autopf}', 'C:\Program Files', [rfReplaceAll]);
     Result := StringReplace(Result, '{srcexe}', 'C:\O' + #39 + 'Brien\setup.exe', [rfReplaceAll]);
     Result := StringReplace(Result, '{userappdata}', 'C:\administrator\Roaming', [rfReplaceAll]);
     Result := StringReplace(Result, '{localappdata}', 'C:\administrator\Local', [rfReplaceAll]);
@@ -124,6 +126,11 @@ begin
 end;
 function GetSHA256OfFile(Name: String): String;
 begin
+  if Pos('C:\Program Files\FlClashOixCloudHelper\', Name) = 1 then begin
+    if Pos('FlClashHelperService.exe', Name) > 0 then Result := PortableHelperHash
+    else Result := PortableCoreHash;
+    Exit;
+  end;
   if HashReadFailure then raise Exception.Create('hash read failed');
   if Pos('FlClashHelperService.exe', Name) > 0 then Result := DiskHelperHash
   else if Pos('FlClashCore.exe', Name) > 0 then Result := DiskCoreHash
@@ -251,6 +258,7 @@ begin
       if LegacyServiceExists then Assert(Args = 'uninstall')
       else Assert(Pos(' --install-lock 42 256', Args) > 0);
     end else Assert(Pos(' --install-lock 42 256', Args) > 0);
+    if PortableService then Assert(Pos(' --keep-portable ', Args) > 0);
     Inc(Uninstalls); LastUninstaller := FileName;
     if FailureMode = 3 then raise Exception.Create('uninstall threw');
     Result := FailureMode <> 2;
@@ -263,10 +271,12 @@ begin
   end else begin
     Assert(LockRefs > 0, 'registration must remain in the same transaction');
     if FileName = 'C:\app\FlClashHelperService.exe' then begin
-      Assert(Args = 'install --owner-sid S-1-5-21-123'); LegacyServiceExists := True;
+      Assert(Args = 'install --owner-sid S-1-5-21-123-456-789-1001'); LegacyServiceExists := True;
     end else begin
       Assert(FileName = 'C:\tmp\FlClashHelperService.exe');
-      Assert(Pos(' --service-path "C:\app\FlClashHelperService.exe"', Args) > 0);
+      if RestorePortable then
+        Assert(Pos(' --service-path "C:\Program Files\FlClashOixCloudHelper\FlClashHelperService.exe"', Args) > 0)
+      else Assert(Pos(' --service-path "C:\app\FlClashHelperService.exe"', Args) > 0);
       Assert(Pos(' --install-lock 42 256', Args) > 0);
     end;
     Inc(Installs); LastInstallArgs := Args;
@@ -373,6 +383,8 @@ DLL_STUBS = {
         if OwnerReadFailure then begin Result := 5; Exit; end;
         if not ServiceExists or MissingServiceImage then begin Result := 2; Exit; end;
         Value := '"C:\app\FlClashHelperService.exe"';
+        if PortableService then
+          Value := '"C:\Program Files\FlClashOixCloudHelper\FlClashHelperService.exe"';
         if not LegacyOwnerAbsent then Value := Value + ' --owner-sid ' + OwnerSid;
         end;
       end;
@@ -426,8 +438,41 @@ var Scenario, Error, SavedOwner: String; Restart, SavedRestore: Boolean; SavedLo
 begin
   Scenario := ParamStr(1);
   ServiceExists := True;
-  OwnerSid := 'S-1-5-21-123';
+  OwnerSid := 'S-1-5-21-123-456-789-1001';
   InstallCompletePair;
+  if (Scenario = 'portable_cancel') or (Scenario = 'portable_upgrade') or
+     (Scenario = 'portable_tampered') or (Scenario = 'portable_crash') or
+     (Scenario = 'portable_complete_cancel') then begin
+    PortableService := True;
+    PortableHelperHash := StringOfChar('c',64); PortableCoreHash := StringOfChar('d',64);
+    if Scenario <> 'portable_complete_cancel' then begin DiskHelperHash := ''; DiskCoreHash := ''; end;
+    Assert(PrepareToInstall(Restart) = '');
+    Assert(not ServiceExists); Assert(RecoveryExists);
+    Assert(Pos('2|2|', RecoveryValue) = 1);
+    if Scenario = 'portable_tampered' then begin
+      PortableCoreHash := StringOfChar('e',64);
+      DeinitializeSetup;
+      Assert(Installs = 0); Assert(RecoveryExists); Assert(GetCustomSetupExitCode <> 0);
+      Assert(LockRefs = 0); Halt(0);
+    end;
+    if Scenario = 'portable_crash' then begin
+      InstallCompletePair;
+      ResetInstallerAfterCrash;
+      PortableHelperRecovery := False;
+      Assert(PrepareToInstall(Restart) = '');
+    end;
+    RestorePortable := Scenario <> 'portable_upgrade';
+    if not RestorePortable then begin InstallCompletePair; CurStepChanged(ssPostInstall); end;
+    DeinitializeSetup;
+    Assert(Installs = 1); Assert(ServiceExists); Assert(not RecoveryExists);
+    Assert(LockRefs = 0); Assert(GetCustomSetupExitCode = 0);
+    Assert(Pos('install --owner-sid ' + OwnerSid + ' ', LastInstallArgs) = 1);
+    Halt(0);
+  end;
+  if Scenario = 'portable_destination' then begin
+    AppDirectory := 'C:\Program Files\FlClashOixCloudHelper';
+    Assert(PrepareToInstall(Restart) <> ''); Assert(Uninstalls = 0); Halt(0);
+  end;
   if Scenario = 'uninstall_cancel' then begin
     Assert(InitializeUninstall);
     Assert(Uninstalls = 0); Assert(Kills = 0); Assert(ServiceExists);
@@ -700,7 +745,7 @@ begin
     Assert(RecoveryValue = SavedOwner, 'retry must not snapshot partially copied files');
     InstallCompletePair; CurStepChanged(ssPostInstall); DeinitializeSetup;
     Assert(ServiceExists); Assert(not RecoveryExists); Assert(LockRefs = 0); Assert(GetCustomSetupExitCode = 0);
-    Assert(Pos('install --owner-sid S-1-5-21-123 ', LastInstallArgs) = 1);
+    Assert(Pos('install --owner-sid S-1-5-21-123-456-789-1001 ', LastInstallArgs) = 1);
     Halt(0);
   end;
   if (Scenario = 'journal_read_failure') or (Scenario = 'journal_write_failure') or
@@ -712,7 +757,7 @@ begin
     RecoveryWriteFailure := Scenario = 'journal_write_failure';
     if Scenario = 'malformed_record' then begin RecoveryExists := True; RecoveryValue := 'invalid'; end;
     if Scenario = 'other_directory' then begin
-      RecoveryExists := True; RecoveryValue := '2|0|S-1-5-21-123|||C:\other';
+      RecoveryExists := True; RecoveryValue := '2|0|S-1-5-21-123-456-789-1001|||C:\other';
     end;
     if Scenario = 'missing_app_without_record' then begin MissingApp := True; UpdateMode := True; end;
     SavedOwner := RecoveryValue;
@@ -744,7 +789,7 @@ begin
     Assert(Uninstalls = 2); Assert(Kills = 1);
     Assert(LastUninstaller = 'C:\tmp\FlClashHelperService.exe');
     CurStepChanged(ssPostInstall); DeinitializeSetup;
-    Assert(Installs = 1); Assert(Pos('install --owner-sid S-1-5-21-123 ', LastInstallArgs) = 1);
+    Assert(Installs = 1); Assert(Pos('install --owner-sid S-1-5-21-123-456-789-1001 ', LastInstallArgs) = 1);
   end else if (Scenario = 'update') or (Scenario = 'cancel_after_stop') or
               (Scenario = 'fresh_install') or (Scenario = 'legacy_owner_absent') then begin
     UpdateMode := Scenario = 'update';
@@ -756,7 +801,7 @@ begin
     DeinitializeSetup;
     if (Scenario = 'fresh_install') or LegacyOwnerAbsent then Assert(Installs = 0)
     else begin
-      Assert(Installs = 1); Assert(Pos('install --owner-sid S-1-5-21-123 ', LastInstallArgs) = 1);
+      Assert(Installs = 1); Assert(Pos('install --owner-sid S-1-5-21-123-456-789-1001 ', LastInstallArgs) = 1);
     end;
   end else if (Scenario = 'uninstall_failure') or (Scenario = 'missing_helper') then begin
     if Scenario = 'missing_helper' then MissingHelper := True else FailureMode := 1;
@@ -943,7 +988,8 @@ end;''', code, flags=re.M | re.S,
             raise AssertionError(result.stdout + result.stderr)
 
     def test_cleanup_and_retry_preserve_the_service_barrier_and_owner(self):
-        for scenario in ['manual_upgrade', 'rerun_failure', 'fresh_wizard', 'silent_setup',
+        for scenario in ['portable_cancel', 'portable_upgrade', 'portable_tampered',
+                         'portable_complete_cancel', 'portable_crash', 'portable_destination', 'manual_upgrade', 'rerun_failure', 'fresh_wizard', 'silent_setup',
                          'foreign_app', 'identity_failure', 'quoted_directory', 'legacy_service_upgrade',
                          'legacy_service_cancel', 'legacy_service_crash', 'legacy_service_foreign', 'cleanup_failure', 'launch_failure', 'extraction_failure', 'retry',
                          'update', 'cancel_after_stop', 'fresh_install', 'owner_read_failure',

@@ -13,6 +13,9 @@ void main() {
       expect(GroupType.parseProfileType('url-test'), GroupType.URLTest);
       expect(GroupType.parseProfileType('fallback'), GroupType.Fallback);
       expect(GroupType.parseProfileType('load-balance'), GroupType.LoadBalance);
+      expect(GroupType.parseProfileType('smart'), GroupType.Smart);
+      expect(GroupType.Smart.isComputedSelected, isTrue);
+      expect(GroupType.Smart.supportsAvoidance, isFalse);
       expect(GroupType.parseProfileType('relay'), GroupType.Relay);
     });
 

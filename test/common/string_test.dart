@@ -11,6 +11,17 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/app_paths.dart';
 
 void main() {
+  test('only supported Naive schemes enter link import', () {
+    expect(isProfileImportLink('naive+https://example.invalid'), isTrue);
+    expect(
+      isProfileImportLink('NAIVE+QUIC://example.invalid:8443#demo'),
+      isTrue,
+    );
+    expect(isProfileImportLink('naive://example.invalid'), isFalse);
+    expect(isProfileImportLink('naive+http://example.invalid'), isFalse);
+    expect(isProfileImportLink('naive+https://'), isFalse);
+  });
+
   test('import labels stay unique without splitting emoji or growing past the input limit', () {
     const emoji = '👩🏽‍💻';
     final labels = {emoji * 64, '${emoji * 61}(1)'};

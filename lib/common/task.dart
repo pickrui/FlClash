@@ -35,6 +35,11 @@ Future<String> _encodeYaml<T>(T content) async {
   return writeYaml(content);
 }
 
+Map<String, dynamic> _controllerCors(bool enabled) => {
+  'allow-origins': <String>[if (enabled) '*'],
+  'allow-private-network': enabled,
+};
+
 Map<String, dynamic> safeModeProfile(Map<String, dynamic> config) => {
   ...config,
   for (final key in [
@@ -54,6 +59,8 @@ Map<String, dynamic> safeModeProfile(Map<String, dynamic> config) => {
     'external-controller-pipe',
   ])
     key: '',
+  'external-controller-cors': _controllerCors(false),
+  'secret': '',
   'tun': {if (config['tun'] is Map) ...config['tun'] as Map, 'enable': false},
   'dns': {if (config['dns'] is Map) ...config['dns'] as Map, 'listen': ''},
   'ntp': {
@@ -113,16 +120,83 @@ String Function(String exit) exitTargetResolver({
   };
 }
 
+typedef TransparentPorts = ({bool redir, bool tproxy});
+
+/// Where the Core can open each port: redir needs the original-destination
+/// lookup, tproxy needs IP_TRANSPARENT.
+TransparentPorts transparentPortsOf(String os) =>
+    (redir: os != 'windows', tproxy: os == 'linux' || os == 'android');
+
+final transparentPorts = transparentPortsOf(Platform.operatingSystem);
+
+void _turnOff(Map config, String key, Object value) {
+  if (config.containsKey(key)) {
+    config[key] = value;
+  }
+}
+
+int _disableInbounds(Map config) {
+  int entries(Object? value) => value is List ? value.length : 0;
+  int url(Object? value) => value is String && value.isNotEmpty ? 1 : 0;
+
+  final tuic = config['tuic-server'];
+  final count =
+      entries(config['listeners']) +
+      entries(config['tunnels']) +
+      url(config['ss-config']) +
+      url(config['vmess-config']) +
+      (tuic is Map && tuic['enable'] == true ? 1 : 0);
+  _turnOff(config, 'listeners', <Object>[]);
+  _turnOff(config, 'tunnels', <Object>[]);
+  _turnOff(config, 'ss-config', '');
+  _turnOff(config, 'vmess-config', '');
+  _turnOff(config, 'tuic-server', {'enable': false});
+  return count;
+}
+
+void _disableSystemEffects(Map config) {
+  _turnOff(config, 'iptables', {'enable': false});
+  final ntp = config['ntp'];
+  final writeToSystem = NtpOverrideKey.writeToSystem.path;
+  if (ntp is Map && ntp.containsKey(writeToSystem)) {
+    config['ntp'] = {...Map<String, dynamic>.from(ntp), writeToSystem: false};
+  }
+}
+
+({Map<String, dynamic> config, int ignoredInbounds}) sanitizeSubscriptionConfig(
+  Map<String, dynamic> rawConfig, {
+  required bool trustInbounds,
+}) {
+  final sanitized = Map<String, dynamic>.from(rawConfig);
+  final ignoredInbounds = trustInbounds ? 0 : _disableInbounds(sanitized);
+  _disableSystemEffects(sanitized);
+  final tls = sanitized['tls'];
+  if (tls is Map) {
+    final nextTls = Map<String, dynamic>.from(tls)
+      ..remove('custom-certificates')
+      ..remove('custom-certifactes');
+    if (nextTls.isEmpty) {
+      sanitized.remove('tls');
+    } else {
+      sanitized['tls'] = nextTls;
+    }
+  }
+  return (config: sanitized, ignoredInbounds: ignoredInbounds);
+}
+
 Map<String, dynamic> inboundConfigOf(
   ClashConfig config, {
   required List<String> authentication,
   bool dockerMode = false,
+  TransparentPorts? transparent,
 }) => {
   'mixed-port': config.mixedPort,
   'port': config.port,
   'socks-port': config.socksPort,
-  'redir-port': config.redirPort,
-  'tproxy-port': config.tproxyPort,
+  'redir-port': (transparent ?? transparentPorts).redir ? config.redirPort : 0,
+  'tproxy-port': (transparent ?? transparentPorts).tproxy
+      ? config.tproxyPort
+      : 0,
   'allow-lan': dockerMode || config.allowLan,
   if (dockerMode) 'bind-address': '*',
   // A profile's skip-auth-prefixes could exempt loopback from authentication.
@@ -582,8 +656,11 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     );
   }
 
-  final controllerSecret = resolveExternalControllerSecret(
-    realPatchConfig.secret,
+  final controllerSecret = data.managedProfile
+      ? ''
+      : resolveExternalControllerSecret(realPatchConfig.secret);
+  rawConfig['external-controller-cors'] = _controllerCors(
+    !data.managedProfile && realPatchConfig.allowControllerCors,
   );
   rawConfig['external-controller'] = controllerSecret.isEmpty
       ? ''
@@ -754,12 +831,14 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     personalGroups: personalGroups,
   );
   _keepRefusedChainTargets(rawConfig, refusedChains);
+  rawConfig.remove('mesh');
   final tailnetIds = <String>{};
   final tailnetRules = _applyTailscaleNetworks(
     rawConfig,
     data.tailscaleNetworks,
     data.tailscaleHostname,
     appliedIds: tailnetIds,
+    dialers: data.managedProfile ? const {} : overrides.tailscaleDialers,
     selectors: selectorTargets,
   );
   _keepAddedProxiesOutOfIncludeAll(
@@ -1080,11 +1159,69 @@ Map<String, dynamic> withProfileProviders(
   return {...source, 'proxy-providers': section};
 }
 
+({List<String> groups, List<String> nodes}) tailnetDialerTargets(Map raw) {
+  final blocked = {
+    'TAILSCALE',
+    ...RuleTarget.ruleTargets,
+    'REJECT-NO-DROP',
+    'REJECT-TINYGIF',
+    'REJECT-IMG',
+    'REJECT-DICT',
+    'REJECT-ARRAY',
+    'REJECT-200',
+    'REJECT-VIDEO',
+  };
+  final dependents = <String, Set<String>>{};
+  List<String> names(String section) {
+    final entries = raw[section];
+    if (entries is! List) return [];
+    final names = <String>[];
+    for (final entry in entries.whereType<Map>()) {
+      final name = entry['name'];
+      final kind = entry['type'];
+      if (name is! String || name.trim().isEmpty || kind is! String) continue;
+      final type = kind.toLowerCase();
+      if (type == 'tailscale') {
+        blocked.add(name);
+        continue;
+      }
+      names.add(name);
+      final members = entry['proxies'];
+      for (final target in [
+        if (members is List) ...members.whereType<String>(),
+        if (entry['dialer-proxy'] case final String hop) hop,
+        if (entry['empty-fallback'] case final String fallback) fallback,
+      ]) {
+        if (RuleTarget.ruleTargets.contains(target) && target != 'GLOBAL') {
+          continue;
+        }
+        (dependents[target] ??= {}).add(name);
+      }
+    }
+    return names;
+  }
+
+  final groups = names('proxy-groups');
+  final nodes = names('proxies');
+  final pending = blocked.toList();
+  while (pending.isNotEmpty) {
+    final next = dependents[pending.removeLast()];
+    if (next == null) continue;
+    for (final name in next) {
+      if (blocked.add(name)) pending.add(name);
+    }
+  }
+  groups.removeWhere(blocked.contains);
+  nodes.removeWhere(blocked.contains);
+  return (groups: groups, nodes: nodes);
+}
+
 List<String> _applyTailscaleNetworks(
   Map<String, dynamic> rawConfig,
   List<TailscaleNetwork> networks,
   String defaultHostname, {
   required Set<String> appliedIds,
+  required Map<String, String> dialers,
   Set<String> selectors = const {},
 }) {
   if (networks.isEmpty) {
@@ -1115,16 +1252,28 @@ List<String> _applyTailscaleNetworks(
   }
   appliedIds.addAll(applied.map((network) => network.id));
   final proxies = rawConfig['proxies'];
+  final networksById = {
+    for (final network in applied)
+      network.id: network.toProxy(defaultHostname: defaultHostname),
+  };
   rawConfig['proxies'] = [
     if (proxies is List) ...proxies,
-    for (final network in applied)
-      network.toProxy(defaultHostname: defaultHostname),
+    ...networksById.values,
   ];
   // Without an exit node a network reaches only its tailnet, never the internet.
   _appendProfileProxyNamesToSelectorGroups(rawConfig, [
     for (final network in applied)
       if (network.hasExitNode) network.name,
   ], selectors: selectors);
+  if (dialers.isNotEmpty) {
+    final targets = tailnetDialerTargets(rawConfig);
+    final valid = {...targets.groups, ...targets.nodes};
+    for (final entry in networksById.entries) {
+      final target = dialers[entry.key];
+      if (target == null || target.isEmpty) continue;
+      entry.value['dialer-proxy'] = valid.contains(target) ? target : 'REJECT';
+    }
+  }
   return [
     for (final network in applied)
       if (network.autoRoute) network.routeRule,

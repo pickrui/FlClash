@@ -5,21 +5,25 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/update_download_task.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart' show ConfigWarning, ServiceFault;
+import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/providers/live_tailnets.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/update_download.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/ui/progress_ring.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import 'live_status_deck.dart';
+import 'tailnet_hero.dart';
 
 /// What is happening now and still needs the user: one card each in the deck,
 /// in this order of importance.
@@ -31,7 +35,70 @@ sealed class LiveStatus {
   final String? preview;
 
   Object get key => preview ?? runtimeType;
+
+  bool get confirms => switch (this) {
+    CoreLiveStatus(phase: CoreStatus.connected) ||
+    UpdateStatus(isReady: false) => true,
+    _ => false,
+  };
+
+  bool get expands => false;
 }
+
+typedef LiveStatusAction = ({
+  String label,
+  VoidCallback? onPressed,
+  Color background,
+  Color foreground,
+});
+
+typedef LiveStatusAsk = ({
+  String title,
+  String body,
+  String label,
+  VoidCallback run,
+});
+
+typedef LiveStatusCard = ({
+  Color tint,
+  Widget hero,
+  String title,
+  String body,
+  LiveStatusAction? action,
+  LiveStatusAsk? ask,
+});
+
+class LiveStatusCardScope {
+  const LiveStatusCardScope({
+    required this.live,
+    required this.ask,
+    required this.neutral,
+    required this.expansion,
+    required this.listOpen,
+    required this.toggleList,
+    this.listScroll,
+  });
+
+  final bool live;
+
+  final VoidCallback ask;
+
+  final Color neutral;
+
+  /// How far the card has grown toward its whole list, which its hero lays
+  /// out to measure while [listScroll] is set.
+  final Animation<double> expansion;
+
+  final bool listOpen;
+
+  final VoidCallback toggleList;
+
+  final ScrollController? listScroll;
+
+  VoidCallback effect(VoidCallback run) => live ? run : () {};
+}
+
+typedef WatchStatuses = List<LiveStatus> Function(WidgetRef ref);
 
 /// The core's own phase. Starting and stopped lead the deck; a running core
 /// is only there to reach its restart, so it comes last.
@@ -58,7 +125,46 @@ final class UpdateStatus extends LiveStatus {
       : 1;
 }
 
-/// MITM modules turned off until the user agrees to what they run.
+final class ServiceFaultStatus extends LiveStatus {
+  const ServiceFaultStatus(this.faults, {super.preview});
+  final List<ServiceFault> faults;
+
+  @override
+  bool get expands => true;
+}
+
+final class ConfigWarningsStatus extends LiveStatus {
+  const ConfigWarningsStatus(
+    this.count,
+    this.skipped,
+    this.groups, {
+    super.preview,
+  });
+
+  final int count;
+  final int skipped;
+  final List<List<ConfigWarning>> groups;
+
+  @override
+  bool get expands => groups.isNotEmpty;
+}
+
+final class TailnetLiveStatus extends LiveStatus {
+  const TailnetLiveStatus(this.summary, {super.preview});
+  final TailnetSummary summary;
+
+  @override
+  Object get key => preview ?? (TailnetLiveStatus, summary.id);
+
+  String title(AppLocalizations l) => switch (summary.phase) {
+    TailnetPhase.needsLogin => l.tailnetSignInTitle,
+    TailnetPhase.needsApproval => l.tailnetApprovalTitle,
+    TailnetPhase.connected => l.tailnetConnectedTitle,
+    TailnetPhase.failed => l.tailnetFailedTitle,
+    _ => l.tailnetConnectingTitle,
+  };
+}
+
 final class MitmConsentStatus extends LiveStatus {
   const MitmConsentStatus(this.names, {super.preview});
 
@@ -84,12 +190,22 @@ List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
     ),
     _ => null,
   };
+  final issues = ref.watch(coreIssuesProvider);
+  final tailnets = core == CoreStatus.connected
+      ? ref.watch(liveTailnetsProvider)
+      : null;
   final awaitingConsent = mitmFeature
       ? ref.watch(mitmModulesToAgreeProvider)
       : const [];
   return [
     if (core != CoreStatus.connected) CoreLiveStatus(core),
+    if (issues.faults.isNotEmpty) ServiceFaultStatus(issues.faults.toList()),
     ?update,
+    if (issues.warnings > 0)
+      ConfigWarningsStatus(issues.warnings, issues.skipped, issues.grouped),
+    if (tailnets != null && !tailnets.isLoading)
+      for (final summary in tailnets.value ?? const <TailnetSummary>[])
+        TailnetLiveStatus(summary),
     if (awaitingConsent.isNotEmpty)
       MitmConsentStatus([for (final module in awaitingConsent) module.name]),
     if (core == CoreStatus.connected)
@@ -110,7 +226,7 @@ void showLiveStatusPreview(BuildContext context) {
         anchor: anchor,
         barrierColor: context.colorScheme.alertScrim,
         barrierLabel: context.appLocalizations.close,
-        statuses: [
+        watch: (_) => [
           const CoreLiveStatus(CoreStatus.disconnected, preview: 'stopped'),
           const CoreLiveStatus(CoreStatus.connecting, preview: 'starting'),
           UpdateStatus(
@@ -129,7 +245,23 @@ void showLiveStatusPreview(BuildContext context) {
             version: version,
             preview: 'downloading',
           ),
-          const MitmConsentStatus(['Ads', 'Scripts'], preview: 'consent'),
+          const ConfigWarningsStatus(1, 1, [
+            [(code: 'proxy_quarantined', path: 'proxies[0]', key: '')],
+          ], preview: 'warnings'),
+          const ServiceFaultStatus([
+            (service: 'dns', reason: 'address_in_use'),
+          ], preview: 'services'),
+          const TailnetLiveStatus((
+            id: 'demo',
+            name: 'Office',
+            phase: TailnetPhase.connected,
+            address: null,
+            online: 2,
+            total: 3,
+            flowing: false,
+          ), preview: 'network'),
+          if (mitmFeature)
+            const MitmConsentStatus(['Ads', 'Scripts'], preview: 'consent'),
           const CoreLiveStatus(CoreStatus.connected, preview: 'running'),
         ],
       ),
@@ -153,6 +285,7 @@ class LiveStatusButton extends ConsumerWidget {
           anchor: anchor,
           barrierColor: context.colorScheme.alertScrim,
           barrierLabel: context.appLocalizations.close,
+          watch: watchLiveStatuses,
         ),
       ),
     );
@@ -232,15 +365,13 @@ class _LiveStatusPill extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final (fill, content) = switch (status) {
-      CoreLiveStatus(phase: CoreStatus.disconnected) => (
-        colorScheme.errorContainer,
-        colorScheme.onErrorContainer,
-      ),
+      CoreLiveStatus(phase: CoreStatus.disconnected) || ServiceFaultStatus() =>
+        (colorScheme.errorContainer, colorScheme.onErrorContainer),
       UpdateStatus(isReady: true) => (
         colorScheme.successContainer,
         colorScheme.onSuccessContainer,
       ),
-      MitmConsentStatus() => (
+      ConfigWarningsStatus() || MitmConsentStatus() => (
         colorScheme.warningContainer,
         colorScheme.onWarningContainer,
       ),
@@ -252,6 +383,9 @@ class _LiveStatusPill extends StatelessWidget {
       CoreLiveStatus() => appLocalizations.connecting,
       UpdateStatus(isReady: true) => appLocalizations.updateReady,
       UpdateStatus() => appLocalizations.updateDownloading,
+      ServiceFaultStatus() => appLocalizations.serviceFaults,
+      final TailnetLiveStatus tailnet => tailnet.title(appLocalizations),
+      ConfigWarningsStatus() => appLocalizations.configWarnings,
       MitmConsentStatus() => appLocalizations.mitmModulesTurnedOff,
     };
     final iconSize = globalState.measure.textHeight(AppTextStyle.subheadline);
@@ -270,13 +404,28 @@ class _LiveStatusPill extends StatelessWidget {
           AppGlyphs.checkCircle,
           fill: 1,
         ),
-        UpdateStatus(:final progress) => _PillProgressRing(value: progress),
+        UpdateStatus(:final progress) => ProgressRing(
+          value: progress,
+          color: IconTheme.of(context).color ?? colorScheme.onPrimary,
+        ),
+        TailnetLiveStatus(:final summary) => Stack(
+          fit: StackFit.expand,
+          children: [
+            const GlyphIcon(AppGlyphs.devices),
+            TailnetBadge(phase: summary.phase, ring: colorScheme.surface),
+          ],
+        ),
+        ServiceFaultStatus() => const GlyphIcon(AppGlyphs.error, fill: 1),
+        ConfigWarningsStatus() => const GlyphIcon(AppGlyphs.warning, fill: 1),
         MitmConsentStatus() => const GlyphIcon(AppGlyphs.puzzle, fill: 1),
       },
     );
     final shown = switch (status) {
       UpdateStatus(:final progress?) => '${(progress * 100).floor()}%',
       _ when count > 1 => '$count',
+      ConfigWarningsStatus(:final count, :final groups) =>
+        '${groups.isEmpty ? count : groups.length}',
+      ServiceFaultStatus(:final faults) => '${faults.length}',
       _ => null,
     };
     final pane = TonalButtonTheme.glassOf(context) && fill != null
@@ -317,50 +466,4 @@ class _LiveStatusPill extends StatelessWidget {
             ),
     );
   }
-}
-
-class _PillProgressRing extends StatelessWidget {
-  const _PillProgressRing({required this.value});
-
-  final double? value;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = IconTheme.of(context).color ?? context.colorScheme.onPrimary;
-    return CustomPaint(
-      painter: _RingPainter(value: value ?? 0, color: color),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.value, required this.color});
-
-  final double value;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = size.shortestSide * 0.14;
-    final rect = (Offset.zero & size).deflate(stroke / 2 + 1);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..color = color.withValues(alpha: 0.3);
-    canvas.drawOval(rect, paint);
-    if (value > 0) {
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        math.pi * 2 * value.clamp(0, 1),
-        false,
-        paint..color = color,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter oldDelegate) =>
-      oldDelegate.value != value || oldDelegate.color != color;
 }

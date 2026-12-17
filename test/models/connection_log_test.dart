@@ -51,6 +51,21 @@ class _ReadQueries extends ListBase<int> {
 }
 
 void main() {
+  test('a late native close enriches a snapshot without closing twice', () {
+    final at = _t0.add(const Duration(seconds: 9));
+    final ended = ConnectionEnd(
+      reason: ConnectionEndReason.timeout,
+      endedAt: _t0.add(const Duration(seconds: 7)),
+    );
+    final log = ConnectionLog(1).open([_connection('a')]).close(['a'], at);
+    final enriched = log.close(['a'], at, ends: {'a': ended});
+    expect(enriched.activeCount, 0);
+    expect(enriched['a']!.end, ended);
+    expect(enriched['a']!.endedAt, ended.endedAt);
+    expect(enriched['a']!.closedAt, at);
+    expect(enriched.close(['a'], at, ends: {'a': ended}), same(enriched));
+  });
+
   test('a connection keeps its place when it closes', () {
     var log = ConnectionLog(10).open([
       _connection('a'),

@@ -21,6 +21,7 @@ class ExpireChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PageActivityScope.isActiveOf(context);
     final colorScheme = context.colorScheme;
     final color = expire.isBeforeNow ? colorScheme.error : colorScheme.primary;
     return Tooltip(

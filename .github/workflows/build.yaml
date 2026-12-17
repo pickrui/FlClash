@@ -11,6 +11,8 @@ env:
   IS_STABLE: ${{ !contains(github.ref, '-') }}
   FLUTTER_VERSION: '3.50.1'
   GO_VERSION: '1.27.5'
+  CONCORD_RUST_VERSION: '1.100.0'
+  LLVM_MINGW_VERSION: '20261104'
   MSYS_NO_PATHCONV: 1
 
 permissions:
@@ -27,8 +29,6 @@ jobs:
       flutter_version: ${{ env.FLUTTER_VERSION }}
       version_number: ${{ steps.version.outputs.version_number }}
       build_number: ${{ steps.version.outputs.build_number }}
-      build_tool_version: ${{ steps.build_tool.outputs.version }}
-      build_node: ${{ steps.build_tool.outputs.node }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -38,15 +38,6 @@ jobs:
         with:
           source-repository: ${{ secrets.PRIVATE_SOURCE_REPOSITORY }}
           source-key: ${{ secrets.PRIVATE_SOURCE_KEY }}
-
-      - name: Set up build dependency runtime
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '26.13.0'
-
-      - name: Resolve release dependency version
-        id: build_tool
-        run: bash tool/resolve_build_tool_version.sh
 
       - name: Generate Version
         id: version
@@ -79,7 +70,7 @@ jobs:
   test:
     name: Dart, Rust analyze and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -129,13 +120,17 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: core/go.sum
 
+      - name: Build and exercise the native routing engine
+        run: |
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal
+          make test-concord
+
       - name: Build routing test tools
         working-directory: core
-        env:
-          CGO_ENABLED: '0'
         run: |
-          go build -tags "$GO_TAGS" -trimpath -o "$RUNNER_TEMP/FlClashCore" ./cmd/core
-          go test -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/flclash-routing-checker" .
+          CGO_ENABLED=1 go build -tags "$GO_TAGS" -trimpath -o "$RUNNER_TEMP/FlClashCore" ./cmd/core
+          CGO_ENABLED=0 go test -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/flclash-routing-checker" .
 
       - name: Cache Rust
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -223,13 +218,13 @@ jobs:
         working-directory: core
         run: |
           go test -race tun_callbacks.go tun_callbacks_test.go
-          go test -race -count=1 -tags "$GO_TAGS" -run '^(TestReclaim|TestUnprivilegedOwnershipRecovery|TestElevatedSpill)' .
+          go test -race -count=1 -tags "${GO_TAGS%,concord,concord_dist}" -run '^(TestReclaim|TestUnprivilegedOwnershipRecovery|TestElevatedSpill)' .
           go test -race -count=1 -tags "$GO_TAGS" github.com/metacubex/mihomo/adapter/inbound
 
   android-core-test:
     name: Android core
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -252,6 +247,12 @@ jobs:
         id: ndk
         with:
           ndk-version: r28c
+      - name: Prepare the Android routing engine toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --target aarch64-linux-android
+
       - name: Vet and bind the Android core with gomobile
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -261,7 +262,7 @@ jobs:
   android-test:
     name: Android unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -326,6 +327,12 @@ jobs:
             echo "::error::Could not download a verified $jar" >&2
             exit 1
           done < "$lock"
+      - name: Prepare the Android routing engine toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --target aarch64-linux-android
+
       - name: Run Android unit tests
         working-directory: android
         run: |
@@ -357,10 +364,9 @@ jobs:
     name: "Build ${{ matrix.name }}"
     needs: [version]
     env:
-      BUILD_TOOL_VERSION: ${{ needs.version.outputs.build_tool_version }}
       RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -435,14 +441,48 @@ jobs:
           source-repository: ${{ secrets.PRIVATE_SOURCE_REPOSITORY }}
           source-key: ${{ secrets.PRIVATE_SOURCE_KEY }}
 
-      - name: Setup Node for native protection
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: ${{ needs.version.outputs.build_node }}
+      - name: Setup llvm-mingw
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -eq 'ARM64') {
+            $arch = 'aarch64'
+            $digest = '7d7f8387a8706639b0b47a629d6e23f8b3ef9acce67e9832b8cd4c5bb2816eab'
+          } else {
+            $arch = 'x86_64'
+            $digest = '552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f'
+            choco install nasm --no-progress -y
+            Add-Content $env:GITHUB_PATH 'C:\Program Files\NASM'
+          }
+          Add-Content $env:GITHUB_ENV 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-$arch"
+          $zip = "$env:RUNNER_TEMP\$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $digest) { throw "$name.zip does not match LLVM_MINGW_SHA256" }
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$name\bin"
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\LLVM\bin'
 
-      - name: Install and check locked build dependency
+      - name: Install Concord toolchain
         shell: bash
-        run: bash tool/resolve_build_tool_version.sh
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" = Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
+          fi
+          target=()
+          case "$TARGET_PLATFORM/$TARGET_ARCH" in
+            android/arm64) target=(--target aarch64-linux-android) ;;
+            android/arm) target=(--target armv7-linux-androideabi) ;;
+            android/amd64) target=(--target x86_64-linux-android) ;;
+            windows/arm64) target=(--target aarch64-pc-windows-gnullvm) ;;
+            windows/amd64) target=(--target x86_64-pc-windows-gnullvm) ;;
+          esac
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal "${target[@]}"
 
       - name: Setup Android Signing
         if: startsWith(matrix.platform,'android')
@@ -650,6 +690,13 @@ jobs:
           FLCLASH_HELPER_TEST_VM: '1'
         run: |
           app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          if ! command -v 7zz && ! command -v 7z; then brew install sevenzip; fi
+          python3 tool/check_compile_protections.py --macos "$app" dist/*.dmg
+          signature=$(codesign -dv --verbose=2 "$app" 2>&1)
+          printf '%s\n' "$signature" | grep -Eq 'flags=0x[0-9a-fA-F]+\([^)]*runtime' || {
+            echo 'Expected the signed release app to enable Hardened Runtime' >&2
+            exit 1
+          }
           sh tool/test_macos_helper.sh "$app"
 
       - name: Verify final Android APK version and alignment
@@ -661,6 +708,17 @@ jobs:
         run: |
           python3 tool/check_apk_version.py --version "$RELEASE_VERSION" --build "$RELEASE_BUILD" \
             --arch "$RELEASE_ARCH" --core-digests build/core/gomobile/release/metadata/core-sha256.json dist/*.apk
+          python3 tool/check_compile_protections.py dist/*.apk
+          test -s build/app/outputs/mapping/release/mapping.txt
+          cp build/app/outputs/mapping/release/mapping.txt build/debug-symbols/android/mapping.txt
+
+      - name: Verify Linux runner compile protections
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools p7zip-full
+          python3 tool/check_compile_protections.py --linux-input libclash/linux dist/*.deb dist/*.rpm dist/*.AppImage
+          python3 tool/check_compile_protections.py --helper-binding linux
 
       - name: Verify the Windows ZIP CA bundle
         if: matrix.platform == 'windows'
@@ -670,6 +728,12 @@ jobs:
           $expected = (Get-FileHash -LiteralPath 'core/Clash.Meta/component/ca/ca-certificates.crt').Hash
           $packages = @(Get-ChildItem -LiteralPath dist -Recurse -File -Filter 'flclash-windows-${{ matrix.arch }}.zip')
           if ($packages.Count -ne 1) { throw 'Expected one Windows ZIP package' }
+          $flutterArch = if ('${{ matrix.arch }}' -eq 'arm64') { 'arm64' } else { 'x64' }
+          $stage = "build/windows/$flutterArch/runner/Release"
+          python3 tool/check_compile_protections.py --installer-input $stage $packages[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python3 tool/check_compile_protections.py --helper-binding windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = [System.IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
           try {
             $entries = @($archive.Entries | Where-Object {
@@ -684,6 +748,12 @@ jobs:
             } finally { $stream.Dispose() }
           } finally { $archive.Dispose() }
 
+      - name: Verify the final Windows installation
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./tool/check_windows_installer.ps1 -Arch '${{ matrix.arch }}'
+
       - name: Sign desktop updates
         if: matrix.platform != 'android'
         env:
@@ -697,11 +767,13 @@ jobs:
             dart tool/sign_updates.dart dist "$RELEASE_BUILD"
           fi
 
+      - name: Check public release files
+        run: python3 tool/check_compile_protections.py --distribution dist
+
       - name: Record native build verification
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version_number }}
           RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
-          BUILD_TOOL_VERSION: ${{ needs.version.outputs.build_tool_version }}
         run: python3 tool/collect_build_records.py --platform "${{ matrix.platform }}" --arch "${{ matrix.arch }}" --output build/native-records.json
 
       - name: Upload build records
@@ -719,7 +791,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: debug-symbols-${{ matrix.platform }}-${{ matrix.arch }}
-          path: build/debug-symbols-sealed
+          path: build/debug-symbols-sealed/**/*.age
           retention-days: 90
           overwrite: true
           if-no-files-found: error

@@ -15,6 +15,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 class TestApp extends StatelessWidget {
   final Widget child;
   final bool includeNavigatorKey;
+  final bool remoteFocus;
   final bool setTheme;
   final bool wrapInProviderScope;
   final List<Override> overrides;
@@ -30,6 +31,7 @@ class TestApp extends StatelessWidget {
     super.key,
     required this.child,
     this.includeNavigatorKey = true,
+    this.remoteFocus = false,
     this.setTheme = true,
     this.wrapInProviderScope = false,
     this.overrides = const [],
@@ -47,6 +49,7 @@ class TestApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = PrismApp(
+      remoteFocus: remoteFocus,
       navigatorKey: includeNavigatorKey ? globalState.navigatorKey : null,
       locale: locale,
       theme: theme,

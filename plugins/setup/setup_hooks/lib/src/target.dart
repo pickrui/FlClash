@@ -45,6 +45,13 @@ class Target {
 
   String get platformDir => goos == 'darwin' ? 'macos' : goos;
 
+  String get concordTriple {
+    if (goos != 'windows') return rustTriple;
+    return goarch == 'arm64'
+        ? 'aarch64-pc-windows-gnullvm'
+        : 'x86_64-pc-windows-gnullvm';
+  }
+
   String get rustTriple {
     final arch = switch (goarch) {
       'amd64' => 'x86_64',

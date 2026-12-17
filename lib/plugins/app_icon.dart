@@ -22,6 +22,13 @@ String appIconIdOf(Metadata metadata) =>
 /// and Windows and Android icons reach the edges.
 const appIconBodies = (macOS: 0.805, android: 1.0, windows: 1.0, linux: 0.875);
 
+double appIconBodyOf(double size, [double? body]) =>
+    (size * (body ?? hostAppIconBody)).roundToDouble();
+
+/// What an app icon or letter well of [size] leaves bare on each side.
+double appIconMarginOf(double size, [double? body]) =>
+    (size - appIconBodyOf(size, body)) / 2;
+
 double get hostAppIconBody => system.isMacOS
     ? appIconBodies.macOS
     : system.isAndroid

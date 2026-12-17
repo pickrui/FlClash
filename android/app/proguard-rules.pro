@@ -1,4 +1,1 @@
-
--keep class com.oixcloud.clash.models.**{ *; }
-
--keep class com.oixcloud.clash.service.models.**{ *; }
+# Gson supplies keep rules for @SerializedName fields. Core JNI rules live in :core.

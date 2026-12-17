@@ -12,6 +12,7 @@ import 'common.dart';
 // Closing a connection triggers an out-of-band refresh; a delta over a few
 // milliseconds would read as a spike, so such samples keep the last speed.
 const _minSampleGapMicros = 500 * Duration.microsecondsPerMillisecond;
+const _rankSmoothing = 0.5;
 const _upload = 0;
 const _download = 1;
 const _uploadSpeed = 2;
@@ -26,6 +27,7 @@ final class TrackerSamples {
   final Int64List ids;
   final Int64List details;
   final Int64List samples;
+  final Float64List rankSpeeds;
 
   /// The log's slot for each connection, -1 until the log places it.
   final Int32List slots;
@@ -35,6 +37,7 @@ final class TrackerSamples {
     this.ids,
     this.details,
     this.samples,
+    this.rankSpeeds,
     this.slots,
     this.generations,
   );
@@ -43,6 +46,7 @@ final class TrackerSamples {
     Int64List(0),
     Int64List(0),
     Int64List(0),
+    Float64List(0),
     Int32List(0),
     Int32List(0),
   );
@@ -92,6 +96,7 @@ ConnectionPoll pollTrackerInfos(
   final ids = Int64List(length);
   final details = Int64List(length);
   final samples = Int64List(length * _stride);
+  final rankSpeeds = Float64List(length);
   final slots = Int32List(length);
   final slotGenerations = Int32List(length);
   final fresh = <TrackerInfo>[];
@@ -102,7 +107,14 @@ ConnectionPoll pollTrackerInfos(
     final last = previousIndex[id];
     ids[index] = id;
     details[index] = detail;
-    _sample(trackerInfo, previous, last, nowMicros, samples, index * _stride);
+    rankSpeeds[index] = _sample(
+      trackerInfo,
+      previous,
+      last,
+      nowMicros,
+      samples,
+      index * _stride,
+    );
     final slot = last == null ? -1 : previous.slots[last];
     final placed =
         slot >= 0 &&
@@ -129,11 +141,18 @@ ConnectionPoll pollTrackerInfos(
   return (
     fresh: fresh,
     freshAt: Int32List.fromList(freshAt),
-    samples: TrackerSamples._(ids, details, samples, slots, slotGenerations),
+    samples: TrackerSamples._(
+      ids,
+      details,
+      samples,
+      rankSpeeds,
+      slots,
+      slotGenerations,
+    ),
   );
 }
 
-void _sample(
+double _sample(
   TrackerInfo trackerInfo,
   TrackerSamples previous,
   int? last,
@@ -147,7 +166,7 @@ void _sample(
     samples[base + _baseUpload] = trackerInfo.upload;
     samples[base + _baseDownload] = trackerInfo.download;
     samples[base + _baseMicros] = nowMicros;
-    return;
+    return 0;
   }
   final from = previous.samples;
   final lastBase = last * _stride;
@@ -159,18 +178,22 @@ void _sample(
       from,
       lastBase + _uploadSpeed,
     );
-    return;
+    return previous.rankSpeeds[last];
   }
   final seconds = elapsedMicros / Duration.microsecondsPerSecond;
-  samples[base + _uploadSpeed] =
-      (max(0, trackerInfo.upload - from[lastBase + _baseUpload]) / seconds)
-          .round();
-  samples[base + _downloadSpeed] =
-      (max(0, trackerInfo.download - from[lastBase + _baseDownload]) / seconds)
-          .round();
+  final uploadSpeed =
+      max(0, trackerInfo.upload - from[lastBase + _baseUpload]) / seconds;
+  final downloadSpeed =
+      max(0, trackerInfo.download - from[lastBase + _baseDownload]) / seconds;
+  samples[base + _uploadSpeed] = uploadSpeed.round();
+  samples[base + _downloadSpeed] = downloadSpeed.round();
   samples[base + _baseUpload] = trackerInfo.upload;
   samples[base + _baseDownload] = trackerInfo.download;
   samples[base + _baseMicros] = nowMicros;
+  final lastRank = previous.rankSpeeds[last];
+  final rank =
+      lastRank + (uploadSpeed + downloadSpeed - lastRank) * _rankSmoothing;
+  return rank < 1 ? 0 : rank;
 }
 
 /// FNV-1a over the id's code units: the 32 bits of [String.hashCode] would

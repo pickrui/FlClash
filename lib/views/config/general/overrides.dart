@@ -15,11 +15,23 @@ extension on GeneralOverrideKey {
 
 typedef _GeneralState = OverrideState<GeneralOverrideKey, ClashConfig>;
 
-_GeneralState _generalOverrides(ClashConfig config) =>
-    (model: config, keys: config.generalOverrideKeys);
+_GeneralState _generalOverrides(ClashConfig config) => (
+  model: config,
+  keys: config.generalOverrideKeys.intersection(_activeGeneralKeys),
+);
+
+const _activeGeneralKeys = {
+  GeneralOverrideKey.tcpConcurrent,
+  GeneralOverrideKey.ipv6,
+};
 
 ClashConfig _setGeneralOverrides(ClashConfig config, _GeneralState state) =>
-    state.model.copyWith(generalOverrideKeys: state.keys);
+    state.model.copyWith(
+      generalOverrideKeys: {
+        ...config.generalOverrideKeys.difference(_activeGeneralKeys),
+        ...state.keys,
+      },
+    );
 
 String _generalOverrideDescription(AppLocalizations l) => l.generalOverrideDesc;
 
@@ -37,7 +49,7 @@ class _GeneralOverrideSpec
   String title(AppLocalizations l) => l.core;
 
   @override
-  List<GeneralOverrideKey> get values => GeneralOverrideKey.values;
+  List<GeneralOverrideKey> get values => _activeGeneralKeys.toList();
 
   @override
   NullStatusIllustration get illustration => NullStatusIllustration.data;
@@ -61,14 +73,7 @@ class _GeneralOverrideSpec
       (config, value) => config.copyWith(tcpConcurrent: value),
     ),
     GeneralOverrideKey.ipv6 => const _Ipv6OverrideField(),
-    GeneralOverrideKey.geodataLoader => ToggleOverrideField(
-      (config) => config.geodataLoader == GeodataLoader.memconservative,
-      (config, value) => config.copyWith(
-        geodataLoader: value
-            ? GeodataLoader.memconservative
-            : GeodataLoader.standard,
-      ),
-    ),
+    GeneralOverrideKey.geodataLoader => throw UnsupportedError(key.path),
   };
 }
 

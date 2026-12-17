@@ -51,6 +51,13 @@ func (th *TunHandler) start(fd int, stack, address, dns, options string) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	th.initHook()
+	if concord != nil {
+		if startEmbeddedTun(th, fd, address, dns, options) {
+			return true
+		}
+		th.clear()
+		return false
+	}
 	tunListener := t.Start(fd, stack, address, dns, options)
 	if tunListener != nil {
 		log.Infoln("TUN address: %v", tunListener.Address())
@@ -66,6 +73,9 @@ func (th *TunHandler) start(fd int, stack, address, dns, options string) bool {
 func (th *TunHandler) close() { th.clear() }
 
 func (th *TunHandler) clear() {
+	if concord != nil {
+		stopEmbeddedTun()
+	}
 	th.lease.close()
 	socketProtection.deactivate()
 	if th.listener != nil {
@@ -146,9 +156,11 @@ func (th *TunHandler) initHook()   { activeTunHandler.Store(th) }
 func (th *TunHandler) removeHook() { activeTunHandler.CompareAndSwap(th, nil) }
 
 var (
-	tunLock    sync.Mutex
-	errBlocked = errors.New("blocked")
-	tunHandler *TunHandler
+	tunLock          sync.Mutex
+	errBlocked       = errors.New("blocked")
+	tunHandler       *TunHandler
+	startEmbeddedTun func(*TunHandler, int, string, string, string) bool
+	stopEmbeddedTun  func()
 )
 
 func handleStopTun() {
@@ -184,7 +196,7 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 		handleStopListener()
 		return false
 	}
-	if !startTunListener(options) {
+	if concord == nil && !startTunListener(options) {
 		tunHandler.close()
 		tunHandler = nil
 		handleStopListener()
@@ -201,6 +213,15 @@ func handleUpdateDns(value string) {
 	systemDnsUpdates.run("updateDns", func() {
 		log.Infoln("[DNS] updateDns %s", value)
 		dns.UpdateSystemDNS(addresses)
+		if concord != nil && concord.connect() == nil {
+			if addresses == nil {
+				addresses = []string{}
+			}
+			if err := concord.call("network.update", map[string]any{"dnsServers": addresses}, nil); err != nil {
+				log.Warnln("[DNS] system DNS update failed")
+			}
+			clearDNSAuthAnswers()
+		}
 		dns.FlushCacheWithDefaultResolver()
 		probeRouteRevision.Add(1)
 	})
@@ -227,7 +248,7 @@ func InvokeMethod(data string, reply func([]byte)) {
 		ID:    call.ID,
 		reply: reply,
 	}
-	go handleMethodCall(call, response)
+	call.dispatch(response)
 }
 
 func StartTun(callbacks TunCallbacks, fd int, stack, address, dns, options string) bool {
@@ -312,7 +333,14 @@ func ForceGC() {
 }
 
 // The Android service reports pressure even when the core has no MITM engine.
-func SetMitmPressure(level int32) {}
+func SetMitmPressure(level int32) {
+	if concord == nil || concord.session.Load() == 0 || level < 0 || level > 3 {
+		return
+	}
+	safeGo("memory pressure", func() {
+		_ = concord.call("core.setPressure", map[string]int32{"level": level}, nil)
+	})
+}
 
 func UpdateDns(value string) {
 	defer recoverExport("updateDns")

@@ -93,4 +93,27 @@ class FilesProviderTest {
         }
         assertEquals("private", secret.readText())
     }
+
+    @Test
+    fun internalStateIsExcludedWhileModuleAttachmentsRemainAvailable() {
+        val hidden = listOf("database.sqlite", "database.sqlite-wal", "database.sqlite-shm",
+            "shared_preferences.json", "FlClash.lock", "mitm/ca.key", "mitm/ca.crt",
+            "mitm/.ca.key.tmp", "mitm/.ca.crt.tmp").map { name ->
+            File(root, name).apply { parentFile!!.mkdirs(); writeText("fixture") }
+        }
+        val attachment = File(root, "mitm/module.txt").apply { writeText("module") }
+        hidden.forEach { file ->
+            assertThrows(FileNotFoundException::class.java) { provider.queryDocument(file.path, null) }
+            assertThrows(FileNotFoundException::class.java) { provider.openDocument(file.path, "r", null) }
+        }
+        val listed = mutableSetOf<String>()
+        for (directory in listOf("/", attachment.parent!!)) {
+            provider.queryChildDocuments(directory, null, null as String?).use { cursor ->
+                val id = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                while (cursor.moveToNext()) listed += cursor.getString(id)
+            }
+        }
+        assertFalse(hidden.any { it.canonicalPath in listed })
+        assertTrue(attachment.canonicalPath in listed)
+    }
 }

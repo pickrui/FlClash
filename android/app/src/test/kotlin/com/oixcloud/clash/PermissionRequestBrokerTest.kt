@@ -15,6 +15,22 @@ import org.junit.Test
 
 class PermissionRequestBrokerTest {
     @Test
+    fun notificationDialogOnlyContinuesTheLatestStartAndRejectsDetachedResults() {
+        val broker = PermissionRequestBroker(latestOnly = true)
+        val values = mutableListOf<Boolean>()
+        val first = broker.begin { values.add(it) }!!
+        assertNull(broker.begin { values.add(it) })
+        assertEquals(listOf(false), values)
+        assertTrue(broker.complete(first, true))
+        val detached = broker.begin { values.add(it) }!!
+        broker.cancel()
+        val next = broker.begin { values.add(it) }!!
+        assertFalse(broker.complete(detached, true))
+        assertTrue(broker.complete(next, false))
+        assertEquals(listOf(false, true, false, false), values)
+    }
+
+    @Test
     fun concurrentRequestsShareOneDialogAndResolveOnce() {
         val broker = PermissionRequestBroker()
         val values = mutableListOf<Boolean>()

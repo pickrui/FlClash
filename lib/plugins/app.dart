@@ -18,6 +18,13 @@ import 'package:flutter/services.dart';
 class App {
   static App? _instance;
   late MethodChannel methodChannel;
+  final _networkSubscribers = <MultiStreamController<void>>{};
+  Stream<void> get networkChanges => Stream<void>.multi((events) {
+    _networkSubscribers.add(events);
+    events.onCancel = () {
+      _networkSubscribers.remove(events);
+    };
+  }, isBroadcast: true);
   final _packageChanges = StreamController<void>.broadcast(sync: true);
   Stream<void> get packageChanges => _packageChanges.stream;
   final _iconChanges = StreamController<void>.broadcast(sync: true);
@@ -30,6 +37,10 @@ class App {
     methodChannel = const MethodChannel('$packageName/app');
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
+        case 'networkChanged':
+          for (final events in _networkSubscribers.toList()) {
+            events.add(null);
+          }
         case 'packagesChanged':
           clearPackageIconCache();
           _packageChanges.add(null);
@@ -142,6 +153,9 @@ class App {
   Future<bool?> moveTaskToBack() async {
     return methodChannel.invokeMethod<bool>('moveTaskToBack');
   }
+
+  Future<String?> getPackageLabel(String packageName) => methodChannel
+      .invokeMethod<String>('getPackageLabel', {'packageName': packageName});
 
   Future<List<Package>> getPackages({bool refresh = false}) async {
     final packagesString = await methodChannel.invokeMethod<String>(

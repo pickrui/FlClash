@@ -104,17 +104,31 @@ void main() {
       File(
         p.join(core.path, 'go.mod'),
       ).writeAsStringSync('module core\n\ngo 1.23\n');
-      File(p.join(core.path, 'core.go')).writeAsStringSync('package core\n');
+      File(p.join(core.path, 'core.go')).writeAsStringSync(
+        Platform.isMacOS
+            ? 'package core\n\n// #cgo darwin LDFLAGS: -lc++\nimport "C"\n'
+            : 'package core\n',
+      );
       File(p.join(core.path, 'cmd', 'core', 'main.go'))
         ..createSync(recursive: true)
         ..writeAsStringSync(
           'package main\n\nimport _ "core"\n\nfunc main() {}\n',
         );
+      final tools = Directory(p.join(root.path, 'tool'))..createSync();
+      Directory(p.join(tools.path, 'concord')).createSync();
+      File(
+        p.join(tools.path, 'concord', 'source.sha256'),
+      ).writeAsStringSync('digest');
+      final privateCore = Directory(
+        p.join(root.path, '.private-build', 'concord'),
+      )..createSync(recursive: true);
+      File(p.join(tools.path, 'concord.py')).writeAsStringSync(
+        'import sys\nassert sys.argv[1:] == ["build", "--target", "aarch64-apple-darwin", "--release"]\n',
+      );
       final request = BuildRequest(
         rootDir: root.path,
         target: Target.macosArm64,
         includeHelper: false,
-        protectBinaries: false,
       );
       final first = await buildPlatform(request);
       expect(first.rebuilt, isTrue);
@@ -129,6 +143,8 @@ void main() {
       expect(first.inputs, isNot(contains(root.path)));
       expect(first.inputs, isNot(contains(p.join(root.path, '.dart_tool'))));
       expect((await buildPlatform(request)).rebuilt, isFalse);
+      File(p.join(privateCore.path, 'lib.rs')).writeAsStringSync('updated');
+      expect((await buildPlatform(request)).rebuilt, isTrue);
       final added = File(p.join(core.path, 'extra.go'))
         ..writeAsStringSync('package core\nconst extra = 1\n');
       final changed = await buildPlatform(request);

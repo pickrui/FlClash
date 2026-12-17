@@ -29,12 +29,38 @@ class SetupAction extends _$SetupAction {
   Future<void> updateStatus(bool isStart, {bool isInit = false}) =>
       _controller.updateStatus(isStart, isInit: isInit);
 
-  Future<void> restartVpn() async {
-    final generation = _controller._startIntentGeneration + 1;
-    await updateStatus(false);
-    if (generation == _controller._startIntentGeneration) {
-      await updateStatus(true);
+  @protected
+  Service? get vpnService => service;
+
+  Future<void> restartVpn(VpnRestartTarget target) async {
+    final android = vpnService;
+    if (android == null || ref.read(vpnRestartTargetProvider) != target) return;
+    final revision = _controller._runIntentRevision;
+    bool current() => ref.mounted && revision == _controller._runIntentRevision;
+    await globalState.syncServiceRunState(query: android.syncRunState);
+    if (!current() || ref.read(vpnRestartTargetProvider) != target) return;
+
+    final stopped = await android.stopForRestart(target.id);
+    if (!current()) return;
+    if (stopped) _controller._startIntentGeneration++;
+    await globalState.syncServiceRunState(query: android.syncRunState);
+    bool canResume() =>
+        current() &&
+        stopped &&
+        !globalState.isStart &&
+        !ref.read(suspendProvider) &&
+        ref.read(coreStatusProvider) == CoreStatus.connected;
+    if (!canResume()) return;
+
+    // Once the original session stopped, resume with the latest computed routes.
+    while (ref.read(sharedStateProvider).vpnOptions == null) {
+      if (!ref.read(vpnRouteAddressProvider).isLoading) return;
+      await ref.read(vpnRouteAddressProvider.future);
+      if (!canResume()) return;
+      await globalState.syncServiceRunState(query: android.syncRunState);
+      if (!canResume()) return;
     }
+    await updateStatus(true);
   }
 
   Future<Map<String, dynamic>> getRawProfileConfig(
@@ -191,21 +217,32 @@ class SetupAction extends _$SetupAction {
 }
 
 extension SetupControllerExt on AppController {
-  Future<void> retireManagedRuntime(Set<int> profileIds, int? selected) async {
+  Future<void> retireProfileRuntime(Set<int> profileIds, int? selected) async {
     final applied =
         globalState.lastSetupState?.profileId ??
         (system.isAndroid ? await preferences.androidAppliedProfileId() : null);
     if (!profileIds.contains(applied ?? selected)) return;
     if (!isAttach) _retiredManagedStartup = true;
     _startIntentGeneration++;
-    if (system.isAndroid) await preferences.markAndroidConfigPending();
-    if (_logsAttached || isAttach) {
-      if (_ref.read(isStartProvider) || globalState.isStart) {
-        await updateStatus(false);
-      }
-      _setAppliedSetupState(null);
-    }
-    if (system.isAndroid) _androidSetupPersistence.invalidateRuntime();
+    bool stillActive() => profileIds.contains(
+      globalState.lastSetupState?.profileId ?? applied ?? selected,
+    );
+    await retireProfileIfCurrent(
+      markPending: () async {
+        if (system.isAndroid) await preferences.markAndroidConfigPending();
+      },
+      stillActive: stillActive,
+      stop: () async {
+        if ((_logsAttached || isAttach) &&
+            (_ref.read(isStartProvider) || globalState.isStart)) {
+          await updateStatus(false);
+        }
+      },
+      invalidate: () {
+        if (_logsAttached || isAttach) _setAppliedSetupState(null);
+        if (system.isAndroid) _androidSetupPersistence.invalidateRuntime();
+      },
+    );
   }
 
   /// Serializes interactive downloads and recovery dialogs across resources.
@@ -278,8 +315,8 @@ extension SetupControllerExt on AppController {
         final otherPorts = [
           patchConfig.port,
           patchConfig.socksPort,
-          patchConfig.redirPort,
-          patchConfig.tproxyPort,
+          if (transparentPorts.redir) patchConfig.redirPort,
+          if (transparentPorts.tproxy) patchConfig.tproxyPort,
         ];
         final suggestedPort = await findAvailablePort(
           patchConfig.mixedPort,
@@ -334,6 +371,7 @@ extension SetupControllerExt on AppController {
     bool isInit = false,
     bool resume = false,
   }) {
+    _runIntentRevision++;
     final task = _updateStatus(isStart, isInit: isInit, resume: resume);
     if (isInit || _initialRun.isRequested && !_ref.read(initProvider)) {
       _initialRun.track(task);
@@ -488,6 +526,13 @@ extension SetupControllerExt on AppController {
     final scriptId = profile?.overwriteType == OverwriteType.script
         ? profile?.scriptId
         : null;
+    if (runScript && profile?.type == ProfileType.url) {
+      source = sanitizeSubscriptionConfig(
+        source,
+        trustInbounds:
+            !profile!.isoixCloudProfile && profile.overrides.trustInbounds,
+      ).config;
+    }
     if (runScript && scriptId != null) {
       final script = await database.scriptsDao.get(scriptId).getSingleOrNull();
       final content = await script?.content;
@@ -592,10 +637,10 @@ extension SetupControllerExt on AppController {
         }
       });
 
-  Future<void> updateConfigDebounce() async =>
-      _coreLifecycleOperations.detached(_debounceConfigUpdate);
+  Future<void> updateConfigDebounce({VoidCallback? onApplied}) async =>
+      _coreLifecycleOperations.detached(() => _debounceConfigUpdate(onApplied));
 
-  void _debounceConfigUpdate() {
+  void _debounceConfigUpdate(VoidCallback? onApplied) {
     final generation = ++_configUpdateGeneration;
     debouncer.call(FunctionTag.updateConfig, () async {
       await safeRun(() async {
@@ -621,6 +666,10 @@ extension SetupControllerExt on AppController {
         await coreController.updateConfig(
           updateParams.copyWith.tun(enable: realTunEnable),
         );
+        if (generation == _configUpdateGeneration) {
+          _appliedConfigGeneration = generation;
+          onApplied?.call();
+        }
         addCheckIp();
       });
     });
@@ -941,6 +990,7 @@ extension SetupControllerExt on AppController {
     void Function(RuleLayout layout, bool scripted)? onRuleLayout,
     void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
+    void Function(int)? onIgnoredInbounds,
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) {
@@ -963,7 +1013,8 @@ extension SetupControllerExt on AppController {
       onScriptChanges: onScriptChanges,
     );
     if (prepared == null) return {};
-    final (:data, :source, :scripted) = prepared;
+    final (:data, :source, :scripted, :ignoredInbounds) = prepared;
+    onIgnoredInbounds?.call(ignoredInbounds);
     final res = _providerCacheLock.synchronized(
       () => makeRealProfileTask(
         data,
@@ -999,7 +1050,12 @@ extension SetupControllerExt on AppController {
   }
 
   Future<
-    ({MakeRealProfileState data, bool scripted, Map<String, dynamic> source})?
+    ({
+      MakeRealProfileState data,
+      bool scripted,
+      Map<String, dynamic> source,
+      int ignoredInbounds,
+    })?
   >
   _prepareProfile({
     required int profileId,
@@ -1019,11 +1075,18 @@ extension SetupControllerExt on AppController {
     final appendSystemDns = networkVM2.a;
     final bypassPrivateRoute = networkVM2.b;
     // The config task applies the aliases itself, after any script has run.
-    final configMap = await getRawProfileConfig(
+    var configMap = await getRawProfileConfig(
       profileId,
       validateSnapshot: validateSnapshot,
       applyAliases: false,
     );
+    var ignoredInbounds = 0;
+    if (setupState.profileType == ProfileType.url) {
+      (config: configMap, :ignoredInbounds) = sanitizeSubscriptionConfig(
+        configMap,
+        trustInbounds: setupState.trustInbounds && !setupState.managedProfile,
+      );
+    }
     String? scriptContent;
     final List<Rule> addedRules = [];
     final List<ProxyGroup> customProxyGroups = [];
@@ -1085,6 +1148,7 @@ extension SetupControllerExt on AppController {
     return (
       scripted: scriptContent?.isNotEmpty == true,
       source: configMap,
+      ignoredInbounds: ignoredInbounds,
       data: MakeRealProfileState(
         profilesPath: directory,
         profileId: profileId,
@@ -1188,6 +1252,7 @@ extension SetupControllerExt on AppController {
     SetupState setupState,
     ClashConfig patchConfig, {
     void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(int)? onIgnoredInbounds,
   }) async {
     final Map<String, dynamic> config;
     try {
@@ -1196,6 +1261,7 @@ extension SetupControllerExt on AppController {
         patchConfig: patchConfig,
         validateSnapshot: false,
         onRuleLayout: onRuleLayout,
+        onIgnoredInbounds: onIgnoredInbounds,
       );
     } on FormatException catch (error) {
       // Composition errors have not touched the active core configuration.
@@ -1267,6 +1333,7 @@ extension SetupControllerExt on AppController {
     if (!await ensureCoreReady() || !isCurrentApply()) {
       return false;
     }
+    final configGeneration = _configUpdateGeneration;
     final profileId = source?.id;
     if (profileId != _ref.read(currentProfileIdProvider)) return false;
     Profile? currentProfile() =>
@@ -1325,9 +1392,11 @@ extension SetupControllerExt on AppController {
     final setupState = await _ref.readSetupState(profile?.id);
     RuleLayout? appliedLayout;
     var scriptApplied = false;
+    var ignoredInbounds = 0;
     final (:config, yaml: yamlString) = await _composedConfig(
       setupState,
       realPatchConfig,
+      onIgnoredInbounds: (count) => ignoredInbounds = count,
       onRuleLayout: (layout, scripted) {
         appliedLayout = layout;
         scriptApplied = scripted;
@@ -1443,9 +1512,19 @@ extension SetupControllerExt on AppController {
     }
     _appliedProfileConfig = config;
     _appliedSetupParams = updatedSetupParams;
+    if (!adopted && _configUpdateGeneration == configGeneration) {
+      _appliedConfigGeneration = configGeneration;
+    }
     if (system.isAndroid) _appliedAndroidProfile = latestProfile;
     _appliedRuntimeConfigDigest = runtimeConfigDigest;
     _setAppliedSetupState(setupState);
+    final notice = (profileId, ignoredInbounds);
+    if (_reportedInbounds != notice && ignoredInbounds > 0 && !isoixCloud) {
+      globalState.showNotifier(
+        appLocalizations.ignoredInbounds(ignoredInbounds),
+      );
+    }
+    _reportedInbounds = notice;
     _ref.read(appliedRulesProvider.notifier).value =
         appliedLayout == null ||
             _ref.read(updateParamsProvider).externalController.isNotEmpty

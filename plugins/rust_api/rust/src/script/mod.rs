@@ -6,8 +6,9 @@
 mod console;
 
 use crate::api::script::{ScriptEvaluation, ScriptLog};
-use rquickjs::{CatchResultExt, Context, Function, Runtime, Value};
+use rquickjs::{function::This, CatchResultExt, Context, Ctx, Function, Runtime, Value};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -42,6 +43,116 @@ fn evaluate_with_limits(
     }
 }
 
+const ROWS_PREFIX: &str = "\u{1e}rows/1\n";
+
+fn source_rows<'js>(
+    ctx: &Ctx<'js>,
+    config: &Value<'js>,
+) -> rquickjs::Result<(HashMap<Value<'js>, usize>, usize)> {
+    let mut rows = HashMap::new();
+    let Some(config) = config.as_object() else {
+        return Ok((rows, 0));
+    };
+    let proxies: Value = config.get("proxies")?;
+    let Some(proxies) = proxies.as_array() else {
+        return Ok((rows, 0));
+    };
+    for index in 0..proxies.len() {
+        let value = proxies.get::<Value>(index)?;
+        if let Some(row) = value.as_object() {
+            let kind: Value = row.get("type")?;
+            if let Some(kind) = kind.as_string() {
+                // Spreading an object copies the primitive JSValue by reference. Give
+                // each row its own string allocation without changing its JS value.
+                let tag = rquickjs::String::from_str(ctx.clone(), &kind.to_string()?)?.into_value();
+                row.set("type", tag.clone())?;
+                rows.insert(tag, index);
+            }
+            rows.insert(value, index);
+        }
+    }
+    Ok((rows, proxies.len()))
+}
+
+#[derive(Default)]
+struct WrittenRows<'js> {
+    root: Option<Value<'js>>,
+    proxies: Option<Value<'js>>,
+    row: Option<Value<'js>>,
+    sources: Vec<Option<usize>>,
+}
+
+fn encode_rows<'js>(
+    ctx: &Ctx<'js>,
+    output: Value<'js>,
+    ids: HashMap<Value<'js>, usize>,
+) -> rquickjs::Result<Option<String>> {
+    let written = Rc::new(RefCell::new(WrittenRows::default()));
+    let state = written.clone();
+    // Observe the actual values emitted by JSON.stringify, including getters
+    // and toJSON, without putting any extra property on the input or output.
+    let track = Function::new(
+        ctx.clone(),
+        move |This(holder): This<Value<'js>>, key: rquickjs::String<'js>, value: Value<'js>| {
+            let mut w = state.borrow_mut();
+            if w.root.is_none() {
+                w.root = Some(value.clone());
+            } else if w.root.as_ref() == Some(&holder)
+                && key.to_string()? == "proxies"
+                && value.is_array()
+            {
+                w.proxies = Some(value.clone());
+            } else if w.proxies.as_ref() == Some(&holder) {
+                if key.to_string()?.parse::<usize>().ok() == Some(w.sources.len()) {
+                    if w.sources.len() >= INPUT_LIMIT / 5 {
+                        return Err(rquickjs::Exception::throw_message(
+                            value.ctx(),
+                            "too many proxy rows",
+                        ));
+                    }
+                    let id = ids.get(&value).copied();
+                    w.sources.push(id);
+                    w.row = if id.is_none() && value.is_object() {
+                        Some(value.clone())
+                    } else {
+                        None
+                    };
+                }
+            } else if w.row.as_ref() == Some(&holder) && key.to_string()? == "type" {
+                if let Some(slot) = w.sources.last_mut() {
+                    *slot = ids.get(&value).copied();
+                }
+                w.row = None;
+            }
+            Ok(value)
+        },
+    )?;
+    let Some(json) = ctx.json_stringify_replacer(output, track)? else {
+        return Ok(None);
+    };
+    let rows = written.borrow();
+    Ok(Some(row_envelope(
+        &json.to_string()?,
+        rows.sources.iter().copied(),
+    )))
+}
+
+fn row_envelope(json: &str, rows: impl Iterator<Item = Option<usize>>) -> String {
+    use std::fmt::Write;
+    let mut envelope = format!("[{json},[");
+    for (index, id) in rows.enumerate() {
+        if index > 0 {
+            envelope.push(',');
+        }
+        match id {
+            Some(n) => write!(&mut envelope, "{n}").unwrap(),
+            None => envelope.push_str("null"),
+        }
+    }
+    envelope.push_str("]]");
+    envelope
+}
+
 fn run(
     script: &str,
     config: &str,
@@ -61,12 +172,19 @@ fn run(
         console::install(&ctx, logs, deadline)
             .catch(&ctx)
             .map_err(describe)?;
+        let original = config.strip_prefix(ROWS_PREFIX);
+        let config = original.unwrap_or(config);
+        let parsed: Value = ctx.json_parse(config).catch(&ctx).map_err(describe)?;
+        let ids = original
+            .map(|_| source_rows(&ctx, &parsed))
+            .transpose()
+            .catch(&ctx)
+            .map_err(describe)?;
         ctx.eval::<Value, _>(script.as_bytes())
             .catch(&ctx)
             .map_err(describe)?;
         // Lexical bindings such as `const main = ...` are not global properties.
         let entry: Function = ctx.eval(b"main").catch(&ctx).map_err(describe)?;
-        let parsed: Value = ctx.json_parse(config).catch(&ctx).map_err(describe)?;
         let result: Value = entry.call((parsed,)).catch(&ctx).map_err(describe)?;
         let result = match result.as_promise() {
             Some(promise) => loop {
@@ -84,18 +202,25 @@ fn run(
             },
             None => result,
         };
-        if result.is_undefined() || result.is_null() {
-            return Ok(config.to_owned());
-        }
-        if !result.is_object() || result.is_array() || result.is_function() {
-            return Err("script did not return a configuration object".into());
-        }
-        let json = ctx
-            .json_stringify(result)
+        let json = if result.is_undefined() || result.is_null() {
+            match ids {
+                None => config.to_owned(),
+                Some((_, count)) => row_envelope(config, (0..count).map(Some)),
+            }
+        } else {
+            if !result.is_object() || result.is_array() || result.is_function() {
+                return Err("script did not return a configuration object".into());
+            }
+            match ids {
+                Some((ids, _)) => encode_rows(&ctx, result, ids),
+                None => ctx
+                    .json_stringify(result)
+                    .and_then(|v| v.map(|s| s.to_string()).transpose()),
+            }
             .catch(&ctx)
             .map_err(describe)?
-            .ok_or_else(|| "script result is not JSON".to_owned())?;
-        let json = json.to_string().map_err(|e| e.to_string())?;
+            .ok_or_else(|| "script result is not JSON".to_owned())?
+        };
         if json.len() > INPUT_LIMIT {
             return Err("script result exceeds the 32 MiB output limit".into());
         }
@@ -138,6 +263,33 @@ mod tests {
 
     fn run(script: &str, config: Json) -> Result<Json, String> {
         evaluate(script, &config.to_string()).map(|out| serde_json::from_str(&out).unwrap())
+    }
+
+    #[test]
+    fn source_rows_survive_spread_and_async_reordering_without_adding_keys() {
+        let cfg = "\u{1e}rows/1\n{\"proxies\":[{\"name\":\"A\",\"type\":\"ss\"},{\"name\":\"B\",\"type\":\"ss\"}]}";
+        let script = r#"async function main(c) {
+            const [a,b] = c.proxies;
+            if (Reflect.ownKeys(a).sort().join() !== 'name,type' || a.type !== b.type ||
+                typeof a.type !== 'string') throw Error('unexpected properties');
+            const copy = {...b, name: 'renamed'};
+            c.proxies = [copy, {...a}, a, {name:'new',type:'ss'}];
+            c.extra = c.proxies;
+            return c;
+        }"#;
+        let out: Json = serde_json::from_str(&evaluate(script, cfg).unwrap()).unwrap();
+        assert_eq!(out[0]["proxies"][0], json!({"name":"renamed","type":"ss"}));
+        assert_eq!(out[1], json!([1, 0, 0, null]));
+        let no_result: Json =
+            serde_json::from_str(&evaluate("function main(c){c.proxies.pop()}", cfg).unwrap())
+                .unwrap();
+        let poisoned = "Object.prototype.toJSON = function() { throw Error('called again') }; function main() {}";
+        let fallback: Json = serde_json::from_str(&evaluate(poisoned, cfg).unwrap()).unwrap();
+        assert_eq!(fallback, no_result);
+        assert_eq!(no_result[1], json!([0, 1]));
+        let custom = "function main(c){return {toJSON(){return {proxies: c.proxies.reverse()}}}}";
+        let out: Json = serde_json::from_str(&evaluate(custom, cfg).unwrap()).unwrap();
+        assert_eq!(out[1], json!([1, 0]));
     }
 
     #[test]

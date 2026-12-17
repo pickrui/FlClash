@@ -15,12 +15,19 @@ import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/widgets.dart';
 
 const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
 
 // The bundled Core has no MITM; tests may exercise the future app-side path.
-bool mitmFeature = const bool.fromEnvironment('FEATURE_MITM');
+const _mitmBuild = bool.fromEnvironment('FEATURE_MITM');
+bool _testMitmFeature = _mitmBuild;
+bool get mitmFeature => kDebugMode ? _testMitmFeature : _mitmBuild;
+
+@visibleForTesting
+set mitmFeature(bool value) => _testMitmFeature = value;
+
 const appName = 'FlClash for oixCloud';
 const appHelperService = 'FlClashHelperService';
 const windowsHelperServiceName = 'FlClashOixCloudHelper';
@@ -124,7 +131,7 @@ const mitmResourcesDirectoryName = 'resources';
 const localhost = '127.0.0.1';
 const clashConfigKey = 'clash_config';
 const configKey = 'config';
-const repository = 'chen08209/FlClash';
+const repository = 'concord-net/FlClash';
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;
 const defaultTestUrl = 'http://cp.cloudflare.com/generate_204';

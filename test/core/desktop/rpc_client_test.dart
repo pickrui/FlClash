@@ -403,6 +403,31 @@ void main() {
     },
   );
 
+  test('a mismatched spill fails only the outstanding request', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    addTearDown(() async {
+      await client.close();
+      await transport.close();
+    });
+    final invocation = client.invoke<String>(method: CoreMethod.getConfig);
+    final id = (await _sentRequest(transport))['id'];
+    final (file, key) = await sealSpilledReply(home.path, {
+      'id': 'other-$id',
+      'result': 'other',
+    });
+    final failed = expectLater(
+      invocation,
+      throwsA(
+        isA<CoreMethodException>().having((e) => e.code, 'code', 'spill_error'),
+      ),
+    );
+    transport.addJson({'id': id, 'file': file.path, 'key': key});
+    await failed;
+    expect(client.pendingCount, 0);
+    expect(file.existsSync(), isFalse);
+  });
+
   test('a spilled reply resolves and one nobody awaits is deleted', () async {
     final transport = FakeDesktopCoreTransport.connected();
     final client = CoreRpcClient(transport);

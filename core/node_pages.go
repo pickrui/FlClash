@@ -65,6 +65,8 @@ type nodeGroup struct {
 	now      string
 	members  []C.Proxy
 	selected C.Proxy
+	minimum  uint16
+	retained bool
 	loaded   bool
 }
 
@@ -137,6 +139,9 @@ func (group *nodeGroup) summary() map[string]any {
 }
 
 func nodeGroupsLocked() ([]string, map[string]*nodeGroup) {
+	if concord != nil {
+		return concord.groupsLocked()
+	}
 	proxies := tunnel.ProxiesSnapshot()
 	// An external full apply bypasses patchSelectGroup, unlike a pick on the same table.
 	if global := proxies["GLOBAL"]; !scenes.detached && profileTableBoundLocked() &&
@@ -198,6 +203,9 @@ func isBuiltInGlobal(proxy C.Proxy) bool {
 }
 
 func nodeDisplay(proxy C.Proxy) ProxyGroupMember {
+	if item, ok := proxy.(*concordMember); ok {
+		return item.info
+	}
 	member := ProxyGroupMember{Name: proxy.Name(), Type: proxy.Type().String()}
 	if node, ok := proxy.(interface {
 		NodeDisplayInfo() adapter.NodeDisplayInfo
@@ -209,6 +217,9 @@ func nodeDisplay(proxy C.Proxy) ProxyGroupMember {
 }
 
 func nodeMember(proxy C.Proxy) ProxyGroupMember {
+	if item, ok := proxy.(*concordMember); ok {
+		return item.info
+	}
 	member := nodeDisplay(proxy)
 	if group, ok := proxy.Adapter().(interface{ Now() string }); ok {
 		member.Now = group.Now()
@@ -267,7 +278,7 @@ func handleGetProxyGroupCounts(request nodePageRequest) map[string]int {
 func resolveSelection(proxy C.Proxy, groups map[string]*nodeGroup, visit func(*nodeGroup) bool) (C.Proxy, bool) {
 	for range len(groups) + 1 {
 		group := groups[proxy.Name()]
-		if group == nil || proxy.Type().String() != group.data["type"] {
+		if group == nil || nodeDisplay(proxy).Type != group.data["type"] {
 			return proxy, true
 		}
 		group.load()
@@ -335,7 +346,7 @@ func filterNodes(request nodePageRequest, group *nodeGroup, groups map[string]*n
 	owned := false
 	if terms := strings.Fields(strings.ToLower(request.Query)); len(terms) != 0 {
 		members = slices.DeleteFunc(slices.Clone(members), func(proxy C.Proxy) bool {
-			text := strings.ToLower(proxy.Name() + "\n" + proxy.Type().String())
+			text := strings.ToLower(proxy.Name() + "\n" + nodeDisplay(proxy).Type)
 			if nodeMember(proxy).Hollow {
 				text += "\nhollow"
 			}

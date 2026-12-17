@@ -56,6 +56,8 @@ enum GroupType {
   Fallback,
   @JsonValue('load-balance')
   LoadBalance,
+  @JsonValue('smart')
+  Smart,
   @JsonValue('relay')
   Relay;
 
@@ -65,6 +67,7 @@ enum GroupType {
       'select' || 'selector' => Selector,
       'fallback' => Fallback,
       'load-balance' || 'loadbalance' => LoadBalance,
+      'smart' => Smart,
       'relay' => Relay,
       _ => throw FormatException('Unsupported proxy group type', type),
     };
@@ -78,8 +81,17 @@ extension GroupTypeExtension on GroupType {
     GroupType.values.map((e) => e.name),
   );
 
+  bool get supportsAvoidance =>
+      this == GroupType.URLTest ||
+      this == GroupType.Fallback ||
+      this == GroupType.LoadBalance;
+
   bool get isComputedSelected {
-    return [GroupType.URLTest, GroupType.Fallback].contains(this);
+    return [
+      GroupType.URLTest,
+      GroupType.Fallback,
+      GroupType.Smart,
+    ].contains(this);
   }
 }
 
@@ -119,6 +131,13 @@ enum ConnectionCloseScope { all, group }
 enum ViewMode { mobile, laptop, desktop }
 
 enum LogLevel { debug, info, warning, error, silent }
+
+enum RequestsSegment { connections, http, dns }
+
+/// How a condition's value meets a field's: inside it, or as all of it.
+enum ConditionMatch { contains, equals }
+
+enum ConnectionOrder { time, total, speed }
 
 enum RecordFacetKind {
   network,
@@ -179,6 +198,7 @@ enum CoreEventType {
   mode,
   dialerLoop,
   sceneChanged,
+  routeChanged,
   listenerState,
   chainsOff,
 }
@@ -408,6 +428,8 @@ enum FunctionTag {
   clearDnsCache,
 }
 
+enum UsagePeriod { day, week, month }
+
 enum DashboardWidget {
   currentOutbound,
   networkSpeed,
@@ -419,6 +441,7 @@ enum DashboardWidget {
   connectionStats,
   intranetIp,
   memoryInfo,
+  usageToday,
   trafficRanking,
   nodeQuality,
   previousRun;

@@ -660,6 +660,59 @@ void main() {
     expect(await client.readiness(), HelperReadiness.ready);
   });
 
+  test(
+    'portable Helper requires both the fixed path and the same bytes',
+    () async {
+      const bundled = r'D:\Moved\FlClashHelperService.exe';
+      const installed =
+          r'C:\Program Files\FlClashOixCloudHelper\FlClashHelperService.exe';
+      final root = await Directory.systemTemp.createTemp('oix-helper-');
+      addTearDown(() => root.delete(recursive: true));
+      final files = {
+        bundled: File('${root.path}/bundled'),
+        installed: File('${root.path}/installed'),
+      };
+      var path = installed;
+      var lookups = 0;
+      final client = HelperClient(
+        dio: Dio()
+          ..httpClientAdapter = _ResponseAdapter(
+            (_) => ResponseBody.fromString(
+              path,
+              HttpStatus.ok,
+              headers: {
+                helperProtocolVersionHeader: [helperProtocolVersion],
+                Headers.contentTypeHeader: ['text/plain'],
+              },
+            ),
+          ),
+        expectedHelperPath: () => bundled,
+        programFiles: () => r'C:\Program Files',
+        helperFile: (path) {
+          lookups++;
+          return files[path]!;
+        },
+        readCoreSha256: () async => _coreSha256,
+      );
+      await files[bundled]!.writeAsString('v1');
+      expect(
+        await client.readiness(logFailure: false),
+        HelperReadiness.notReady,
+      );
+      await files[installed]!.writeAsString('v2');
+      expect(await client.readiness(), HelperReadiness.notReady);
+      await files[installed]!.writeAsString('v1');
+      expect(await client.readiness(), HelperReadiness.ready);
+      final previous = lookups;
+      path = r'C:\Other\FlClashOixCloudHelper\FlClashHelperService.exe';
+      expect(await client.readiness(), HelperReadiness.notReady);
+      expect(lookups, previous);
+      path = bundled;
+      expect(await client.readiness(), HelperReadiness.ready);
+      expect(lookups, previous);
+    },
+  );
+
   test('connection refusal reports a not-ready Helper', () async {
     final client = _client(
       _ResponseAdapter(

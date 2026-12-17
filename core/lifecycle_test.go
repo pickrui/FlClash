@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -217,18 +218,17 @@ func TestPortForwardsAndDNSFollowTheAppliedConfig(t *testing.T) {
 		}
 		return forwardBound, dnsBound
 	}
-	// As upstream, both follow the applied config rather than the run state:
-	// a profile may resolve through its own DNS listener.
-	expect := func(stage string, want bool) {
+	// Concord owns port forwards with its running listeners. DNS follows the applied profile.
+	expect := func(stage string, wantForward, wantDNS bool) {
 		t.Helper()
 		deadline := time.Now().Add(2 * time.Second)
 		for {
 			forwardBound, dnsBound := bound()
-			if forwardBound == want && dnsBound == want {
+			if forwardBound == wantForward && dnsBound == wantDNS {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("%s: port forward bound = %t, DNS listener bound = %t, want %t", stage, forwardBound, dnsBound, want)
+				t.Fatalf("%s: port forward bound = %t (want %t), DNS listener bound = %t (want %t)", stage, forwardBound, wantForward, dnsBound, wantDNS)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -245,19 +245,31 @@ dns:
 rules:
   - MATCH,DIRECT
 `, forward, dnsListen)
-	if err := applyConfig(&SetupParams{RawConfig: raw, Options: CoreOptions{TestURL: defaultTestURL}, SelectedMap: map[string]string{}}); err != nil {
+	params := &SetupParams{RawConfig: raw, Options: CoreOptions{TestURL: defaultTestURL}, SelectedMap: map[string]string{}}
+	if ConcordLinked() {
+		home := t.TempDir()
+		if !handleInitClash(&InitParams{HomeDir: home}) {
+			t.Fatal("initialization failed")
+		}
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		params.RawConfig = ""
+	}
+	if err := applyConfig(params); err != nil {
 		t.Fatal(err)
 	}
-	expect("applied while stopped", true)
+	expect("applied while stopped", !ConcordLinked(), true)
 	if !handleStartListener() {
 		t.Fatal("listeners did not start")
 	}
-	expect("started", true)
+	expect("started", true, true)
 	handleSetNetworkExcluded(true, false)
-	expect("network excluded", true)
+	expect("network excluded", !ConcordLinked(), true)
 	handleSetNetworkExcluded(false, false)
+	expect("network resumed", true, true)
 	handleStopListener()
-	expect("stopped", true)
+	expect("stopped", !ConcordLinked(), true)
 	handleShutdown()
-	expect("shut down", false)
+	expect("shut down", false, false)
 }

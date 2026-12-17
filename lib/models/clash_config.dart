@@ -32,17 +32,10 @@ const defaultGeoXUrl = GeoXUrl();
 
 const defaultCongestionController = 'cubic';
 
-/// The congestion controls mipstack registers, its default first.
-const congestionControllers = [
-  defaultCongestionController,
-  'reno',
-  'bbr',
-  'bbr3',
-];
+const congestionControllers = [defaultCongestionController, 'reno', 'bbr'];
 const defaultDnsHijack = ['any:53'];
 const defaultTunUdpTimeout = 300;
 
-/// mipstack refuses to start on a name it does not register.
 String normalizeCongestionController(String? value) =>
     congestionControllers.contains(value)
     ? value!
@@ -320,6 +313,7 @@ abstract class ProxyGroup with _$ProxyGroup {
     Map<String, int>? usePosition,
     @JsonKey(fromJson: _parseInt) int? interval,
     @JsonKey(fromJson: _parseInt) int? tolerance,
+    @JsonKey(name: 'policy-priority') String? policyPriority,
     @JsonKey(fromJson: _parseBool) bool? lazy,
     @JsonKey(name: 'disable-udp', fromJson: _parseBool) bool? disableUdp,
     String? url,
@@ -384,28 +378,27 @@ abstract class Tun with _$Tun {
 }
 
 extension TunExt on Tun {
-  List<String> resolveRouteAddress({
-    required bool bypassPrivateRoute,
-    bool keepTailnet = false,
-  }) => switch ((bypassPrivateRoute, keepTailnet)) {
-    (false, _) => routeAddress,
-    (true, false) => defaultBypassPrivateRouteAddress,
-    (true, true) => _tailnetBypassRouteAddress,
-  };
-
-  /// The Android VPN routes: those the bypass switch selects, less
-  /// [routeExcludeAddress].
   FutureOr<List<String>> vpnRouteAddress({
     required bool bypassPrivateRoute,
     bool keepTailnet = false,
   }) {
-    final routes = resolveRouteAddress(
-      bypassPrivateRoute: bypassPrivateRoute,
-      keepTailnet: keepTailnet,
-    );
-    return routeExcludeAddress.isEmpty
-        ? routes
-        : subtractCidrsTask(routes, routeExcludeAddress, wholeWhenEmpty: true);
+    if (routeExcludeAddress.isEmpty) {
+      if (!bypassPrivateRoute) {
+        return routeAddress.isEmpty
+            ? const ['0.0.0.0/0', '::/0']
+            : routeAddress;
+      }
+      if (routeAddress.isEmpty) {
+        return keepTailnet
+            ? _tailnetBypassRouteAddress
+            : defaultBypassPrivateRouteAddress;
+      }
+    }
+    return subtractCidrsTask(routeAddress, [
+      ...routeExcludeAddress,
+      if (bypassPrivateRoute)
+        ...(keepTailnet ? nonRoutableRouteAddress : privateRouteAddress),
+    ], wholeWhenEmpty: routeAddress.isEmpty);
   }
 
   Map<String, Object?> get coreJson => {
@@ -1516,6 +1509,9 @@ abstract class ClashConfig with _$ClashConfig {
     @Default(defaultExternalControllerAddress)
     @JsonKey(name: 'external-controller-address')
     String externalControllerAddress,
+    @Default(false)
+    @JsonKey(name: 'external-controller-cors')
+    bool externalControllerCors,
     @Default('') String secret,
     @Default({}) Map<String, String> hosts,
     @Default(true) @JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,
@@ -1557,7 +1553,11 @@ extension ClashGeneralOverrides on ClashConfig {
 }
 
 extension ClashConfigControllerSecret on ClashConfig {
-  /// mihomo accepts any web origin, so the secret is never empty or shipped.
+  bool get allowControllerCors =>
+      externalControllerCors &&
+      externalController == ExternalControllerStatus.open &&
+      resolveExternalControllerSecret(secret).isNotEmpty;
+
   ClashConfig withControllerSecret() {
     final value = resolveExternalControllerSecret(secret);
     if (value.isNotEmpty && value != legacyExternalControllerSecret) {

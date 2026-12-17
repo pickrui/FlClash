@@ -18,7 +18,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import com.oixcloud.clash.common.AccessControlMode
-import com.oixcloud.clash.common.LocalNetworkAccess
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.common.BroadcastAction
 import com.oixcloud.clash.common.sendBroadcast
@@ -28,9 +27,7 @@ import com.oixcloud.clash.core.Core
 import com.oixcloud.clash.service.models.normalizeTunMtu
 import com.oixcloud.clash.service.models.tunOptions
 import com.oixcloud.clash.service.models.VpnOptions
-import com.oixcloud.clash.service.models.getIpv4RouteAddress
-import com.oixcloud.clash.service.models.getIpv6RouteAddress
-import com.oixcloud.clash.service.models.CIDR
+import com.oixcloud.clash.service.models.addRoutes
 import com.oixcloud.clash.service.models.toCIDR
 import com.oixcloud.clash.service.modules.serviceModules
 import kotlinx.coroutines.launch
@@ -154,31 +151,8 @@ class VpnService : SystemVpnService(), IBaseService {
         return super.onBind(intent) ?: binder
     }
 
-    // Flutter lists every routed family: one missing from a non-empty list is excluded.
-    private fun Builder.addRoutes(
-        routes: () -> List<CIDR>,
-        fallbackAddress: String,
-        routeAll: Boolean,
-    ) {
-        val routeList = runCatching(routes).getOrNull()
-        if (routeAll || routeList == null) {
-            addRoute(fallbackAddress, 0)
-            return
-        }
-        try {
-            routeList.forEach { route ->
-                addRoute(route.address, route.prefixLength)
-            }
-        } catch (_: Exception) {
-            addRoute(fallbackAddress, 0)
-        }
-    }
-
     private fun handleStart(requested: VpnOptions) {
         val options = requested.copy(
-            stack = LocalNetworkAccess.effectiveStack(
-                requested.enable, requested.stack, LocalNetworkAccess.isGranted(this),
-            ),
             systemProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && requested.systemProxy,
         )
         val fd = with(Builder()) {
@@ -186,11 +160,6 @@ class VpnService : SystemVpnService(), IBaseService {
             addAddress(cidr.address, cidr.prefixLength)
             Log.d(
                 "addAddress", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
-            )
-            addRoutes(
-                routes = options::getIpv4RouteAddress,
-                fallbackAddress = NET_ANY,
-                routeAll = options.routeAddress.isEmpty(),
             )
             if (options.ipv6) {
                 try {
@@ -204,13 +173,8 @@ class VpnService : SystemVpnService(), IBaseService {
                         "addAddress6", "IPv6 is not supported."
                     )
                 }
-
-                addRoutes(
-                    routes = options::getIpv6RouteAddress,
-                    fallbackAddress = NET_ANY6,
-                    routeAll = options.routeAddress.isEmpty(),
-                )
             }
+            options.addRoutes { address, prefix -> addRoute(address, prefix) }
             addDnsServer(DNS)
             if (options.ipv6) {
                 addDnsServer(DNS6)
@@ -352,6 +316,5 @@ class VpnService : SystemVpnService(), IBaseService {
         private const val DNS = "198.18.0.2"
         private const val DNS6 = "fdfe:dcba:9876::2"
         private const val NET_ANY = "0.0.0.0"
-        private const val NET_ANY6 = "::"
     }
 }

@@ -103,7 +103,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
     'PROCESS-NAME-REGEX',
     'PROCESS-PATH-REGEX',
   };
-  static const _additionalRawTypes = {'SNIFF-PROTOCOL'};
+  static const _additionalRawTypes = {'SNIFF-PROTOCOL', 'TAILNET'};
 
   late final List<Object?> _origin;
   List<Object?> get _snapshot => [

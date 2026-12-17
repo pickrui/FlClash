@@ -48,8 +48,24 @@ class _TrackerInfoRowState extends State<_TrackerInfoRow> {
   Widget? _built;
 
   @override
+  void initState() {
+    super.initState();
+    widget.rows.rowBuilt(widget.id);
+  }
+
+  @override
+  void dispose() {
+    widget.rows.rowDropped(widget.id);
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(_TrackerInfoRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.rows != widget.rows || oldWidget.id != widget.id) {
+      oldWidget.rows.rowDropped(oldWidget.id);
+      widget.rows.rowBuilt(widget.id);
+    }
     if (widget.detailTitle != oldWidget.detailTitle) {
       _take();
     } else if (identical(widget.details, _details)) {

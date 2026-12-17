@@ -62,6 +62,9 @@ private val packageIconDir by lazy {
     File(cacheDir, "package_icons")
 }
 
+fun PackageManager.getPackageLabel(packageName: String): String? =
+    runCatching { getPackageInfo(packageName, 0).applicationInfo?.loadLabel(this)?.toString() }.getOrNull()
+
 suspend fun PackageManager.getPackageIconPath(packageName: String): String =
     withContext(Dispatchers.IO) {
         val iconDir = packageIconDir.apply { mkdirs() }

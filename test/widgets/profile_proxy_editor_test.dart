@@ -6,9 +6,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fl_clash/common/input_limits.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/features/form/form_page.dart';
+import 'package:fl_clash/features/overwrite/proxy_fields.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:fl_clash/features/overwrite/profile_proxy.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -150,6 +153,125 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(requests, hasLength(2));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every protocol field has a localized label', (tester) async {
+    await tester.pumpWidget(const TestApp(child: SizedBox()));
+    await tester.pumpAndSettle();
+    for (final field in ProxyField.values) {
+      expect(
+        field.label(currentAppLocalizations),
+        isNotEmpty,
+        reason: field.name,
+      );
+    }
+  });
+
+  testWidgets('OpenVPN quick fields survive YAML editing and save', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final core = _Core();
+    when(() => core.isCompleted).thenReturn(true);
+    when(() => core.validateProxies(any())).thenAnswer((_) async => {});
+    ProfileProxy? saved;
+    await tester.pumpWidget(
+      TestApp(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(core),
+          viewSizeProvider.overrideWithBuild((_, _) => const Size(800, 1000)),
+        ],
+        child: ProfileProxyEditView(
+          profileProxy: const ProfileProxy(
+            id: 1,
+            proxy: {
+              'name': 'Node',
+              'type': 'openvpn',
+              'server': 'example.com',
+              'port': 8080,
+              'proto': 'udp',
+            },
+          ),
+          canSave: (next) async {
+            saved = next;
+            return false;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    final ca = List.filled(80, 'CA content').join('\n');
+    Future<void> edit(String title, String value) async {
+      await tester.ensureVisible(find.text(title));
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      final input = find.descendant(
+        of: find.byType(FormPage),
+        matching: find.byType(TextField),
+      );
+      final field = tester.widget<TextField>(input);
+      expect(field.enableIMEPersonalizedLearning, isFalse);
+      expect(field.autocorrect, isFalse);
+      if (title == l.clientPrivateKey) expect(field.enableSuggestions, isFalse);
+      await tester.enterText(input, value);
+      tester.widget<FormPage>(find.byType(FormPage)).onSave();
+      await tester.pumpAndSettle();
+    }
+
+    var clipboard = 'x' * (TextInputLimits.pem + 1);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.getData'
+          ? <String, Object?>{'text': clipboard}
+          : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(find.text(l.caCertificate));
+    await tester.pumpAndSettle();
+    final pem = find.descendant(
+      of: find.byType(FormPage),
+      matching: find.byType(TextField),
+    );
+    Future<void> press(String tooltip) async {
+      await tester.tap(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+    }
+
+    await press(l.paste);
+    expect(
+      tester.widget<TextField>(pem).controller!.text,
+      hasLength(TextInputLimits.pem),
+    );
+    clipboard = 'certificate\nsecond\n';
+    await press(l.paste);
+    expect(tester.widget<TextField>(pem).controller!.text, clipboard);
+    await press(l.clearText);
+    expect(tester.widget<TextField>(pem).controller!.text, isEmpty);
+    tester.widget<FormPage>(find.byType(FormPage)).onSave();
+    await tester.pumpAndSettle();
+    await edit(l.caCertificate, ca);
+    await edit(l.clientCertificate, 'client\ncertificate');
+    await edit(l.clientPrivateKey, 'client\nkey\n');
+    await tester.tap(find.text('YAML'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.nodeQuickFields));
+    await tester.pumpAndSettle();
+    expect(find.text(l.clientPrivateKey), findsOneWidget);
+    await tester.tap(find.byTooltip(l.save));
+    await tester.pumpAndSettle();
+    expect(saved?.proxy['ca'], ca);
+    expect(saved?.proxy['key'], 'client\nkey\n');
+    expect(saved?.proxy['cert'], 'client\ncertificate');
+    expect(saved?.proxy['proto'], 'udp');
   });
 
   testWidgets('an http proxy edits the headers it sends', (tester) async {

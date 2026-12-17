@@ -53,25 +53,29 @@ var liveConnections = connectionStreams{
 func (s *connectionStreams) sample(id string, sub *connectionSubscriber, reset bool) connectionDelta {
 	delta := connectionDelta{Subscription: id, Sequence: sub.sequence, Reset: reset}
 	current := make(map[string]connectionTraffic, len(sub.previous))
-	s.rangeTrackers(func(tracker statistic.Tracker) bool {
-		info := tracker.Info()
-		if statistic.TrackerInfoFilter != nil && !statistic.TrackerInfoFilter(info) {
-			return true
-		}
-		traffic := connectionTraffic{tracker.ID(), info.UploadTotal.Load(), info.DownloadTotal.Load()}
-		previous, exists := sub.previous[traffic.ID]
-		if reset || !exists {
-			encoded, err := json.Marshal(newListedConnection(info))
-			if err != nil {
+	if concord != nil && s == &liveConnections {
+		concord.sampleConnections(&delta, sub.previous, current, reset)
+	} else {
+		s.rangeTrackers(func(tracker statistic.Tracker) bool {
+			info := tracker.Info()
+			if statistic.TrackerInfoFilter != nil && !statistic.TrackerInfoFilter(info) {
 				return true
 			}
-			delta.Added = append(delta.Added, encoded)
-		} else if traffic != previous {
-			delta.Updated = append(delta.Updated, traffic)
-		}
-		current[traffic.ID] = traffic
-		return true
-	})
+			traffic := connectionTraffic{tracker.ID(), info.UploadTotal.Load(), info.DownloadTotal.Load()}
+			previous, exists := sub.previous[traffic.ID]
+			if reset || !exists {
+				encoded, err := json.Marshal(newListedConnection(info))
+				if err != nil {
+					return true
+				}
+				delta.Added = append(delta.Added, encoded)
+			} else if traffic != previous {
+				delta.Updated = append(delta.Updated, traffic)
+			}
+			current[traffic.ID] = traffic
+			return true
+		})
+	}
 	for id := range sub.previous {
 		if _, exists := current[id]; !exists {
 			delta.Removed = append(delta.Removed, id)

@@ -31,6 +31,19 @@ import 'package:flutter/foundation.dart'
 import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
 
+class _Candidate extends Fake implements PreparedProfileUpdate {
+  _Candidate(this.profile, {this.replacesSnapshot = true});
+
+  @override
+  final Profile profile;
+
+  @override
+  final bool replacesSnapshot;
+
+  @override
+  Future<Profile> save() async => profile;
+}
+
 class _Profiles extends Profiles {
   @override
   List<Profile> build() => const [
@@ -593,6 +606,247 @@ void main() {
       expect(await file.readAsBytes(), secondBytes);
     },
   );
+
+  test(
+    'preflight uses the edited subscription trust only for that source',
+    () async {
+      const old = SetupState(
+        profileId: 14,
+        profileType: ProfileType.url,
+        profileLastUpdateDate: null,
+        overwriteType: OverwriteType.standard,
+        addedRules: [],
+        proxyChains: [],
+        profileProxies: [],
+        customProxyGroups: [],
+        customRules: [],
+        script: null,
+        dns: Dns(),
+      );
+      const profile = Profile(
+        id: 14,
+        url: 'https://candidate.invalid/config',
+        autoUpdateDuration: Duration(hours: 1),
+      );
+      for (final trust in [false, true]) {
+        final active = old.copyWith(trustInbounds: !trust);
+        final candidate = profile.copyWith.overrides(trustInbounds: trust);
+        final checks = <bool>[];
+        Future<void> check(
+          SetupState setup, {
+          bool refresh = false,
+          bool replaced = true,
+        }) async {
+          await saveProfileRefresh(
+            _Candidate(candidate, replacesSnapshot: replaced),
+            currentSetup: setup,
+            preserveCurrentState: refresh,
+            validate: (s) async {
+              checks.add(s.trustInbounds);
+            },
+          );
+        }
+
+        await check(active);
+        await check(active, replaced: false);
+        await check(active, refresh: true);
+        await check(
+          active.copyWith(
+            profileId: 15,
+            profileType: ProfileType.custom,
+            customProxyGroups: const [
+              ProxyGroup(name: 'Out', type: GroupType.Selector, use: ['Sub']),
+            ],
+            profileProviders: const {'Sub': (profileId: 14, lastUpdate: null)},
+          ),
+        );
+        expect(checks, [trust, trust, !trust, !trust]);
+      }
+    },
+  );
+
+  for (final replaced in [false, true]) {
+    test(
+      'a failing Android write still retires the old runtime unless replaced: $replaced',
+      () async {
+        var active = true;
+        final events = <String>[];
+        await expectLater(
+          retireProfileIfCurrent(
+            markPending: () async {
+              active = !replaced;
+              throw StateError('write failed');
+            },
+            stillActive: () => active,
+            stop: () async => events.add('stop'),
+            invalidate: () => events.add('invalidate'),
+          ),
+          throwsStateError,
+        );
+        expect(events, replaced ? isEmpty : ['stop', 'invalidate']);
+      },
+    );
+  }
+
+  testWidgets(
+    'metadata and refresh retain changes made while labels are being loaded',
+    (tester) async {
+      const profile = Profile(
+        id: 42,
+        url: 'https://example.invalid/sub',
+        autoUpdateDuration: Duration(hours: 1),
+      );
+      final c = ProviderContainer(
+        overrides: [profilesProvider.overrideWith(_Profiles.new)],
+      );
+      addTearDown(c.dispose);
+      c.listen(profilesProvider, (_, _) {});
+      final profiles = c.read(profilesProvider.notifier);
+      late AppController controller;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: Consumer(
+            builder: (context, ref, _) {
+              controller = AppController.forTesting(context, ref);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        final changed = profile.copyWith(label: 'updated');
+        for (final refresh in [false, true]) {
+          profiles.replaceFromDatabase([profile]);
+          final entered = Completer<void>();
+          final release = Completer<void>();
+          final blocking = database.transaction(() async {
+            entered.complete();
+            await release.future;
+          });
+          await entered.future;
+          final pending = refresh
+              ? controller.persistProfile(profile, () async => changed)
+              : controller.saveProfileMetadata(changed);
+          await Future<void>.delayed(Duration.zero);
+          profiles.replaceFromDatabase([
+            profile.copyWith(selectedMap: {'Test': 'new'}),
+          ]);
+          release.complete();
+          await blocking;
+          final saved = await pending;
+          expect(saved.selectedMap, {'Test': 'new'});
+          expect(c.read(profilesProvider).single.selectedMap, {'Test': 'new'});
+          expect(saved.label, 'updated');
+        }
+      });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+
+  group('editing inbound trust', () {
+    const active = SetupState(
+      profileId: 14,
+      profileType: ProfileType.url,
+      profileLastUpdateDate: null,
+      trustInbounds: true,
+      overwriteType: OverwriteType.standard,
+      addedRules: [],
+      proxyChains: [],
+      profileProxies: [],
+      customProxyGroups: [],
+      customRules: [],
+      script: null,
+      dns: Dns(),
+    );
+    const saved = Profile(
+      id: 14,
+      url: 'https://test.invalid/a',
+      autoUpdateDuration: Duration(hours: 1),
+    );
+    test(
+      'invalid metadata is rejected before writing a trust change',
+      () async {
+        var validated = 0;
+        await expectLater(
+          validateProfileCandidate(
+            saved,
+            currentSetup: active,
+            replacesSnapshot: false,
+            preserveCurrentState: false,
+            validate: (next) async {
+              validated++;
+              expect(next.trustInbounds, isFalse);
+              throw const CandidateConfigValidationException(
+                'listener still referenced',
+              );
+            },
+          ),
+          throwsA(isA<CandidateConfigValidationException>()),
+        );
+        expect(validated, 1);
+        await validateProfileCandidate(
+          saved,
+          currentSetup: active.copyWith(trustInbounds: false),
+          replacesSnapshot: false,
+          preserveCurrentState: false,
+          validate: (_) async {
+            fail('unmodified metadata');
+          },
+        );
+      },
+    );
+
+    for (final outcome in [
+      'old',
+      'throws',
+      'pending',
+      'current',
+      'newer',
+      'different',
+      'changed',
+    ]) {
+      test('a revoke checks the effective profile after $outcome', () async {
+        var stopped = false;
+        var applied = active;
+        var current = saved;
+        final result = settleProfileTrustEdit(
+          saved,
+          latest: () => current,
+          applied: () => applied,
+          apply: () async {
+            switch (outcome) {
+              case 'throws':
+                throw StateError('reapply failed');
+              case 'pending':
+              case 'current':
+                applied = active.copyWith(trustInbounds: false);
+              case 'newer':
+                applied = active.copyWith(
+                  trustInbounds: false,
+                  profileLastUpdateDate: 43,
+                );
+              case 'different':
+                applied = active.copyWith(profileId: 24);
+              case 'changed':
+                current = saved.copyWith.overrides(trustInbounds: true);
+            }
+            return outcome != 'pending';
+          },
+          retire: () async {
+            stopped = true;
+          },
+        );
+        if (outcome == 'current') {
+          await result;
+        } else {
+          await expectLater(result, throwsA(isA<ProfileReapplyFailure>()));
+        }
+        expect(stopped, outcome == 'old' || outcome == 'throws');
+      });
+    }
+  });
 
   test('a refresh the current config rejects keeps the old snapshot', () async {
     const profile = Profile(

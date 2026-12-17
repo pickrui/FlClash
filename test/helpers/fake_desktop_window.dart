@@ -147,6 +147,11 @@ class FakeDesktopWindow extends DesktopWindow {
   }
 
   @override
+  Future<void> setCaptionButtonsWidth(double width) {
+    return _call('setCaptionButtonsWidth', {'width': width});
+  }
+
+  @override
   Future<void> setSkipTaskbar(bool value) {
     return _call('setSkipTaskbar', {'value': value});
   }

@@ -18,7 +18,7 @@ final _identifier = RegExp(r'^[A-Za-z_$][\w$]*$');
 // every offset, which is quadratic.
 final _bracketKey = RegExp(r'''(?<![\w$])([\w$]+)\s*\[\s*['"]([\w-]*)$''');
 final _stringValue = RegExp(
-  r'''(?:(?<![\w$])([\w$]+)|'([\w-]+)'|"([\w-]+)")\s*(?::|[!=]==?)\s*['"]([\w.\-]*)$''',
+  r'''(?<![\w$])(?:(?:([\w$]+)(?:(?:\?\.)?\[[^\]]*\])?\s*\??\.\s*([\w$]+))|(?:([\w$]+)\s*(?:\?\.)?\[\s*(?:'([\w-]+)'|"([\w-]+)")\s*\])|([\w$]+)|'([\w-]+)'|"([\w-]+)")\s*(?::|[!=]==?)\s*['"]([\w.\-]*)$''',
 );
 final _member = RegExp(r'((?<![\w$])[\w$]+|[\])])\s*(\.\s*([\w$]*))$');
 final _word = RegExp(r'(?<![\w$])[\w$]+$');
@@ -137,6 +137,7 @@ class ScriptCompletionSource {
       ...schema.fieldsFor(null),
   };
   late final _valuesByKey = _collectValues();
+  final _directValuesBySchema = <YamlSchema, Map<String, Set<String>>>{};
 
   Map<String, Set<String>> _collectValues() {
     final values = <String, Set<String>>{};
@@ -145,11 +146,16 @@ class ScriptCompletionSource {
       if (!visited.add(schema)) {
         return;
       }
-      for (final MapEntry(:key, :value) in schema.fieldsFor(null).entries) {
-        if (value.values.isNotEmpty) {
-          (values[key] ??= {}).addAll(value.values);
+      for (final MapEntry(:key, :value) in _directValues(schema).entries) {
+        (values[key] ??= {}).addAll(value);
+      }
+      for (final child in schema.fields.values) {
+        visit(child);
+      }
+      for (final variant in schema.variants.values) {
+        for (final child in variant.values) {
+          visit(child);
         }
-        visit(value);
       }
       if (schema.entry case final entry?) {
         visit(entry);
@@ -158,6 +164,66 @@ class ScriptCompletionSource {
 
     visit(clashConfigSchema);
     return values;
+  }
+
+  Map<String, Set<String>> _directValues(YamlSchema schema) =>
+      _directValuesBySchema.putIfAbsent(schema, () {
+        final values = <String, Set<String>>{};
+        void addAll(Map<String, YamlSchema> fields) {
+          for (final MapEntry(:key, :value) in fields.entries) {
+            if (value.values.isNotEmpty) {
+              (values[key] ??= {}).addAll(value.values);
+            }
+          }
+        }
+
+        addAll(schema.fields);
+        for (final variant in schema.variants.values) {
+          addAll(variant);
+        }
+        return values;
+      });
+
+  Set<String>? _valuesFor(String? target, String key) {
+    if (target == null) {
+      return _valuesByKey[key];
+    }
+    final schemas = _schemasForTarget(target);
+    if (schemas == null) {
+      return _valuesByKey[key];
+    }
+    final merged = <String>{};
+    for (final schema in schemas) {
+      final found = _directValues(schema)[key];
+      if (found != null) {
+        merged.addAll(found);
+      }
+    }
+    return merged.isEmpty ? null : merged;
+  }
+
+  List<YamlSchema>? _schemasForTarget(String target) {
+    final fields = clashConfigSchema.fields;
+    return switch (target) {
+      'config' => const [clashConfigSchema],
+      'proxy' || 'proxies' || 'node' || 'nodes' => [fields['proxies']!.entry!],
+      'group' ||
+      'groups' ||
+      'proxyGroup' ||
+      'proxyGroups' => [fields['proxy-groups']!.entry!],
+      'listener' || 'listeners' => [fields['listeners']!.entry!],
+      'proxyProvider' ||
+      'proxyProviders' => [fields['proxy-providers']!.entry!],
+      'ruleProvider' || 'ruleProviders' => [fields['rule-providers']!.entry!],
+      'provider' || 'providers' => [
+        fields['proxy-providers']!.entry!,
+        fields['rule-providers']!.entry!,
+      ],
+      _ => switch (fields[target]) {
+        final section? => [section.entry ?? section],
+        null => null,
+      },
+    };
   }
 
   CodeForgeCompletion? call(CodeForgeCompletionRequest request) {
@@ -170,11 +236,13 @@ class ScriptCompletionSource {
       return completeFrom(match[2]!, keys.map(_plain));
     }
     if (_stringValue.firstMatch(before) case final match?) {
-      final key = match[1] ?? match[2] ?? match[3]!;
-      final values = _valuesByKey[key];
+      final target = match[1] ?? match[3];
+      final key =
+          match[2] ?? match[4] ?? match[5] ?? match[6] ?? match[7] ?? match[8]!;
+      final values = _valuesFor(target, key);
       return values == null
           ? null
-          : completeFrom(match[4]!, values.map(_plain));
+          : completeFrom(match[9]!, values.map(_plain));
     }
     if (_inString(before)) {
       return null;

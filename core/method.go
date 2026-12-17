@@ -17,6 +17,7 @@ import (
 )
 
 type MethodCall struct {
+	reset     *trafficReset
 	ID        string          `json:"id,omitempty"`
 	Method    CoreMethod      `json:"method"`
 	Arguments json.RawMessage `json:"arguments"`
@@ -133,11 +134,14 @@ func safeGo(name string, run func()) {
 	}()
 }
 
-func handleMethodCall(call *MethodCall, response MethodResponse) {
-	if call.Method == crashMethod {
-		handleCrash()
-		return
+func (call *MethodCall) dispatch(response MethodResponse) {
+	if call.Method == resetTrafficMethod {
+		call.reset = queueTrafficReset()
 	}
+	go handleMethodCall(call, response)
+}
+
+func handleMethodCall(call *MethodCall, response MethodResponse) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			logPanic(fmt.Sprintf("handleMethodCall(%s)", call.Method), recovered)
@@ -156,6 +160,8 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		} else {
 			response.failure("core_error", "Core initialization failed", nil)
 		}
+	case controllerSettingsMethod:
+		response.success(handleControllerSettings())
 	case probeRouteMethod:
 		params := struct {
 			Hosts []string `json:"hosts"`
@@ -184,9 +190,20 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		response.success(nil)
 	case shutdownMethod:
 		response.success(handleShutdown())
+	case capabilitiesMethod:
+		var result json.RawMessage
+		if concord == nil || concord.call("core.capabilities", nil, &result) != nil {
+			response.failure("capabilities_failed", "Core capabilities unavailable", nil)
+			return
+		}
+		response.success(result)
 	case validateProxiesMethod:
 		params := ProxiesParams{}
 		if decodeMethodArguments(call, response, &params) {
+			if concord != nil && len(params.Proxies) != 0 {
+				response.concordIssues("validate.proxies", params)
+				return
+			}
 			response.success(handleValidateProxies(params.Proxies))
 		}
 	case usageMethod:
@@ -262,17 +279,29 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 	case validateFiltersMethod:
 		params := FiltersParams{}
 		if decodeMethodArguments(call, response, &params) {
+			if concord != nil && len(params.Filters) != 0 {
+				response.concordIssues("validate.filters", params)
+				return
+			}
 			response.success(handleValidateFilters(params.Filters))
 		}
 	case encodeShareLinksMethod:
 		params := ProxiesParams{}
 		if decodeMethodArguments(call, response, &params) {
-			response.success(handleEncodeShareLinks(params.Proxies))
+			if result := handleEncodeShareLinks(params.Proxies); result != nil {
+				response.success(result)
+			} else {
+				response.failure("core_error", "share link conversion unavailable", nil)
+			}
 		}
 	case decodeShareLinksMethod:
 		params := LinesParams{}
 		if decodeMethodArguments(call, response, &params) {
-			response.success(handleDecodeShareLinks(params.Lines))
+			if result := handleDecodeShareLinks(params.Lines); result != nil {
+				response.success(result)
+			} else {
+				response.failure("core_error", "share link conversion unavailable", nil)
+			}
 		}
 	case convertProxiesMethod:
 		params := DataParams{}
@@ -430,7 +459,10 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		}
 		response.success(value)
 	case resetTrafficMethod:
-		handleResetTraffic()
+		if err := handleResetTraffic(call.reset); err != nil {
+			response.failure("usage_failed", "Operation unavailable", nil)
+			return
+		}
 		response.success(nil)
 	case asyncTestDelayMethod:
 		params := TestDelayParams{}
@@ -473,14 +505,26 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		}
 		handleCloseConnections(params.Group)
 		response.success(nil)
-	case resetConnectionsMethod:
-		handleResetConnections()
-		response.success(nil)
-	case clearDnsStateMethod:
-		handleClearDnsState()
-		response.success(nil)
-	case resetNetworkMethod:
-		handleResetNetwork()
+	case resetConnectionsMethod, clearDnsStateMethod, resetNetworkMethod:
+		var ok bool
+		switch call.Method {
+		case resetConnectionsMethod:
+			ok = handleResetConnections()
+		case clearDnsStateMethod:
+			var params struct {
+				NetworkChange bool `json:"networkChange"`
+			}
+			if len(call.Arguments) != 0 && string(call.Arguments) != "null" && !decodeMethodArguments(call, response, &params) {
+				return
+			}
+			ok = clearDnsState(params.NetworkChange)
+		case resetNetworkMethod:
+			ok = handleResetNetwork()
+		}
+		if !ok {
+			response.failure("core_error", "network refresh failed", nil)
+			return
+		}
 		response.success(nil)
 	case closeConnectionMethod:
 		params := IDParams{}
@@ -634,7 +678,16 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		handleStopListener()
 		response.success(nil)
 	case getMemoryStatsMethod:
+		var params struct {
+			Detail bool `json:"detail"`
+		}
+		if len(call.Arguments) > 0 && string(call.Arguments) != "null" && !decodeMethodArguments(call, response, &params) {
+			return
+		}
 		stats, err := handleGetMemoryStats()
+		if err == nil && params.Detail && concord != nil {
+			stats.Concord = concord.memoryDetails()
+		}
 		if err != nil {
 			response.failure("core_error", "could not read process memory", nil)
 		} else {

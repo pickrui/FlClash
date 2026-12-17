@@ -122,6 +122,7 @@ Map<String, dynamic> _$ProxyProviderOptionsToJson(
 
 _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
     _ProfileOverrides(
+      trustInbounds: json['trustInbounds'] as bool? ?? false,
       dns: json['dns'] == null
           ? defaultDns
           : Dns.safeDnsFromJson(json['dns'] as Map<String, Object?>),
@@ -156,10 +157,16 @@ _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
             ),
           ) ??
           const {},
+      tailscaleDialers:
+          (json['tailscaleDialers'] as Map<String, dynamic>?)?.map(
+            (k, e) => MapEntry(k, e as String),
+          ) ??
+          const {},
     );
 
 Map<String, dynamic> _$ProfileOverridesToJson(_ProfileOverrides instance) =>
     <String, dynamic>{
+      'trustInbounds': instance.trustInbounds,
       'dns': instance.dns,
       'dns-override-keys': instance.dnsOverrideKeys
           .map((e) => _$DnsOverrideKeyEnumMap[e]!)
@@ -177,6 +184,7 @@ Map<String, dynamic> _$ProfileOverridesToJson(_ProfileOverrides instance) =>
           .map((e) => _$TunOverrideKeyEnumMap[e]!)
           .toList(),
       'proxy-providers': instance.proxyProviders,
+      'tailscaleDialers': instance.tailscaleDialers,
     };
 
 const _$DnsOverrideKeyEnumMap = {

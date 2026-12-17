@@ -14,6 +14,7 @@ import 'app_localizations.dart';
 import 'constant.dart';
 import 'system.dart';
 import 'keyboard.dart';
+import 'print.dart';
 import 'window.dart';
 
 const trayGroupLimit = 16;
@@ -148,7 +149,7 @@ class Tray {
     _showTrayTitle = trayState.showTrayTitle;
     _isStarted = trayState.isStart;
     if (!_isStarted) _lastTraffic = const Traffic();
-    await native.Tray.instance.show(
+    final imageMissing = await native.Tray.instance.show(
       native.TraySpec(
         icon: native.TrayIcon.asset(
           getTryIcon(
@@ -164,6 +165,12 @@ class Tray {
         menu: buildMenu(trayState),
       ),
     );
+    if (imageMissing != null) {
+      commonPrint.log(
+        'Tray shown without its icon image: $imageMissing',
+        logLevel: LogLevel.warning,
+      );
+    }
     await _updateTitle();
   }
 

@@ -15,8 +15,10 @@ void main() {
     'session transitions carry the stopped session separately from suspension',
     () async {
       final states = <(bool, String)>[];
+      final issues = <CoreIssues>[];
       final listener = _Listener(
         listenerState: (active, ended) => states.add((active, ended)),
+        issues: issues.add,
       );
       coreEventManager.addListener(listener);
       addTearDown(() => coreEventManager.removeListener(listener));
@@ -24,10 +26,28 @@ void main() {
         for (final (active, ended) in [(false, ''), (false, 'old'), (true, '')])
           {
             'type': 'listenerState',
-            'data': {'available': active, 'ended': ended},
+            'data': {
+              'available': active,
+              'ended': ended,
+              if (active) ...{
+                'warnings': 2,
+                'skipped': 1,
+                'faults': [
+                  {'service': 'dns', 'reason': 'permission_denied'},
+                  {'service': 'dns', 'reason': 'permission_denied'},
+                ],
+              },
+            },
           },
       ]).forEach(coreEventManager.sendEvent);
       await pumpEventQueue();
+      expect(issues.map((item) => item.warnings), [0, 0, 2]);
+      expect(issues.first.faults, isEmpty);
+      expect(issues.last.skipped, 1);
+      expect(issues.last.faults.single, (
+        service: 'dns',
+        reason: 'permission_denied',
+      ));
       expect(states, [(false, ''), (false, 'old'), (true, '')]);
     },
   );
@@ -70,10 +90,13 @@ void main() {
   test('the traffic of requests reaches the listeners by id', () async {
     final received = <Map<String, RequestTraffic>>[];
     final closed = <Set<String>>[];
+    final batchesBeforeClose = <int>[];
+    final ends = <String, ConnectionEnd>{};
     final listener = _Listener(
       requestTraffic: received.add,
+      onEnds: ends.addAll,
       requestsClosed: (ids) {
-        expect(received, hasLength(1));
+        batchesBeforeClose.add(received.length);
         closed.add(ids);
       },
     );
@@ -84,15 +107,30 @@ void main() {
       'type': 'requestTraffic',
       'data': [
         {'id': 'a', 'upload': 460, 'download': 257835},
-        {'id': 'b', 'upload': 0, 'download': 12, 'closed': true},
+        {
+          'id': 'b',
+          'upload': 0,
+          'download': 12,
+          'closed': true,
+          'end': {'reason': 'remote', 'endedAt': '2026-12-01T08:30:00Z'},
+        },
+        {'id': 'c', 'upload': 1, 'download': 0, 'closed': true},
       ],
     }).forEach(coreEventManager.sendEvent);
     await pumpEventQueue();
 
     expect(received, [
-      {'a': (upload: 460, download: 257835), 'b': (upload: 0, download: 12)},
+      {
+        'a': (upload: 460, download: 257835),
+        'b': (upload: 0, download: 12),
+        'c': (upload: 1, download: 0),
+      },
     ]);
-    expect(closed.single, {'b'});
+    expect(batchesBeforeClose, [1]);
+    expect(closed.single, {'b', 'c'});
+    expect(ends.keys, ['b']);
+    expect(ends['b']!.reason, ConnectionEndReason.remote);
+    expect(ends['b']!.endedAt, DateTime.utc(2026, 12, 1, 8, 30));
   });
 
   test(
@@ -135,12 +173,18 @@ class _Listener with CoreEventListener {
   _Listener({
     this.loaded,
     this.listenerState,
+    this.issues,
     this.crash,
     this.requestTraffic,
     this.requestsClosed,
+    this.onEnds,
   });
   final void Function(String)? loaded;
   final void Function(bool, String)? listenerState;
+  final void Function(CoreIssues)? issues;
+
+  @override
+  void onCoreIssues(CoreIssues value) => issues?.call(value);
 
   @override
   void onListenerState(bool available, String ended) =>
@@ -160,5 +204,13 @@ class _Listener with CoreEventListener {
       requestTraffic?.call(traffic);
 
   @override
-  void onRequestsClosed(Set<String> ids) => requestsClosed?.call(ids);
+  void onRequestsClosed(
+    Set<String> ids, {
+    Map<String, ConnectionEnd> ends = const {},
+  }) {
+    onEnds?.call(ends);
+    requestsClosed?.call(ids);
+  }
+
+  final void Function(Map<String, ConnectionEnd>)? onEnds;
 }

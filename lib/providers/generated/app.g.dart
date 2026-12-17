@@ -191,11 +191,7 @@ abstract class _$RealTunEnable extends $Notifier<bool> {
 final runningVpnOptionsProvider = RunningVpnOptionsProvider._();
 
 final class RunningVpnOptionsProvider
-    extends
-        $NotifierProvider<
-          RunningVpnOptions,
-          ({bool localNetworkAccess, VpnOptions options})?
-        > {
+    extends $NotifierProvider<RunningVpnOptions, RunningVpnStatus?> {
   RunningVpnOptionsProvider._()
     : super(
         from: null,
@@ -215,41 +211,27 @@ final class RunningVpnOptionsProvider
   RunningVpnOptions create() => RunningVpnOptions();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(
-    ({bool localNetworkAccess, VpnOptions options})? value,
-  ) {
+  Override overrideWithValue(RunningVpnStatus? value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride:
-          $SyncValueProvider<({bool localNetworkAccess, VpnOptions options})?>(
-            value,
-          ),
+      providerOverride: $SyncValueProvider<RunningVpnStatus?>(value),
     );
   }
 }
 
-String _$runningVpnOptionsHash() => r'e07d0881a2c7dfbd47ad4d311f484af02dfad648';
+String _$runningVpnOptionsHash() => r'e5c25fd2f64f3226f56d41a438f6fdf5ee530811';
 
-abstract class _$RunningVpnOptions
-    extends $Notifier<({bool localNetworkAccess, VpnOptions options})?> {
-  ({bool localNetworkAccess, VpnOptions options})? build();
+abstract class _$RunningVpnOptions extends $Notifier<RunningVpnStatus?> {
+  RunningVpnStatus? build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref =
-        this.ref
-            as $Ref<
-              ({bool localNetworkAccess, VpnOptions options})?,
-              ({bool localNetworkAccess, VpnOptions options})?
-            >;
+    final ref = this.ref as $Ref<RunningVpnStatus?, RunningVpnStatus?>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<
-                ({bool localNetworkAccess, VpnOptions options})?,
-                ({bool localNetworkAccess, VpnOptions options})?
-              >,
-              ({bool localNetworkAccess, VpnOptions options})?,
+              AnyNotifier<RunningVpnStatus?, RunningVpnStatus?>,
+              RunningVpnStatus?,
               Object?,
               Object?
             >;
@@ -2156,7 +2138,7 @@ final class NetworkDetectionProvider
   }
 }
 
-String _$networkDetectionHash() => r'c641ed2fd6346b9d8836a5a228531f0811cb789b';
+String _$networkDetectionHash() => r'3cee920844ac67cd87b566e966d1f0ac0ec66e21';
 
 abstract class _$NetworkDetection extends $Notifier<NetworkDetectionState> {
   NetworkDetectionState build();

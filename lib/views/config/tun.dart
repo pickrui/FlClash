@@ -52,15 +52,13 @@ extension on TunOverrideKey {
   };
 }
 
-// Where sing-tun reads each key: strict-route in its Linux and Windows
-// routing, the Linux-only ones in its Linux device setup and routing rules.
 bool _isRead(
   TunOverrideKey key, {
   required bool isLinux,
   required bool isWindows,
 }) => switch (key) {
   TunOverrideKey.strictRoute => isLinux || isWindows,
-  TunOverrideKey.gso ||
+  TunOverrideKey.gso => false,
   TunOverrideKey.includeInterface ||
   TunOverrideKey.excludeInterface ||
   TunOverrideKey.includeUid ||

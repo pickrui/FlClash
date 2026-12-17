@@ -203,6 +203,10 @@ void main() {
       ('Rules', '3'),
     ]) {
       expect(
+        tester.getCenter(find.text(value)).dx,
+        closeTo(tester.getCenter(find.text(title)).dx, 0.1),
+      );
+      expect(
         find.descendant(
           of: find
               .ancestor(of: find.text(title), matching: find.byType(Column))

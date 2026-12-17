@@ -4,7 +4,7 @@
 
 # FlClash
 
-A multi-platform proxy client based on mihomo (Clash.Meta). Simple to use and ad-free.
+A multi-platform proxy client based on [Concord](https://github.com/concord-net/concord). Simple to use and ad-free.
 
 **English** · [简体中文](README_zh_CN.md)
 
@@ -25,10 +25,12 @@ A multi-platform proxy client based on mihomo (Clash.Meta). Simple to use and ad
 
 Preview images from [upstream FlClash](https://github.com/chen08209/FlClash/tree/03f955382409a4a7ac1f3f92e46d9fcc6d39f106/snapshots), showing the shared desktop and mobile interface.
 
+After updating to 0.9.6, check the dashboard for configuration warnings. Concord may skip unsupported proxies or ignore some options. See the [compatibility guide](https://github.com/concord-net/concord/blob/1a5fa60285bc2a864a5cd539c55a81f13b31eba0/docs/compatibility.md) and [third-party notices](tool/concord/THIRD_PARTY_NOTICES.md).
+
 ## Features
 
 - **One app for Android, Windows, macOS and Linux**, with x64 and ARM64 builds on the desktop.
-- **mihomo (Clash.Meta) core** with rule routing, proxy groups, latency tests, system proxy and TUN mode.
+- **[Concord](https://github.com/concord-net/concord) core** with rule routing, proxy groups, latency tests, system proxy and TUN mode.
 - **Profiles** from a subscription link or a file, with a built-in editor, override scripts, and custom rules,
   proxies and proxy groups.
 - **Live views** of connections, requests, DNS queries and logs.
@@ -138,7 +140,9 @@ exposure, updates, and troubleshooting.
    git submodule update --init --recursive
    ```
 
-2. Install Flutter 3.50.1, Go 1.27.5, and rustup (the repository pins Rust 1.99.1). Run `flutter pub get` before setup.dart. Core/Helper and Rust now build automatically through Dart hooks; setup.dart remains the packaging entry point.
+2. Install Flutter 3.50.1, Go 1.27.5, Python 3 and rustup. The editor and Helper use Rust 1.99.1. Install the additional toolchain with `rustup toolchain install 1.100.0 --profile minimal` and run `flutter pub get`.
+
+   The Dart hooks and Android Gradle module call `tool/concord.py` to fetch the pinned Concord revision, apply the host patch and build the static library. To prepare the dependency in advance, run `python3 tool/concord.py prepare`.
 
 3. Build Application
 
@@ -146,7 +150,7 @@ exposure, updates, and troubleshooting.
 
         1. Install the `Android SDK` with the NDK version `android/gradle/libs.versions.toml` names, and JDK 17
 
-        2. The `:core` Gradle module binds the Go core with gomobile, which `core/go.mod` pins as a Go tool
+        2. Install the target Rust standard library, for example `rustup target add --toolchain 1.100.0 aarch64-linux-android`. The `:core` Gradle module builds Concord and binds the host with gomobile.
 
         3. Run build script
 
@@ -158,7 +162,7 @@ exposure, updates, and troubleshooting.
 
         1. Requires a Windows client
 
-        2. Install `GCC`, `Inno Setup`
+        2. Install LLVM-MinGW, CMake, Ninja, LLVM, Inno Setup and NASM for x64. Add the `x86_64-pc-windows-gnullvm` or `aarch64-pc-windows-gnullvm` target to Rust 1.100.0.
 
         3. Run build script
 
@@ -172,7 +176,7 @@ exposure, updates, and troubleshooting.
 
         2. Dependencies are auto-installed by setup script, or manually:
            ```bash
-           sudo apt-get install -y libgtk-3-dev libsecret-1-dev
+           sudo apt-get install -y libgtk-3-dev libsecret-1-dev clang libclang-dev cmake ninja-build
            ```
 
         3. Run build script

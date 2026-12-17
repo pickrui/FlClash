@@ -13,6 +13,7 @@ class FakeTrayHost implements TrayHost {
   int hideCount = 0;
   int openMenuCount = 0;
   String? showFailure;
+  String? imageMissing;
 
   final StreamController<TraySignal> _signals =
       StreamController<TraySignal>.broadcast(sync: true);
@@ -36,11 +37,12 @@ class FakeTrayHost implements TrayHost {
   Stream<TraySignal> signals() => _signals.stream;
 
   @override
-  void show(TrayContent content) {
+  String? show(TrayContent content) {
     shown.add(content);
     if (showFailure case final reason?) {
       throw TrayException(reason);
     }
+    return imageMissing;
   }
 
   @override

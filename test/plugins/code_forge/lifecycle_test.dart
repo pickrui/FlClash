@@ -110,6 +110,22 @@ void main() {
       return controller;
     }
 
+    testWidgets('a late document does not replace active composition', (
+      tester,
+    ) async {
+      final controller = await compose(tester);
+      final document = await CodeForgeDocument.fromText('stale');
+      addTearDown(document.dispose);
+      expect(
+        controller.replaceDocument(
+          document,
+          expectedVersion: controller.contentVersion,
+        ),
+        isFalse,
+      );
+      expect(controller.text, 'anb');
+    });
+
     testWidgets('is committed when the editor turns read-only', (tester) async {
       final controller = await compose(tester);
 

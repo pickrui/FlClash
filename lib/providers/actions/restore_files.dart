@@ -12,6 +12,7 @@ void _stripProfileLocals(Map settings) {
   settings.remove('recentNodes');
   settings.remove('favoriteNodes');
   settings.remove('requestShelves');
+  settings.remove('requestViews');
 }
 
 Map<String, dynamic> createBackupConfigMap(Config config, int version) {

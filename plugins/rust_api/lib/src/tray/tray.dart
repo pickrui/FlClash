@@ -29,8 +29,9 @@ final class TrayException implements Exception {
 abstract interface class TrayHost {
   Stream<TraySignal> signals();
 
-  /// Throws [TrayException] when the status item could not be shown.
-  void show(TrayContent content);
+  /// Throws [TrayException] when the status item could not be shown; returns
+  /// why its icon image is missing when it was shown without one.
+  String? show(TrayContent content);
 
   bool setTitle(String title);
 
@@ -46,9 +47,9 @@ final class _RustTrayHost implements TrayHost {
   Stream<TraySignal> signals() => traySignals();
 
   @override
-  void show(TrayContent content) {
+  String? show(TrayContent content) {
     try {
-      showTray(content: content);
+      return showTray(content: content);
     } on String catch (reason) {
       throw TrayException(reason);
     }
@@ -93,7 +94,9 @@ final class Tray {
 
   bool get isVisible => _isVisible;
 
-  Future<void> show(TraySpec spec) {
+  /// Completes with why the icon image is missing from a tray shown without
+  /// one.
+  Future<String?> show(TraySpec spec) {
     return _serialize(() => _show(spec));
   }
 
@@ -138,22 +141,23 @@ final class Tray {
     return completer.future;
   }
 
-  Future<void> _show(TraySpec spec) async {
+  Future<String?> _show(TraySpec spec) async {
     if (!capabilities.supported) {
-      return;
+      return null;
     }
     final canonical = TrayCodec.encode(spec);
     if (_isVisible && canonical.signature == _signature) {
       _itemsById = TrayCodec.encode(spec, firstId: _firstItemId).itemsById;
-      return;
+      return null;
     }
     final firstId = _nextItemId;
     final encoded = TrayCodec.encode(spec, firstId: firstId);
     _nextItemId += encoded.itemsById.length;
     _listen();
     final image = await _resolveImage(spec.icon);
+    final String? imageMissing;
     try {
-      _host.show(
+      imageMissing = _host.show(
         TrayContent(
           id: _stableId,
           image: image,
@@ -170,6 +174,7 @@ final class Tray {
     _signature = canonical.signature;
     _firstItemId = firstId;
     _isVisible = true;
+    return imageMissing;
   }
 
   void _setTitle(String title) {

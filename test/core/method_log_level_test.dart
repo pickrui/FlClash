@@ -10,6 +10,9 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('the Core API has no forced crash command', () {
+    expect(() => CoreMethod.fromWireName('core.crash'), throwsArgumentError);
+  });
   group('coreFailureLogLevel', () {
     test('silences failures caused by an unavailable Core', () {
       for (final code in ['transport_disconnected', 'transport_error']) {

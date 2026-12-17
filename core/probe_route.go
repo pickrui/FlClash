@@ -24,6 +24,7 @@ import (
 var probeRouteRevision atomic.Uint64
 var probeRouteEpoch uint64
 var probePicksVersion uint64
+var probeConcordVersion uint64
 var probeConfigStamp string
 var probePicks map[string]string
 var probeProviders map[string]any
@@ -35,8 +36,30 @@ func probeFallbackPick(f *outboundgroup.Fallback) C.Proxy {
 	return choice.Selected
 }
 
-func routeStampLocked() (uint64, uint64) {
+func (c *concordRuntime) routeStampLocked() (uint64, uint64) {
 	configStamp := fmt.Sprintf("%p/%s/%t/%t/%t/%d", currentConfig, tunnel.Mode(), isRunning, networkExcluded, resolver.DisableIPv6.Load(), probeRouteRevision.Load())
+	if c != nil && c.profile != nil {
+		if streams := c.streams.Load(); streams != nil {
+			if c.readRoute != nil {
+				if route, ok := c.readRoute(); ok {
+					c.acceptRoute(streams, route)
+				}
+			}
+			if route := streams.route.Load(); route != nil {
+				configStamp += fmt.Sprintf("/live/%d/%d/%t", streams.generation, route.Epoch, route.Running)
+				if configStamp != probeConfigStamp {
+					probeRouteEpoch++
+					probeConfigStamp = configStamp
+					probePicks, probeProviders, probeRuleSets = nil, nil, nil
+				}
+				if probeConcordVersion != route.Version {
+					probePicksVersion++
+					probeConcordVersion = route.Version
+				}
+				return probeRouteEpoch, probePicksVersion
+			}
+		}
+	}
 	picks := map[string]string{}
 	for name, proxy := range tunnel.ProxiesSnapshot() {
 		switch group := proxy.Adapter().(type) {
@@ -76,11 +99,16 @@ var probeRouteCache struct {
 func probeRouteStatus(hosts []string) map[string]any {
 	runLock.Lock()
 	defer runLock.Unlock()
+	return concord.probeRouteStatusLocked(hosts)
+}
+
+func (c *concordRuntime) probeRouteStatusLocked(hosts []string) map[string]any {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
-	epoch, picks := routeStampLocked()
+	epoch, picks := c.routeStampLocked()
 	status := map[string]any{"core-epoch": epoch, "picks-version": picks}
-	if len(hosts) == 0 || len(hosts) > 8 {
+	// The offline graph cannot attest to an automatic pick in the live engine.
+	if c != nil && c.profile != nil || len(hosts) == 0 || len(hosts) > 8 {
 		return status
 	}
 	for _, host := range hosts {

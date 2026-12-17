@@ -1487,7 +1487,8 @@ void main() {
     'clears the DNS cache on a network change only while connected',
     () async {
       final handler = _CoreHandler();
-      when(handler.clearDnsState).thenAnswer((_) async => true);
+      when(() => handler.clearDnsState(networkChange: true))
+          .thenAnswer((_) async => true);
       final container = ProviderContainer(
         overrides: [
           coreHandlerProvider.overrideWithValue(
@@ -1500,12 +1501,15 @@ void main() {
 
       await action.clearDnsCacheOnNetworkChange();
       verifyNever(handler.clearDnsState);
+      verifyNever(() => handler.clearDnsState(networkChange: true));
 
       container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
       await action.clearDnsCacheOnNetworkChange();
-      verify(handler.clearDnsState).called(1);
+      verify(() => handler.clearDnsState(networkChange: true)).called(1);
+      verifyNever(handler.clearDnsState);
 
-      when(handler.clearDnsState).thenThrow(StateError('disconnected'));
+      when(() => handler.clearDnsState(networkChange: true))
+          .thenThrow(StateError('disconnected'));
       await expectLater(action.clearDnsCacheOnNetworkChange(), completes);
     },
   );

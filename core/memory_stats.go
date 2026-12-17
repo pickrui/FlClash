@@ -19,6 +19,9 @@ import (
 )
 
 func handleForceGC() {
+	if concord != nil && isInit.Load() {
+		_ = concord.call("core.releaseMemory", nil, nil)
+	}
 	log.Infoln("[APP] request force GC")
 	tunnel.InvalidateAllProxies()
 	debug.FreeOSMemory()
@@ -83,4 +86,28 @@ func readRuntimeMemoryStats() MemoryStats {
 	stats.RuntimeOther = samples[0].Value.Uint64() - samples[1].Value.Uint64() -
 		stats.HeapInuse - stats.HeapIdle - stats.StackInuse
 	return stats
+}
+
+func (c *concordRuntime) memoryDetails() map[string]uint64 {
+	var stats struct {
+		Connections     struct{ RecordEstimatedBytes, UDPStateEstimatedBytes uint64 }
+		DNS             struct{ CacheStorageEstimatedBytes, FakeIPStorageEstimatedBytes uint64 }
+		Rules           struct{ ProgramEstimatedBytes, ProviderEstimatedBytes uint64 }
+		SharedIdleBytes uint64
+	}
+	if err := c.call("core.stats", map[string]string{"view": "detail"}, &stats); err != nil {
+		return nil
+	}
+	result := map[string]uint64{
+		"connections": stats.Connections.RecordEstimatedBytes + stats.Connections.UDPStateEstimatedBytes,
+		"dns":         stats.DNS.CacheStorageEstimatedBytes + stats.DNS.FakeIPStorageEstimatedBytes,
+		"rules":       stats.Rules.ProgramEstimatedBytes + stats.Rules.ProviderEstimatedBytes,
+		"shared":      stats.SharedIdleBytes,
+	}
+	for key, value := range result {
+		if value == 0 {
+			delete(result, key)
+		}
+	}
+	return result
 }

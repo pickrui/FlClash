@@ -8,6 +8,7 @@ package core
 
 import (
 	"encoding/json"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestListenerStateSurvivesLoadedBurst(t *testing.T) {
 	if len(got) != messageQueueSize+2 || got[0].Type != ListenerStateMessage || got[1].Type != ListenerStateMessage {
 		t.Fatal("listener stop/restart lost behind provider burst", len(got))
 	}
-	if got[0].Data != (listenerState{Ended: "old"}) || got[1].Data != (listenerState{Available: true}) {
+	if !reflect.DeepEqual(got[0].Data, listenerState{Ended: "old"}) || !reflect.DeepEqual(got[1].Data, listenerState{Available: true}) {
 		t.Fatal(got[:2])
 	}
 	for i, m := range got[2:] {

@@ -4,7 +4,7 @@
 
 # FlClash
 
-基于 mihomo（Clash.Meta）的多平台代理客户端，简单易用，无广告
+基于 [Concord](https://github.com/concord-net/concord) 的多平台代理客户端，简单易用，无广告
 
 [English](README.md) · **简体中文**
 
@@ -25,10 +25,12 @@
 
 预览图来自 [上游 FlClash](https://github.com/chen08209/FlClash/tree/03f955382409a4a7ac1f3f92e46d9fcc6d39f106/snapshots)，展示桌面与移动端的通用界面
 
+升级至 0.9.6 后，Concord 可能跳过不支持的节点或忽略部分选项。请检查首页的配置提醒，并参阅[内核兼容说明](https://github.com/concord-net/concord/blob/1a5fa60285bc2a864a5cd539c55a81f13b31eba0/docs/compatibility.md)和[第三方声明](tool/concord/THIRD_PARTY_NOTICES.md)
+
 ## 功能
 
 - **一个应用覆盖 Android、Windows、macOS 和 Linux**，桌面端同时提供 x64 与 ARM64 版本
-- **mihomo（Clash.Meta）内核**：规则分流、代理组、延迟测试、系统代理与 TUN 模式
+- **[Concord](https://github.com/concord-net/concord)内核**：规则分流、代理组、延迟测试、系统代理与 TUN 模式
 - **配置管理**：通过订阅链接或文件导入配置，内置编辑器，支持覆写脚本以及自定义规则、代理和代理组
 - **实时查看**连接、请求、DNS 查询和日志
 - **Material You 设计，融合 Apple 式交互**：支持动态取色、浅色与深色主题，连续曲率圆角，弹出面板可在几档高度间吸附，布局随屏幕从手机到桌面自适应
@@ -129,9 +131,9 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
    git submodule update --init --recursive
    ```
 
-2. 安装 Flutter 3.50.1、Go 1.27.5 和 rustup（仓库固定 Rust 1.99.1），执行 `flutter pub get` 后再运行 setup.dart
+2. 安装 Flutter 3.50.1、Go 1.27.5、Python 3 和 rustup。编辑器与 Helper 使用 Rust 1.99.1，Concord 使用 Rust 1.100.0。运行 `rustup toolchain install 1.100.0 --profile minimal`，再运行 `flutter pub get`
 
-   Core／Helper 和 Rust 现通过 Dart hooks 自动编译，setup.dart 继续作为整包入口
+   `tool/concord.py` 从上游获取固定提交，应用本项目的适配补丁后构建静态库。Dart 构建钩子和 Android Gradle 会自动调用它。可先用 `python3 tool/concord.py prepare` 准备依赖
 
 3. 构建应用
 
@@ -139,7 +141,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
         1. 安装 `Android SDK`（含 `android/gradle/libs.versions.toml` 指定版本的 NDK）和 JDK 17
 
-        2. `:core` Gradle 模块用 gomobile 绑定 Go 核心，gomobile 由 `core/go.mod` 作为 Go 工具固定版本
+        2. 为目标架构安装对应的 Rust Android 标准库，例如 `rustup target add --toolchain 1.100.0 aarch64-linux-android`。`:core` 模块会编译 Concord 并用 gomobile 绑定宿主接口
 
         3. 运行构建脚本
 
@@ -151,7 +153,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
         1. 你需要一个windows客户端
 
-        2. 安装 `GCC`，`Inno Setup`
+        2. 安装 LLVM-MinGW、CMake、Ninja、LLVM 和 Inno Setup，x64 还需要 NASM。为目标平台安装 Rust 的 `x86_64-pc-windows-gnullvm` 或 `aarch64-pc-windows-gnullvm` 标准库
 
         3. 运行构建脚本
 
@@ -165,7 +167,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
         2. 依赖会由 setup 脚本自动安装，也可以手动安装：
            ```bash
-           sudo apt-get install -y libgtk-3-dev libsecret-1-dev
+           sudo apt-get install -y libgtk-3-dev libsecret-1-dev clang libclang-dev cmake ninja-build
            ```
 
         3. 运行构建脚本

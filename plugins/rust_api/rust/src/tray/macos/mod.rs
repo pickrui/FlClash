@@ -27,7 +27,7 @@ struct Tray {
 
 // Every entry point is a synchronous bridge call, which Flutter runs on the
 // platform thread; one that is not is refused rather than sent across.
-pub fn show(content: TrayContent) -> Result<(), String> {
+pub fn show(content: TrayContent) -> Result<Option<String>, String> {
     let mtm = MainThreadMarker::new().ok_or("called off the main thread")?;
     let image = status::image(&content.image).ok_or_else(|| {
         format!(
@@ -49,7 +49,7 @@ pub fn show(content: TrayContent) -> Result<(), String> {
         tray.status.set_image(&image, content.image.placement);
         tray.status.set_title(&content.title);
         tray.menu = Some(TrayMenu::new(mtm, &content.menu, true));
-        Ok(())
+        Ok(None)
     })
 }
 

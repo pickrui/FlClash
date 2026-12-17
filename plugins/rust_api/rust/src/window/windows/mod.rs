@@ -8,6 +8,7 @@ mod instance;
 mod style;
 mod taskbar;
 
+use super::top_edge::{TopBand, TopEdge};
 use super::{emit, GEOMETRY_SETTLE_MILLISECONDS};
 use crate::api::window::{
     TitleBarStyle, WindowBounds, WindowBrightness, WindowDisplay, WindowEffect, WindowPoint,
@@ -28,19 +29,20 @@ use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, FindWindowExW, GetClientRect, GetCursorPos, GetWindowLongPtrW,
     GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, IsZoomed,
     KillTimer, MoveWindow, PostMessageW, RegisterWindowMessageW, SendMessageW, SetForegroundWindow,
     SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, GWL_EXSTYLE, GWL_STYLE, HTCAPTION,
-    HTCLIENT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, MINMAXINFO,
-    NCCALCSIZE_PARAMS, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SIZE_MAXIMIZED,
-    SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_MAXIMIZE, SW_NORMAL,
-    SW_SHOWMINIMIZED, WINDOWPLACEMENT, WINDOWPOS, WM_CLOSE, WM_COPYDATA, WM_DESTROY,
-    WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST, WM_PAINT, WM_SIZE, WM_SYSCOMMAND,
-    WM_TIMER, WM_WINDOWPOSCHANGED, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW,
-    WS_THICKFRAME,
+    HTCLIENT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HTTRANSPARENT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST,
+    MINMAXINFO, NCCALCSIZE_PARAMS, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
+    SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SW_MAXIMIZE, SW_NORMAL, SW_SHOWMINIMIZED, WINDOWPLACEMENT, WINDOWPOS, WM_CLOSE, WM_COPYDATA,
+    WM_DESTROY, WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_PAINT, WM_SIZE, WM_SYSCOMMAND, WM_TIMER, WM_WINDOWPOSCHANGED, WS_EX_TOPMOST, WS_MAXIMIZEBOX,
+    WS_OVERLAPPEDWINDOW, WS_THICKFRAME,
 };
 
 const GEOMETRY_TIMER: usize = 0x5749_4E47;
@@ -75,6 +77,7 @@ struct State {
     full_screen: Cell<bool>,
     full_screen_saved: Cell<FullScreenSaved>,
     style: Cell<Style>,
+    caption_buttons_width: Cell<Option<f64>>,
 }
 
 thread_local! {
@@ -93,6 +96,7 @@ thread_local! {
                 frame: RECT { left: 0, top: 0, right: 0, bottom: 0 },
             }),
             style: Cell::new(Style::new()),
+            caption_buttons_width: Cell::new(None),
         }
     };
 }
@@ -219,6 +223,44 @@ fn frame_insets(hwnd: HWND, style: u32, ex_style: u32) -> RECT {
 impl State {
     fn top_border_height(&self) -> i32 {
         self.style.get().top_border_height(self.hwnd.get())
+    }
+
+    // The view gives up a caption button's points too, so it waits for their width.
+    fn top_band(&self) -> Option<TopBand> {
+        let hwnd = self.hwnd.get();
+        if hwnd.is_null() || !self.style.get().title_bar_hidden || unsafe { IsZoomed(hwnd) } != 0 {
+            return None;
+        }
+        let (style, ex_style) = unsafe {
+            (
+                GetWindowLongPtrW(hwnd, GWL_STYLE) as u32,
+                GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32,
+            )
+        };
+        if style & WS_THICKFRAME == 0 {
+            return None;
+        }
+        let mut window: RECT = unsafe { std::mem::zeroed() };
+        unsafe { GetWindowRect(hwnd, &mut window) };
+        let frame = frame_insets(hwnd, style, ex_style);
+        let buttons = self.caption_buttons_width.get();
+        let height = buttons
+            .map_or(0, |_| frame.bottom)
+            .max(self.top_border_height());
+        if height == 0 {
+            return None;
+        }
+        let buttons_left = buttons.map_or(window.right, |width| {
+            window.right - frame.right - to_physical(width, dpi_scale(hwnd))
+        });
+        Some(TopBand {
+            left: window.left,
+            top: window.top,
+            right: window.right,
+            height,
+            corner: -frame_insets(hwnd, WS_OVERLAPPEDWINDOW, 0).left * 2,
+            buttons_left,
+        })
     }
 
     // Minimizing changes the frame too; fitting the view to what is left would
@@ -385,27 +427,16 @@ fn handle_message(
             Some(0)
         }
         WM_NCHITTEST => {
-            let border = state.top_border_height();
-            if border == 0 {
-                return None;
-            }
+            let band = state.top_band()?;
             let hit = unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
-            let point = POINT {
-                x: i32::from(lparam as u16 as i16),
-                y: i32::from((lparam >> 16) as u16 as i16),
-            };
-            let mut window: RECT = unsafe { std::mem::zeroed() };
-            unsafe { GetWindowRect(hwnd, &mut window) };
-            if hit != HTCLIENT as LRESULT || point.y >= window.top + border {
+            let point = cursor_point(lparam);
+            if hit != HTCLIENT as LRESULT || point.y >= band.top + band.height {
                 return Some(hit);
             }
-            let corner = -frame_insets(hwnd, WS_OVERLAPPEDWINDOW, 0).left * 2;
-            let edge = if point.x < window.left + corner {
-                HTTOPLEFT
-            } else if point.x >= window.right - corner {
-                HTTOPRIGHT
-            } else {
-                HTTOP
+            let edge = match band.edge(point.x) {
+                TopEdge::Left => HTTOPLEFT,
+                TopEdge::Middle => HTTOP,
+                TopEdge::Right => HTTOPRIGHT,
             };
             Some(edge as LRESULT)
         }
@@ -432,6 +463,45 @@ fn handle_message(
     }
 }
 
+fn cursor_point(lparam: LPARAM) -> POINT {
+    POINT {
+        x: i32::from(lparam as u16 as i16),
+        y: i32::from((lparam >> 16) as u16 as i16),
+    }
+}
+
+const VIEW_SUBCLASS: usize = 0x5649_4557;
+
+// A child's HTTRANSPARENT sends the hit test on to its parent, which owns the
+// window's frame and resizes it.
+unsafe extern "system" fn view_message(
+    view: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match message {
+        WM_NCHITTEST => {
+            let point = cursor_point(lparam);
+            let gives_up = STATE.with(|state| {
+                state
+                    .top_band()
+                    .is_some_and(|band| band.contains(point.x, point.y))
+            });
+            if gives_up {
+                return HTTRANSPARENT as LRESULT;
+            }
+        }
+        WM_NCDESTROY => {
+            RemoveWindowSubclass(view, Some(view_message), VIEW_SUBCLASS);
+        }
+        _ => {}
+    }
+    DefSubclassProc(view, message, wparam, lparam)
+}
+
 pub fn ensure_initialized() -> Result<(), String> {
     on_main(|state| {
         let hwnd = WINDOW.load(Ordering::Acquire);
@@ -442,6 +512,9 @@ pub fn ensure_initialized() -> Result<(), String> {
         let view = unsafe { FindWindowExW(hwnd, null_mut(), class.as_ptr(), std::ptr::null()) };
         if view.is_null() {
             return Err("The Flutter view is not a child of the window".into());
+        }
+        if unsafe { SetWindowSubclass(view, Some(view_message), VIEW_SUBCLASS, 0) } == 0 {
+            return Err("The Flutter view could not be subclassed".into());
         }
         state.hwnd.set(hwnd);
         state.view.set(view);
@@ -801,6 +874,13 @@ pub fn set_title_bar_style(style: TitleBarStyle) -> Result<(), String> {
     on_main(move |state| {
         state.require_window()?;
         state.set_style(|current| current.title_bar_hidden = style == TitleBarStyle::Hidden);
+        Ok(())
+    })
+}
+
+pub fn set_caption_buttons_width(width: f64) -> Result<(), String> {
+    on_main(move |state| {
+        state.caption_buttons_width.set(Some(width.max(0.0)));
         Ok(())
     })
 }

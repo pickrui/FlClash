@@ -14,6 +14,18 @@ const _validationFailure =
     '''Parse Error: rules[0] [GEOIP,CN,DIRECT] error: can't download GeoIP.dat: Get "validator://disabled": unsupported protocol scheme "validator"''';
 
 void main() {
+  test(
+    'the resource page and bulk updates use the active Concord databases',
+    () {
+      expect(activeGeoResources, [
+        GeoResource.MMDB,
+        GeoResource.ASN,
+        GeoResource.GEOSITE,
+      ]);
+      expect(geoFileName(GeoResource.GEOIP), 'GEOIP.dat');
+    },
+  );
+
   test('recognizes resource-specific errors and exact failed URL file names', () {
     final cases = {
       'Get "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat": net/http: TLS handshake timeout':

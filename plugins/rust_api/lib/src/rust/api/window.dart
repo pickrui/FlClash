@@ -93,6 +93,13 @@ Future<void> windowSetAlwaysOnTop({required bool value}) =>
 Future<void> windowSetTitleBarStyle({required TitleBarStyle style}) =>
     RustLib.instance.api.crateApiWindowWindowSetTitleBarStyle(style: style);
 
+/// The logical width the caption buttons take at the right end of a hidden
+/// title bar, which Windows keeps out of the top resize band.
+Future<void> windowSetCaptionButtonsWidth({required double width}) => RustLib
+    .instance
+    .api
+    .crateApiWindowWindowSetCaptionButtonsWidth(width: width);
+
 Future<void> windowSetSkipTaskbar({required bool value}) =>
     RustLib.instance.api.crateApiWindowWindowSetSkipTaskbar(value: value);
 

@@ -29,6 +29,14 @@ const (
 )
 
 type usageQuery struct {
+	OnlyProxy bool   `json:"onlyProxy"`
+	From      int    `json:"from"`
+	To        int    `json:"to"`
+	Day       int    `json:"day"`
+	Within    string `json:"within"`
+	Name      string `json:"name"`
+	Only      string `json:"only"`
+	Search    string `json:"search"`
 	Dimension string `json:"dimension"`
 	Period    string `json:"period,omitempty"`
 	Order     string `json:"order"`
@@ -43,27 +51,43 @@ type usageRow struct {
 	Traffic
 }
 type usageResult struct {
-	Rows        []usageRow `json:"rows"`
-	Total       Traffic    `json:"total"`
-	Last        Traffic    `json:"last"`
-	Started     int64      `json:"started"`
-	Network     string     `json:"network"`
-	Enabled     bool       `json:"enabled"`
-	Unavailable bool       `json:"unavailable"`
-	Failed      bool       `json:"failed"`
+	Paused      bool              `json:"paused"`
+	Recorded    bool              `json:"recorded"`
+	Service     *Traffic          `json:"service,omitempty"`
+	Ended       int64             `json:"ended"`
+	Range       *usageRangeResult `json:"range,omitempty"`
+	Rows        []usageRow        `json:"rows"`
+	Total       Traffic           `json:"total"`
+	Proxy       *Traffic          `json:"proxy,omitempty"`
+	Last        Traffic           `json:"last"`
+	Started     int64             `json:"started"`
+	Network     string            `json:"network"`
+	Enabled     bool              `json:"enabled"`
+	Unavailable bool              `json:"unavailable"`
+	Failed      bool              `json:"failed"`
 }
 
 var (
-	errUsage     = errors.New("usage unavailable")
-	activeUsage  atomic.Pointer[usageLedger]
-	usageNetwork atomic.Value
-	usageFields  = [...]string{"app", "domain", "node", "group", "rule", "protocol", "inbound", "exit"}
+	errUsage          = errors.New("usage unavailable")
+	activeUsage       atomic.Pointer[usageLedger]
+	usageNetwork      atomic.Value
+	usageServiceNodes atomic.Pointer[map[string]bool]
+	usageFields       = [...]string{"app", "domain", "node", "group", "rule", "protocol", "inbound", "exit"}
 )
 
-type usageKey [len(usageFields)]string
+const usageOrigin = len(usageFields)
+
+type usageKey [usageOrigin + 1]string
+
+func usageService(name string) bool {
+	names := usageServiceNodes.Load()
+	return names != nil && (*names)[name]
+}
+
 type usageMeter struct {
 	up, down atomic.Int64
 	other    *usageMeter
+	direct   bool
 	last     int64
 }
 
@@ -74,13 +98,17 @@ func (m *usageMeter) Count(upload bool, size int64) {
 		return
 	}
 	if m == nil || m.other != b.other {
-		m = b.other
+		m = b.anonymous(m != nil && m.direct)
 	}
 	m.countAt(b, upload, size, time.Now)
 }
 
 func (m *usageMeter) countAt(b *usageLedger, upload bool, size int64, clock func() time.Time) {
-	if hour := clock().Unix() / 3600; hour != b.hour.Load() {
+	instant := clock()
+	if b.first.Load() == 0 && size > 0 {
+		b.first.CompareAndSwap(0, instant.UnixMilli())
+	}
+	if hour := instant.Unix() / 3600; hour != b.hour.Load() {
 		b.mu.Lock()
 		if b.hour.Load() != hour {
 			// Re-sample under the lock: an older goroutine is not a clock correction.
@@ -93,10 +121,11 @@ func (m *usageMeter) countAt(b *usageLedger, upload bool, size int64, clock func
 		counter = &m.up
 	}
 	if counter.Add(size) < 0 {
+		other := b.anonymous(m.direct)
 		if upload {
-			b.other.up.Add(size)
+			other.up.Add(size)
 		} else {
-			b.other.down.Add(size)
+			other.down.Add(size)
 		}
 	}
 }
@@ -118,16 +147,26 @@ func (t Traffic) weight(order string) int64 {
 }
 
 type usageLedger struct {
-	mu          sync.Mutex
-	slots       map[usageKey]*usageMeter
-	other       *usageMeter
-	lastTrim    int64
-	table       map[string]map[string]Traffic
-	total, last Traffic
-	started     int64
-	hour        atomic.Int64
-	network     string
-	hours       map[int64]Traffic
+	resetPending                       atomic.Pointer[trafficReset]
+	engine                             *concordRuntime
+	paused                             bool
+	calendar                           *usageCalendar
+	keepRanks, ranksDirty, ranksFailed bool
+	mu                                 sync.Mutex
+	slots                              map[usageKey]*usageMeter
+	other, otherDirect                 *usageMeter
+	first                              atomic.Int64
+	sessionStart                       int64
+	native                             usageProgress
+	proxyHours                         map[int64]Traffic
+	lastProxy, service                 Traffic
+	lastTrim                           int64
+	table                              map[string]map[string]usageSplit
+	total, last                        Traffic
+	started                            int64
+	hour                               atomic.Int64
+	network                            string
+	hours                              map[int64]Traffic
 	usageArchive
 }
 
@@ -171,13 +210,24 @@ func usageLabels(info *statistic.TrackerInfo, direct bool) (usageKey, bool) {
 	if len(info.Chain) > 1 {
 		group = info.Chain[len(info.Chain)-1]
 	}
-	return usageKey{usageLabel(app), usageLabel(host), usageLabel(info.Chain.Last()), usageLabel(group), usageLabel(info.Rule), meta.NetWork.String(), meta.Type.String(), exit}, true
+	key := usageKey{usageLabel(app), usageLabel(host), usageLabel(info.Chain.Last()), usageLabel(group), usageLabel(info.Rule), meta.NetWork.String(), meta.Type.String(), exit}
+	if !direct && usageService(info.Chain.Last()) {
+		key[usageOrigin] = "service"
+	}
+	return key, true
+}
+
+func (b *usageLedger) anonymous(direct bool) *usageMeter {
+	if direct {
+		return b.otherDirect
+	}
+	return b.other
 }
 
 func (b *usageLedger) bind(info *statistic.TrackerInfo, direct bool) *usageMeter {
 	key, show := usageLabels(info, direct)
 	if !show {
-		return b.other
+		return b.anonymous(direct)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -189,27 +239,108 @@ func (b *usageLedger) bind(info *statistic.TrackerInfo, direct bool) *usageMeter
 		b.collect(now)
 	}
 	if len(b.slots) >= usageCap {
-		return b.other
+		return b.anonymous(direct)
 	}
-	s := &usageMeter{other: b.other, last: time.Now().Unix()}
+	s := &usageMeter{other: b.other, direct: direct, last: time.Now().Unix()}
 	b.slots[key] = s
 	return s
 }
 
-func (b *usageLedger) add(field, label string, t Traffic) {
+func (b *usageLedger) add(field, label string, t usageSplit) {
 	column := b.table[field]
 	if column == nil {
-		column = make(map[string]Traffic)
+		column = make(map[string]usageSplit)
 		b.table[field] = column
 	}
 	if _, ok := column[label]; !ok && len(column) >= usageLabelCap {
 		label = usageOther
 	}
-	column[label] = column[label].plus(t)
+	value := column[label]
+	value.add(t)
+	column[label] = value
 }
 
-func (b *usageLedger) collect(now time.Time) {
-	delta := Traffic{}
+func splitUsage(direct bool, t Traffic) usageSplit {
+	if direct {
+		return usageSplit{Direct: t}
+	}
+	return usageSplit{Proxy: t}
+}
+
+func (b *usageLedger) attribute(key usageKey, split usageSplit, record bool) {
+	if key[usageOrigin] == "service" {
+		b.service = b.service.plus(split.Proxy)
+	}
+	for i, field := range usageFields {
+		if !record && field != "exit" {
+			continue
+		}
+		label := key[i]
+		if key[0] == usageOther {
+			label = usageOther
+		}
+		if field == "exit" {
+			label = "proxy"
+			if split.Direct != (Traffic{}) {
+				label = "direct"
+			}
+		}
+		b.add(field, label, split)
+	}
+}
+
+func (b *usageLedger) addTotals(now time.Time, hour int64, split usageSplit, record bool) {
+	if b.started == 0 {
+		b.started = b.first.Load()
+		if b.started == 0 {
+			b.started = now.UnixMilli()
+		}
+	}
+	delta := split.total()
+	b.total = b.total.plus(delta)
+	if !record {
+		return
+	}
+	b.add("network", b.network, split)
+	b.hours[hour] = b.hours[hour].plus(delta)
+	if split.Proxy != (Traffic{}) {
+		b.proxyHours[hour] = b.proxyHours[hour].plus(split.Proxy)
+	}
+}
+
+func (b *usageLedger) saveTotals(hour int64, split usageSplit) {
+	if b.saved != nil {
+		b.saved.add(hour, split.total())
+		if split.Proxy != (Traffic{}) {
+			if b.saved.Proxy == nil {
+				b.saved.Proxy = newUsageTotals()
+			}
+			b.saved.Proxy.add(hour, split.Proxy)
+		}
+		b.dirty = true
+	}
+}
+
+func (b *usageLedger) collect(now time.Time) bool {
+	return b.collectLimit(now, 2)
+}
+
+func (b *usageLedger) collectLimit(now time.Time, limit int) bool {
+	if b.calendar != nil && b.calendar.prune(now) {
+		b.ranksDirty = b.keepRanks
+	}
+	drained := b.engine == nil || b != activeUsage.Load() || b.drainConcord(now, limit)
+	var delta usageSplit
+	hour := b.hour.Load()
+	slot := time.Unix(hour*3600, 0)
+	record := func(key usageKey, direct bool, t Traffic) {
+		split := splitUsage(direct, t)
+		if !b.paused {
+			b.recordUsage(now, slot, key, "", direct, t)
+		}
+		b.attribute(key, split, !b.paused)
+		delta.add(split)
+	}
 	trim := len(b.slots) >= usageCap/2
 	if trim {
 		b.lastTrim = now.Unix()
@@ -224,37 +355,27 @@ func (b *usageLedger) collect(now time.Time) {
 			continue
 		}
 		s.last = now.Unix()
-		delta = delta.plus(t)
-		for i, field := range usageFields {
-			b.add(field, key[i], t)
+		record(key, key[7] == "direct", t)
+	}
+	for _, m := range []*usageMeter{b.other, b.otherDirect} {
+		if t := m.take(0); t != (Traffic{}) {
+			record(usageKey{usageOther}, m.direct, t)
 		}
 	}
-	other := b.other.take(0)
-	if other != (Traffic{}) {
-		for _, field := range usageFields {
-			b.add(field, usageOther, other)
-		}
-		delta = delta.plus(other)
-	}
-	hour := b.hour.Load()
-	if delta != (Traffic{}) {
-		if b.started == 0 {
-			b.started = now.UnixMilli()
-		}
-		b.total = b.total.plus(delta)
-		b.add("network", b.network, delta)
-		b.hours[hour] = b.hours[hour].plus(delta)
-		if b.saved != nil {
-			b.saved.add(hour, delta)
-			b.dirty = true
+	if delta != (usageSplit{}) {
+		b.addTotals(now, hour, delta, !b.paused)
+		if !b.paused {
+			b.saveTotals(hour, delta)
 		}
 	}
 	hour = now.Unix() / 3600
 	b.hour.Store(hour)
 	pruneHours(b.hours, hour)
+	pruneHours(b.proxyHours, hour)
 	if b.saved != nil && b.saved.prune(hour) {
 		b.dirty = true
 	}
+	return drained
 }
 
 func pruneHours(hours map[int64]Traffic, current int64) bool {
@@ -274,12 +395,29 @@ func pruneUsage(hours map[int64]Traffic, first, last int64) bool {
 func (b *usageLedger) snapshot(q usageQuery, clock func() time.Time) usageResult {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.collect(clock())
-	r := usageResult{Rows: []usageRow{}, Total: b.total, Last: b.last, Started: b.started, Network: b.network, Enabled: b.saved != nil, Unavailable: b.key == nil, Failed: b.failed}
+	now := clock()
+	b.collect(now)
+	r := usageResult{Paused: b.paused, Recorded: len(b.calendar.Days) != 0, Ended: now.UnixMilli(), Rows: []usageRow{}, Total: b.total, Last: b.last, Started: b.started, Network: b.network, Enabled: b.saved != nil, Unavailable: b.key == nil, Failed: b.failed}
+	if q.Dimension == "calendar" {
+		r.Range = b.rangeSnapshot(q)
+		r.Total, r.Last = Traffic{}, Traffic{}
+		return r
+	}
+	proxy := b.table["exit"]["proxy"].Proxy
+	if q.OnlyProxy {
+		r.Total, r.Last = proxy, b.lastProxy
+	}
 	if q.Dimension == "history" || q.Dimension == "hours" {
 		entries := b.hours
+		if q.OnlyProxy {
+			entries = b.proxyHours
+		}
 		if q.Dimension == "history" {
-			entries = b.saved.entries(q.Period)
+			saved := b.saved
+			if q.OnlyProxy && saved != nil {
+				saved = saved.Proxy
+			}
+			entries = saved.entries(q.Period)
 		}
 		r.Total = Traffic{}
 		for h, t := range entries {
@@ -289,8 +427,22 @@ func (b *usageLedger) snapshot(q usageQuery, clock func() time.Time) usageResult
 		slices.SortFunc(r.Rows, func(a, c usageRow) int { return cmp.Compare(c.Hour, a.Hour) })
 		return r
 	}
+	if r.Total != (Traffic{}) {
+		r.Proxy = &proxy
+	}
+	if b.service != (Traffic{}) {
+		service := b.service
+		r.Service = &service
+	}
 	var other Traffic
-	for label, t := range b.table[q.Dimension] {
+	for label, split := range b.table[q.Dimension] {
+		t := split.total()
+		if q.OnlyProxy {
+			t = split.Proxy
+		}
+		if t == (Traffic{}) {
+			continue
+		}
 		if label == usageOther || (q.Dimension == "domain" && (isCloudHost(label) || isManagedDNSHost(label))) {
 			other = other.plus(t)
 			continue
@@ -316,34 +468,122 @@ func (b *usageLedger) snapshot(q usageQuery, clock func() time.Time) usageResult
 	return r
 }
 
-func resetUsage() {
+type trafficReset struct {
+	ledger *usageLedger
+}
+
+// Register before asynchronous IPC dispatch so a restart can consume a delayed stop.
+func queueTrafficReset() *trafficReset {
+	r := &trafficReset{ledger: activeUsage.Load()}
+	if r.ledger != nil {
+		r.ledger.resetPending.Store(r)
+	}
+	return r
+}
+
+func (r *trafficReset) restore() {
+	if r != nil && r.ledger != nil {
+		r.ledger.resetPending.CompareAndSwap(nil, r)
+	}
+}
+
+func handleResetTraffic(r *trafficReset) error {
+	if r == nil {
+		r = queueTrafficReset()
+	}
+	runLock.Lock()
+	defer runLock.Unlock()
+	b := r.ledger
+	if b != activeUsage.Load() || b != nil && !b.resetPending.CompareAndSwap(r, nil) {
+		return nil
+	}
+	if err := resetTrafficLocked(); err != nil {
+		r.restore()
+		return err
+	}
+	return nil
+}
+
+func resetTrafficLocked() error {
 	var b *usageLedger
-	statistic.DefaultManager.ResetWithUsage(func() {
+	if !statistic.DefaultManager.TryResetWithUsage(func() bool {
 		b = activeUsage.Load()
+		c := concord
+		now := time.Now()
+		if b != nil {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			c = b.engine
+			if !b.usageReady(now) {
+				return false
+			}
+		}
+		if c != nil && c.session.Load() != 0 && c.call("traffic.reset", nil, nil) != nil {
+			return false
+		}
 		if b == nil {
-			return
+			return true
 		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		b.collect(time.Now())
-		if b.total != (Traffic{}) {
-			b.last = b.total
+		total, proxy := b.total, b.table["exit"]["proxy"].Proxy
+		// A complete snapshot can precede its ACK. It belongs to the ending session.
+		if pending := b.native.unacked; pending != nil && b.native.applied >= b.native.session {
+			for _, entry := range pending.Entries {
+				total = total.plus(entry.Traffic)
+				if !entry.Direct {
+					proxy = proxy.plus(entry.Traffic)
+				}
+			}
 		}
-		for _, s := range b.slots {
-			s.take(usageRetired)
+		b.native.session = b.native.received
+		b.sessionStart = now.UnixMilli()
+		if total != (Traffic{}) {
+			b.last, b.lastProxy = total, proxy
 		}
-		clear(b.slots)
+		// Live meters are drained above. Keep their labels for post-reset bytes.
+		b.first.Store(0)
+		b.service = Traffic{}
+		clear(b.proxyHours)
 		clear(b.table)
 		clear(b.hours)
 		b.total = Traffic{}
 		b.started = 0
-	})
+		return true
+	}) {
+		return errUsage
+	}
 	if b != nil {
 		b.flush()
 	}
+	return nil
 }
 
 func handleUsage(q usageQuery) (usageResult, error) {
+	if q.Action == "status" || q.Action == "pause" || q.Action == "resume" {
+		b := activeUsage.Load()
+		if b == nil {
+			return usageResult{}, errUsage
+		}
+		if q.Action != "status" {
+			if err := b.setPaused(q.Action == "pause"); err != nil {
+				return usageResult{}, err
+			}
+		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return usageResult{Paused: b.paused, Recorded: len(b.calendar.Days) != 0}, nil
+	}
+	if q.Dimension == "calendar" {
+		b := activeUsage.Load()
+		if b == nil || !q.validRange() {
+			return usageResult{}, errUsage
+		}
+		if q.Action != "" {
+			if err := b.changeRanks(q.Action); err != nil {
+				return usageResult{}, err
+			}
+		}
+		return b.snapshot(q, time.Now), nil
+	}
 	if q.Action == "network" {
 		switch q.Network {
 		case "wifi", "mobile", "ethernet", "other", "none", "":

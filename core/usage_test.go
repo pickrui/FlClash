@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -43,15 +44,13 @@ func (usageUDP) WriteTo(b []byte, _ net.Addr) (int, error)       { return len(b)
 
 func usageTime(instant time.Time) func() time.Time { return func() time.Time { return instant } }
 
-func usageTestLedger(t *testing.T) *usageLedger {
+func usageTestArchive(t *testing.T) *usageLedger {
 	t.Helper()
 	key, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{77}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := newUsage(t.TempDir(), key)
-	old := activeUsage.Swap(b)
-	network, _ := usageNetwork.Load().(string)
 	t.Cleanup(func() {
 		b.ioMu.Lock()
 		b.closed = true
@@ -59,6 +58,16 @@ func usageTestLedger(t *testing.T) *usageLedger {
 			b.timer.Stop()
 		}
 		b.ioMu.Unlock()
+	})
+	return b
+}
+
+func usageTestLedger(t *testing.T) *usageLedger {
+	t.Helper()
+	b := usageTestArchive(t)
+	old := activeUsage.Swap(b)
+	network, _ := usageNetwork.Load().(string)
+	t.Cleanup(func() {
 		activeUsage.Store(old)
 		usageNetwork.Store(network)
 	})
@@ -81,6 +90,9 @@ func TestUsageTracksRealUserTrafficOnce(t *testing.T) {
 	}
 	now := time.Now()
 	first := b.snapshot(usageQuery{Dimension: "domain"}, usageTime(now))
+	if first.Proxy == nil || *first.Proxy != first.Total {
+		t.Fatal("missing current proxy share")
+	}
 	if first.Total != (Traffic{20, 26}) || len(first.Rows) != 1 || first.Rows[0].Name != "example.com" {
 		t.Fatalf("%+v", first)
 	}
@@ -119,7 +131,9 @@ func TestUsageTracksRealUserTrafficOnce(t *testing.T) {
 			}
 		}
 	}
-	resetUsage()
+	if err := handleResetTraffic(nil); err != nil {
+		t.Fatal(err)
+	}
 	result, _ := handleUsage(usageQuery{Dimension: "node"})
 	if result.Total != (Traffic{}) || len(result.Rows) != 0 || result.Last != last.Total {
 		t.Fatal(result)
@@ -225,7 +239,9 @@ func TestUsageHistoryOnlyOptInTotals(t *testing.T) {
 			t.Fatal(period, persisted)
 		}
 	}
-	resetUsage()
+	if err := handleResetTraffic(nil); err != nil {
+		t.Fatal(err)
+	}
 	if b.snapshot(usageQuery{Dimension: "history"}, time.Now).Total != r.Total {
 		t.Fatal("session stop cleared history")
 	}
@@ -251,6 +267,20 @@ func TestUsageHistoryOnlyOptInTotals(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal(err)
+	}
+}
+
+func TestUsageWeekUsesExistingUTCDays(t *testing.T) {
+	b := usageTestLedger(t)
+	b.saved = newUsageTotals()
+	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	hour := monday.Unix() / 3600
+	b.saved.add(hour-24*6, Traffic{Up: 1})
+	b.saved.add(hour-1, Traffic{Down: 3})
+	b.saved.add(hour, Traffic{Up: 2})
+	r := b.snapshot(usageQuery{Dimension: "history", Period: "week"}, usageTime(monday))
+	if len(r.Rows) != 2 || r.Rows[0].Hour != monday.UnixMilli() || r.Rows[1].Hour != monday.AddDate(0, 0, -7).UnixMilli() || r.Rows[1].Traffic != (Traffic{1, 3}) || r.Total != (Traffic{3, 3}) || r.Proxy != nil {
+		t.Fatalf("weekly totals: %+v", r)
 	}
 }
 
@@ -311,12 +341,12 @@ func TestUsageHistoryBoundsAndNoValidationWorker(t *testing.T) {
 
 func TestUsageResetRacesRealTracker(t *testing.T) {
 	b := usageTestLedger(t)
-	old := statistic.DefaultManager
-	defer func() { statistic.DefaultManager = old }()
-	m := &statistic.Manager{}
-	statistic.DefaultManager = m
+	m := statistic.DefaultManager
+	t.Cleanup(m.ResetStatistic)
 	for i := 0; i < 20; i++ {
-		resetUsage()
+		if err := handleResetTraffic(nil); err != nil {
+			t.Fatal(err)
+		}
 		tcp := statistic.NewTCPTracker(usageTCP{}, m, &C.Metadata{Host: "one.example"}, nil, 4, 7, true)
 		var wg sync.WaitGroup
 		wg.Go(func() {
@@ -324,7 +354,11 @@ func TestUsageResetRacesRealTracker(t *testing.T) {
 				_, _ = tcp.Write([]byte{1})
 			}
 		})
-		wg.Go(handleResetTraffic)
+		wg.Go(func() {
+			if err := handleResetTraffic(nil); err != nil {
+				t.Error(err)
+			}
+		})
 		wg.Wait()
 		_ = tcp.Close()
 		r := b.snapshot(usageQuery{Dimension: "domain"}, time.Now)
@@ -394,21 +428,20 @@ func TestUsageClockRollbackAndRestart(t *testing.T) {
 
 func TestUsageNativeStopAndRestart(t *testing.T) {
 	b := usageTestLedger(t)
-	old := statistic.DefaultManager
-	defer func() { statistic.DefaultManager = old }()
-	m := &statistic.Manager{}
-	statistic.DefaultManager = m
+	m := statistic.DefaultManager
+	t.Cleanup(m.ResetStatistic)
 	tcp := statistic.NewTCPTracker(usageTCP{}, m, &C.Metadata{Host: "one.example"}, nil, 4, 7, true)
+	defer tcp.Close()
 	resetSuspendTestState(t)
 	handleStopListener()
 	paused := b.snapshot(usageQuery{Dimension: "domain"}, time.Now)
 	if paused.Total != (Traffic{4, 7}) || paused.Last != (Traffic{}) || len(paused.Rows) != 1 {
 		t.Fatal(paused)
 	}
-	handleResetTraffic()
+	handleResetTraffic(nil)
 	_, _ = tcp.Write([]byte{1})
 	r := b.snapshot(usageQuery{Dimension: "domain"}, time.Now)
-	if len(r.Rows) != 1 || !r.Rows[0].Other || r.Last.Up != 4 || r.Total.Up != 1 {
+	if len(r.Rows) != 1 || r.Rows[0].Name != "one.example" || r.Last.Up != 4 || r.Total.Up != 1 {
 		t.Fatal(r)
 	}
 	stopUsage()
@@ -423,5 +456,558 @@ func TestUsageNativeStopAndRestart(t *testing.T) {
 	if up != 2 || down != 0 || r.Total.Up != up || len(r.Rows) != 1 || !r.Rows[0].Other {
 		t.Fatal(r, up, down)
 	}
-	_ = tcp.Close()
+}
+
+func TestUsageExitScope(t *testing.T) {
+	b := usageTestLedger(t)
+	q := usageQuery{Dimension: "app"}
+	if err := json.Unmarshal([]byte(`{"onlyProxy":true}`), &q); err != nil {
+		t.Fatal(err)
+	}
+	info := &statistic.TrackerInfo{Metadata: &C.Metadata{Process: "Browser"}}
+	b.bind(nil, true).Count(true, 100)
+	b.bind(nil, false).Count(true, 1)
+	b.bind(info, true).Count(false, 40)
+	b.bind(info, false).Count(false, 6)
+	r := b.snapshot(q, time.Now)
+	if r.Total != (Traffic{1, 6}) || len(r.Rows) != 2 || r.Rows[0].Name != "Browser" || r.Rows[0].Down != 6 || !r.Rows[1].Other || r.Rows[1].Up != 1 {
+		t.Fatal(r)
+	}
+	for _, d := range []string{"network", "exit", "hours"} {
+		q.Dimension = d
+		r = b.snapshot(q, time.Now)
+		if r.Total != (Traffic{1, 6}) || len(r.Rows) != 1 || r.Rows[0].Traffic != r.Total {
+			t.Fatal(d, r)
+		}
+	}
+	full := b.snapshot(usageQuery{Dimension: "app"}, time.Now)
+	if full.Total != (Traffic{101, 46}) || full.Proxy == nil || *full.Proxy != (Traffic{1, 6}) {
+		t.Fatal(full)
+	}
+	day := calendarDay(time.Now())
+	q.Dimension, q.From, q.To, q.Period = "calendar", day, day, "day"
+	rr := b.snapshot(q, time.Now).Range
+	if rr.Sum.Proxy != (Traffic{1, 6}) || rr.Sum.Direct != (Traffic{}) || rr.Sum != rr.Total {
+		t.Fatal(rr.Sum)
+	}
+	if err := handleResetTraffic(nil); err != nil {
+		t.Fatal(err)
+	}
+	q.Dimension = "app"
+	if p := b.snapshot(q, time.Now); p.Last != (Traffic{1, 6}) || p.Total != (Traffic{}) {
+		t.Fatal(p)
+	}
+}
+
+func TestUsageServiceAndProxyHistory(t *testing.T) {
+	b := usageTestLedger(t)
+	if err := b.change("enable"); err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string]bool{"leaf": true}
+	prev := usageServiceNodes.Swap(&sources)
+	defer usageServiceNodes.Store(prev)
+	info := &statistic.TrackerInfo{Metadata: &C.Metadata{Process: "test"}, Chain: C.Chain{"leaf", "group"}}
+	first := b.bind(info, false)
+	usageServiceNodes.Store(nil)
+	first.Count(true, 4)
+	b.bind(info, false).Count(true, 3)
+	b.bind(nil, true).Count(true, 20)
+	now := time.Now()
+	r := b.snapshot(usageQuery{Dimension: "node"}, usageTime(now))
+	if r.Service == nil || r.Service.Up != 4 || r.Total.Up != 27 || r.Proxy.Up != 7 || r.Started <= 0 || r.Started > r.Ended {
+		t.Fatal(r)
+	}
+	b.flush()
+	fresh := newUsage(b.home, b.key)
+	for _, period := range []string{"hour", "day", "week", "month"} {
+		q := usageQuery{Dimension: "history", Period: period, OnlyProxy: true}
+		if got := fresh.snapshot(q, usageTime(now)).Total.Up; got != 7 {
+			t.Fatal(period, got)
+		}
+		q.OnlyProxy = false
+		if got := fresh.snapshot(q, usageTime(now)).Total.Up; got != 27 {
+			t.Fatal(period, got)
+		}
+	}
+}
+
+func TestUsageCalendarRollbackAndProxy(t *testing.T) {
+	b := newUsage("", nil)
+	now := time.Date(2026, 12, 17, 0, 30, 0, 0, time.FixedZone("east", 8*3600))
+	for _, direct := range []bool{false, true} {
+		b.addConcordEntry(now, concordUsageEntry{Slot: now.UnixMilli(), Host: "cloudapi.invalid", Direct: direct, Traffic: Traffic{Up: 10}}, true)
+	}
+	b.calendar.prune(now.UTC())
+	q := usageQuery{Dimension: "calendar", From: 20261217, To: 20261217, Period: "day", OnlyProxy: true}
+	r := b.snapshot(q, usageTime(now)).Range
+	if r.Sum.Proxy.Up != 10 || r.Sum.Direct.Up != 0 || r.Bars[0] != r.Sum || !b.calendar.valid() {
+		t.Fatal(r.Sum)
+	}
+}
+
+func TestUsageConcordDelayedFirstRead(t *testing.T) {
+	b := newUsage("", nil)
+	now := time.Now()
+	b.sessionStart = now.Add(-3 * time.Hour).UnixMilli()
+	slot := now.Add(-2 * time.Hour).Truncate(15 * time.Minute).UnixMilli()
+	b.addConcordEntry(now, concordUsageEntry{Slot: slot, Traffic: Traffic{Up: 24}}, true)
+	r := b.snapshot(usageQuery{Dimension: "app"}, usageTime(now))
+	if r.Started != slot || r.Ended != now.UnixMilli() || r.Total.Up != 24 {
+		t.Fatal(r)
+	}
+	b.started = 0
+	b.sessionStart = now.Add(-time.Minute).UnixMilli()
+	b.addConcordEntry(now, concordUsageEntry{Slot: slot, Traffic: Traffic{Up: 2}}, true)
+	if b.started != b.sessionStart {
+		t.Fatal(b.started)
+	}
+}
+
+func TestUsageConcordBatchRetry(t *testing.T) {
+	b := newUsage("", nil)
+	now := time.Now()
+	services := map[string]bool{"same": true}
+	old := usageServiceNodes.Swap(&services)
+	defer usageServiceNodes.Store(old)
+	id := uint64(1)
+	service := true
+	fail := true
+	call := func(method string, params, dest any) error {
+		switch method {
+		case "usage.take":
+			if id < 3 {
+				*dest.(*concordUsageBatch) = concordUsageBatch{ID: id, Entries: []concordUsageEntry{{Node: "same", Managed: service, Service: service, Slot: now.UnixMilli(), Traffic: Traffic{Up: int64(id)}}}}
+			}
+		case "usage.ack":
+			if id != params.(map[string]uint64)["id"] {
+				t.Fatal("wrong batch acknowledged")
+			}
+			if fail {
+				fail = false
+				return errUsage
+			}
+			id++
+		default:
+			t.Fatal(method)
+		}
+		return nil
+	}
+	if b.readConcordBatches(now, 3, call) || b.total.Up != 0 {
+		t.Fatal("counted unacknowledged batch")
+	}
+	if b.readConcordBatches(now, 1, call) || b.total.Up != 1 || b.service.Up != 1 {
+		t.Fatal("wrong first batch")
+	}
+	service = false
+	if !b.readConcordBatches(now, 3, call) || b.total.Up != 3 || b.service.Up != 1 {
+		t.Fatal("uncertain entries assigned to the new profile")
+	}
+	id = 1
+	service = true
+	usageServiceNodes.Store(nil)
+	if !b.readConcordBatches(now, 3, call) || b.total.Up != 6 || b.service.Up != 4 {
+		t.Fatal("did not drain both acknowledged batches")
+	}
+}
+
+func TestUsageConcordLostAckReply(t *testing.T) {
+	b := newUsage("", nil)
+	now := time.Now()
+	id, acks := uint64(1), 0
+	call := func(method string, params, dest any) error {
+		switch method {
+		case "usage.take":
+			if id <= 2 {
+				*dest.(*concordUsageBatch) = concordUsageBatch{ID: id, Complete: true,
+					Entries: []concordUsageEntry{{Slot: now.UnixMilli(), Traffic: Traffic{Up: int64(id)}}}}
+			}
+		case "usage.ack":
+			acks++
+			if params.(map[string]uint64)["id"] == id {
+				id++
+				if id == 2 {
+					return errUsage
+				}
+			}
+		default:
+			t.Fatal(method)
+		}
+		return nil
+	}
+	if b.readConcordBatches(now, 2, call) || b.total.Up != 0 {
+		t.Fatal("exposed an unconfirmed batch")
+	}
+	if !b.readConcordBatches(now, 2, call) || b.total.Up != 3 || acks != 3 {
+		t.Fatalf("lost or duplicated traffic: %d after %d acknowledgements", b.total.Up, acks)
+	}
+	if !b.readConcordBatches(now, 2, call) || b.total.Up != 3 {
+		t.Fatal("empty read changed the total")
+	}
+}
+
+func TestUsageConcordRetryAcrossConsentAndClear(t *testing.T) {
+	b := usageTestLedger(t)
+	c := &concordRuntime{}
+	c.session.Store(1)
+	b.engine = c
+	previous := usageServiceNodes.Load()
+	defer usageServiceNodes.Store(previous)
+	now := time.Now()
+	var next uint64
+	var entries []concordUsageEntry
+	var fail string
+	var taken concordUsageBatch
+	c.send = func(_ uint64, frame []byte) bool {
+		var request struct {
+			ID     uint64
+			Method string
+		}
+		if json.Unmarshal(frame, &request) != nil || request.Method == fail {
+			return false
+		}
+		var reply concordUsageBatch
+		switch request.Method {
+		case "usage.take":
+			if taken.ID == 0 && len(entries) != 0 {
+				taken = concordUsageBatch{ID: next + 1, Entries: entries[:1], Complete: len(entries) == 1}
+			}
+			reply = taken
+		case "traffic.reset":
+		case "usage.ack":
+			taken = concordUsageBatch{}
+			next++
+			entries = entries[1:]
+		default:
+			t.Errorf("unexpected request: %s", request.Method)
+			return false
+		}
+		data, _ := json.Marshal(map[string]any{"id": request.ID, "result": reply})
+		return c.receive(data)
+	}
+	add := func(name string) {
+		entries = append(entries, concordUsageEntry{Slot: now.UnixMilli(), App: name, Host: "site.example", Node: "same", Traffic: Traffic{Up: 1}})
+	}
+	check := func(wantRanks, wantHistory, wantSession int64) {
+		t.Helper()
+		r := b.snapshot(usageQuery{Dimension: "calendar", Period: "day", From: calendarDay(now), To: calendarDay(now)}, usageTime(now)).Range
+		history := b.snapshot(usageQuery{Dimension: "history"}, usageTime(now)).Total.Up
+		if r.Sum.total().Up != wantRanks || history != wantHistory || b.total.Up != wantSession {
+			t.Fatalf("ranks/history/session = %d/%d/%d, want %d/%d/%d", r.Sum.total().Up, history, b.total.Up, wantRanks, wantHistory, wantSession)
+		}
+	}
+	if err := b.change("enable"); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"remember", "clearRanks"} {
+		fail = "usage.ack"
+		add("Old")
+		if err := b.changeRanks(action); err != nil {
+			t.Fatal(err)
+		}
+		fail = ""
+		want := int64(next) + 1
+		add("New")
+		check(1, want+1, want+1)
+		b.flush()
+		reopened := newUsage(b.home, b.key)
+		day := reopened.calendar.Days[calendarDay(now)]
+		if day == nil || len(day.Rows) != 1 || day.Rows[0].Names[0] != "New" {
+			t.Fatal("stale detail persisted after", action)
+		}
+	}
+	for range 7 {
+		add("Backlog")
+	}
+	if err := b.changeRanks("clearRanks"); err != nil {
+		t.Fatal(err)
+	}
+	check(0, 11, 11)
+	add("Old hour")
+	fail = "usage.take"
+	if err := b.change("clear"); err == nil {
+		t.Error("cleared history without a fresh native snapshot")
+	}
+	fail = ""
+	check(1, 12, 12)
+	if err := b.change("clear"); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 0, 12)
+	add("Previous session")
+	fail = "usage.ack"
+	if err := handleResetTraffic(nil); err != nil {
+		t.Fatal(err)
+	}
+	if b.last.Up != 13 || b.lastProxy.Up != 13 {
+		t.Error("missing pending proxy traffic in previous session", b.last, b.lastProxy)
+	}
+	fail = ""
+	check(2, 1, 0)
+	if b.last.Up != 13 || b.lastProxy.Up != 13 {
+		t.Error("late acknowledgement changed the previous session", b.last, b.lastProxy)
+	}
+	add("Private")
+	entries[0].Managed = true
+	services := map[string]bool{"same": true}
+	usageServiceNodes.Store(&services)
+	check(3, 2, 1)
+	if b.service != (Traffic{}) || b.table["app"]["Private"] != (usageSplit{}) {
+		t.Fatal("carried a pending entry into a different profile")
+	}
+	for _, row := range b.calendar.Days[calendarDay(now)].Rows {
+		if row.Names[0] == "Private" {
+			t.Fatal("a pending name escaped into rankings")
+		}
+	}
+	add("Current")
+	check(4, 3, 2)
+	if b.service.Up != 0 || b.table["app"]["Current"].Proxy.Up != 1 {
+		t.Fatal("ordinary connection inherited a managed name")
+	}
+	add("Service")
+	entries[0].Managed, entries[0].Service = true, true
+	usageServiceNodes.Store(nil)
+	check(5, 4, 3)
+	if b.service.Up != 1 || b.table["app"]["Service"] != (usageSplit{}) {
+		t.Fatal("old managed connection lost its identity")
+	}
+	add("Before clear")
+	checks := 0
+	oldSend := c.send
+	c.send = func(session uint64, frame []byte) bool {
+		if bytes.Contains(frame, []byte("usage.take")) {
+			checks++
+			if len(entries) == 0 {
+				add("Continuous")
+			}
+		}
+		return oldSend(session, frame)
+	}
+	if err := b.changeRanks("clearRanks"); err != nil {
+		t.Fatal(err)
+	}
+	r := b.snapshot(usageQuery{Dimension: "calendar", Period: "day", From: calendarDay(now), To: calendarDay(now)}, usageTime(now)).Range
+	if checks != 3 || r.Sum.Proxy.Up != 1 || r.Rankings["app"].Rows[0].Name != "Continuous" {
+		t.Fatal("lost post-clear bytes during a continuous download", checks, r)
+	}
+	c.send = oldSend
+
+	for _, action := range []string{"clear", "reset"} {
+		fail = "usage.ack"
+		add("Before")
+		if action == "reset" {
+			if err := handleResetTraffic(nil); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := b.change(action); err != nil {
+			t.Fatal(err)
+		}
+		add("After")
+		fail = ""
+		history := b.snapshot(usageQuery{Dimension: "history"}, usageTime(now)).Total.Up
+		if action == "clear" && history != 1 || action == "reset" && b.total.Up != 1 {
+			t.Fatalf("%s dropped new usage: history %d, session %d", action, history, b.total.Up)
+		}
+	}
+	b.flush()
+	archive := func(name string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(b.home, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	ranks := archive(usageCalendarFile)
+	history := archive(usageFile)
+	add("Older")
+	fail = "usage.ack"
+	b.snapshot(usageQuery{Dimension: "history"}, usageTime(now))
+	add("Before clear")
+	if err := b.changeRanks("clearRanks"); err == nil {
+		t.Error("cleared ranks behind a previously unacknowledged batch")
+	}
+	if err := b.change("clear"); err == nil {
+		t.Error("cleared history behind a previously unacknowledged batch")
+	}
+	resetSuspendTestState(t)
+	handleStopListener()
+	oldExcluded := networkExcluded
+	networkExcluded = true
+	currentConfig = &config.Config{General: &config.General{}}
+	defer func() { handleStopListener(); networkExcluded = oldExcluded }()
+	previousTotal := b.total
+	if err := handleResetTraffic(nil); err == nil || b.total != previousTotal {
+		t.Error("reset session behind a previously unacknowledged batch")
+	}
+	if !bytes.Equal(archive(usageCalendarFile), ranks) || !bytes.Equal(archive(usageFile), history) {
+		t.Error("failed clear changed the encrypted archives")
+	}
+	fail = ""
+	if err := b.changeRanks("clearRanks"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.change("clear"); err != nil {
+		t.Fatal(err)
+	}
+	add("New after retry")
+	check(1, 1, 4)
+	if !handleStartListener() || b.total.Up != 0 || b.last.Up != 4 || b.lastProxy.Up != 4 {
+		t.Fatalf("start did not retry failed reset: current %v, previous %v/%v", b.total, b.last, b.lastProxy)
+	}
+	add("Direct")
+	entries[0].Direct = true
+	fail = "usage.ack"
+	handleStopListener()
+	if err := handleResetTraffic(nil); err != nil || b.last.Up != 1 || b.lastProxy.Up != 0 {
+		t.Fatal("pending direct traffic counted as proxy", b.last, b.lastProxy, err)
+	}
+	fail = ""
+	check(2, 2, 0)
+	if !handleStartListener() {
+		t.Fatal("could not start after reset")
+	}
+	add("New session")
+	check(3, 3, 1)
+	handleStopListener()
+	if !handleStartListener() || b.total.Up != 1 || b.last.Up != 1 || b.lastProxy.Up != 0 {
+		t.Fatal("pause or late acknowledgement changed the session", b.total, b.last, b.lastProxy)
+	}
+	handleStopListener()
+	fail = "traffic.reset"
+	if err := handleResetTraffic(nil); err == nil || b.total.Up != 1 {
+		t.Fatal("native reset failure changed counters")
+	}
+	if startListenerForPort(12345) == nil || isRunning || b.total.Up != 1 {
+		t.Fatal("failed listener start changed counters")
+	}
+	fail = ""
+	if !handleStartListener() || b.total.Up != 0 || b.lastProxy.Up != 1 {
+		t.Fatal("did not retry a failed native reset")
+	}
+	check(3, 3, 0)
+	add("Before delayed reset")
+	check(4, 4, 1)
+	handleStopListener()
+	delayed := queueTrafficReset()
+	if !handleStartListener() || b.total.Up != 0 || b.last.Up != 1 {
+		t.Fatal("missing reset before restart")
+	}
+	add("After restart")
+	check(5, 5, 1)
+	if err := handleResetTraffic(delayed); err != nil || b.total.Up != 1 {
+		t.Fatal("delayed stop reset a new session", b.total, err)
+	}
+	handleStopListener()
+	fail = "traffic.reset"
+	if err := handleResetTraffic(nil); err == nil || !handleStartListener() || b.total.Up != 1 {
+		t.Fatal("unavailable statistics blocked startup or cleared counters")
+	}
+	fail = ""
+	handleStopListener()
+	if !handleStartListener() || b.total.Up != 1 {
+		t.Fatal("late reset cleared traffic after a successful start")
+	}
+	add("Last recorded")
+	fail = "usage.ack"
+	if _, err := handleUsage(usageQuery{Action: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	fail = ""
+	check(6, 6, 2)
+	if b.table["app"]["Last recorded"].Proxy.Up != 1 {
+		t.Error("a late acknowledgement discarded the last recorded batch")
+	}
+	add("While paused")
+	entries[0].Managed, entries[0].Service = true, true
+	check(6, 6, 3)
+	if b.service.Up != 1 {
+		t.Error("service total did not advance")
+	}
+	add("Pending at resume")
+	fail = "usage.ack"
+	if _, err := handleUsage(usageQuery{Action: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+	fail = ""
+	add("After resume")
+	check(7, 7, 5)
+	if b.table["app"]["Pending at resume"] != (usageSplit{}) || b.table["app"]["After resume"].Proxy.Up != 1 {
+		t.Error("an unacknowledged batch crossed the recording boundary")
+	}
+}
+
+func TestUsagePauseRetainsHistory(t *testing.T) {
+	b := usageTestLedger(t)
+	if err := b.change("enable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.changeRanks("remember"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(action string, paused, recorded bool) {
+		t.Helper()
+		result, err := handleUsage(usageQuery{Action: action})
+		if err != nil || result.Paused != paused || result.Recorded != recorded {
+			t.Fatalf("%s: %+v, %v", action, result, err)
+		}
+	}
+	check("status", false, false)
+	b.other.Count(true, 10)
+	check("pause", true, true)
+	check("pause", true, true)
+	b.other.Count(true, 20)
+	b.flush()
+	read := func(ledger *usageLedger, want int64) {
+		t.Helper()
+		now := time.Now()
+		ranks := ledger.snapshot(usageQuery{Dimension: "calendar", Period: "day", From: calendarDay(now), To: calendarDay(now)}, usageTime(now))
+		saved := ledger.snapshot(usageQuery{Dimension: "history"}, usageTime(now))
+		if !ranks.Range.Stored || !saved.Enabled || ranks.Range.Sum.total().Up != want || saved.Total.Up != want {
+			t.Errorf("retained calendar/history %d/%d want %d", ranks.Range.Sum.total().Up, saved.Total.Up, want)
+		}
+	}
+	reopened := newUsage(b.home, b.key)
+	if !reopened.paused {
+		t.Error("recording resumed during restart")
+	}
+	read(reopened, 10)
+	b.other.Count(true, 5)
+	check("resume", false, true)
+	b.other.Count(true, 7)
+	b.flush()
+	read(b, 17)
+	if b.total.Up != 42 || b.snapshot(usageQuery{Dimension: "hours"}, time.Now).Total.Up != 17 {
+		t.Error("session totals and hourly records were not kept separate")
+	}
+	restarted := newUsage(b.home, b.key)
+	if restarted.paused {
+		t.Error("resume did not persist")
+	}
+	read(restarted, 17)
+}
+
+func TestUsagePauseWithoutRetentionKey(t *testing.T) {
+	b := newUsage(t.TempDir(), nil)
+	if err := b.setPaused(true); err != nil {
+		t.Fatal(err)
+	}
+	resumed := newUsage(b.home, nil)
+	if !resumed.paused || resumed.keepRanks || resumed.saved != nil {
+		t.Fatal("pause changed storage consent")
+	}
+	if err := resumed.setPaused(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(b.home, usagePauseFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := resumed.setPaused(true); err == nil {
+		t.Error("reported successful persistence over a directory")
+	}
+	malformed := newUsage(b.home, nil)
+	if !malformed.paused || malformed.setPaused(false) == nil {
+		t.Error("invalid pause marker not preserved")
+	}
 }

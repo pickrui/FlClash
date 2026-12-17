@@ -374,14 +374,10 @@ void main() {
         matching: find.byType(SegmentedControl<int>),
       );
       expect(tabs, findsOneWidget);
-      expect(
-        tester
-            .getRect(
-              find.ancestor(of: tabs, matching: find.byType(Scrollable)).first,
-            )
-            .right,
-        lessThanOrEqualTo(tester.getRect(find.byType(DetailSheet)).right),
-      );
+      final panel = tester.getRect(find.byType(DetailSheet));
+      final control = tester.getRect(tabs);
+      expect(control.left, greaterThanOrEqualTo(panel.left));
+      expect(control.right, lessThanOrEqualTo(panel.right));
 
       await teardownView(tester);
     });

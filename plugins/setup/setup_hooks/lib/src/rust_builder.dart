@@ -10,7 +10,6 @@ import 'package:path/path.dart' as p;
 
 import 'build_cache.dart';
 import 'fingerprint.dart';
-import 'hardening.dart';
 import 'options.dart';
 import 'path_remap.dart';
 import 'target.dart';
@@ -26,7 +25,6 @@ class RustBuilder {
     required this.cache,
     required this.notice,
     this.harnessInputs = const [],
-    required this.buildToolVersion,
     this.cargo = runCommandStream,
     Map<String, String>? environment,
   }) : _environment = environment ?? Platform.environment;
@@ -36,7 +34,6 @@ class RustBuilder {
   final BuildCache cache;
   final BuildNotice notice;
   final List<String> harnessInputs;
-  final String? buildToolVersion;
   final StreamedCommand cargo;
   final Map<String, String> _environment;
 
@@ -116,11 +113,7 @@ class RustBuilder {
         copyFile(srcPath, destPath);
 
         _log.info('Built: $destPath');
-        return [
-          destPath,
-          if (buildToolVersion case final version?)
-            await protectBinary(destPath, version: version, root: rootDir),
-        ];
+        return [destPath];
       },
     );
   }
@@ -135,11 +128,6 @@ class RustBuilder {
     final builder = FingerprintBuilder(rootDir: rootDir)
       ..addValue('cache_schema', BuildCache.schemaVersion)
       ..addValue('kind', 'helper')
-      ..addValue('build_tool_version', buildToolVersion)
-      ..addValue(
-        'build_tool_lock',
-        buildToolVersion == null ? null : nativeToolLock(rootDir),
-      )
       ..addValue('toolchain', _helperToolchain)
       ..addValue('target', {'goos': target.goos, 'goarch': target.goarch})
       ..addValue('arguments', args)

@@ -150,6 +150,7 @@ class _EntryDialogState<T> extends State<_EntryDialog<T>> {
       maxLines: 10,
       keyboardType: TextInputType.multiline,
       autocorrect: false,
+      enableIMEPersonalizedLearning: false,
       inputFormatters: TextInputLimits.limit(TextInputLimits.batchEntries),
       onChanged: _handleBatchChanged,
       decoration: InputDecoration(
@@ -172,6 +173,8 @@ class _EntryDialogState<T> extends State<_EntryDialog<T>> {
             ? null
             : TextInputLimits.limit(widget.valueMaxLength!),
         keyboardType: TextInputType.text,
+        autocorrect: false,
+        enableIMEPersonalizedLearning: false,
         controller: _valueController,
         decoration: InputDecoration(hintText: valueField.label),
         onFieldSubmitted: (_) {

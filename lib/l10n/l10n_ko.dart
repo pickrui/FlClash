@@ -95,6 +95,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get resourcesDesc => '외부 리소스 정보';
 
   @override
+  String get usageRecording => '기기 트래픽 기록';
+
+  @override
   String get trafficUsage => '트래픽 사용량';
 
   @override
@@ -378,7 +381,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get desc =>
-      'ClashMeta 기반의 멀티 플랫폼 프록시 클라이언트로, 간편하게 사용할 수 있으며 오픈 소스이고 광고가 없습니다.';
+      'Concord 기반의 멀티 플랫폼 프록시 클라이언트로, 간편하게 사용할 수 있으며 오픈 소스이고 광고가 없습니다.';
 
   @override
   String get startVpn => 'VPN 시작 중…';
@@ -1352,6 +1355,34 @@ class AppLocalizationsKo extends AppLocalizations {
   String get liveStatusTest => '실시간 상태 카드 테스트';
 
   @override
+  String get serviceFaults => '시작하지 못한 서비스';
+
+  @override
+  String get faultAddressInUse => '주소가 이미 사용 중입니다.';
+
+  @override
+  String get faultAddressNotAvailable => '이 기기에 해당 주소가 없습니다.';
+
+  @override
+  String get faultPermissionDenied => '권한이 없습니다.';
+
+  @override
+  String get faultListener => '리스너';
+
+  @override
+  String configSkippedProxies(int skipped, int count) {
+    return '경고 $count개 중 사용할 수 없는 프록시 $skipped개를 건너뛰었습니다.';
+  }
+
+  @override
+  String get configWarnings => '구성 호환성 경고';
+
+  @override
+  String configWarningsCount(int count) {
+    return 'Concord 경고가 $count개 있습니다. 일부 설정이 적용되지 않았을 수 있으니 현재 프로필을 확인하세요.';
+  }
+
+  @override
   String get coreStopped => '코어가 중지됨';
 
   @override
@@ -1597,6 +1628,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get proxyGroupMembersEmpty => '프록시, 공급자 또는 모두 포함 옵션을 추가하세요';
+
+  @override
+  String get policyPriority => '노드 가중치';
 
   @override
   String get tolerance => '허용 오차';
@@ -2521,6 +2555,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get groupTypeSelect => '수동 선택';
 
   @override
+  String get groupTypeSmart => '스마트 선택';
+
+  @override
   String get groupTypeUrlTest => '자동 선택';
 
   @override
@@ -2531,6 +2568,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get groupTypeSelectHint => '프록시 페이지에서 사용할 구성원을 선택하세요.';
+
+  @override
+  String get groupTypeSmartHint => '대상 주소, 최근 연결 성능과 노드 가중치에 따라 노드를 자동으로 선택합니다';
 
   @override
   String get groupTypeUrlTestHint => '구성원을 주기적으로 테스트하고 지연이 낮은 노드를 선택합니다.';
@@ -3412,6 +3452,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscaleAddNetwork => '네트워크 추가';
 
   @override
+  String get tailscaleDialerProxy => 'Tailscale 업스트림 프록시';
+
+  @override
   String get tailscaleNetworks => '네트워크';
 
   @override
@@ -3566,8 +3609,13 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String tailscaleNetworkInSettings(Object name, Object setting) {
+    return '전역 $setting 설정에서 아직 $name을(를) 사용하고 있습니다';
+  }
+
+  @override
   String tailscaleNetworkInUse(Object name, Object profile) {
-    return '프로필 $profile의 규칙 또는 그룹이 아직 $name을(를) 사용하고 있습니다';
+    return '프로필 $profile에서 아직 $name을(를) 사용하고 있습니다';
   }
 
   @override
@@ -3784,13 +3832,34 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get localNetworkTip =>
-      '로컬 네트워크 접근이 거부되어 이번 연결에는 gVisor를 사용합니다. LAN 프록시와 서비스는 계속 사용할 수 없을 수 있습니다';
+      '로컬 네트워크 접근이 거부되어 LAN 프록시와 서비스를 사용할 수 없을 수 있습니다';
 
   @override
   String get sidebar => '사이드바';
 
   @override
   String get backgroundBlur => '배경 흐림';
+
+  @override
+  String get listIcons => '목록 아이콘';
+
+  @override
+  String get filledIcons => '채워진 아이콘';
+
+  @override
+  String get certFingerprint => '인증서 지문';
+
+  @override
+  String get certVerifyName => '검증할 인증서 이름';
+
+  @override
+  String get insecureConcurrency => '비보안 동시 연결 수';
+
+  @override
+  String get streamReceiveWindow => '스트림 수신 윈도우';
+
+  @override
+  String get connectionReceiveWindow => '연결 수신 윈도우';
 
   @override
   String get sidebarBlurDesc => '배경 흐림은 창 뒤의 바탕화면을 사이드바에 비쳐 보이게 합니다.';
@@ -3874,6 +3943,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get memoryCoreRuntime => '런타임 오버헤드';
+
+  @override
+  String get memoryTrend => '메모리 추이';
+
+  @override
+  String get memoryEstimates => 'Concord 구성 요소 추정치';
+
+  @override
+  String get memorySharedBuffers => '유휴 공유 버퍼';
 
   @override
   String get memoryCoreNotRunning => '코어가 실행 중이 아닙니다';
@@ -4562,7 +4640,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get congestionController => 'TCP 혼잡 제어';
 
   @override
-  String get congestionControllerDesc => 'TCP 혼잡 제어는 mips 스택에서만 작동합니다.';
+  String get congestionControllerDesc =>
+      'TUN의 TCP 혼잡 제어 알고리즘을 선택하세요. 기본값은 cubic입니다.';
 
   @override
   String get strictRoute => '엄격한 라우팅';
@@ -4577,8 +4656,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get udpTimeout => 'UDP 시간 제한';
 
   @override
-  String get udpTimeoutDesc =>
-      'UDP 시간 제한은 초 단위이며 gvisor, system, mixed 스택에서만 작동합니다.';
+  String get udpTimeoutDesc => 'UDP 시간 제한은 초 단위입니다.';
 
   @override
   String get dnsHijackDesc => '추가하지 않으면 53번 포트로 가는 모든 DNS 쿼리를 하이재킹합니다(any:53).';
@@ -4768,6 +4846,11 @@ class AppLocalizationsKo extends AppLocalizations {
       one: '사용자 지정 프로필은 하위 규칙을 지원하지 않아 SUB-RULE 규칙 1개를 제외했습니다',
     );
     return '$_temp0';
+  }
+
+  @override
+  String customImportUnsupportedProxies(Object count) {
+    return '지원되지 않는 프록시 $count개를 건너뛰었습니다';
   }
 
   @override
@@ -6505,7 +6588,26 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get usageScope =>
-      '직접 및 프록시 트래픽을 포함합니다. 네트워크는 현재 환경이며 송신 인터페이스가 아닙니다. 세부 정보는 최근 연결만 표시합니다';
+      '이 기기의 직접 연결과 프록시 트래픽을 포함합니다. 네트워크는 현재 연결 환경이며 상세 정보에는 최근 연결만 표시됩니다.';
+
+  @override
+  String get usageProxyOnlyScope =>
+      '이 기기의 프록시 트래픽만 표시합니다. 구분되지 않은 과거 기록은 제외됩니다.';
+
+  @override
+  String get usageServiceRaw => '확인된 서비스 노드 · 배율 적용 전';
+
+  @override
+  String get usageAccountToday => '오늘 계정 사용량';
+
+  @override
+  String get usageSeatToday => '오늘 멤버 사용량';
+
+  @override
+  String get usageAccountHint => 'UTC+8 자정부터 · 노드 배율이 적용된 최근 동기화 사용량';
+
+  @override
+  String get usageLocalInterval => '이 기기의 기록 기간';
 
   @override
   String get usageDisableHint => '기록을 중지하고 저장된 트래픽 합계를 모두 삭제할까요?';
@@ -6929,10 +7031,496 @@ class AppLocalizationsKo extends AppLocalizations {
   String get usageDaily => '일별(90일, UTC)';
 
   @override
+  String get usageWeekly => '주별(월요일 시작, UTC)';
+
+  @override
+  String get usageProxyShare => '프록시 트래픽 비율';
+
+  @override
   String get usageMonthly => '월별(12개월, UTC)';
 
   @override
   String groupInUseBy(Object name, Object feature) {
     return '$feature에서 아직 $name을(를) 사용하고 있습니다';
   }
+
+  @override
+  String get trustSubscription => '이 구독 신뢰';
+
+  @override
+  String get trustSubscriptionDesc =>
+      '신뢰한 구독의 인바운드는 유지되며, 인증 없이 로컬 네트워크에 열릴 수 있습니다. 직접 만든 구성이나 믿을 수 있는 구독만 신뢰하세요.';
+
+  @override
+  String ignoredInbounds(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '이 구독의 인바운드 $count개를 무시했습니다. 구독 설정에서 신뢰할 수 있습니다',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get caCertificate => 'CA 인증서';
+
+  @override
+  String get clientCertificate => '클라이언트 인증서';
+
+  @override
+  String get clientPrivateKey => '클라이언트 개인 키';
+
+  @override
+  String get keyDirection => '키 방향';
+
+  @override
+  String get dataCiphers => '데이터 암호화 방식';
+
+  @override
+  String get fallbackDataCipher => '대체 데이터 암호화 방식';
+
+  @override
+  String get pingInterval => 'Ping 간격(초)';
+
+  @override
+  String get pingRestartTimeout => 'Ping 재시작 시간 초과(초)';
+
+  @override
+  String get transitionWindow => '키 전환 시간(초)';
+
+  @override
+  String get handshakeTimeout => '핸드셰이크 시간 초과(초)';
+
+  @override
+  String get peerInfo => '피어 정보';
+
+  @override
+  String get openVpnCredentialsRequired =>
+      'CA 인증서와 함께 사용자 이름 또는 클라이언트 인증서와 개인 키 쌍을 입력하세요';
+
+  @override
+  String get totalTraffic => '전체 트래픽';
+
+  @override
+  String get captureHosts => '상위 호스트';
+
+  @override
+  String get captureByCount => '연결순';
+
+  @override
+  String get captureByTraffic => '트래픽순';
+
+  @override
+  String get captureCount => '연결';
+
+  @override
+  String get captureMixed => '여러 개';
+
+  @override
+  String get captureOverview => '캡처 개요';
+
+  @override
+  String get captureLive => '활성 연결';
+
+  @override
+  String get captureFailures => '연결 실패';
+
+  @override
+  String get captureRetained => '기록 내';
+
+  @override
+  String get captureThroughput => '처리량';
+
+  @override
+  String get captureBlocked => '차단';
+
+  @override
+  String get captureQuality => '라우팅 및 품질';
+
+  @override
+  String captureRecent(Object count) {
+    return '최근 연결 $count개';
+  }
+
+  @override
+  String get captureDnsMean => '평균 DNS';
+
+  @override
+  String get captureHitRate => '캐시 적중';
+
+  @override
+  String serviceFaultsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '서비스 $count개를 시작하지 못했습니다',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String configWarningNodes(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '노드 $count개',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String configWarningPlaces(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count곳',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tailnetSignInTitle => 'Tailscale 로그인이 필요합니다';
+
+  @override
+  String get tailnetApprovalTitle => '관리자 승인을 기다리는 중';
+
+  @override
+  String get tailnetConnectedTitle => 'Tailscale 연결됨';
+
+  @override
+  String get tailnetConnectingTitle => 'Tailscale 연결 중';
+
+  @override
+  String get tailnetFailedTitle => 'Tailscale 연결 실패';
+
+  @override
+  String get tailnetViewStatus => 'Tailscale 상태 보기';
+
+  @override
+  String thisDeviceAddress(Object address) {
+    return '이 기기 $address';
+  }
+
+  @override
+  String onlineOfTotal(Object online, Object total) {
+    return '$online/$total 온라인';
+  }
+
+  @override
+  String get notSignedIn => '로그인하지 않음';
+
+  @override
+  String get controlServer => '제어 서버';
+
+  @override
+  String get signIn => '로그인';
+
+  @override
+  String get warningNodeSkipped => '프록시 건너뜀';
+
+  @override
+  String get warningGroupChanged => '그룹 구성 또는 선택 변경됨';
+
+  @override
+  String get warningProviderEmpty => '사용 가능한 노드 없음';
+
+  @override
+  String get warningScriptMissing => '스크립트 사용 불가';
+
+  @override
+  String get warningDnsSystem => 'DHCP 대신 시스템 DNS 사용';
+
+  @override
+  String get warningOptionIgnored => '설정이 적용되지 않음';
+
+  @override
+  String get warningListenerSkipped => '리스너 건너뜀';
+
+  @override
+  String get warningPortInvalid => '포트 범위 초과';
+
+  @override
+  String get tailscaleDialerUnavailable =>
+      'Tailscale에서 선택한 업스트림 프록시에 연결할 수 없습니다. 프록시를 확인하거나 다른 프록시를 선택하세요.';
+
+  @override
+  String usageAllDay(Object period) {
+    return '$period 하루 전체';
+  }
+
+  @override
+  String get usageDay => '일';
+
+  @override
+  String get usageWeek => '주';
+
+  @override
+  String get usageMonth => '월';
+
+  @override
+  String get usageAllApps => '모든 앱';
+
+  @override
+  String get usageAllDomains => '모든 도메인';
+
+  @override
+  String get usageAllNodes => '모든 노드';
+
+  @override
+  String usageLargestShown(Object count) {
+    return '사용량이 많은 상위 $count개만 표시';
+  }
+
+  @override
+  String get usageApps => '앱';
+
+  @override
+  String get usageDomains => '도메인';
+
+  @override
+  String get usageHosts => '호스트 이름';
+
+  @override
+  String get usageNodes => '노드';
+
+  @override
+  String get usageAppDetail => '앱 상세';
+
+  @override
+  String get usageDomainDetail => '도메인 상세';
+
+  @override
+  String get usageNodeDetail => '노드 상세';
+
+  @override
+  String usageShare(Object percent) {
+    return '전체의 $percent%';
+  }
+
+  @override
+  String get usageToday => '오늘';
+
+  @override
+  String get usageYesterday => '어제';
+
+  @override
+  String get usageThisWeek => '이번 주';
+
+  @override
+  String get usageLastWeek => '지난주';
+
+  @override
+  String get usageThisMonth => '이번 달';
+
+  @override
+  String get usageLastMonth => '지난달';
+
+  @override
+  String weeksAgo(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count주 전',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get usageProxy => '프록시';
+
+  @override
+  String get usageNext => '다음';
+
+  @override
+  String get usageNoTraffic => '아직 트래픽 없음';
+
+  @override
+  String get usageTodayNarrow => '오늘';
+
+  @override
+  String get usagePreviousPeriod => '이전';
+
+  @override
+  String usageProxyPercent(Object percent) {
+    return '프록시 $percent%';
+  }
+
+  @override
+  String get usageByDate => '날짜별 트래픽';
+
+  @override
+  String get usageStoreRanks => '이 기기에 순위 저장';
+
+  @override
+  String get usageRanksLocal => '현지 날짜로 집계하며 코어가 종료될 때까지 메모리에만 보관합니다.';
+
+  @override
+  String get usageRanksHint =>
+      '새로 집계하고 앱 이름, 도메인, 호스트, 노드 이름과 트래픽을 이 기기에 암호화하여 최대 90일간 저장할까요?';
+
+  @override
+  String get usageRanksSaved =>
+      '현지 날짜로 집계하여 최대 90일간 암호화해 저장합니다. 이전 내역은 기타로 묶일 수 있습니다.';
+
+  @override
+  String get usageForgetRanks => '저장을 중지하고 이 기기의 순위 기록을 모두 삭제할까요?';
+
+  @override
+  String get usageClearRanks => '날짜별 순위를 모두 지울까요? 따로 저장한 트래픽 합계는 유지됩니다.';
+
+  @override
+  String get clientMetadata => '클라이언트 메타데이터';
+
+  @override
+  String get connectionReuse => '연결 재사용';
+
+  @override
+  String get disableMtuDiscovery => 'MTU 탐색 비활성화';
+
+  @override
+  String get disableReuse => '연결 재사용 비활성화';
+
+  @override
+  String get disableSni => 'SNI 비활성화';
+
+  @override
+  String get encryption => '암호화';
+
+  @override
+  String get forwarding => '포워딩';
+
+  @override
+  String get handshakeMode => '핸드셰이크 모드';
+
+  @override
+  String get heartbeatInterval => '하트비트 간격(ms)';
+
+  @override
+  String get hostKey => '호스트 키';
+
+  @override
+  String get hostKeyAlgorithms => '호스트 키 알고리즘';
+
+  @override
+  String get idleSessionCheckInterval => '유휴 세션 확인 간격(초)';
+
+  @override
+  String get idleSessionTimeout => '유휴 세션 시간 초과(초)';
+
+  @override
+  String get initialConnectionReceiveWindow => '연결 초기 수신 윈도우';
+
+  @override
+  String get initialStreamReceiveWindow => '스트림 초기 수신 윈도우';
+
+  @override
+  String get keepAliveInterval => '킵얼라이브 간격(ms)';
+
+  @override
+  String get maxBytesPerPost => 'POST당 최대 바이트';
+
+  @override
+  String get maxConnectionReceiveWindow => '연결 최대 수신 윈도우';
+
+  @override
+  String get maxConnections => '최대 연결 수';
+
+  @override
+  String get maxDatagramFrameSize => '데이터그램 프레임 최대 크기';
+
+  @override
+  String get maxOpenStreams => '최대 열린 스트림 수';
+
+  @override
+  String get maxPacketSize => '최대 패킷 크기';
+
+  @override
+  String get maxStreamReceiveWindow => '스트림 최대 수신 윈도우';
+
+  @override
+  String get maxStreams => '최대 스트림 수';
+
+  @override
+  String get maxUdpPacketSize => 'UDP 릴레이 최대 패킷 크기';
+
+  @override
+  String get minIdleSessions => '최소 유휴 세션 수';
+
+  @override
+  String get minPacketSize => '최소 패킷 크기';
+
+  @override
+  String get minPostInterval => 'POST 최소 간격(ms)';
+
+  @override
+  String get minStreams => '최소 스트림 수';
+
+  @override
+  String get multiplexing => '다중화';
+
+  @override
+  String get packetEncoding => '패킷 인코딩';
+
+  @override
+  String get padding => '패딩';
+
+  @override
+  String get persistentKeepalive => '지속 킵얼라이브(초)';
+
+  @override
+  String get portRange => '포트 범위';
+
+  @override
+  String get quicVersions => 'QUIC 버전';
+
+  @override
+  String get rematchName => '재매칭 이름';
+
+  @override
+  String get requestTimeout => '요청 시간 초과(ms)';
+
+  @override
+  String get serverIp => '서버 IP';
+
+  @override
+  String get serverIpRefreshInterval => '서버 IP 새로 고침 간격(초)';
+
+  @override
+  String get statistics => '통계';
+
+  @override
+  String get tcpOnly => 'TCP 전용';
+
+  @override
+  String get token => '토큰';
+
+  @override
+  String get trafficPattern => '트래픽 패턴';
+
+  @override
+  String get userKey => '사용자 키';
+
+  @override
+  String get clearText => '지우기';
+
+  @override
+  String get profileSourceAndFileChanged => '구독 출처와 설정 파일의 변경 사항을 따로 저장하세요';
+
+  @override
+  String get externalControllerCors => '교차 출처 접근 허용';
+
+  @override
+  String get externalControllerCorsDesc => '웹 대시보드가 다른 사이트에서 연결할 수 있습니다.';
+
+  @override
+  String get usageOff => '트래픽 통계가 꺼져 있습니다';
+
+  @override
+  String get usageOffNotice => '이후의 트래픽은 기록되지 않습니다';
+
+  @override
+  String get usageOffDesc => '켜면 앱, 도메인, 노드별 사용량을 기록합니다. 데이터는 이 기기에만 저장됩니다';
+
+  @override
+  String get usageNotRecording => '새 트래픽 기록 안 함';
 }

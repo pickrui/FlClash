@@ -371,7 +371,7 @@ class _AccessViewState extends ConsumerState<AccessView>
     required List<Package> packages,
     required AsyncValue<InstalledAppsResult> status,
   }) {
-    if (status.isLoading) {
+    if (status.isLoading && !status.hasValue) {
       return const Center(child: ActivityIndicator.page());
     }
     if (status.hasError) {
@@ -600,6 +600,16 @@ class _PackageListState extends ConsumerState<_PackageList>
   @override
   Widget build(BuildContext context) {
     final packages = widget.packages;
+    Map<(String, int), int>? indices;
+    int? indexOf(Key key) {
+      if (key is! ValueKey<(String, int)>) return null;
+      indices ??= {
+        for (final (i, item) in packages.indexed)
+          (item.packageName, item.lastUpdateTime): i,
+      };
+      return indices![key.value];
+    }
+
     final selected = ref
         .watch(accessControlStateProvider.select((state) => state.currentList))
         .toSet();
@@ -613,6 +623,7 @@ class _PackageListState extends ConsumerState<_PackageList>
         ),
         scrollCacheExtent: arrivalCacheExtent,
         itemCount: packages.length,
+        findChildIndexCallback: indexOf,
         estimatedItemExtent: 72,
         itemBuilder: (_, index) {
           final package = packages[index];

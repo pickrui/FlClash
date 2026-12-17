@@ -355,13 +355,29 @@ class CodeForgeController implements DeltaTextInputClient {
     return Isolate.run(() => utf8.decode(bytes));
   }
 
+  final _edits = <Future<void>>{};
+  bool get hasPendingEdits => _edits.isNotEmpty;
+  Future<void> waitForEdits() => Future.wait(_edits);
+
+  Future<void> trackEdit(Future<void> edit) {
+    _edits.add(edit);
+    return edit.whenComplete(() => _edits.remove(edit));
+  }
+
   /// Unlike [load], an edit that can be undone and keeps the caret.
-  void replaceDocument(CodeForgeDocument document) {
-    commitComposition();
-    if (_rope.sameText(document._rope)) return;
+  bool replaceDocument(CodeForgeDocument document, {int? expectedVersion}) {
+    if (expectedVersion != null && expectedVersion != contentVersion) {
+      return false;
+    }
+    if (isComposingActive) {
+      commitComposition();
+      if (expectedVersion != null) return false;
+    }
+    if (_rope.sameText(document._rope)) return false;
     _closeCompletion();
     _replaceRope(document._rope.snapshot(), _selection);
     notifyListeners();
+    return true;
   }
 
   void _replaceDocument(Rope rope, {String? cachedText}) {

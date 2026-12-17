@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fl_clash/common/constant.dart';
@@ -112,6 +113,8 @@ final class HelperClient {
   static const stopTimeout = Duration(seconds: 6);
   final Dio _dio;
   final String Function()? _expectedHelperPath;
+  final String? Function() _programFiles;
+  final File Function(String) _helperFile;
   final UnixHelperLocation? unix;
   final Future<String> Function() _readCoreSha256;
   final String? _baseUrl;
@@ -122,6 +125,8 @@ final class HelperClient {
   HelperClient({
     Dio? dio,
     this._expectedHelperPath,
+    this._programFiles = _windowsProgramFiles,
+    this._helperFile = File.new,
     Future<String> Function()? readCoreSha256,
     this._baseUrl,
     this.unix,
@@ -206,6 +211,30 @@ final class HelperClient {
     );
   }
 
+  static String? _windowsProgramFiles() =>
+      Platform.isWindows ? rust_api.programFilesDir() : null;
+
+  Future<bool> _matchesInstalledCopy(String reply, String bundled) async {
+    if (isUnix) return false;
+    final root = _programFiles();
+    if (root == null || !p.windows.isAbsolute(root)) return false;
+    final installed = p.windows.join(
+      root,
+      windowsHelperServiceName,
+      '$appHelperService.exe',
+    );
+    if (!p.windows.equals(reply, installed)) return false;
+    final source = _helperFile(bundled);
+    final copy = _helperFile(installed);
+    final size = await source.length();
+    if (size == 0 || await copy.length() != size) return false;
+    final digests = await Future.wait([
+      sha256.bind(source.openRead()).first,
+      sha256.bind(copy.openRead()).first,
+    ]);
+    return digests.first == digests.last;
+  }
+
   Future<HelperReadiness> readiness({
     Duration? timeout,
     bool logFailure = true,
@@ -233,7 +262,7 @@ final class HelperClient {
         options: _options(ResponseType.plain, acceptAnyStatus: true),
       );
       return response.statusCode == HttpStatus.ok
-          ? _readyFromOk(response, logFailure)
+          ? await _readyFromOk(response, logFailure, cancelToken)
           : _notReadyFromPing(response, logFailure);
     } catch (error) {
       _logPingFailure('helper ping failed: $error', logFailure);
@@ -243,7 +272,11 @@ final class HelperClient {
     }
   }
 
-  HelperReadiness _readyFromOk(Response<Object?> response, bool logFailure) {
+  Future<HelperReadiness> _readyFromOk(
+    Response<Object?> response,
+    bool logFailure,
+    CancelToken cancelToken,
+  ) async {
     final protocolVersion = response.headers.value(helperProtocolVersionHeader);
     final helperPath = response.data;
     if (helperPath is! String) {
@@ -260,11 +293,13 @@ final class HelperClient {
         _defaultHelperPath();
     final matches = p.Context(style: isUnix ? p.Style.posix : p.Style.windows)
         .equals(helperPath.trim(), expected);
-    if (!matches) {
+    if (!matches && !await _matchesInstalledCopy(helperPath.trim(), expected)) {
       _logPingFailure('helper executable path mismatch', logFailure);
       return HelperReadiness.notReady;
     }
-    return HelperReadiness.ready;
+    return cancelToken.isCancelled
+        ? HelperReadiness.notReady
+        : HelperReadiness.ready;
   }
 
   HelperReadiness _notReadyFromPing(

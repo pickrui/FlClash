@@ -56,7 +56,7 @@ void main() {
         running.copyWith(routeAddress: const []),
         running.copyWith(port: 7891),
         running.copyWith(bypassDomain: const ['example.com']),
-        running.copyWith(stack: 'gvisor'),
+        running.copyWith(congestionController: 'bbr'),
         running.copyWith(mtu: 1400),
         running.copyWith(
           accessControlProps: running.accessControlProps.copyWith(
@@ -74,6 +74,33 @@ void main() {
       );
     });
 
+    test('only a legacy empty route list means all routes', () {
+      final wire = jsonDecode(jsonEncode(running)) as Map<String, dynamic>
+        ..remove('routes')
+        ..remove('routeAddress');
+      for (final legacy in [
+        wire,
+        {...wire, 'routeAddress': []},
+      ]) {
+        expect(VpnOptions.fromJson(legacy).routeAddress, ['0.0.0.0/0', '::/0']);
+      }
+      expect(
+        VpnOptions.fromJson({
+          ...wire,
+          'routeAddress': ['::/0'],
+        }).routeAddress,
+        ['::/0'],
+      );
+      expect(
+        VpnOptions.fromJson({
+          ...wire,
+          'routes': [],
+          'routeAddress': ['::/0'],
+        }).routeAddress,
+        isEmpty,
+      );
+    });
+
     test('ignores what a running service applies or never reads', () {
       for (final changed in [
         running.copyWith(excludeSSIDs: const [], excludeNetworks: const ['x']),
@@ -87,11 +114,7 @@ void main() {
       ]) {
         expect(changed.effective, running.effective, reason: '$changed');
       }
-      expect(
-        running.copyWith(congestionController: 'bbr').effective,
-        running.effective,
-        reason: 'only the mips stack reads the congestion controller',
-      );
+      expect(running.copyWith(stack: 'gvisor').effective, running.effective);
       final noSystemProxy = running.copyWith(systemProxy: false);
       expect(
         noSystemProxy.copyWith(port: 1, bypassDomain: const []).effective,
@@ -238,6 +261,14 @@ void main() {
           suspendOnIdle: true,
         );
         final json = params.toJson();
+        expect(json['external-controller-cors'], false);
+        final enabled = params.copyWith(externalControllerCors: true).toJson();
+        expect(enabled['external-controller-cors'], true);
+        expect(
+          UpdateParams.fromJson(jsonDecode(jsonEncode(enabled)))
+              .externalControllerCors,
+          true,
+        );
         expect(json['geo-auto-update'], true);
         expect(json['geo-update-interval'], 12);
         expect(json['suspend-on-idle'], true);

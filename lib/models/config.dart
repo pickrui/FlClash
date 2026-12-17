@@ -256,7 +256,65 @@ abstract class RequestShelf with _$RequestShelf {
       _$RequestShelfFromJson(json);
 }
 
+@freezed
+abstract class RequestsViewProps with _$RequestsViewProps {
+  const factory RequestsViewProps({
+    @Default(RequestsSegment.connections) RequestsSegment segment,
+    @Default({}) Map<RequestsSegment, RecordFilterProps> filters,
+  }) = _RequestsViewProps;
+
+  factory RequestsViewProps.fromJson(Map<String, Object?> json) =>
+      _$RequestsViewPropsFromJson(json);
+}
+
+extension RequestsViewPropsExt on RequestsViewProps {
+  RecordFilterProps filtersOf(RequestsSegment segment) =>
+      filters[segment] ?? const RecordFilterProps();
+}
+
+@freezed
+abstract class RecordFilterProps with _$RecordFilterProps {
+  const factory RecordFilterProps({
+    /// The name in the list's own status enum; null keeps all.
+    String? status,
+    @Default(ConnectionOrder.time) ConnectionOrder order,
+    @Default([]) List<ConditionProps> conditions,
+    @Default([]) List<FacetProps> facets,
+  }) = _RecordFilterProps;
+
+  factory RecordFilterProps.fromJson(Map<String, Object?> json) =>
+      _$RecordFilterPropsFromJson(json);
+}
+
+@freezed
+abstract class ConditionProps with _$ConditionProps {
+  const factory ConditionProps({
+    /// The name in the list's own field enum.
+    required String field,
+    required String value,
+    @Default(false) bool excludes,
+    @Default(ConditionMatch.contains) ConditionMatch match,
+  }) = _ConditionProps;
+
+  factory ConditionProps.fromJson(Map<String, Object?> json) =>
+      _$ConditionPropsFromJson(json);
+}
+
+@freezed
+abstract class FacetProps with _$FacetProps {
+  const factory FacetProps({
+    required RecordFacetKind kind,
+    required String value,
+  }) = _FacetProps;
+
+  factory FacetProps.fromJson(Map<String, Object?> json) =>
+      _$FacetPropsFromJson(json);
+}
+
 extension NodeChoices on AppSettingProps {
+  RequestsViewProps requestsFor(int? id) =>
+      requestViews['$id'] ?? const RequestsViewProps();
+
   RequestShelf shelfFor(int? id) =>
       requestShelves['$id'] ?? const RequestShelf();
 
@@ -312,6 +370,7 @@ extension NodeChoices on AppSettingProps {
     favoriteNodes: local.favoriteNodes,
     recentNodes: local.recentNodes,
     requestShelves: local.requestShelves,
+    requestViews: local.requestViews,
   );
 
   AppSettingProps afterProfileRestore(
@@ -332,6 +391,7 @@ extension NodeChoices on AppSettingProps {
       favoriteNodes: keep(favoriteNodes),
       recentNodes: keep(recentNodes),
       requestShelves: keep(requestShelves),
+      requestViews: keep(requestViews),
     );
   }
 
@@ -342,6 +402,7 @@ extension NodeChoices on AppSettingProps {
     favoriteNodes: {...favoriteNodes}..remove('$id'),
     recentNodes: {...recentNodes}..remove('$id'),
     requestShelves: {...requestShelves}..remove('$id'),
+    requestViews: {...requestViews}..remove('$id'),
   );
 }
 
@@ -381,6 +442,8 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default({}) Map<String, List<String>> favoriteNodes,
     @Default({}) Map<String, List<String>> recentNodes,
     @Default({}) Map<String, RequestShelf> requestShelves,
+    @Default(UsagePeriod.day) UsagePeriod usagePeriod,
+    @Default({}) Map<String, RequestsViewProps> requestViews,
     @Default(false) bool hideIp,
     @Default(false) bool editorLineWrap,
     @Default(EditorFontSize.standard) EditorFontSize editorFontSize,
@@ -639,6 +702,7 @@ abstract class ThemeProps with _$ThemeProps {
     ColorStyle colorStyle,
     @Default(false) bool pureBlack,
     @Default(false) bool sidebarBlur,
+    @Default(false) bool filledPrefixIcons,
     @Default(LiquidGlassMode.none) LiquidGlassMode liquidGlass,
     @Default(TextScale()) TextScale textScale,
     // `fontFamily` held the names of a removed enum, which old configs may

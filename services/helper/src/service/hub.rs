@@ -51,7 +51,7 @@ const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 const PROTOCOL_VERSION: &str = "8";
 #[cfg(not(windows))]
 const PROTOCOL_VERSION: &str = "6";
-const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
+pub(super) const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
 const LOG_CAPACITY: usize = 100;
 const MAX_REQUEST_BYTES: u64 = 4096;
 #[cfg(unix_helper)]
@@ -330,7 +330,7 @@ fn sha256_file(file: &mut File) -> Result<String, Error> {
         .collect())
 }
 
-fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error> {
+pub(super) fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error> {
     if expected_sha256.is_empty() {
         return Err(Error::other("expected Core SHA256 is empty"));
     }
@@ -1439,18 +1439,26 @@ mod tests {
     #[test]
     fn shutdown_preserves_core_sigterm_cleanup_before_reaping() {
         let mut child = Command::new("sh")
-            .args(["-c", "trap 'exit 0' TERM; printf ready; read pending"])
-            .stdin(Stdio::piped())
+            .args([
+                "-c",
+                "trap 'printf cleaned; exit 0' TERM; printf ready; while :; do sleep 0.05; done",
+            ])
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
         let mut ready = [0; 5];
-        child.stdout.take().unwrap().read_exact(&mut ready).unwrap();
+        let mut output = child.stdout.take().unwrap();
+        output.read_exact(&mut ready).unwrap();
         assert_eq!(&ready, b"ready");
         let mut managed = ManagedCore::adopt("0123456789abcdef0123456789abcdef".to_string(), child);
         managed.terminate().unwrap();
-        assert!(managed.child.wait().unwrap().success());
+        let status = managed.child.wait().unwrap();
+        assert!(status.success(), "expected graceful exit, got {status}");
+        let mut cleanup = [0; 7];
+        output.read_exact(&mut cleanup).unwrap();
+        assert_eq!(&cleanup, b"cleaned");
     }
 
     #[cfg(unix_helper)]

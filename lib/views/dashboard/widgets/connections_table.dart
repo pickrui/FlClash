@@ -75,12 +75,18 @@ void openDashboardFeed(BuildContext context, DashboardFeed feed) {
       builder: (_) => switch (feed) {
         DashboardFeed.connections => RequestsView(
           scrollController: controller,
+          segment: RequestsSegment.connections,
           status: ConnectionStatus.active,
         ),
-        DashboardFeed.requests => RequestsView(scrollController: controller),
+        DashboardFeed.requests => RequestsView(
+          scrollController: controller,
+          segment: RequestsSegment.connections,
+          status: ConnectionStatus.all,
+        ),
         DashboardFeed.dns => RequestsView(
           scrollController: controller,
           segment: RequestsSegment.dns,
+          status: ConnectionStatus.all,
         ),
       },
     ),
@@ -319,7 +325,10 @@ class _ConnectionsTableCardState extends ConsumerState<ConnectionsTableCard>
     if (feed != _shown) return;
     _snapshot ??= Timer(feedRepaintThrottle, () {
       _snapshot = null;
-      if (mounted) updateWhenRouteSettled(() => setState(_takeSnapshot));
+      if (!mounted) return;
+      updateWhenRouteSettled(() {
+        if (mounted && _shown == feed) setState(_takeSnapshot);
+      }, key: feed);
     });
   }
 
@@ -336,6 +345,8 @@ class _ConnectionsTableCardState extends ConsumerState<ConnectionsTableCard>
 
   void _select(DashboardFeed feed) {
     if (feed == _shown) return;
+    _snapshot?.cancel();
+    _snapshot = null;
     setState(() {
       _shown = feed;
       if (feed != DashboardFeed.connections) {

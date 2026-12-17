@@ -10,6 +10,7 @@ import 'package:fl_clash/ui/ui.dart';
 import 'dart:async';
 
 import 'package:fl_clash/common/network_error.dart';
+import 'package:fl_clash/common/print.dart' show errorLabel;
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:flutter/widgets.dart';
@@ -17,14 +18,12 @@ import 'package:flutter/services.dart';
 
 class InitErrorApp extends StatelessWidget {
   final Object error;
-  final StackTrace stack;
   final String diagnostics;
   final Future<void> Function()? onExit;
 
   const InitErrorApp({
     super.key,
     required this.error,
-    required this.stack,
     this.diagnostics = '',
     this.onExit,
   });
@@ -52,7 +51,6 @@ class InitErrorApp extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       home: InitErrorScreen(
         error: error,
-        stack: stack,
         diagnostics: diagnostics,
         onExit: onExit,
       ),
@@ -62,14 +60,12 @@ class InitErrorApp extends StatelessWidget {
 
 class InitErrorScreen extends StatefulWidget {
   final Object error;
-  final StackTrace stack;
   final String diagnostics;
   final Future<void> Function()? onExit;
 
   const InitErrorScreen({
     super.key,
     required this.error,
-    required this.stack,
     this.diagnostics = '',
     this.onExit,
   });
@@ -81,7 +77,6 @@ class InitErrorScreen extends StatefulWidget {
 class _InitErrorScreenState extends State<InitErrorScreen> {
   bool _exiting = false;
   Object get error => widget.error;
-  StackTrace get stack => widget.stack;
   String get diagnostics => widget.diagnostics;
 
   Future<void> _exit() async {
@@ -91,7 +86,8 @@ class _InitErrorScreenState extends State<InitErrorScreen> {
       await widget.onExit?.call();
     } catch (error) {
       if (mounted) {
-        BannerHost.maybeOf(context)?.show('$error', level: BannerLevel.error);
+        BannerHost.maybeOf(context)
+            ?.show(errorLabel(error), level: BannerLevel.error);
       }
     } finally {
       if (mounted) setState(() => _exiting = false);
@@ -154,14 +150,7 @@ class _InitErrorScreenState extends State<InitErrorScreen> {
                         ),
                       ),
                       child: SelectableText(
-                        coreLaunchBlockedMessage(
-                              error,
-                              Localizations.of<AppLocalizations>(
-                                context,
-                                AppLocalizations,
-                              ),
-                            ) ??
-                            error.toString(),
+                        coreLaunchBlockedMessage(error, l) ?? errorLabel(error),
                         style: AppTextStyle.subheadline
                             .of(context, emphasized: true)
                             .copyWith(color: colorScheme.onErrorContainer),
@@ -180,27 +169,6 @@ class _InitErrorScreenState extends State<InitErrorScreen> {
                       ),
                       const SizedBox(height: 24),
                     ],
-                    _buildSectionLabel(l?.stackTrace ?? 'Stack trace'),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: ShapeDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF212121)
-                            : const Color(0xFFEEEEEE),
-                        shape: AppShape.xl.copyWith(
-                          side: BorderSide(
-                            color: const Color(0xFF9E9E9E).opacity50,
-                          ),
-                        ),
-                      ),
-                      child: SelectableText(
-                        stack.toString(),
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(fontFamily: 'monospace'),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -240,10 +208,10 @@ class _InitErrorScreenState extends State<InitErrorScreen> {
   }
 
   void _copyToClipboard(BuildContext context) {
-    final text =
-        '=== ERROR ===\n$error\n\n'
-        '${diagnostics.isEmpty ? '' : '=== STARTUP ===\n$diagnostics\n\n'}'
-        '=== STACK TRACE ===\n$stack';
+    final text = [
+      '=== ERROR ===\n${errorLabel(error)}',
+      if (diagnostics.isNotEmpty) '=== STARTUP ===\n$diagnostics',
+    ].join('\n\n');
     Clipboard.setData(ClipboardData(text: text));
 
     BannerHost.maybeOf(context)?.show(

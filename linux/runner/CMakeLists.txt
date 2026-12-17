@@ -16,6 +16,10 @@ add_executable(${BINARY_NAME}
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
+target_compile_options(${BINARY_NAME} PRIVATE
+  "$<$<CONFIG:Release>:-fstack-protector-strong;-fPIE;-ffunction-sections;-fdata-sections;-ffile-prefix-map=${CMAKE_SOURCE_DIR}=linux>")
+target_link_options(${BINARY_NAME} PRIVATE
+  "$<$<CONFIG:Release>:-pie;-Wl,--gc-sections,-z,relro,-z,now,-z,noexecstack>")
 
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")

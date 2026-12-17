@@ -161,15 +161,16 @@ void main() {
   testWidgets('a popup fills from the elevated surface it opened on', (
     tester,
   ) async {
-    const lifted = Color(0xFF505050);
+    final page = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF436892),
+      brightness: Brightness.dark,
+    );
+    final lifted = page.elevated.surfaceContainerHigh;
+    expect(lifted, isNot(page.surfaceContainerHigh));
     late PopupOpen open;
     await tester.pumpWidget(
       TestApp(
-        theme: ThemeData(
-          elevatedColorScheme: const ColorScheme.dark(
-            surfaceContainerHigh: lifted,
-          ),
-        ),
+        theme: ThemeData(colorScheme: page),
         homeBuilder: (child) => material.Scaffold(body: Center(child: child)),
         child: ElevatedSurfaceTheme(
           child: PopupAnchor(
@@ -2300,7 +2301,9 @@ void main() {
         }),
       );
       return shadow!.shift(
-        -menuShadows((const ColorScheme.light())).single.offset,
+        -menuShadows(ColorScheme.fromSeed(seedColor: const Color(0xFF436892)))
+            .single
+            .offset,
       );
     }
 

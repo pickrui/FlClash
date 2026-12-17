@@ -5,14 +5,15 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 package com.oixcloud.clash.service.models
 
+import com.google.gson.annotations.SerializedName
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.common.formatBytes
 import com.oixcloud.clash.core.Core
 import com.google.gson.Gson
 
 data class Traffic(
-    val up: Long,
-    val down: Long,
+    @field:SerializedName("up") val up: Long = 0L,
+    @field:SerializedName("down") val down: Long = 0L,
 )
 
 val Traffic.speedText: String

@@ -47,6 +47,13 @@ func missingAvoided(members []C.Proxy, values map[string]int64) map[string]int64
 }
 
 func installAvoidanceLocked(next map[string]C.Proxy) {
+	if concord != nil {
+		if activeProfileKey == "" || activeProfileKey != pendingProfileKey {
+			concord.clearAvoidance()
+		}
+		activeProfileKey = pendingProfileKey
+		return
+	}
 	if activeProfileKey != "" && activeProfileKey == pendingProfileKey {
 		for name, previous := range proxySnapshot {
 			group := next[name]
@@ -72,6 +79,13 @@ func installAvoidanceLocked(next map[string]C.Proxy) {
 func clearAvoidance() {
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
+	if concord != nil {
+		if len(concord.avoided) > 0 {
+			concord.clearAvoidance()
+			notifySceneChange()
+		}
+		return
+	}
 	changed := false
 	for _, proxy := range proxySnapshot {
 		if proxy != nil && len(outboundgroup.Avoided(proxy.Adapter())) > 0 {
@@ -98,6 +112,9 @@ func handleAvoidNode(q avoidRequest) (map[string]any, error) {
 	if !profileTableCurrentLocked() || q.Profile == "" || q.Profile != activeProfileKey || q.Name == "" || len(q.Name) > 4096 || len(q.Group) > 4096 {
 		return nil, errAvoid
 	}
+	if concord != nil {
+		return concord.avoidNode(q)
+	}
 	proxy := proxySnapshot[q.Group]
 	if proxy == nil {
 		return nil, errAvoid
@@ -114,14 +131,8 @@ func handleAvoidNode(q avoidRequest) (map[string]any, error) {
 		active[q.Name] != q.Expected {
 		return nil, errAvoid
 	}
-	var end int64
-	switch q.Minutes {
-	case 0:
-	case -1:
-		end = -1
-	case 15, 60:
-		end = time.Now().Add(time.Duration(q.Minutes) * time.Minute).UnixMilli()
-	default:
+	end, ok := avoidanceEnd(q.Minutes)
+	if !ok {
 		return nil, errAvoid
 	}
 	for name := range missingAvoided(group.members, active) {
@@ -131,4 +142,18 @@ func handleAvoidNode(q avoidRequest) (map[string]any, error) {
 		return nil, errAvoid
 	}
 	return map[string]any{"until": end}, nil
+}
+
+func avoidanceEnd(minutes int) (int64, bool) {
+	var end int64
+	switch minutes {
+	case 0:
+	case -1:
+		end = -1
+	case 15, 60:
+		end = time.Now().Add(time.Duration(minutes) * time.Minute).UnixMilli()
+	default:
+		return 0, false
+	}
+	return end, true
 }

@@ -29,6 +29,7 @@ compiler_dir="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host_tag/bin"
 test -x "$compiler_dir/${target}${min_sdk}-clang"
 output_dir="$(mktemp -d "${TMPDIR:-/tmp}/flclash-android-core.XXXXXX")"
 trap 'rm -rf "$output_dir"' EXIT
+python3 "$repo_dir/tool/concord.py" build --android "$arch" --api "$min_sdk" --release
 cd "$repo_dir/core"
 GOOS=android GOARCH="$arch" CGO_ENABLED=1 CC="$compiler_dir/${target}${min_sdk}-clang" \
   go vet -tags "$GO_TAGS" . ./mobile ./tun ./platform ./timezone

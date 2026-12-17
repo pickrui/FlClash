@@ -78,12 +78,13 @@ extension SystemControllerExt on AppController {
       _profileApplyScheduler.takeForce();
       final dnsShutdown = macOS?.shutdownDns();
       dnsShutdown?.ignore();
+      final proxyShutdown = closeSystemProxy()..ignore();
       return runCleanupActions([
         if (needSave) savePreferences,
         startupRecovery.markClosed,
         waitForPendingDatabaseWrites,
         if (dnsShutdown != null) () => dnsShutdown,
-        closeSystemProxy,
+        () => proxyShutdown,
         if (tray != null) () => tray!.destroy(),
         coreController.destroy,
       ]);

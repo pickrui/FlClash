@@ -269,6 +269,25 @@ void main() {
       expect(newSelected, 1);
     });
 
+    test(
+      'a show without its icon image commits its menu and says why',
+      () async {
+        var selected = 0;
+        host.imageMissing = 'status_2.png could not be loaded';
+
+        final imageMissing = await Tray.instance.show(
+          _spec(
+            menu: [TrayMenuAction(label: 'a', onSelected: () => selected++)],
+          ),
+        );
+        await select(1024);
+
+        expect(imageMissing, 'status_2.png could not be loaded');
+        expect(Tray.instance.isVisible, isTrue);
+        expect(selected, 1);
+      },
+    );
+
     test('a rejected show keeps callbacks for the visible menu', () async {
       var oldSelected = 0;
       var newSelected = 0;

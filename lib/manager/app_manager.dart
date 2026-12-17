@@ -312,6 +312,28 @@ class AppEnvManager extends StatelessWidget {
   }
 }
 
+class _SidePaddingRemoved extends StatelessWidget {
+  const _SidePaddingRemoved({
+    required this.left,
+    required this.right,
+    required this.child,
+  });
+
+  final bool left;
+  final bool right;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: left,
+      removeRight: right,
+      child: child,
+    );
+  }
+}
+
 class AppSidebarContainer extends ConsumerWidget {
   final Widget child;
 
@@ -330,6 +352,7 @@ class AppSidebarContainer extends ConsumerWidget {
     final navigationState = ref.watch(navigationStateProvider);
     final navigationItems = navigationState.navigationItems;
     final isMobileView = navigationState.viewMode == ViewMode.mobile;
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
     final currentIndex = navigationState.currentIndex;
     final showLabel = ref.watch(appSettingProvider).showLabel;
     final canExpand = navigationState.viewMode == ViewMode.desktop;
@@ -360,27 +383,31 @@ class AppSidebarContainer extends ConsumerWidget {
                   )
                 : context.colorScheme.chromeSurface,
             shape: BorderDirectional(end: Divider.createBorderSide(context)),
-            child: NavigationSidebar(
-              destinations: [
-                for (final item in navigationItems)
-                  SidebarDestination(
-                    glyph: navigationGlyphOf(item.label),
-                    label: item.label.label,
-                  ),
-              ],
-              selectedIndex: currentIndex,
-              expanded: canExpand && showLabel,
-              onSelected: selectDestination,
-              onToggle: canExpand
-                  ? () => ref
-                        .read(appSettingProvider.notifier)
-                        .update(
-                          (state) =>
-                              state.copyWith(showLabel: !state.showLabel),
-                        )
-                  : null,
-              windowControls: windowControlsOverSidebar(
-                isMacOS: system.isMacOS,
+            child: _SidePaddingRemoved(
+              left: !isLtr,
+              right: isLtr,
+              child: NavigationSidebar(
+                destinations: [
+                  for (final item in navigationItems)
+                    SidebarDestination(
+                      glyph: navigationGlyphOf(item.label),
+                      label: item.label.label,
+                    ),
+                ],
+                selectedIndex: currentIndex,
+                expanded: canExpand && showLabel,
+                onSelected: selectDestination,
+                onToggle: canExpand
+                    ? () => ref
+                          .read(appSettingProvider.notifier)
+                          .update(
+                            (state) =>
+                                state.copyWith(showLabel: !state.showLabel),
+                          )
+                    : null,
+                windowControls: windowControlsOverSidebar(
+                  isMacOS: system.isMacOS,
+                ),
               ),
             ),
           ),
@@ -390,7 +417,11 @@ class AppSidebarContainer extends ConsumerWidget {
             child: LayoutBuilder(
               builder: (_, constraints) {
                 _updateSideBarWidth(ref, constraints.maxWidth);
-                return child;
+                return _SidePaddingRemoved(
+                  left: !isMobileView && isLtr,
+                  right: !isMobileView && !isLtr,
+                  child: child,
+                );
               },
             ),
           ),

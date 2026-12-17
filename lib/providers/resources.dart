@@ -234,7 +234,7 @@ class ResourceUpdates {
         ? await _loadLibrary(mitmModulesProvider)
         : const <MitmModule>[];
     await Future.wait([
-      for (final type in GeoResource.values)
+      for (final type in activeGeoResources)
         run(type.name, () => updateGeo(type, shouldContinue: shouldContinue)),
       for (final item in icons.where((item) => item.isRemote))
         run(item.name, () => updateIconSet(item)),

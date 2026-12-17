@@ -43,8 +43,11 @@ class Requests extends _$Requests with NotifierMixin<ConnectionLog> {
   void updateTraffic(Map<String, RequestTraffic> traffic) =>
       _apply((log) => log.updateTraffic(traffic));
 
-  void close(Iterable<String> ids, {DateTime? at}) =>
-      _apply((log) => log.close(ids, at ?? DateTime.now()));
+  void close(
+    Iterable<String> ids, {
+    DateTime? at,
+    Map<String, ConnectionEnd> ends = const {},
+  }) => _apply((log) => log.close(ids, at ?? DateTime.now(), ends: ends));
 
   void closeAll({DateTime? at}) =>
       _apply((log) => log.closeAll(at ?? DateTime.now()));

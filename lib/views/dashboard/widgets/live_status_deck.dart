@@ -6,35 +6,19 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:fl_clash/features/mitm/module_editor.dart';
-import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/update_download.dart'
-    show AppUpdateInstallPhase;
-import 'package:fl_clash/common/update_download_task.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/update_download.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import 'card.dart';
 import 'live_status.dart';
+import 'live_status_card.dart';
+import 'live_status_focus.dart';
 
-const _cardHeight = 300.0;
-const _cardSize = Size(320, _cardHeight);
-const _cardInset = 8.0;
-const _heroHeight = 156.0;
-const _heroCorner = AppCorner.alert - _cardInset;
-const _actionHeight = 44.0;
-const _textTop = 12.0;
-const _actionBottom = 4.0;
-const _bottomHeight = _cardHeight - _cardInset * 2 - _heroHeight;
+const _cardSize = Size(320, liveStatusCardHeight);
+const _growMargin = 24.0;
 const _anchorGap = 8.0;
 const _windowEdge = 16.0;
 // Room above the front card for the cards behind it to show.
@@ -47,9 +31,9 @@ const _overscroll = 0.3;
 const _settleDuration = Duration(milliseconds: 460);
 const _settleCurve = Cubic(0.2, 0.9, 0.25, 1);
 const _wheelInterval = Duration(milliseconds: 350);
-const _labelFade = Duration(milliseconds: 160);
 const _askDuration = Duration(milliseconds: 200);
-const _askGap = 8.0;
+const _expandDuration = Duration(milliseconds: 320);
+const _listStep = 48.0;
 
 typedef _Pose = ({
   double x,
@@ -125,7 +109,16 @@ Matrix4 _transformOf(_Pose pose) => _isFlat(pose)
         ..rotateX(pose.tilt * math.pi / 180)
         ..rotateY(pose.turn * math.pi / 180));
 
-Rect _frontOf(BuildContext context, Size size, {required Rect anchor}) {
+/// Where the front card rests and how far an opened list may grow it: about
+/// its center where a phone's alert sits, down from under the bar on a
+/// desktop.
+typedef DeckPlacement = ({Rect front, bool growDown, double maxHeight});
+
+DeckPlacement _placementOf(
+  BuildContext context,
+  Size size, {
+  required Rect anchor,
+}) {
   final padding = MediaQuery.paddingOf(context);
   final width = _cardSize.width;
   final height = _cardSize.height;
@@ -135,11 +128,18 @@ Rect _frontOf(BuildContext context, Size size, {required Rect anchor}) {
       safe.center.dx - width / 2,
       safe.right - width - _rightGutter,
     );
-    return Rect.fromLTWH(
-      math.max(0, left),
-      safe.center.dy - height / 2,
-      width,
-      height,
+    return (
+      front: Rect.fromLTWH(
+        math.max(0, left),
+        safe.center.dy - height / 2,
+        width,
+        height,
+      ),
+      growDown: false,
+      maxHeight: (safe.height - _growMargin * 2).clamp(
+        height,
+        liveStatusMaxCardHeight,
+      ),
     );
   }
   final bottom = size.height - padding.bottom - _windowEdge;
@@ -147,11 +147,18 @@ Rect _frontOf(BuildContext context, Size size, {required Rect anchor}) {
     anchor.bottom + _anchorGap + _stackRise,
     bottom - height,
   );
-  return Rect.fromLTWH(
-    math.max(0, size.width - _windowEdge - _rightGutter - width),
-    math.max(0, top),
-    width,
-    height,
+  return (
+    front: Rect.fromLTWH(
+      math.max(0, size.width - _windowEdge - _rightGutter - width),
+      math.max(0, top),
+      width,
+      height,
+    ),
+    growDown: true,
+    maxHeight: (bottom - math.max(0, top)).clamp(
+      height,
+      liveStatusMaxCardHeight,
+    ),
   );
 }
 
@@ -160,16 +167,15 @@ class LiveStatusRoute extends PopupRoute<void>
     with AlertMotionRouteMixin<void> {
   LiveStatusRoute({
     required this.anchor,
+    required this.watch,
     required this.barrierColor,
     required this.barrierLabel,
-    this.statuses,
   });
 
   /// The bar button, in the navigator's coordinates.
   final Rect anchor;
 
-  /// What the deck shows in place of the live statuses.
-  final List<LiveStatus>? statuses;
+  final WatchStatuses watch;
 
   @override
   final Color barrierColor;
@@ -182,7 +188,7 @@ class LiveStatusRoute extends PopupRoute<void>
 
   @override
   AlertScaleOrigin get scaleOrigin => (context, size) {
-    final center = _frontOf(context, size, anchor: anchor).center;
+    final center = _placementOf(context, size, anchor: anchor).front.center;
     return Alignment(
       center.dx / size.width * 2 - 1,
       center.dy / size.height * 2 - 1,
@@ -197,8 +203,8 @@ class LiveStatusRoute extends PopupRoute<void>
   ) {
     return LayoutBuilder(
       builder: (context, constraints) => LiveStatusDeck(
-        statuses: statuses,
-        front: _frontOf(context, constraints.biggest, anchor: anchor),
+        watch: watch,
+        placement: _placementOf(context, constraints.biggest, anchor: anchor),
       ),
     );
   }
@@ -210,11 +216,15 @@ typedef _Placed = ({LiveStatus status, _Slot slot, bool leaving});
 /// front one. A drag down brings the next card forward and a drag up takes it
 /// back; the deck keeps the card it shows while the statuses change under it.
 class LiveStatusDeck extends ConsumerStatefulWidget {
-  const LiveStatusDeck({super.key, required this.front, this.statuses});
+  const LiveStatusDeck({
+    super.key,
+    required this.watch,
+    required this.placement,
+  });
 
-  final Rect front;
+  final WatchStatuses watch;
 
-  final List<LiveStatus>? statuses;
+  final DeckPlacement placement;
 
   @override
   ConsumerState<LiveStatusDeck> createState() => _LiveStatusDeckState();
@@ -241,10 +251,22 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
     parent: _asking,
     curve: Curves.easeOut,
   );
+  late final AnimationController _opening = AnimationController(
+    vsync: this,
+    duration: _expandDuration,
+  )..addStatusListener(_onOpeningStatus);
+  late final Animation<double> _expansion = CurvedAnimation(
+    parent: _opening,
+    curve: _settleCurve,
+  );
+  late final ScrollController _listScroll;
+  final FocusNode _focus = FocusNode();
+  bool _remote = false;
   List<LiveStatus> _statuses = const [];
   int _count = 0;
   Object? _shownKey;
   Object? _askKey;
+  Object? _openKey;
   int _target = 0;
   double _dragOrigin = 0;
   double _dragDistance = 0;
@@ -257,15 +279,31 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
 
   bool get _cycles => _statuses.length > 1;
 
-  bool get _held => _askKey != null;
+  bool get _held => _askKey != null || _openKey != null;
 
   int _indexOf(int target) => target % _statuses.length;
 
   @override
+  void initState() {
+    super.initState();
+    _listScroll = sheetScrollController(context);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _remote = RemoteFocusAdapter.isEnabledOf(context);
+    _focus.skipTraversal = _remote;
+  }
+
+  @override
   void dispose() {
+    _focus.dispose();
     _position.dispose();
     _reflow.dispose();
     _asking.dispose();
+    _opening.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -282,9 +320,14 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
       return;
     }
     if (_askKey != null &&
-        !statuses.any((it) => it.key == _askKey && _confirmOf(it) != null)) {
+        !statuses.any((it) => it.key == _askKey && it.confirms)) {
       _askKey = null;
       _asking.value = 0;
+    }
+    if (_openKey != null &&
+        !statuses.any((it) => it.key == _openKey && it.expands)) {
+      _openKey = null;
+      _opening.value = 0;
     }
     final kept = statuses.indexWhere((status) => status.key == _shownKey);
     final shown = kept >= 0 ? kept : _indexOf(_target);
@@ -380,6 +423,46 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
     }
   }
 
+  void _onOpeningStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _openKey != null) {
+      setState(() => _openKey = null);
+    }
+  }
+
+  void _toggleList(Object key) {
+    final opening = !_opening.status.isForwardOrCompleted;
+    setState(() {
+      if (opening) _openKey = key;
+    });
+    if (context.disableAnimations) {
+      _opening.value = opening ? 1 : 0;
+    } else if (opening) {
+      unawaited(_opening.forward().orCancel.catchError((_) {}));
+    } else {
+      unawaited(_opening.reverse().orCancel.catchError((_) {}));
+    }
+  }
+
+  void _scrollList(int direction) {
+    if (!_listScroll.hasClients) return;
+    final position = _listScroll.position;
+    final target = (position.pixels + direction * _listStep).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (context.disableAnimations) {
+      position.jumpTo(target);
+      return;
+    }
+    unawaited(
+      position.animateTo(
+        target,
+        duration: liveStatusLabelFade,
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
   void _ask(Object key) {
     setState(() => _askKey = key);
     _runAsking(forward: true);
@@ -452,19 +535,35 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
     });
   }
 
+  Widget _landing(LiveStatusDeckCard card) =>
+      _remote ? LandOnArrival(card: card, onArrival: _scheduleLanding) : card;
+
+  void _scheduleLanding() {
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        landOnFrontCard(_focus);
+      }
+    });
+    binding.ensureVisualUpdate();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (_held || event is! KeyDownEvent && event is! KeyRepeatEvent) {
+    if (_askKey != null || event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      _step(1);
-      return KeyEventResult.handled;
+    final direction = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (direction == 0) return KeyEventResult.ignored;
+    if (_openKey != null) {
+      _scrollList(direction);
+    } else if (!_remote || !moveWithinFrontCard(_focus, direction)) {
+      _step(direction);
     }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      _step(-1);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
   /// Where a card [offset] places from the front sits in the stack. Once the
@@ -490,40 +589,55 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
 
   @override
   Widget build(BuildContext context) {
-    final statuses = widget.statuses ?? watchLiveStatuses(ref);
+    final statuses = widget.watch(ref);
     _follow(statuses);
     final colorScheme = context.colorScheme;
     final appLocalizations = context.appLocalizations;
     final fill = SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
     final held = _held;
     final asking = _asking.status.isForwardOrCompleted;
+    final listOpen = _opening.status.isForwardOrCompleted;
     final cards = <Object, Widget>{
       for (final status in statuses)
         status.key: RepaintBoundary(
           key: ValueKey(status.key),
-          child: _StatusCard(
-            status: status,
-            asking: status.key == _askKey
-                ? _askProgress
-                : kAlwaysDismissedAnimation,
-            confirming: status.key == _askKey && asking,
-            onAsk: () => _ask(status.key),
-            onUnask: _unask,
+          child: _landing(
+            LiveStatusDeckCard(
+              status: status,
+              asking: status.key == _askKey
+                  ? _askProgress
+                  : kAlwaysDismissedAnimation,
+              confirming: status.key == _askKey && asking,
+              onAsk: () => _ask(status.key),
+              onUnask: _unask,
+              expansion: status.key == _openKey
+                  ? _expansion
+                  : kAlwaysDismissedAnimation,
+              listScroll: status.key == _openKey ? _listScroll : null,
+              listOpen: status.key == _openKey && listOpen,
+              onToggleList: () => _toggleList(status.key),
+            ),
           ),
         ),
       for (final (:status, from: _) in _leaving)
         status.key: RepaintBoundary(
           key: ValueKey(status.key),
-          child: _StatusCard(
-            status: status,
-            asking: kAlwaysDismissedAnimation,
-            confirming: false,
-            onAsk: _inert,
-            onUnask: _inert,
+          child: _landing(
+            LiveStatusDeckCard(
+              status: status,
+              asking: kAlwaysDismissedAnimation,
+              confirming: false,
+              onAsk: _inert,
+              onUnask: _inert,
+              expansion: kAlwaysDismissedAnimation,
+              listOpen: false,
+              onToggleList: _inert,
+            ),
           ),
         ),
     };
     return Focus(
+      focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
       child: Semantics(
@@ -544,10 +658,11 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
                 ? null
                 : () => _onDragEnd(DragEndDetails()),
             child: AnimatedBuilder(
-              animation: Listenable.merge([_position, _reflow]),
+              animation: Listenable.merge([_position, _reflow, _opening]),
               builder: (context, _) {
                 final placed = _layout()
                   ..sort((a, b) => b.slot.depth.compareTo(a.slot.depth));
+                final away = _openKey == null ? 0.0 : _expansion.value;
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -556,7 +671,13 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
                         _placeCard(
                           card: cards[status.key]!,
                           status: status,
-                          pose: slot.pose,
+                          pose: away == 0 || status.key == _openKey
+                              ? slot.pose
+                              : _lerpPose(
+                                  slot.pose,
+                                  _faded(_poseAt(slot.depth + 1)),
+                                  away,
+                                ),
                           front: !leaving && slot.depth.abs() < 0.5,
                           fill: fill,
                           shadows: slot.depth < 0.5
@@ -581,82 +702,62 @@ class _LiveStatusDeckState extends ConsumerState<LiveStatusDeck>
     required Color fill,
     required List<BoxShadow> shadows,
   }) {
-    return Positioned.fromRect(
-      key: card.key,
-      rect: widget.front,
-      child: IgnorePointer(
-        ignoring: !front,
-        child: Opacity(
-          opacity: pose.opacity.clamp(0, 1),
-          child: Transform(
-            alignment: Alignment.center,
-            transform: _transformOf(pose),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: fill,
-                shape: AppShape.all(AppCorner.alert),
-                shadows: shadows,
-              ),
-              child: _LeaningRaster(
-                leaning: !_isFlat(pose),
-                content: status,
-                child: card,
-              ),
+    final placed = IgnorePointer(
+      ignoring: !front,
+      child: Opacity(
+        opacity: pose.opacity.clamp(0, 1),
+        child: Transform(
+          alignment: Alignment.center,
+          transform: _transformOf(pose),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: fill,
+              shape: AppShape.all(AppCorner.alert),
+              shadows: shadows,
+            ),
+            child: LiveStatusLeaningRaster(
+              leaning: !_isFlat(pose),
+              content: status,
+              child: card,
             ),
           ),
         ),
       ),
     );
-  }
-}
-
-/// Draws a card that leans from a snapshot, so its text is neither
-/// rasterized at a new scale on every frame of a flip nor drawn under a
-/// perspective transform, where Impeller has logged glyphs missing from its
-/// atlas. A new [content] retakes it.
-class _LeaningRaster extends StatefulWidget {
-  const _LeaningRaster({
-    required this.leaning,
-    required this.content,
-    required this.child,
-  });
-
-  final bool leaning;
-  final Object content;
-  final Widget child;
-
-  @override
-  State<_LeaningRaster> createState() => _LeaningRasterState();
-}
-
-class _LeaningRasterState extends State<_LeaningRaster> {
-  late final _controller = SnapshotController(
-    allowSnapshotting: widget.leaning,
-  );
-
-  @override
-  void didUpdateWidget(_LeaningRaster oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.content, widget.content)) {
-      _controller.allowSnapshotting = false;
-    }
-    _controller.allowSnapshotting = widget.leaning;
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SnapshotWidget(
-      controller: _controller,
-      mode: SnapshotMode.permissive,
-      child: widget.child,
+    return Positioned.fill(
+      key: card.key,
+      child: CustomSingleChildLayout(
+        delegate: _CardSlot(widget.placement),
+        child: _remote ? CardPlace(front: front, child: placed) : placed,
+      ),
     );
   }
+}
+
+/// Lays a card out at its resting place; an opened one grows as tall as the
+/// placement allows, about its center or down from its top.
+class _CardSlot extends SingleChildLayoutDelegate {
+  const _CardSlot(this.placement);
+
+  final DeckPlacement placement;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tightFor(width: placement.front.width)
+          .copyWith(maxHeight: placement.maxHeight);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final front = placement.front;
+    return Offset(
+      front.left,
+      placement.growDown ? front.top : front.center.dy - childSize.height / 2,
+    );
+  }
+
+  @override
+  bool shouldRelayout(_CardSlot oldDelegate) =>
+      oldDelegate.placement != placement;
 }
 
 List<BoxShadow> _frontShadows(ColorScheme colorScheme) => [
@@ -680,754 +781,4 @@ List<BoxShadow> _backShadows(ColorScheme colorScheme) => [
   ),
 ];
 
-String _nameOf(String version) => version.split('+').first;
-
-/// The running release and the downloaded one, for the ready card's chips.
-/// One version's releases differ only in their builds, so then those show.
-(String, String) _versionChips(String next) {
-  final info = globalState.packageInfo;
-  final plus = next.indexOf('+');
-  final name = _nameOf(next);
-  if (plus < 0 || name != info.version) return (info.version, name);
-  return (info.buildNumber, next.substring(plus + 1));
-}
-
-/// An action the card asks about in place before it runs.
-enum _Confirm { forceRestart, stopDownload }
-
-_Confirm? _confirmOf(LiveStatus status) => switch (status) {
-  CoreLiveStatus(phase: CoreStatus.connected) => _Confirm.forceRestart,
-  UpdateStatus(isReady: false) => _Confirm.stopDownload,
-  _ => null,
-};
-
 void _inert() {}
-
-/// Asks module by module, each as it stands when its turn comes, until the
-/// card goes or a prompt is dismissed.
-Future<void> _reviewModules(BuildContext context, WidgetRef ref) async {
-  final ids = [
-    for (final module in ref.read(mitmModulesToAgreeProvider)) module.id,
-  ];
-  for (final id in ids) {
-    if (!context.mounted) return;
-    final module = ref
-        .read(mitmModulesToAgreeProvider)
-        .where((item) => item.id == id)
-        .firstOrNull;
-    if (module != null && !await answerMitmModule(ref, module)) return;
-  }
-}
-
-class _StatusCard extends ConsumerWidget {
-  const _StatusCard({
-    required this.status,
-    required this.asking,
-    required this.confirming,
-    required this.onAsk,
-    required this.onUnask,
-  });
-
-  final LiveStatus status;
-
-  /// How far the card has turned into asking to confirm its action.
-  final Animation<double> asking;
-
-  /// Whether the card is asking or about to, which its button confirms.
-  final bool confirming;
-
-  final VoidCallback onAsk;
-
-  final VoidCallback onUnask;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = context.colorScheme;
-    final appLocalizations = context.appLocalizations;
-    final level = SurfaceLevel.floatingOf(colorScheme);
-    final neutral = level.next.colorOf(colorScheme);
-    final live = status.preview == null;
-    final task = ref.read(appUpdateDownloadProvider);
-    final update = ref.read(updateActionProvider.notifier);
-    final effects = live
-        ? (
-            restartCore: () => unawaited(
-              ref
-                  .read(commonActionProvider.notifier)
-                  .safeRun(ref.read(coreActionProvider.notifier).restartCore),
-            ),
-            stopDownload: task.cancel,
-            install: () => unawaited(update.install()),
-            discard: task.cancel,
-            reviewModules: () => unawaited(_reviewModules(context, ref)),
-          )
-        : (
-            restartCore: _inert,
-            stopDownload: _inert,
-            install: _inert,
-            discard: _inert,
-            reviewModules: _inert,
-          );
-    final inPlace = switch (status) {
-      UpdateStatus(download: AppUpdateDownloadState(:final file?)) when live =>
-        update.appliesInPlace(file),
-      _ => false,
-    };
-    final (
-      tint,
-      hero,
-      title,
-      body,
-      actionLabel,
-      onAction,
-      actionColors,
-    ) = switch (status) {
-      CoreLiveStatus(phase: CoreStatus.disconnected) => (
-        colorScheme.errorContainer,
-        const _CoreHero(CoreStatus.disconnected),
-        appLocalizations.coreStopped,
-        (live ? watchCoreStopReason(ref) : null) ??
-            appLocalizations.coreStoppedDesc,
-        appLocalizations.restartCore,
-        effects.restartCore,
-        (colorScheme.error, colorScheme.onError),
-      ),
-      CoreLiveStatus(phase: CoreStatus.connecting) => (
-        colorScheme.primaryContainer,
-        const _CoreHero(CoreStatus.connecting),
-        appLocalizations.coreStarting,
-        appLocalizations.coreStartingDesc,
-        null,
-        null,
-        null,
-      ),
-      CoreLiveStatus() => (
-        neutral,
-        const _CoreHero(CoreStatus.connected),
-        appLocalizations.coreRunning,
-        appLocalizations.coreRunningDesc,
-        appLocalizations.forceRestartCore,
-        onAsk,
-        (neutral, colorScheme.onSurface),
-      ),
-      UpdateStatus(
-        isReady: false,
-        :final download,
-        :final progress,
-        :final version,
-      ) =>
-        (
-          colorScheme.primaryContainer,
-          _DownloadHero(
-            progress: progress,
-            tag: version == null ? null : 'v${_nameOf(version)}',
-          ),
-          appLocalizations.updateDownloading,
-          download.phase == AppUpdateDownloadPhase.verifying
-              ? appLocalizations.updateVerifying
-              : version == null
-              ? ''
-              : appLocalizations.updateVersionNumber(version),
-          appLocalizations.cancel,
-          onAsk,
-          (neutral, colorScheme.onSurface),
-        ),
-      UpdateStatus(:final download, :final version) => (
-        colorScheme.successContainer,
-        _ReadyHero(
-          versions: version == null ? null : _versionChips(version),
-          onDiscard: download.installPhase == null ? effects.discard : null,
-        ),
-        appLocalizations.updateReady,
-        switch (download.installPhase) {
-          AppUpdateInstallPhase.verifying => appLocalizations.updateVerifying,
-          AppUpdateInstallPhase.preparing => appLocalizations.updatePreparing,
-          AppUpdateInstallPhase.waiting =>
-            appLocalizations.updateCheckingInstaller,
-          AppUpdateInstallPhase.restarting => appLocalizations.updateRestarting,
-          null =>
-            inPlace
-                ? appLocalizations.updateRestartHint
-                : appLocalizations.updateReadyHint,
-        },
-        inPlace
-            ? appLocalizations.updateRestart
-            : appLocalizations.updateInstall,
-        download.installPhase == null ? effects.install : null,
-        (colorScheme.success, colorScheme.onSuccess),
-      ),
-      MitmConsentStatus(:final names) => (
-        colorScheme.warningContainer,
-        _ConsentHero(names: names),
-        appLocalizations.mitmModulesTurnedOff,
-        names.length == 1
-            ? appLocalizations.mitmModuleTurnedOffDesc(names.single)
-            : appLocalizations.mitmModulesTurnedOffDesc(names.length),
-        appLocalizations.view,
-        effects.reviewModules,
-        (colorScheme.warning, colorScheme.onWarning),
-      ),
-    };
-    final ask = switch (_confirmOf(status)) {
-      _Confirm.forceRestart => (
-        title: appLocalizations.forceRestartCoreAsk,
-        body: appLocalizations.forceRestartCoreAskDesc,
-        label: appLocalizations.restart,
-        run: effects.restartCore,
-      ),
-      _Confirm.stopDownload => (
-        title: appLocalizations.stopUpdateDownloadTip,
-        body: appLocalizations.stopUpdateDownloadDesc,
-        label: appLocalizations.stopDownload,
-        run: effects.stopDownload,
-      ),
-      null => null,
-    };
-    final heroBox = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: tint,
-        shape: AppShape.all(_heroCorner),
-      ),
-      child: hero,
-    );
-    Widget lines(String title, String body) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.headline.of(context),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          body,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.footnote
-              .of(context)
-              .copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-        ),
-      ],
-    );
-    final restText = lines(title, body);
-    final askText = ask == null ? null : lines(ask.title, ask.body);
-    ButtonStyle buttonStyle(Color background, Color foreground) =>
-        ButtonStyle.from(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          minimumSize: const Size.fromHeight(_actionHeight),
-          tapTargetSize: TapTargetSize.shrinkWrap,
-          shape: AppShape.full,
-        );
-    final button = actionLabel != null && actionColors != null
-        ? FilledButton(
-            onPressed: onAction,
-            style: buttonStyle(actionColors.$1, actionColors.$2),
-            child: AnimatedSwitcher(
-              duration: _labelFade,
-              child: Text(actionLabel, key: ValueKey(actionLabel)),
-            ),
-          )
-        : null;
-    final askButtons = ask == null
-        ? null
-        : Row(
-            spacing: _askGap,
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: onUnask,
-                  style: buttonStyle(neutral, colorScheme.onSurface),
-                  child: Text(appLocalizations.cancel),
-                ),
-              ),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () {
-                    ask.run();
-                    onUnask();
-                  },
-                  style: buttonStyle(colorScheme.error, colorScheme.onError),
-                  child: Text(ask.label),
-                ),
-              ),
-            ],
-          );
-    Widget fade(double asked, Widget rest, Widget? question) {
-      if (question == null || asked == 0) return rest;
-      return Stack(
-        children: [
-          IgnorePointer(
-            ignoring: confirming,
-            child: Opacity(opacity: 1 - asked, child: rest),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: !confirming,
-              child: Opacity(opacity: asked, child: question),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return SurfaceScope(
-      level: level,
-      child: Padding(
-        padding: const EdgeInsets.all(_cardInset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: heroBox),
-            SizedBox(
-              height: _bottomHeight,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  8,
-                  _textTop,
-                  8,
-                  _actionBottom,
-                ),
-                child: AnimatedBuilder(
-                  animation: asking,
-                  builder: (context, _) {
-                    final a = asking.value;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: ClipRect(
-                            child: OverflowBox(
-                              alignment: AlignmentDirectional.topStart,
-                              maxHeight: double.infinity,
-                              child: fade(a, restText, askText),
-                            ),
-                          ),
-                        ),
-                        if (button != null) fade(a, button, askButtons),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The app and the core, joined by what lies between them now: a broken line
-/// when the core stopped, a spinner while it starts, a line once it runs.
-class _CoreHero extends StatelessWidget {
-  const _CoreHero(this.phase);
-
-  static const _linkWidth = 32.0;
-
-  final CoreStatus phase;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final appLocalizations = context.appLocalizations;
-    final nodeFill = SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
-    final (labelColor, coreFill, coreColor, coreLabel) = switch (phase) {
-      CoreStatus.disconnected => (
-        colorScheme.onErrorContainer,
-        colorScheme.error,
-        colorScheme.onError,
-        colorScheme.error,
-      ),
-      CoreStatus.connecting => (
-        colorScheme.onPrimaryContainer,
-        nodeFill,
-        colorScheme.primary,
-        colorScheme.onPrimaryContainer,
-      ),
-      CoreStatus.connected => (
-        colorScheme.onSurfaceVariant,
-        colorScheme.success,
-        colorScheme.onSuccess,
-        colorScheme.success,
-      ),
-    };
-    final link = switch (phase) {
-      CoreStatus.disconnected => SizedBox(
-        width: _linkWidth,
-        height: 2,
-        child: CustomPaint(painter: _DashPainter(colorScheme.error)),
-      ),
-      CoreStatus.connecting => const SizedBox(
-        width: _linkWidth,
-        child: Center(child: ActivityIndicator(size: 16)),
-      ),
-      CoreStatus.connected => SizedBox(
-        width: _linkWidth,
-        height: 2,
-        child: ColoredBox(color: colorScheme.success),
-      ),
-    };
-    return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Node(
-            glyph: AppGlyphs.devices,
-            label: appLocalizations.app,
-            fill: nodeFill,
-            color: colorScheme.onSurfaceVariant,
-            labelColor: labelColor,
-          ),
-          Padding(
-            padding: EdgeInsets.only(bottom: _Node.labelRoom),
-            child: link,
-          ),
-          _Node(
-            glyph: AppGlyphs.cpu,
-            label: appLocalizations.core,
-            fill: coreFill,
-            color: coreColor,
-            labelColor: coreLabel,
-            emphasized: phase != CoreStatus.connecting,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Node extends StatelessWidget {
-  const _Node({
-    required this.glyph,
-    required this.label,
-    required this.fill,
-    required this.color,
-    required this.labelColor,
-    this.emphasized = false,
-  });
-
-  static const size = 44.0;
-  static const _labelGap = 6.0;
-  static final labelRoom = _labelGap + AppTextStyle.caption1.leading;
-
-  final Glyph glyph;
-  final String label;
-  final Color fill;
-  final Color color;
-  final Color labelColor;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 64,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: _labelGap,
-        children: [
-          SizedBox.square(
-            dimension: size,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(color: fill, shape: AppShape.circle),
-              child: Center(child: GlyphIcon(glyph, size: 22, color: color)),
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.caption1
-                .of(context, emphasized: emphasized)
-                .copyWith(color: labelColor),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DashPainter extends CustomPainter {
-  const _DashPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const dash = 4.0;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = size.height
-      ..strokeCap = StrokeCap.round;
-    final y = size.height / 2;
-    for (var x = dash / 2; x < size.width; x += dash * 2) {
-      canvas.drawLine(Offset(x, y), Offset(x + dash / 2, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter oldDelegate) => oldDelegate.color != color;
-}
-
-class _DownloadHero extends StatelessWidget {
-  const _DownloadHero({required this.progress, required this.tag});
-
-  /// Null until the server reports a length.
-  final double? progress;
-  final String? tag;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final value = progress;
-    final tag = this.tag;
-    const tabular = [FontFeature.tabularFigures()];
-    return Center(
-      child: SizedBox.square(
-        dimension: 132,
-        child: CustomPaint(
-          painter: _TicksPainter(
-            value: value ?? 0,
-            on: colorScheme.primary,
-            off: colorScheme.primary.withValues(alpha: 0.22),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (value == null)
-                  const ActivityIndicator(size: 24)
-                else
-                  Text(
-                    '${(value * 100).floor()}%',
-                    style: AppTextStyle.title1
-                        .of(context, emphasized: true)
-                        .copyWith(
-                          color: colorScheme.onPrimaryContainer,
-                          fontFeatures: tabular,
-                        ),
-                  ),
-                if (tag != null)
-                  Text(
-                    tag,
-                    style: AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(
-                          color: colorScheme.onPrimaryContainer,
-                          fontFeatures: tabular,
-                        ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TicksPainter extends CustomPainter {
-  const _TicksPainter({
-    required this.value,
-    required this.on,
-    required this.off,
-  });
-
-  static const _count = 60;
-
-  final double value;
-  final Color on;
-  final Color off;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final outer = size.shortestSide / 2 - 4;
-    final lit = (value.clamp(0.0, 1.0) * _count).round();
-    final paint = Paint()
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < _count; i++) {
-      final angle = i / _count * math.pi * 2 - math.pi / 2;
-      final inner = outer - (i % 5 == 0 ? 13 : 8);
-      final direction = Offset(math.cos(angle), math.sin(angle));
-      paint.color = i < lit ? on : off;
-      canvas.drawLine(
-        center + direction * outer,
-        center + direction * inner,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TicksPainter oldDelegate) =>
-      oldDelegate.value != value ||
-      oldDelegate.on != on ||
-      oldDelegate.off != off;
-}
-
-class _BadgeHero extends StatelessWidget {
-  const _BadgeHero({
-    required this.color,
-    required this.glyph,
-    required this.glyphColor,
-    required this.chips,
-    this.fill = 0,
-  });
-
-  final Color color;
-  final Glyph glyph;
-  final Color glyphColor;
-  final List<Widget> chips;
-  final double fill;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 14,
-          children: [
-            SizedBox.square(
-              dimension: 60,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: color,
-                  shape: AppShape.circle,
-                ),
-                child: Center(
-                  child: GlyphIcon(
-                    glyph,
-                    size: 28,
-                    color: glyphColor,
-                    fill: fill,
-                  ),
-                ),
-              ),
-            ),
-            Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: chips),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ConsentHero extends StatelessWidget {
-  const _ConsentHero({required this.names});
-
-  static const _shownNames = 2;
-
-  final List<String> names;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final rest = names.length - _shownNames;
-    return _BadgeHero(
-      color: colorScheme.warning,
-      glyph: AppGlyphs.puzzle,
-      glyphColor: colorScheme.onWarning,
-      fill: 1,
-      chips: [
-        for (final text in [...names.take(_shownNames), if (rest > 0) '+$rest'])
-          Flexible(child: _HeroChip(text, color: colorScheme.onSurfaceVariant)),
-      ],
-    );
-  }
-}
-
-class _HeroChip extends StatelessWidget {
-  const _HeroChip(this.text, {required this.color, this.emphasized = false});
-
-  final String text;
-  final Color color;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
-        shape: AppShape.full,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.footnote
-              .of(context, emphasized: emphasized)
-              .copyWith(
-                color: color,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadyHero extends StatelessWidget {
-  const _ReadyHero({required this.versions, required this.onDiscard});
-
-  final (String, String)? versions;
-
-  /// Null while the update installs.
-  final VoidCallback? onDiscard;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final versions = this.versions;
-    final onDiscard = this.onDiscard;
-    return Stack(
-      children: [
-        _BadgeHero(
-          color: colorScheme.success,
-          glyph: AppGlyphs.check,
-          glyphColor: colorScheme.onSuccess,
-          chips: [
-            if (versions case (final current, final next)) ...[
-              Flexible(
-                child: _HeroChip(current, color: colorScheme.onSurfaceVariant),
-              ),
-              GlyphIcon(
-                AppGlyphs.chevronForward,
-                size: 16,
-                color: colorScheme.onSuccessContainer,
-              ),
-              Flexible(
-                child: _HeroChip(
-                  next,
-                  color: colorScheme.success,
-                  emphasized: true,
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (onDiscard != null)
-          PositionedDirectional(
-            top: 8,
-            end: 8,
-            child: DashboardIconButton(
-              glyph: AppGlyphs.close,
-              tooltip: context.appLocalizations.cancel,
-              onPressed: onDiscard,
-            ),
-          ),
-      ],
-    );
-  }
-}

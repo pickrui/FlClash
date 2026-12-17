@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +24,10 @@ void main() {
       addTearDown(() => mitmFeature = previous);
       loadAppLocalizations(const Locale('en'));
       final container = ProviderContainer(
-        overrides: [currentProfileProvider.overrideWith((_) => null)],
+        overrides: [
+          currentProfileProvider.overrideWith((_) => null),
+          mitmModulesProvider.overrideWithBuild((_, _) => Stream.value([])),
+        ],
       );
       addTearDown(container.dispose);
       final live = container.listen(updateParamsProvider, (_, _) {});

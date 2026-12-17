@@ -22,6 +22,10 @@ import (
 )
 
 func main() {
+	if !core.ConcordLinked() {
+		fmt.Fprintln(os.Stderr, "Concord is required")
+		os.Exit(1)
+	}
 	args := os.Args
 	if len(args) == 4 && args[1] == "--validate-config" {
 		os.Exit(core.RunConfigValidator(args[2], args[3], os.Stdin))

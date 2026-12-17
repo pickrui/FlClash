@@ -20,6 +20,21 @@ import 'package:mocktail/mocktail.dart';
 
 import '../helpers/test_app.dart';
 
+class _UsageAccount extends CloudAccountNotifier {
+  _UsageAccount(this.profile);
+  final CloudProfile? profile;
+  int refreshes = 0;
+  @override
+  DateTime? profileSyncedAt = DateTime.now();
+  @override
+  CloudAccountState build() =>
+      CloudAccountState(isLoggedIn: profile != null, profile: profile);
+  @override
+  Future<void> refreshProfile({bool force = false}) async {
+    if (force) refreshes++;
+  }
+}
+
 final class _Core extends Mock implements CoreHandlerInterface {}
 
 Map<String, dynamic> result({String app = 'Browser', bool enabled = false}) => {
@@ -37,17 +52,117 @@ Widget _screen(
   UsageDimension dimension = UsageDimension.app,
   Locale? locale,
   TextScaler? textScaler,
+  _UsageAccount? account,
+  bool proxyOnly = false,
 }) => TestApp(
   locale: locale,
   textScaler: textScaler,
   overrides: [
     coreCommandsProvider.overrideWithValue(core),
+    cloudAccountProvider.overrideWith(() => account ?? _UsageAccount(null)),
+    appSettingProvider.overrideWithBuild(
+      (_, _) => AppSettingProps(onlyStatisticsProxy: proxyOnly),
+    ),
     coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
   ],
   child: TrafficUsageView(dimension: dimension),
 );
 
 void main() {
+  testWidgets(
+    'proxy scope keeps device raw traffic and synced account usage separate',
+    (tester) async {
+      final core = _Core();
+      final account = _UsageAccount(
+        CloudProfile(
+          subscription: '',
+          expireTime: DateTime(2030),
+          todayUsed: '23 MiB',
+          totalUsed: '',
+          totalTraffic: '',
+          usageProgress: 0,
+          remaining: '',
+          balance: '',
+          commission: '',
+          points: '',
+        ),
+      );
+      when(() => core.usage(any())).thenAnswer(
+        (_) async => result()
+          ..['started'] = DateTime(2026, 1, 15, 13, 15).millisecondsSinceEpoch
+          ..['ended'] = DateTime(2026, 1, 15, 13, 30).millisecondsSinceEpoch
+          ..['service'] = {'up': 1, 'down': 2}
+          ..['proxy'] = {'up': 4, 'down': 6},
+      );
+      await tester.binding.setSurfaceSize(const Size(380, 1240));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_screen(core, account: account, proxyOnly: true));
+      await tester.pumpAndSettle();
+      verify(
+        () => core.usage({
+          'dimension': 'app',
+          'order': 'total',
+          'onlyProxy': true,
+        }),
+      ).called(1);
+      final l = currentAppLocalizations;
+      expect(find.textContaining('23 MiB'), findsOneWidget);
+      expect(find.textContaining('13:15'), findsOneWidget);
+      expect(find.textContaining(l.usageServiceRaw), findsOneWidget);
+      expect(find.text(l.usageProxyOnlyScope), findsOneWidget);
+      expect(find.text(l.usageProxyShare), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      expect(account.refreshes, 0);
+      await tester.tap(find.byTooltip(l.refresh));
+      await tester.pumpAndSettle();
+      expect(account.refreshes, 1);
+      account.profileSyncedAt = DateTime.now().subtract(
+        const Duration(days: 1),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('23 MiB'), findsNothing);
+      expect(account.refreshes, 2);
+      await tester.pump(const Duration(seconds: 6));
+      expect(account.refreshes, 2);
+      await account.refreshVisibleUsage(
+        DateTime.now().add(const Duration(minutes: 1)),
+      );
+      expect(account.refreshes, 3);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('account usage expires at Beijing midnight', () {
+    final before = DateTime.utc(2026, 11, 30, 15, 59, 59);
+    final account = _UsageAccount(null)..profileSyncedAt = before;
+    expect(account.hasCurrentUsage(before), isTrue);
+    expect(account.hasCurrentMonthUsage(before), isTrue);
+    expect(
+      account.hasCurrentMonthUsage(before.add(const Duration(seconds: 1))),
+      isFalse,
+    );
+    expect(
+      account.hasCurrentUsage(before.add(const Duration(seconds: 1))),
+      isFalse,
+    );
+    account.profileSyncedAt = before.subtract(const Duration(days: 1));
+    expect(account.hasCurrentMonthUsage(before), isTrue);
+    expect(account.hasCurrentUsage(before), isFalse);
+  });
+
+  test('proxy share requires a complete breakdown of the current totals', () {
+    expect(UsageReport(result()).proxyShare, isNull);
+    expect(
+      UsageReport(result()..['proxy'] = {'up': 1, 'down': 2}).proxyShare,
+      0.3,
+    );
+    expect(
+      UsageReport(result()..['proxy'] = {'up': 9, 'down': 2}).proxyShare,
+      isNull,
+    );
+  });
+
   test(
     'drill down keeps exact domains, raw facet names and unknown rows separate',
     () {
@@ -171,6 +286,32 @@ void main() {
     });
   }
 
+  testWidgets('history can resume without changing retention', (tester) async {
+    final core = _Core();
+    var paused = true;
+    final actions = <String>[];
+    when(() => core.usage(any())).thenAnswer((call) async {
+      final args = call.positionalArguments.single as Map;
+      if (args['action'] case final String value) {
+        actions.add(value);
+        paused = false;
+        return {'paused': false};
+      }
+      return result(enabled: true)..['paused'] = paused;
+    });
+    await tester.pumpWidget(_screen(core, dimension: UsageDimension.history));
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    expect(find.text(l.usageOff), findsOneWidget);
+    await tester.ensureVisible(find.text(l.turnOn));
+    await tester.tap(find.text(l.turnOn));
+    await tester.pumpAndSettle();
+    expect(find.text(l.usageOff), findsNothing);
+    expect(actions, ['resume']);
+    expect(find.text(l.usageRetain), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('only a confirmed toggle enables local retention', (
     tester,
   ) async {
@@ -248,7 +389,9 @@ void main() {
       lateHour.complete(result(enabled: true)..['rows'] = []);
       await tester.pumpAndSettle();
       expect(find.text('2024-03-01'), findsOneWidget);
-      await switchPeriod(l.usageDaily, l.usageMonthly);
+      await switchPeriod(l.usageDaily, l.usageWeekly);
+      expect(periods.last, 'week');
+      await switchPeriod(l.usageWeekly, l.usageMonthly);
       expect(periods.last, 'month');
       await tester.scrollUntilVisible(
         find.text('2024-03'),

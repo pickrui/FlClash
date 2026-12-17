@@ -13,6 +13,23 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('capability lookup reads the native camelCase contract', () async {
+    final handler = _FakeCoreHandler();
+    handler.response = {
+      'proxyTypes': ['naive', 'ss'],
+      'transports': ['ws'],
+      'ssPlugins': ['jls'],
+      'congestionControllers': ['cubic', 'reno', 'bbr'],
+    };
+    final caps = await handler.proxyCapabilities();
+    expect(handler.methods.last.wireName, 'core.capabilities');
+    expect(caps.proxyTypes, {'naive', 'ss'});
+    expect(caps.supportsNetwork('tcp'), isTrue);
+    expect(caps.supportsNetwork('mkcp'), isFalse);
+    expect(caps.ssPlugins, {'jls'});
+    expect(caps.congestionControllers, congestionControllers.toSet());
+  });
+
   test(
     'MITM certificate and capture queries preserve their wire models',
     () async {
@@ -283,6 +300,8 @@ void main() {
       expect(await handler.clearDnsState(), isTrue);
       expect(handler.methods, [CoreMethod.clearDnsState]);
       expect(handler.arguments, isNull);
+      expect(await handler.clearDnsState(networkChange: true), isTrue);
+      expect(handler.arguments, {'networkChange': true});
       handler.failure = const CoreMethodException(
         code: 'transport_disconnected',
         message: 'disconnected',

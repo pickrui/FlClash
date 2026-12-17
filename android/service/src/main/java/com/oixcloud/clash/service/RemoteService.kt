@@ -106,9 +106,16 @@ class RemoteService : Service(),
         }.onFailure { if (it is CancellationException) throw it }
     }
 
-    private fun handleStopService(result: IResultInterface) {
+    private fun handleStopService(result: IResultInterface, expectedRun: String? = null) {
         launch {
             runLock.withLock {
+                if (expectedRun != null && (
+                    expectedRun.isBlank() || State.running.runId != expectedRun ||
+                    State.networkExcluded || NetworkPolicyController.remainingPause(expectedRun) != null
+                )) {
+                    result.deliver(-1L)
+                    return@withLock
+                }
                 val currentDelegate = delegate
                 val stopped = when {
                     currentDelegate != null -> currentDelegate.useService(
@@ -293,6 +300,10 @@ class RemoteService : Service(),
         ) {
             GlobalState.log("remote startService")
             handleStartService(options, runtime, result)
+        }
+
+        override fun stopForRestart(runId: String, result: IResultInterface) {
+            handleStopService(result, runId)
         }
 
         override fun stopService(result: IResultInterface) {

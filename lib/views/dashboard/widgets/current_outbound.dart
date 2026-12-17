@@ -723,7 +723,7 @@ class _StartToggleState extends ConsumerState<_StartToggle>
         child: PressRegion(
           onTap: _toggle,
           onHover: (value) => setState(() => _hovered = value),
-          onPressedChanged: (value) => setState(() => _pressed = value),
+          onPressChange: (value) => setState(() => _pressed = value),
           onFocusChange: (value) => setState(() => _focused = value),
           child: ElasticPress(
             child: TweenAnimationBuilder<double>(

@@ -59,6 +59,8 @@ class ThemeView extends StatelessWidget {
               _SidebarBlurItem(),
               SizedBox(height: infoSectionSpacing),
             ],
+            const _FilledPrefixIconsItem(),
+            const SizedBox(height: infoSectionSpacing),
           ],
           if (section == null || section == ThemeSection.text) ...[
             const _FontFamilyItem(),
@@ -793,6 +795,40 @@ class _SidebarBlurItem extends StatelessWidget {
               ListFooter(text: appLocalizations.sidebarBlurDesc),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilledPrefixIconsItem extends StatelessWidget {
+  const _FilledPrefixIconsItem();
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InfoHeader(
+          info: Info(
+            label: appLocalizations.listIcons,
+            glyph: AppGlyphs.iconTile,
+          ),
+        ),
+        Padding(
+          padding: context.listInsets.page(top: infoSectionContentGap),
+          child: generateGroup([
+            ConfigToggleItem(
+              title: (l) => l.filledIcons,
+              selector: themeSettingProvider.select(
+                (state) => state.filledPrefixIcons,
+              ),
+              onChanged: (ref, value) => ref
+                  .read(themeSettingProvider.notifier)
+                  .update((state) => state.copyWith(filledPrefixIcons: value)),
+            ),
+          ]),
         ),
       ],
     );

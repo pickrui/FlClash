@@ -13,6 +13,7 @@ class AppController {
   final _providerCacheLock = AsyncStorageLock();
   Map<String, dynamic>? _appliedProfileConfig;
   List<String> _reportedRefusedHops = const [];
+  (int?, int)? _reportedInbounds;
   SetupParams? _appliedSetupParams;
   Profile? _appliedAndroidProfile;
   String? _appliedRuntimeConfigDigest;
@@ -47,6 +48,7 @@ class AppController {
   bool _openingUpdateInstaller = false;
   Future<bool>? _listenerStartFuture;
   int _startIntentGeneration = 0;
+  int _runIntentRevision = 0;
   bool _retiredManagedStartup = false;
   final _initialRun = InitialRun();
   bool _resumeRunOnCoreRestart = false;
@@ -56,6 +58,17 @@ class AppController {
   bool _preferencesWriteRequestedWhileSuspended = false;
   int _autoIpv6CheckGeneration = 0;
   int _configUpdateGeneration = 0;
+  int _appliedConfigGeneration = 0;
+  (int, int)? get controllerSettingsRevision =>
+      _pendingProfileApplies == 0 &&
+          _appliedConfigGeneration == _configUpdateGeneration
+      ? (_profileApplyGeneration, _configUpdateGeneration)
+      : null;
+
+  Future<void> waitForProfileApply() async {
+    if (_pendingProfileApplies > 0) await _latestProfileApply;
+  }
+
   final _providerUpdates = <(int?, int, String, String), Future<String>>{};
   final _providerUpdateCounts = <String, int>{};
   final _profileUpdateCounts = <String, int>{};

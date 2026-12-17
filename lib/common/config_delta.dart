@@ -137,6 +137,7 @@ const _pathKeys = {
   'test-url',
   'timeout',
   'tolerance',
+  'policy-priority',
   'exclude-filter',
   'exclude-type',
   'include-all',

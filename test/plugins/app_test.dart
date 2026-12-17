@@ -226,18 +226,41 @@ void main() {
     expect(await app.getPackageIcon('com.a'), isNull);
     expect(iconCallCount, 1);
   });
-  Future<void> packagesChanged() async {
+  Future<void> platformEvent(String method) async {
     final completed = Completer<void>();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .handlePlatformMessage(
           channel.name,
-          const StandardMethodCodec().encodeMethodCall(
-            const MethodCall('packagesChanged'),
-          ),
+          const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
           (_) => completed.complete(),
         );
     await completed.future;
   }
+
+  Future<void> packagesChanged() => platformEvent('packagesChanged');
+
+  test(
+    'network observers can detach and listen again without package events',
+    () async {
+      final events = App().networkChanges;
+      var changes = 0;
+      final first = events.listen((_) => changes++);
+      final second = events.listen((_) => changes++);
+      await platformEvent('networkChanged');
+      expect(changes, 2);
+      await first.cancel();
+      await platformEvent('networkChanged');
+      expect(changes, 3);
+      await second.cancel();
+      await platformEvent('networkChanged');
+      final again = events.listen((_) => changes++);
+      await packagesChanged();
+      expect(changes, 3);
+      await platformEvent('networkChanged');
+      expect(changes, 4);
+      await again.cancel();
+    },
+  );
 
   test('forwards a floating TV keyboard from Android', () async {
     final keyboard = App().floatingKeyboard;

@@ -20,6 +20,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart' show Clipboard;
 import 'package:flutter/widgets.dart';
 
 import 'overwrite_sheet.dart';

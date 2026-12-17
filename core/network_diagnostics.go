@@ -9,6 +9,7 @@ package core
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/netip"
@@ -69,7 +70,7 @@ func managedDNSDiagnosticSnapshot() managedDNSDiagnosticCounters {
 	if value.LastPath == "" {
 		value.LastPath = "none"
 	}
-	if wrapped, ok := resolver.ProxyServerHostResolver.Load().(*tokenInjectResolver); ok && wrapped.auth != nil && wrapped.race != nil && wrapped.race.recovery != nil {
+	if wrapped, ok := activeProxyResolver().(*tokenInjectResolver); ok && wrapped.auth != nil && wrapped.race != nil && wrapped.race.recovery != nil {
 		var hosts []string
 		for _, endpoint := range wrapped.race.endpoints() {
 			hosts = append(hosts, endpoint.host)
@@ -242,6 +243,74 @@ func diagnosticManagedHost(address string, suffixes []string) string {
 	return ""
 }
 
+func (c *concordRuntime) diagnosticLookups() []diagnosticDNSLookup {
+	if c.lookupIPs == nil || c.profile == nil {
+		return nil
+	}
+	session := c.session.Load()
+	makeLookup := func(name string, family byte) diagnosticDNSLookup {
+		return diagnosticDNSLookup{Type: name, Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
+			if c.session.Load() != session || session == 0 {
+				return nil, errConcordClosed
+			}
+			timeout := 5 * time.Second
+			if end, ok := ctx.Deadline(); ok {
+				timeout = min(timeout, time.Until(end))
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			start := time.Now()
+			raw := c.lookupIPs(host, family, timeout)
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if c.session.Load() != session {
+				return nil, errConcordClosed
+			}
+			if raw == nil {
+				if time.Since(start) >= timeout-time.Millisecond {
+					return nil, context.DeadlineExceeded
+				}
+				return nil, resolver.ErrIPNotFound
+			}
+			var ips []netip.Addr
+			for _, value := range strings.Split(string(raw), ",") {
+				if ip, err := netip.ParseAddr(value); err == nil {
+					ips = append(ips, ip)
+				}
+			}
+			return ips, nil
+		}}
+	}
+	if resolver.DisableIPv6.Load() {
+		return []diagnosticDNSLookup{makeLookup("A", 4)}
+	}
+	return []diagnosticDNSLookup{makeLookup("IP", 0), makeLookup("A", 4), makeLookup("AAAA", 6)}
+}
+
+type liveDiagnosticState struct {
+	Device string
+	Up     bool
+	Hosts  []string
+}
+
+func diagnosticNetworkState() liveDiagnosticState {
+	if concord != nil {
+		var state liveDiagnosticState
+		if concord.networkState != nil && concord.profile != nil {
+			_ = json.Unmarshal(concord.networkState(), &state)
+		}
+		return state
+	}
+	tun := listener.GetTunConf()
+	state := liveDiagnosticState{Device: tun.Device}
+	if device, err := net.InterfaceByName(tun.Device); err == nil {
+		state.Up = tun.Enable && device.Flags&net.FlagUp != 0
+	}
+	return state
+}
+
 func handleNetworkDiagnostics() map[string]any {
 	if !networkDiagnosticBusy.CompareAndSwap(false, true) {
 		return map[string]any{"busy": true}
@@ -250,19 +319,18 @@ func handleNetworkDiagnostics() map[string]any {
 	runLock.Lock()
 	configSnapshot := currentConfig
 	running := isRunning && !networkExcluded
-	tunConfig := listener.GetTunConf()
-	result := map[string]any{
-		"configured": configSnapshot != nil, "running": running,
-		"mixedPort": listener.GetPorts().MixedPort,
-		"tunDevice": tunConfig.Device, "tunInterfaceUp": false,
+	state := diagnosticNetworkState()
+	result := map[string]any{"configured": configSnapshot != nil, "running": running, "mixedPort": boundMixedPort(), "tunDevice": state.Device, "tunInterfaceUp": running && state.Up}
+	var generalLookups []diagnosticDNSLookup
+	if concord != nil {
+		generalLookups = concord.diagnosticLookups()
+	} else {
+		generalLookups = diagnosticResolverLookups(resolver.DefaultResolver.Load())
 	}
-	if device, err := net.InterfaceByName(tunConfig.Device); err == nil {
-		result["tunInterfaceUp"] = running && tunConfig.Enable && device.Flags&net.FlagUp != 0
-	}
-	defaultResolver := resolver.DefaultResolver.Load()
-	proxyResolver := resolver.ProxyServerHostResolver.Load()
+	proxyResolver := activeProxyResolver()
 	auth := currentDNSAuth()
-	_, wrapped := proxyResolver.(*tokenInjectResolver)
+	active, wrapped := proxyResolver.(*tokenInjectResolver)
+	wrapped = wrapped && active != nil && active.secure != nil
 	result["dnsAuthReady"] = auth != nil && wrapped
 	suffixes := dnsAuthSuffixes()
 	if auth != nil {
@@ -283,23 +351,29 @@ func handleNetworkDiagnostics() map[string]any {
 			seen[host] = true
 		}
 	}
-	selectionLock.Lock()
-	for _, proxy := range proxySnapshot {
-		if len(names) >= 3 || scanned >= 4096 {
-			break
+	if concord != nil {
+		for _, host := range state.Hosts {
+			add(net.JoinHostPort(host, "0"))
 		}
-		add(proxy.Addr())
-	}
-	selectionLock.Unlock()
-	for _, provider := range tunnel.ProvidersSnapshot() {
-		if len(names) >= 3 || scanned >= 4096 {
-			break
-		}
-		for _, proxy := range provider.Proxies() {
+	} else {
+		selectionLock.Lock()
+		for _, proxy := range proxySnapshot {
 			if len(names) >= 3 || scanned >= 4096 {
 				break
 			}
 			add(proxy.Addr())
+		}
+		selectionLock.Unlock()
+		for _, provider := range tunnel.ProvidersSnapshot() {
+			if len(names) >= 3 || scanned >= 4096 {
+				break
+			}
+			for _, proxy := range provider.Proxies() {
+				if len(names) >= 3 || scanned >= 4096 {
+					break
+				}
+				add(proxy.Addr())
+			}
 		}
 	}
 	runLock.Unlock()
@@ -310,7 +384,7 @@ func handleNetworkDiagnostics() map[string]any {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		general = probeDiagnosticDNS(ctx, []string{"www.cloudflare.com", "www.gstatic.com"}, diagnosticResolverLookups(defaultResolver)...)
+		general = probeDiagnosticDNS(ctx, []string{"www.cloudflare.com", "www.gstatic.com"}, generalLookups...)
 	}()
 	if len(names) == 0 {
 		managed = diagnosticDNS{Status: "not_applicable"}

@@ -110,9 +110,22 @@ class ChinaPackageMatcherTest {
     }
 
     @Test
-    fun `skipping wins over a matching prefix`() {
-        // TikTok ships domestic SDKs but must stay out of the domestic list.
-        assertTrue(ChinaPackageMatcher.isSkipped("com.zhiliaoapp.musically"))
+    fun `TikTok is skipped under every package name it ships as`() {
+        val names = listOf(
+            "com.zhiliaoapp.musically",
+            "com.zhiliaoapp.musically.go",
+            "com.ss.android.ugc.trill",
+            "com.ss.android.ugc.tiktok.lite",
+            "com.tiktok.lite.go",
+        )
+        for (name in names) {
+            assertTrue(name, ChinaPackageMatcher.isSkipped(name))
+        }
+    }
+
+    @Test
+    fun `Douyin shares TikTok's vendor root and is not skipped`() {
+        assertFalse(ChinaPackageMatcher.isSkipped("com.ss.android.ugc.aweme"))
     }
 
     @Test

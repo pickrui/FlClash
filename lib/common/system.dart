@@ -299,7 +299,7 @@ class Windows {
   }
 
   Future<bool> _waitForHelperService() async {
-    const timeout = Duration(seconds: 6);
+    const timeout = Duration(seconds: 20);
     const interval = Duration(seconds: 1);
     final stopwatch = Stopwatch()..start();
     while (stopwatch.elapsed < timeout) {

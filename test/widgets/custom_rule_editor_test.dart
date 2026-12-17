@@ -370,6 +370,44 @@ void main() {
     expect(result?.value, 'SUB-RULE,(DOMAIN-SUFFIX,example.com),Private rules');
   });
 
+  testWidgets('edits and previews a named tailnet without losing its id', (
+    tester,
+  ) async {
+    Rule? result;
+    Rule? preview;
+    Rule? validated;
+    await _open(
+      tester,
+      rule: const Rule(id: 91, value: 'TAILNET,Home,DIRECT'),
+      onResult: (rule) => result = rule,
+      preview: (_, rule) => preview = rule,
+      validate: (rule) async {
+        validated = rule;
+        return '';
+      },
+    );
+    final raw = find.byKey(const Key('custom-rule-raw'));
+    final impact = find.byTooltip(currentAppLocalizations.ruleImpact);
+    for (final invalid in ['TAILNET,,DIRECT', 'TAILNET,Home,Missing']) {
+      await tester.enterText(raw, invalid);
+      await tester.tap(impact);
+      await tester.pumpAndSettle();
+      await _save(tester);
+      expect(preview, isNull);
+      expect(validated, isNull);
+      expect(result, isNull);
+    }
+    const edited = Rule(id: 91, value: 'TAILNET,Home,Japan automatic');
+    await tester.enterText(raw, edited.value);
+    await tester.tap(impact);
+    await tester.pumpAndSettle();
+    expect(preview, edited);
+    expect(validated, isNull);
+    await _save(tester);
+    expect(validated, edited);
+    expect(result, edited);
+  });
+
   testWidgets('rejects malformed raw rules and missing raw targets', (
     tester,
   ) async {

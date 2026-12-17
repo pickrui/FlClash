@@ -7,7 +7,9 @@
 package core
 
 import (
+	"bytes"
 	"fmt"
+	"go.yaml.in/yaml/v3"
 	"io"
 	"maps"
 	"os"
@@ -36,6 +38,9 @@ var (
 	configValidationInProgress atomic.Bool
 )
 
+// The isolated validator receives plaintext on stdin, without the original file.
+var sealedValidationPrefix = []byte("\x00sealed\x00")
+
 func parseAndValidateConfigData(data []byte) error {
 	configValidationMutex.Lock()
 	defer configValidationMutex.Unlock()
@@ -45,6 +50,7 @@ func parseAndValidateConfigData(data []byte) error {
 	defer configValidationInProgress.Store(false)
 	previousForceSafePathCheck := constant.SetForceSafePathCheck(true)
 	defer constant.SetForceSafePathCheck(previousForceSafePathCheck)
+	data, sealed := bytes.CutPrefix(data, sealedValidationPrefix)
 	rawConfig, err := prepareValidationConfig(data)
 	if err != nil {
 		return err
@@ -56,7 +62,36 @@ func parseAndValidateConfigData(data []byte) error {
 	rawConfig.GeoXUrl.Mmdb = "validator://disabled"
 	rawConfig.GeoXUrl.ASN = "validator://disabled"
 	rawConfig.GeoXUrl.GeoSite = "validator://disabled"
-	parsedConfig, err := config.ParseRawConfig(rawConfig)
+	if concord != nil {
+		managed := sealed || bytes.HasPrefix(data, managedOverlayPrefix)
+		body, err := concordDocument(data, rawConfig, managed)
+		if err != nil {
+			return err
+		}
+		content, err := yaml.Marshal(body)
+		if err != nil {
+			return err
+		}
+		if err = concord.initialize(constant.Path.HomeDir(), version); err != nil {
+			return err
+		}
+		if err = concord.validate(content, managed); err != nil {
+			return err
+		}
+		if hasConcordChains(rawConfig) {
+			offline := *rawConfig
+			offline.Rule, offline.SubRules, offline.RuleProvider = nil, nil, nil
+			offline.Sniffer = config.RawSniffer{}
+			meta, err := concordMetadata(&offline)
+			if err != nil {
+				return fmt.Errorf("invalid dialer-proxy chain")
+			}
+			closeParsedProviders(meta)
+		}
+		return nil
+	}
+	strict := func(map[string]any, string) constant.Proxy { return nil }
+	parsedConfig, err := config.ParseRawConfigWithProxyFallback(rawConfig, strict)
 	if err != nil {
 		return err
 	}
@@ -67,10 +102,11 @@ func parseAndValidateConfigData(data []byte) error {
 		}
 		validationMapping := maps.Clone(mapping)
 		validationMapping["health-check"] = map[string]any{"enable": false}
-		provider, err := adapterProvider.ParseProxyProvider(
+		provider, err := adapterProvider.ParseProxyProviderWithFallback(
 			name,
 			validationMapping,
 			tunnel.Tunnel,
+			strict,
 		)
 		if err != nil {
 			return fmt.Errorf("proxy provider %s: %w", name, err)

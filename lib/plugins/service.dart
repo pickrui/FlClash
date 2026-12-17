@@ -195,6 +195,9 @@ class Service {
       }) ??
       false;
 
+  Future<bool> stopForRestart(String runId) async =>
+      await methodChannel.invokeMethod<bool>('stopForRestart', runId) ?? false;
+
   Future<bool> stop() async {
     return await methodChannel.invokeMethod<bool>('stop') ?? false;
   }

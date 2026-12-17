@@ -65,6 +65,89 @@ func TestCloseProvider(t *testing.T) {
 	}
 }
 
+func TestValidateGroupDialerWithSnifferRuleSet(t *testing.T) {
+	setValidationTestHome(t)
+	for _, tc := range []struct{ key, behavior, value string }{
+		{"skip-dst-address", "ipcidr", "192.0.2.0/24"},
+		{"skip-domain", "domain", "example.test"},
+		{"force-domain", "domain", "example.test"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			data := fmt.Sprintf("proxies:\n"+
+				"  - {name: exit, type: socks5, server: 127.0.0.1, port: 1}\n"+
+				"proxy-groups:\n"+
+				"  - {name: hop, type: select, proxies: [exit], dialer-proxy: DIRECT}\n"+
+				"rule-providers:\n"+
+				"  local: {type: inline, behavior: %s, payload: ['%s']}\n"+
+				"sniffer:\n  enable: true\n  %s: ['rule-set:local']\n", tc.behavior, tc.value, tc.key)
+			if concord != nil {
+				_, meta, _, err := concord.prepare([]byte(data), false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer closeParsedProviders(meta)
+				if meta.Sniffer == nil || !meta.Sniffer.Enable {
+					t.Fatal("configuration lost the sniffer")
+				}
+			}
+			if err := parseConfigData([]byte(data)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestValidateSnifferRuleSetMismatch(t *testing.T) {
+	setValidationTestHome(t)
+	const chain = "proxies:\n  - {name: exit, type: socks5, server: 127.0.0.1, port: 1}\n" +
+		"proxy-groups:\n  - {name: hop, type: select, proxies: [exit], dialer-proxy: DIRECT}\n"
+	const sets = "rule-providers:\n" +
+		"  sites: {type: inline, behavior: domain, payload: ['example.test']}\n" +
+		"  ips: {type: inline, behavior: ipcidr, payload: ['192.0.2.0/24']}\n"
+	for _, tc := range []struct{ key, names string }{
+		{"skip-dst-address", "ips,missing"},
+		{"skip-src-address", "sites"},
+		{"force-domain", "missing"},
+		{"skip-domain", "sites,ips"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			data := sets + "sniffer:\n  enable: true\n  " + tc.key + ": ['rule-set:" + tc.names + "']\n"
+			for _, prefix := range []string{"", chain} {
+				if err := parseConfigData([]byte(prefix + data)); err == nil {
+					t.Errorf("accepted invalid %s reference with chain=%t", tc.key, prefix != "")
+				}
+			}
+		})
+	}
+}
+
+func TestValidateGroupDialerDependencies(t *testing.T) {
+	setValidationTestHome(t)
+	for _, tc := range []struct {
+		name                   string
+		entry, landing, dialer string
+		invalid                bool
+	}{
+		{"separate hops", "a", "b", "entry", false},
+		{"nested entry", "a", "entry", "entry", false},
+		{"missing entry", "a", "b", "missing", true},
+		{"member cycle", "landing", "b", "entry", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := fmt.Sprintf("proxies:\n"+
+				"  - {name: a, type: socks5, server: 127.0.0.1, port: 1}\n"+
+				"  - {name: b, type: socks5, server: 127.0.0.1, port: 2}\n"+
+				"proxy-groups:\n"+
+				"  - {name: entry, type: select, proxies: [%s]}\n"+
+				"  - {name: landing, type: select, proxies: [%s], dialer-proxy: %s}\n",
+				tc.entry, tc.landing, tc.dialer)
+			if err := parseConfigData([]byte(data)); (err != nil) != tc.invalid {
+				t.Fatalf("validation error = %v, expected failure = %v", err, tc.invalid)
+			}
+		})
+	}
+}
+
 func TestValidateConfigData(t *testing.T) {
 	tests := []struct {
 		name    string

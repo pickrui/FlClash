@@ -17,9 +17,11 @@ enum CoreMethod {
   message('message'),
   initClash('core.init'),
   getIsInit('core.initialized'),
+  capabilities('core.capabilities'),
   networkDiagnostics('network.diagnostics'),
   udpDiagnostics('network.udpDiagnostics'),
   getProtectedDirectProxy('proxy.protectedDirect'),
+  controllerSettings('config.controllerSettings'),
   probeRoute('route.probe'),
   forceGc('core.gc'),
   shutdown('core.shutdown'),
@@ -83,7 +85,6 @@ enum CoreMethod {
   startListener('listener.start'),
   stopListener('listener.stop'),
   getMemoryStats('core.memory'),
-  crash('core.crash'),
   setupConfig('config.setup'),
   deleteFile('file.delete'),
   getTailscaleStatus('tailscale.status'),
@@ -271,9 +272,15 @@ Future<CoreMethodResponse> resolveSpilledResponse(
     if (!await _isSpillFile(file)) {
       throw FileSystemException('Core answered outside its spill files', file);
     }
-    return CoreMethodResponse.fromJson(
+    final resolved = CoreMethodResponse.fromJson(
       await compute(_openSpilledResponse, (file, response.key ?? '')),
     );
+    if (resolved.id != response.id ||
+        resolved.file != null ||
+        resolved.key != null) {
+      throw const FormatException('Invalid Core reply envelope');
+    }
+    return resolved;
   } catch (error) {
     return CoreMethodResponse(
       id: response.id,

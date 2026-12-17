@@ -28,6 +28,9 @@ func handleStartLog() {
 	if logSubscriber != nil {
 		log.UnSubscribe(logSubscriber)
 	}
+	if concord != nil {
+		concord.watchLog(true)
+	}
 	subscriber := log.Subscribe()
 	logSubscriber = subscriber
 	logSubscriberMu.Unlock()
@@ -49,6 +52,9 @@ func handleStartLog() {
 func handleStopLog() {
 	logSubscriberMu.Lock()
 	defer logSubscriberMu.Unlock()
+	if concord != nil {
+		concord.watchLog(false)
+	}
 	if logSubscriber != nil {
 		log.UnSubscribe(logSubscriber)
 		logSubscriber = nil

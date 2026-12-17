@@ -259,13 +259,20 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final hasProviders = ref.watch(
       providersProvider.select((state) => state.isNotEmpty),
     );
+    final awaitingGroups =
+        !ref.watch(initProvider) &&
+        !widget.picker &&
+        ref.watch(currentProfileProvider) != null &&
+        ref.watch(
+          currentGroupsStateProvider.select((state) => state.value.isEmpty),
+        );
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final isTab = proxiesType == ProxiesType.tab;
     final picker = widget.picker;
     final primaryAction = _buildPrimaryAction(isTab);
     return Scaffold(
       key: _scaffoldKey,
-      isLoading: isLoading,
+      isLoading: isLoading || awaitingGroups,
       resizeToAvoidBottomInset: false,
       primaryAction: primaryAction,
       searchActions: [?primaryAction],
@@ -284,10 +291,12 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
           : _buildMenuItems(style, hasProviders: hasProviders),
       title: appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),
-      body: switch (proxiesType) {
-        ProxiesType.tab => _tabView,
-        ProxiesType.list => const ProxiesListView(),
-      },
+      body: awaitingGroups
+          ? const SizedBox.shrink()
+          : switch (proxiesType) {
+              ProxiesType.tab => _tabView,
+              ProxiesType.list => const ProxiesListView(),
+            },
     );
   }
 }

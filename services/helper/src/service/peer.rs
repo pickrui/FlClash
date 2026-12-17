@@ -95,7 +95,7 @@ pub fn process_sid(pid: u32) -> IoResult<String> {
     }
 }
 
-unsafe fn sid_to_string(sid: *mut c_void) -> IoResult<String> {
+pub(super) unsafe fn sid_to_string(sid: *mut c_void) -> IoResult<String> {
     let mut wide: *mut u16 = null_mut();
     if ConvertSidToStringSidW(sid, &mut wide) == 0 {
         return Err(Error::last_os_error());

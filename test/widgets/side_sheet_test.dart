@@ -197,6 +197,11 @@ void main() {
     await tester.tapAt(const Offset(20, 300));
     await tester.pumpAndSettle();
     expect(asked, 1);
+    tester.view.physicalSize = const Size(1360, 800);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(20, 300));
+    await tester.pumpAndSettle();
+    expect(asked, 2);
     expect(find.text('title'), findsOneWidget);
 
     expect(closePage(page), isTrue);

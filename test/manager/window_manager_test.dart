@@ -537,6 +537,51 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
   });
 
+  group('WindowHeader', () {
+    testWidgets('reports the width of its caption buttons to the window', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(
+            includeNavigatorKey: false,
+            child: Stack(children: [WindowHeader()]),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final width = tester.getSize(find.byType(WindowHeaderActions)).width;
+      expect(
+        fakeWindow.calls
+            .where((call) => call.method == 'setCaptionButtonsWidth')
+            .map((call) => (call.arguments as Map)['width']),
+        [width],
+      );
+    }, skip: Platform.isMacOS);
+  });
+
+  testWidgets(
+    'caption width changes reach the native window only once per size',
+    (tester) async {
+      final widths = <double>[];
+      Widget header(double width) => TestApp(
+        includeNavigatorKey: false,
+        child: WindowHeaderBar(
+          height: 40,
+          onDragStart: () {},
+          onActionsWidthChanged: widths.add,
+          actions: SizedBox(width: width),
+        ),
+      );
+      await tester.pumpWidget(header(132));
+      await tester.pumpWidget(header(132));
+      await tester.pumpWidget(header(174));
+      expect(widths, [132.0, 174.0]);
+    },
+  );
+
   group('WindowHeaderActions', () {
     late ValueNotifier<WindowCaptionState> caption;
     late List<String> pressed;

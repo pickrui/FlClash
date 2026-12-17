@@ -2000,9 +2000,1135 @@ as List<RequestPreset>,
 
 
 /// @nodoc
+mixin _$RequestsViewProps {
+
+ RequestsSegment get segment; Map<RequestsSegment, RecordFilterProps> get filters;
+/// Create a copy of RequestsViewProps
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$RequestsViewPropsCopyWith<RequestsViewProps> get copyWith => _$RequestsViewPropsCopyWithImpl<RequestsViewProps>(this as RequestsViewProps, _$identity);
+
+  /// Serializes this RequestsViewProps to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as RequestsViewProps;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RequestsViewProps&&(identical(other.segment, _this.segment) || other.segment == _this.segment)&&const DeepCollectionEquality().equals(other.filters, _this.filters));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as RequestsViewProps;
+  return Object.hash(runtimeType,_this.segment,const DeepCollectionEquality().hash(_this.filters));
+}
+
+@override
+String toString() {
+  final _this = this as RequestsViewProps;
+  return 'RequestsViewProps(segment: ${_this.segment}, filters: ${_this.filters})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $RequestsViewPropsCopyWith<$Res>  {
+  factory $RequestsViewPropsCopyWith(RequestsViewProps value, $Res Function(RequestsViewProps) _then) = _$RequestsViewPropsCopyWithImpl;
+@useResult
+$Res call({
+ RequestsSegment segment, Map<RequestsSegment, RecordFilterProps> filters
+});
+
+
+
+
+}
+/// @nodoc
+class _$RequestsViewPropsCopyWithImpl<$Res>
+    implements $RequestsViewPropsCopyWith<$Res> {
+  _$RequestsViewPropsCopyWithImpl(this._self, this._then);
+
+  final RequestsViewProps _self;
+  final $Res Function(RequestsViewProps) _then;
+
+/// Create a copy of RequestsViewProps
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? segment = null,Object? filters = null,}) {
+  return _then(RequestsViewProps(
+segment: null == segment ? _self.segment : segment // ignore: cast_nullable_to_non_nullable
+as RequestsSegment,filters: null == filters ? _self.filters : filters // ignore: cast_nullable_to_non_nullable
+as Map<RequestsSegment, RecordFilterProps>,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [RequestsViewProps].
+extension RequestsViewPropsPatterns on RequestsViewProps {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _RequestsViewProps value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _RequestsViewProps() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _RequestsViewProps value)  $default,){
+final _that = this;
+switch (_that) {
+case _RequestsViewProps():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _RequestsViewProps value)?  $default,){
+final _that = this;
+switch (_that) {
+case _RequestsViewProps() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( RequestsSegment segment,  Map<RequestsSegment, RecordFilterProps> filters)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _RequestsViewProps() when $default != null:
+return $default(_that.segment,_that.filters);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( RequestsSegment segment,  Map<RequestsSegment, RecordFilterProps> filters)  $default,) {final _that = this;
+switch (_that) {
+case _RequestsViewProps():
+return $default(_that.segment,_that.filters);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( RequestsSegment segment,  Map<RequestsSegment, RecordFilterProps> filters)?  $default,) {final _that = this;
+switch (_that) {
+case _RequestsViewProps() when $default != null:
+return $default(_that.segment,_that.filters);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _RequestsViewProps implements RequestsViewProps {
+  const _RequestsViewProps({this.segment = RequestsSegment.connections,  Map<RequestsSegment, RecordFilterProps> filters = const {}}): _filters = filters;
+  factory _RequestsViewProps.fromJson(Map<String, dynamic> json) => _$RequestsViewPropsFromJson(json);
+
+@override@JsonKey() final  RequestsSegment segment;
+ final  Map<RequestsSegment, RecordFilterProps> _filters;
+@override@JsonKey() Map<RequestsSegment, RecordFilterProps> get filters {
+  if (_filters is EqualUnmodifiableMapView) return _filters;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_filters);
+}
+
+
+/// Create a copy of RequestsViewProps
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$RequestsViewPropsCopyWith<_RequestsViewProps> get copyWith => __$RequestsViewPropsCopyWithImpl<_RequestsViewProps>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$RequestsViewPropsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _RequestsViewProps&&(identical(other.segment, segment) || other.segment == segment)&&const DeepCollectionEquality().equals(other.filters, _filters));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,segment,const DeepCollectionEquality().hash(_filters));
+}
+
+@override
+String toString() {
+    return 'RequestsViewProps(segment: $segment, filters: $filters)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$RequestsViewPropsCopyWith<$Res> implements $RequestsViewPropsCopyWith<$Res> {
+  factory _$RequestsViewPropsCopyWith(_RequestsViewProps value, $Res Function(_RequestsViewProps) _then) = __$RequestsViewPropsCopyWithImpl;
+@override @useResult
+$Res call({
+ RequestsSegment segment, Map<RequestsSegment, RecordFilterProps> filters
+});
+
+
+
+
+}
+/// @nodoc
+class __$RequestsViewPropsCopyWithImpl<$Res>
+    implements _$RequestsViewPropsCopyWith<$Res> {
+  __$RequestsViewPropsCopyWithImpl(this._self, this._then);
+
+  final _RequestsViewProps _self;
+  final $Res Function(_RequestsViewProps) _then;
+
+/// Create a copy of RequestsViewProps
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? segment = null,Object? filters = null,}) {
+  return _then(_RequestsViewProps(
+segment: null == segment ? _self.segment : segment // ignore: cast_nullable_to_non_nullable
+as RequestsSegment,filters: null == filters ? _self._filters : filters // ignore: cast_nullable_to_non_nullable
+as Map<RequestsSegment, RecordFilterProps>,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$RecordFilterProps {
+
+/// The name in the list's own status enum; null keeps all.
+ String? get status; ConnectionOrder get order; List<ConditionProps> get conditions; List<FacetProps> get facets;
+/// Create a copy of RecordFilterProps
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$RecordFilterPropsCopyWith<RecordFilterProps> get copyWith => _$RecordFilterPropsCopyWithImpl<RecordFilterProps>(this as RecordFilterProps, _$identity);
+
+  /// Serializes this RecordFilterProps to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as RecordFilterProps;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RecordFilterProps&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.order, _this.order) || other.order == _this.order)&&const DeepCollectionEquality().equals(other.conditions, _this.conditions)&&const DeepCollectionEquality().equals(other.facets, _this.facets));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as RecordFilterProps;
+  return Object.hash(runtimeType,_this.status,_this.order,const DeepCollectionEquality().hash(_this.conditions),const DeepCollectionEquality().hash(_this.facets));
+}
+
+@override
+String toString() {
+  final _this = this as RecordFilterProps;
+  return 'RecordFilterProps(status: ${_this.status}, order: ${_this.order}, conditions: ${_this.conditions}, facets: ${_this.facets})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $RecordFilterPropsCopyWith<$Res>  {
+  factory $RecordFilterPropsCopyWith(RecordFilterProps value, $Res Function(RecordFilterProps) _then) = _$RecordFilterPropsCopyWithImpl;
+@useResult
+$Res call({
+ String? status, ConnectionOrder order, List<ConditionProps> conditions, List<FacetProps> facets
+});
+
+
+
+
+}
+/// @nodoc
+class _$RecordFilterPropsCopyWithImpl<$Res>
+    implements $RecordFilterPropsCopyWith<$Res> {
+  _$RecordFilterPropsCopyWithImpl(this._self, this._then);
+
+  final RecordFilterProps _self;
+  final $Res Function(RecordFilterProps) _then;
+
+/// Create a copy of RecordFilterProps
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? status = freezed,Object? order = null,Object? conditions = null,Object? facets = null,}) {
+  return _then(RecordFilterProps(
+status: freezed == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String?,order: null == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
+as ConnectionOrder,conditions: null == conditions ? _self.conditions : conditions // ignore: cast_nullable_to_non_nullable
+as List<ConditionProps>,facets: null == facets ? _self.facets : facets // ignore: cast_nullable_to_non_nullable
+as List<FacetProps>,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [RecordFilterProps].
+extension RecordFilterPropsPatterns on RecordFilterProps {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _RecordFilterProps value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _RecordFilterProps() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _RecordFilterProps value)  $default,){
+final _that = this;
+switch (_that) {
+case _RecordFilterProps():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _RecordFilterProps value)?  $default,){
+final _that = this;
+switch (_that) {
+case _RecordFilterProps() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? status,  ConnectionOrder order,  List<ConditionProps> conditions,  List<FacetProps> facets)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _RecordFilterProps() when $default != null:
+return $default(_that.status,_that.order,_that.conditions,_that.facets);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? status,  ConnectionOrder order,  List<ConditionProps> conditions,  List<FacetProps> facets)  $default,) {final _that = this;
+switch (_that) {
+case _RecordFilterProps():
+return $default(_that.status,_that.order,_that.conditions,_that.facets);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? status,  ConnectionOrder order,  List<ConditionProps> conditions,  List<FacetProps> facets)?  $default,) {final _that = this;
+switch (_that) {
+case _RecordFilterProps() when $default != null:
+return $default(_that.status,_that.order,_that.conditions,_that.facets);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _RecordFilterProps implements RecordFilterProps {
+  const _RecordFilterProps({this.status, this.order = ConnectionOrder.time,  List<ConditionProps> conditions = const [],  List<FacetProps> facets = const []}): _conditions = conditions,_facets = facets;
+  factory _RecordFilterProps.fromJson(Map<String, dynamic> json) => _$RecordFilterPropsFromJson(json);
+
+/// The name in the list's own status enum; null keeps all.
+@override final  String? status;
+@override@JsonKey() final  ConnectionOrder order;
+ final  List<ConditionProps> _conditions;
+@override@JsonKey() List<ConditionProps> get conditions {
+  if (_conditions is EqualUnmodifiableListView) return _conditions;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_conditions);
+}
+
+ final  List<FacetProps> _facets;
+@override@JsonKey() List<FacetProps> get facets {
+  if (_facets is EqualUnmodifiableListView) return _facets;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_facets);
+}
+
+
+/// Create a copy of RecordFilterProps
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$RecordFilterPropsCopyWith<_RecordFilterProps> get copyWith => __$RecordFilterPropsCopyWithImpl<_RecordFilterProps>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$RecordFilterPropsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _RecordFilterProps&&(identical(other.status, status) || other.status == status)&&(identical(other.order, order) || other.order == order)&&const DeepCollectionEquality().equals(other.conditions, _conditions)&&const DeepCollectionEquality().equals(other.facets, _facets));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,status,order,const DeepCollectionEquality().hash(_conditions),const DeepCollectionEquality().hash(_facets));
+}
+
+@override
+String toString() {
+    return 'RecordFilterProps(status: $status, order: $order, conditions: $conditions, facets: $facets)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$RecordFilterPropsCopyWith<$Res> implements $RecordFilterPropsCopyWith<$Res> {
+  factory _$RecordFilterPropsCopyWith(_RecordFilterProps value, $Res Function(_RecordFilterProps) _then) = __$RecordFilterPropsCopyWithImpl;
+@override @useResult
+$Res call({
+ String? status, ConnectionOrder order, List<ConditionProps> conditions, List<FacetProps> facets
+});
+
+
+
+
+}
+/// @nodoc
+class __$RecordFilterPropsCopyWithImpl<$Res>
+    implements _$RecordFilterPropsCopyWith<$Res> {
+  __$RecordFilterPropsCopyWithImpl(this._self, this._then);
+
+  final _RecordFilterProps _self;
+  final $Res Function(_RecordFilterProps) _then;
+
+/// Create a copy of RecordFilterProps
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? status = freezed,Object? order = null,Object? conditions = null,Object? facets = null,}) {
+  return _then(_RecordFilterProps(
+status: freezed == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String?,order: null == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
+as ConnectionOrder,conditions: null == conditions ? _self._conditions : conditions // ignore: cast_nullable_to_non_nullable
+as List<ConditionProps>,facets: null == facets ? _self._facets : facets // ignore: cast_nullable_to_non_nullable
+as List<FacetProps>,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ConditionProps {
+
+/// The name in the list's own field enum.
+ String get field; String get value; bool get excludes; ConditionMatch get match;
+/// Create a copy of ConditionProps
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ConditionPropsCopyWith<ConditionProps> get copyWith => _$ConditionPropsCopyWithImpl<ConditionProps>(this as ConditionProps, _$identity);
+
+  /// Serializes this ConditionProps to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as ConditionProps;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ConditionProps&&(identical(other.field, _this.field) || other.field == _this.field)&&(identical(other.value, _this.value) || other.value == _this.value)&&(identical(other.excludes, _this.excludes) || other.excludes == _this.excludes)&&(identical(other.match, _this.match) || other.match == _this.match));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as ConditionProps;
+  return Object.hash(runtimeType,_this.field,_this.value,_this.excludes,_this.match);
+}
+
+@override
+String toString() {
+  final _this = this as ConditionProps;
+  return 'ConditionProps(field: ${_this.field}, value: ${_this.value}, excludes: ${_this.excludes}, match: ${_this.match})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ConditionPropsCopyWith<$Res>  {
+  factory $ConditionPropsCopyWith(ConditionProps value, $Res Function(ConditionProps) _then) = _$ConditionPropsCopyWithImpl;
+@useResult
+$Res call({
+ String field, String value, bool excludes, ConditionMatch match
+});
+
+
+
+
+}
+/// @nodoc
+class _$ConditionPropsCopyWithImpl<$Res>
+    implements $ConditionPropsCopyWith<$Res> {
+  _$ConditionPropsCopyWithImpl(this._self, this._then);
+
+  final ConditionProps _self;
+  final $Res Function(ConditionProps) _then;
+
+/// Create a copy of ConditionProps
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? field = null,Object? value = null,Object? excludes = null,Object? match = null,}) {
+  return _then(ConditionProps(
+field: null == field ? _self.field : field // ignore: cast_nullable_to_non_nullable
+as String,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String,excludes: null == excludes ? _self.excludes : excludes // ignore: cast_nullable_to_non_nullable
+as bool,match: null == match ? _self.match : match // ignore: cast_nullable_to_non_nullable
+as ConditionMatch,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ConditionProps].
+extension ConditionPropsPatterns on ConditionProps {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ConditionProps value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ConditionProps() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ConditionProps value)  $default,){
+final _that = this;
+switch (_that) {
+case _ConditionProps():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ConditionProps value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ConditionProps() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String field,  String value,  bool excludes,  ConditionMatch match)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ConditionProps() when $default != null:
+return $default(_that.field,_that.value,_that.excludes,_that.match);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String field,  String value,  bool excludes,  ConditionMatch match)  $default,) {final _that = this;
+switch (_that) {
+case _ConditionProps():
+return $default(_that.field,_that.value,_that.excludes,_that.match);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String field,  String value,  bool excludes,  ConditionMatch match)?  $default,) {final _that = this;
+switch (_that) {
+case _ConditionProps() when $default != null:
+return $default(_that.field,_that.value,_that.excludes,_that.match);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ConditionProps implements ConditionProps {
+  const _ConditionProps({required this.field, required this.value, this.excludes = false, this.match = ConditionMatch.contains});
+  factory _ConditionProps.fromJson(Map<String, dynamic> json) => _$ConditionPropsFromJson(json);
+
+/// The name in the list's own field enum.
+@override final  String field;
+@override final  String value;
+@override@JsonKey() final  bool excludes;
+@override@JsonKey() final  ConditionMatch match;
+
+/// Create a copy of ConditionProps
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ConditionPropsCopyWith<_ConditionProps> get copyWith => __$ConditionPropsCopyWithImpl<_ConditionProps>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ConditionPropsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ConditionProps&&(identical(other.field, field) || other.field == field)&&(identical(other.value, value) || other.value == value)&&(identical(other.excludes, excludes) || other.excludes == excludes)&&(identical(other.match, match) || other.match == match));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,field,value,excludes,match);
+}
+
+@override
+String toString() {
+    return 'ConditionProps(field: $field, value: $value, excludes: $excludes, match: $match)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ConditionPropsCopyWith<$Res> implements $ConditionPropsCopyWith<$Res> {
+  factory _$ConditionPropsCopyWith(_ConditionProps value, $Res Function(_ConditionProps) _then) = __$ConditionPropsCopyWithImpl;
+@override @useResult
+$Res call({
+ String field, String value, bool excludes, ConditionMatch match
+});
+
+
+
+
+}
+/// @nodoc
+class __$ConditionPropsCopyWithImpl<$Res>
+    implements _$ConditionPropsCopyWith<$Res> {
+  __$ConditionPropsCopyWithImpl(this._self, this._then);
+
+  final _ConditionProps _self;
+  final $Res Function(_ConditionProps) _then;
+
+/// Create a copy of ConditionProps
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? field = null,Object? value = null,Object? excludes = null,Object? match = null,}) {
+  return _then(_ConditionProps(
+field: null == field ? _self.field : field // ignore: cast_nullable_to_non_nullable
+as String,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String,excludes: null == excludes ? _self.excludes : excludes // ignore: cast_nullable_to_non_nullable
+as bool,match: null == match ? _self.match : match // ignore: cast_nullable_to_non_nullable
+as ConditionMatch,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$FacetProps {
+
+ RecordFacetKind get kind; String get value;
+/// Create a copy of FacetProps
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$FacetPropsCopyWith<FacetProps> get copyWith => _$FacetPropsCopyWithImpl<FacetProps>(this as FacetProps, _$identity);
+
+  /// Serializes this FacetProps to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as FacetProps;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is FacetProps&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.value, _this.value) || other.value == _this.value));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as FacetProps;
+  return Object.hash(runtimeType,_this.kind,_this.value);
+}
+
+@override
+String toString() {
+  final _this = this as FacetProps;
+  return 'FacetProps(kind: ${_this.kind}, value: ${_this.value})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $FacetPropsCopyWith<$Res>  {
+  factory $FacetPropsCopyWith(FacetProps value, $Res Function(FacetProps) _then) = _$FacetPropsCopyWithImpl;
+@useResult
+$Res call({
+ RecordFacetKind kind, String value
+});
+
+
+
+
+}
+/// @nodoc
+class _$FacetPropsCopyWithImpl<$Res>
+    implements $FacetPropsCopyWith<$Res> {
+  _$FacetPropsCopyWithImpl(this._self, this._then);
+
+  final FacetProps _self;
+  final $Res Function(FacetProps) _then;
+
+/// Create a copy of FacetProps
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? kind = null,Object? value = null,}) {
+  return _then(FacetProps(
+kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as RecordFacetKind,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [FacetProps].
+extension FacetPropsPatterns on FacetProps {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _FacetProps value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _FacetProps() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _FacetProps value)  $default,){
+final _that = this;
+switch (_that) {
+case _FacetProps():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _FacetProps value)?  $default,){
+final _that = this;
+switch (_that) {
+case _FacetProps() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( RecordFacetKind kind,  String value)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _FacetProps() when $default != null:
+return $default(_that.kind,_that.value);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( RecordFacetKind kind,  String value)  $default,) {final _that = this;
+switch (_that) {
+case _FacetProps():
+return $default(_that.kind,_that.value);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( RecordFacetKind kind,  String value)?  $default,) {final _that = this;
+switch (_that) {
+case _FacetProps() when $default != null:
+return $default(_that.kind,_that.value);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _FacetProps implements FacetProps {
+  const _FacetProps({required this.kind, required this.value});
+  factory _FacetProps.fromJson(Map<String, dynamic> json) => _$FacetPropsFromJson(json);
+
+@override final  RecordFacetKind kind;
+@override final  String value;
+
+/// Create a copy of FacetProps
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$FacetPropsCopyWith<_FacetProps> get copyWith => __$FacetPropsCopyWithImpl<_FacetProps>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$FacetPropsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _FacetProps&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.value, value) || other.value == value));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,kind,value);
+}
+
+@override
+String toString() {
+    return 'FacetProps(kind: $kind, value: $value)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$FacetPropsCopyWith<$Res> implements $FacetPropsCopyWith<$Res> {
+  factory _$FacetPropsCopyWith(_FacetProps value, $Res Function(_FacetProps) _then) = __$FacetPropsCopyWithImpl;
+@override @useResult
+$Res call({
+ RecordFacetKind kind, String value
+});
+
+
+
+
+}
+/// @nodoc
+class __$FacetPropsCopyWithImpl<$Res>
+    implements _$FacetPropsCopyWith<$Res> {
+  __$FacetPropsCopyWithImpl(this._self, this._then);
+
+  final _FacetProps _self;
+  final $Res Function(_FacetProps) _then;
+
+/// Create a copy of FacetProps
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? kind = null,Object? value = null,}) {
+  return _then(_FacetProps(
+kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
+as RecordFacetKind,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$AppSettingProps {
 
- String? get locale; List<String> get userAgents;@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> get dashboardWidgets; bool get showNetworkSpeedChart; bool get onlyStatisticsProxy; bool get showNotificationStopAction; bool get autoLaunch; bool get silentLaunch; bool get autoRun; bool get openLogs; bool get closeConnections;@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope get connectionCloseScope; int get delayTestTimeout;@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation get tabAnimation; bool get floatingNavigationBar; List<String> get favoriteSettings; bool get showLabel; List<Filter> get filters; Map<String, List<RoutingModule>> get routingModules; Map<String, ScenePlan> get networkScenes; Map<String, List<TemporaryRule>> get temporaryRules; Map<String, List<String>> get favoriteNodes; Map<String, List<String>> get recentNodes; Map<String, RequestShelf> get requestShelves; bool get hideIp; bool get editorLineWrap; EditorFontSize get editorFontSize; bool get disclaimerAccepted; bool get minimizeOnExit; bool get hidden; bool get developerMode; RestoreStrategy get restoreStrategy; bool get showTrayTitle; bool get monochromeTrayIcon; Map<String, Map<String, bool>> get scriptOptions; Map<String, Map<String, double>> get tableColumnWidths;
+ String? get locale; List<String> get userAgents;@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> get dashboardWidgets; bool get showNetworkSpeedChart; bool get onlyStatisticsProxy; bool get showNotificationStopAction; bool get autoLaunch; bool get silentLaunch; bool get autoRun; bool get openLogs; bool get closeConnections;@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope get connectionCloseScope; int get delayTestTimeout;@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation get tabAnimation; bool get floatingNavigationBar; List<String> get favoriteSettings; bool get showLabel; List<Filter> get filters; Map<String, List<RoutingModule>> get routingModules; Map<String, ScenePlan> get networkScenes; Map<String, List<TemporaryRule>> get temporaryRules; Map<String, List<String>> get favoriteNodes; Map<String, List<String>> get recentNodes; Map<String, RequestShelf> get requestShelves; UsagePeriod get usagePeriod; Map<String, RequestsViewProps> get requestViews; bool get hideIp; bool get editorLineWrap; EditorFontSize get editorFontSize; bool get disclaimerAccepted; bool get minimizeOnExit; bool get hidden; bool get developerMode; RestoreStrategy get restoreStrategy; bool get showTrayTitle; bool get monochromeTrayIcon; Map<String, Map<String, bool>> get scriptOptions; Map<String, Map<String, double>> get tableColumnWidths;
 /// Create a copy of AppSettingProps
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2016,20 +3142,20 @@ $AppSettingPropsCopyWith<AppSettingProps> get copyWith => _$AppSettingPropsCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as AppSettingProps;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppSettingProps&&(identical(other.locale, _this.locale) || other.locale == _this.locale)&&const DeepCollectionEquality().equals(other.userAgents, _this.userAgents)&&const DeepCollectionEquality().equals(other.dashboardWidgets, _this.dashboardWidgets)&&(identical(other.showNetworkSpeedChart, _this.showNetworkSpeedChart) || other.showNetworkSpeedChart == _this.showNetworkSpeedChart)&&(identical(other.onlyStatisticsProxy, _this.onlyStatisticsProxy) || other.onlyStatisticsProxy == _this.onlyStatisticsProxy)&&(identical(other.showNotificationStopAction, _this.showNotificationStopAction) || other.showNotificationStopAction == _this.showNotificationStopAction)&&(identical(other.autoLaunch, _this.autoLaunch) || other.autoLaunch == _this.autoLaunch)&&(identical(other.silentLaunch, _this.silentLaunch) || other.silentLaunch == _this.silentLaunch)&&(identical(other.autoRun, _this.autoRun) || other.autoRun == _this.autoRun)&&(identical(other.openLogs, _this.openLogs) || other.openLogs == _this.openLogs)&&(identical(other.closeConnections, _this.closeConnections) || other.closeConnections == _this.closeConnections)&&(identical(other.connectionCloseScope, _this.connectionCloseScope) || other.connectionCloseScope == _this.connectionCloseScope)&&(identical(other.delayTestTimeout, _this.delayTestTimeout) || other.delayTestTimeout == _this.delayTestTimeout)&&(identical(other.tabAnimation, _this.tabAnimation) || other.tabAnimation == _this.tabAnimation)&&(identical(other.floatingNavigationBar, _this.floatingNavigationBar) || other.floatingNavigationBar == _this.floatingNavigationBar)&&const DeepCollectionEquality().equals(other.favoriteSettings, _this.favoriteSettings)&&(identical(other.showLabel, _this.showLabel) || other.showLabel == _this.showLabel)&&const DeepCollectionEquality().equals(other.filters, _this.filters)&&const DeepCollectionEquality().equals(other.routingModules, _this.routingModules)&&const DeepCollectionEquality().equals(other.networkScenes, _this.networkScenes)&&const DeepCollectionEquality().equals(other.temporaryRules, _this.temporaryRules)&&const DeepCollectionEquality().equals(other.favoriteNodes, _this.favoriteNodes)&&const DeepCollectionEquality().equals(other.recentNodes, _this.recentNodes)&&const DeepCollectionEquality().equals(other.requestShelves, _this.requestShelves)&&(identical(other.hideIp, _this.hideIp) || other.hideIp == _this.hideIp)&&(identical(other.editorLineWrap, _this.editorLineWrap) || other.editorLineWrap == _this.editorLineWrap)&&(identical(other.editorFontSize, _this.editorFontSize) || other.editorFontSize == _this.editorFontSize)&&(identical(other.disclaimerAccepted, _this.disclaimerAccepted) || other.disclaimerAccepted == _this.disclaimerAccepted)&&(identical(other.minimizeOnExit, _this.minimizeOnExit) || other.minimizeOnExit == _this.minimizeOnExit)&&(identical(other.hidden, _this.hidden) || other.hidden == _this.hidden)&&(identical(other.developerMode, _this.developerMode) || other.developerMode == _this.developerMode)&&(identical(other.restoreStrategy, _this.restoreStrategy) || other.restoreStrategy == _this.restoreStrategy)&&(identical(other.showTrayTitle, _this.showTrayTitle) || other.showTrayTitle == _this.showTrayTitle)&&(identical(other.monochromeTrayIcon, _this.monochromeTrayIcon) || other.monochromeTrayIcon == _this.monochromeTrayIcon)&&const DeepCollectionEquality().equals(other.scriptOptions, _this.scriptOptions)&&const DeepCollectionEquality().equals(other.tableColumnWidths, _this.tableColumnWidths));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppSettingProps&&(identical(other.locale, _this.locale) || other.locale == _this.locale)&&const DeepCollectionEquality().equals(other.userAgents, _this.userAgents)&&const DeepCollectionEquality().equals(other.dashboardWidgets, _this.dashboardWidgets)&&(identical(other.showNetworkSpeedChart, _this.showNetworkSpeedChart) || other.showNetworkSpeedChart == _this.showNetworkSpeedChart)&&(identical(other.onlyStatisticsProxy, _this.onlyStatisticsProxy) || other.onlyStatisticsProxy == _this.onlyStatisticsProxy)&&(identical(other.showNotificationStopAction, _this.showNotificationStopAction) || other.showNotificationStopAction == _this.showNotificationStopAction)&&(identical(other.autoLaunch, _this.autoLaunch) || other.autoLaunch == _this.autoLaunch)&&(identical(other.silentLaunch, _this.silentLaunch) || other.silentLaunch == _this.silentLaunch)&&(identical(other.autoRun, _this.autoRun) || other.autoRun == _this.autoRun)&&(identical(other.openLogs, _this.openLogs) || other.openLogs == _this.openLogs)&&(identical(other.closeConnections, _this.closeConnections) || other.closeConnections == _this.closeConnections)&&(identical(other.connectionCloseScope, _this.connectionCloseScope) || other.connectionCloseScope == _this.connectionCloseScope)&&(identical(other.delayTestTimeout, _this.delayTestTimeout) || other.delayTestTimeout == _this.delayTestTimeout)&&(identical(other.tabAnimation, _this.tabAnimation) || other.tabAnimation == _this.tabAnimation)&&(identical(other.floatingNavigationBar, _this.floatingNavigationBar) || other.floatingNavigationBar == _this.floatingNavigationBar)&&const DeepCollectionEquality().equals(other.favoriteSettings, _this.favoriteSettings)&&(identical(other.showLabel, _this.showLabel) || other.showLabel == _this.showLabel)&&const DeepCollectionEquality().equals(other.filters, _this.filters)&&const DeepCollectionEquality().equals(other.routingModules, _this.routingModules)&&const DeepCollectionEquality().equals(other.networkScenes, _this.networkScenes)&&const DeepCollectionEquality().equals(other.temporaryRules, _this.temporaryRules)&&const DeepCollectionEquality().equals(other.favoriteNodes, _this.favoriteNodes)&&const DeepCollectionEquality().equals(other.recentNodes, _this.recentNodes)&&const DeepCollectionEquality().equals(other.requestShelves, _this.requestShelves)&&(identical(other.usagePeriod, _this.usagePeriod) || other.usagePeriod == _this.usagePeriod)&&const DeepCollectionEquality().equals(other.requestViews, _this.requestViews)&&(identical(other.hideIp, _this.hideIp) || other.hideIp == _this.hideIp)&&(identical(other.editorLineWrap, _this.editorLineWrap) || other.editorLineWrap == _this.editorLineWrap)&&(identical(other.editorFontSize, _this.editorFontSize) || other.editorFontSize == _this.editorFontSize)&&(identical(other.disclaimerAccepted, _this.disclaimerAccepted) || other.disclaimerAccepted == _this.disclaimerAccepted)&&(identical(other.minimizeOnExit, _this.minimizeOnExit) || other.minimizeOnExit == _this.minimizeOnExit)&&(identical(other.hidden, _this.hidden) || other.hidden == _this.hidden)&&(identical(other.developerMode, _this.developerMode) || other.developerMode == _this.developerMode)&&(identical(other.restoreStrategy, _this.restoreStrategy) || other.restoreStrategy == _this.restoreStrategy)&&(identical(other.showTrayTitle, _this.showTrayTitle) || other.showTrayTitle == _this.showTrayTitle)&&(identical(other.monochromeTrayIcon, _this.monochromeTrayIcon) || other.monochromeTrayIcon == _this.monochromeTrayIcon)&&const DeepCollectionEquality().equals(other.scriptOptions, _this.scriptOptions)&&const DeepCollectionEquality().equals(other.tableColumnWidths, _this.tableColumnWidths));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AppSettingProps;
-  return Object.hashAll([runtimeType,_this.locale,const DeepCollectionEquality().hash(_this.userAgents),const DeepCollectionEquality().hash(_this.dashboardWidgets),_this.showNetworkSpeedChart,_this.onlyStatisticsProxy,_this.showNotificationStopAction,_this.autoLaunch,_this.silentLaunch,_this.autoRun,_this.openLogs,_this.closeConnections,_this.connectionCloseScope,_this.delayTestTimeout,_this.tabAnimation,_this.floatingNavigationBar,const DeepCollectionEquality().hash(_this.favoriteSettings),_this.showLabel,const DeepCollectionEquality().hash(_this.filters),const DeepCollectionEquality().hash(_this.routingModules),const DeepCollectionEquality().hash(_this.networkScenes),const DeepCollectionEquality().hash(_this.temporaryRules),const DeepCollectionEquality().hash(_this.favoriteNodes),const DeepCollectionEquality().hash(_this.recentNodes),const DeepCollectionEquality().hash(_this.requestShelves),_this.hideIp,_this.editorLineWrap,_this.editorFontSize,_this.disclaimerAccepted,_this.minimizeOnExit,_this.hidden,_this.developerMode,_this.restoreStrategy,_this.showTrayTitle,_this.monochromeTrayIcon,const DeepCollectionEquality().hash(_this.scriptOptions),const DeepCollectionEquality().hash(_this.tableColumnWidths)]);
+  return Object.hashAll([runtimeType,_this.locale,const DeepCollectionEquality().hash(_this.userAgents),const DeepCollectionEquality().hash(_this.dashboardWidgets),_this.showNetworkSpeedChart,_this.onlyStatisticsProxy,_this.showNotificationStopAction,_this.autoLaunch,_this.silentLaunch,_this.autoRun,_this.openLogs,_this.closeConnections,_this.connectionCloseScope,_this.delayTestTimeout,_this.tabAnimation,_this.floatingNavigationBar,const DeepCollectionEquality().hash(_this.favoriteSettings),_this.showLabel,const DeepCollectionEquality().hash(_this.filters),const DeepCollectionEquality().hash(_this.routingModules),const DeepCollectionEquality().hash(_this.networkScenes),const DeepCollectionEquality().hash(_this.temporaryRules),const DeepCollectionEquality().hash(_this.favoriteNodes),const DeepCollectionEquality().hash(_this.recentNodes),const DeepCollectionEquality().hash(_this.requestShelves),_this.usagePeriod,const DeepCollectionEquality().hash(_this.requestViews),_this.hideIp,_this.editorLineWrap,_this.editorFontSize,_this.disclaimerAccepted,_this.minimizeOnExit,_this.hidden,_this.developerMode,_this.restoreStrategy,_this.showTrayTitle,_this.monochromeTrayIcon,const DeepCollectionEquality().hash(_this.scriptOptions),const DeepCollectionEquality().hash(_this.tableColumnWidths)]);
 }
 
 @override
 String toString() {
   final _this = this as AppSettingProps;
-  return 'AppSettingProps(locale: ${_this.locale}, userAgents: ${_this.userAgents}, dashboardWidgets: ${_this.dashboardWidgets}, showNetworkSpeedChart: ${_this.showNetworkSpeedChart}, onlyStatisticsProxy: ${_this.onlyStatisticsProxy}, showNotificationStopAction: ${_this.showNotificationStopAction}, autoLaunch: ${_this.autoLaunch}, silentLaunch: ${_this.silentLaunch}, autoRun: ${_this.autoRun}, openLogs: ${_this.openLogs}, closeConnections: ${_this.closeConnections}, connectionCloseScope: ${_this.connectionCloseScope}, delayTestTimeout: ${_this.delayTestTimeout}, tabAnimation: ${_this.tabAnimation}, floatingNavigationBar: ${_this.floatingNavigationBar}, favoriteSettings: ${_this.favoriteSettings}, showLabel: ${_this.showLabel}, filters: ${_this.filters}, routingModules: ${_this.routingModules}, networkScenes: ${_this.networkScenes}, temporaryRules: ${_this.temporaryRules}, favoriteNodes: ${_this.favoriteNodes}, recentNodes: ${_this.recentNodes}, requestShelves: ${_this.requestShelves}, hideIp: ${_this.hideIp}, editorLineWrap: ${_this.editorLineWrap}, editorFontSize: ${_this.editorFontSize}, disclaimerAccepted: ${_this.disclaimerAccepted}, minimizeOnExit: ${_this.minimizeOnExit}, hidden: ${_this.hidden}, developerMode: ${_this.developerMode}, restoreStrategy: ${_this.restoreStrategy}, showTrayTitle: ${_this.showTrayTitle}, monochromeTrayIcon: ${_this.monochromeTrayIcon}, scriptOptions: ${_this.scriptOptions}, tableColumnWidths: ${_this.tableColumnWidths})';
+  return 'AppSettingProps(locale: ${_this.locale}, userAgents: ${_this.userAgents}, dashboardWidgets: ${_this.dashboardWidgets}, showNetworkSpeedChart: ${_this.showNetworkSpeedChart}, onlyStatisticsProxy: ${_this.onlyStatisticsProxy}, showNotificationStopAction: ${_this.showNotificationStopAction}, autoLaunch: ${_this.autoLaunch}, silentLaunch: ${_this.silentLaunch}, autoRun: ${_this.autoRun}, openLogs: ${_this.openLogs}, closeConnections: ${_this.closeConnections}, connectionCloseScope: ${_this.connectionCloseScope}, delayTestTimeout: ${_this.delayTestTimeout}, tabAnimation: ${_this.tabAnimation}, floatingNavigationBar: ${_this.floatingNavigationBar}, favoriteSettings: ${_this.favoriteSettings}, showLabel: ${_this.showLabel}, filters: ${_this.filters}, routingModules: ${_this.routingModules}, networkScenes: ${_this.networkScenes}, temporaryRules: ${_this.temporaryRules}, favoriteNodes: ${_this.favoriteNodes}, recentNodes: ${_this.recentNodes}, requestShelves: ${_this.requestShelves}, usagePeriod: ${_this.usagePeriod}, requestViews: ${_this.requestViews}, hideIp: ${_this.hideIp}, editorLineWrap: ${_this.editorLineWrap}, editorFontSize: ${_this.editorFontSize}, disclaimerAccepted: ${_this.disclaimerAccepted}, minimizeOnExit: ${_this.minimizeOnExit}, hidden: ${_this.hidden}, developerMode: ${_this.developerMode}, restoreStrategy: ${_this.restoreStrategy}, showTrayTitle: ${_this.showTrayTitle}, monochromeTrayIcon: ${_this.monochromeTrayIcon}, scriptOptions: ${_this.scriptOptions}, tableColumnWidths: ${_this.tableColumnWidths})';
 }
 
 
@@ -2040,7 +3166,7 @@ abstract mixin class $AppSettingPropsCopyWith<$Res>  {
   factory $AppSettingPropsCopyWith(AppSettingProps value, $Res Function(AppSettingProps) _then) = _$AppSettingPropsCopyWithImpl;
 @useResult
 $Res call({
- String? locale, List<String> userAgents,@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> dashboardWidgets, bool showNetworkSpeedChart, bool onlyStatisticsProxy, bool showNotificationStopAction, bool autoLaunch, bool silentLaunch, bool autoRun, bool openLogs, bool closeConnections,@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope connectionCloseScope, int delayTestTimeout,@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation tabAnimation, bool floatingNavigationBar, List<String> favoriteSettings, bool showLabel, List<Filter> filters, Map<String, List<RoutingModule>> routingModules, Map<String, ScenePlan> networkScenes, Map<String, List<TemporaryRule>> temporaryRules, Map<String, List<String>> favoriteNodes, Map<String, List<String>> recentNodes, Map<String, RequestShelf> requestShelves, bool hideIp, bool editorLineWrap, EditorFontSize editorFontSize, bool disclaimerAccepted, bool minimizeOnExit, bool hidden, bool developerMode, RestoreStrategy restoreStrategy, bool showTrayTitle, bool monochromeTrayIcon, Map<String, Map<String, bool>> scriptOptions, Map<String, Map<String, double>> tableColumnWidths
+ String? locale, List<String> userAgents,@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> dashboardWidgets, bool showNetworkSpeedChart, bool onlyStatisticsProxy, bool showNotificationStopAction, bool autoLaunch, bool silentLaunch, bool autoRun, bool openLogs, bool closeConnections,@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope connectionCloseScope, int delayTestTimeout,@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation tabAnimation, bool floatingNavigationBar, List<String> favoriteSettings, bool showLabel, List<Filter> filters, Map<String, List<RoutingModule>> routingModules, Map<String, ScenePlan> networkScenes, Map<String, List<TemporaryRule>> temporaryRules, Map<String, List<String>> favoriteNodes, Map<String, List<String>> recentNodes, Map<String, RequestShelf> requestShelves, UsagePeriod usagePeriod, Map<String, RequestsViewProps> requestViews, bool hideIp, bool editorLineWrap, EditorFontSize editorFontSize, bool disclaimerAccepted, bool minimizeOnExit, bool hidden, bool developerMode, RestoreStrategy restoreStrategy, bool showTrayTitle, bool monochromeTrayIcon, Map<String, Map<String, bool>> scriptOptions, Map<String, Map<String, double>> tableColumnWidths
 });
 
 
@@ -2057,7 +3183,7 @@ class _$AppSettingPropsCopyWithImpl<$Res>
 
 /// Create a copy of AppSettingProps
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? locale = freezed,Object? userAgents = null,Object? dashboardWidgets = null,Object? showNetworkSpeedChart = null,Object? onlyStatisticsProxy = null,Object? showNotificationStopAction = null,Object? autoLaunch = null,Object? silentLaunch = null,Object? autoRun = null,Object? openLogs = null,Object? closeConnections = null,Object? connectionCloseScope = null,Object? delayTestTimeout = null,Object? tabAnimation = null,Object? floatingNavigationBar = null,Object? favoriteSettings = null,Object? showLabel = null,Object? filters = null,Object? routingModules = null,Object? networkScenes = null,Object? temporaryRules = null,Object? favoriteNodes = null,Object? recentNodes = null,Object? requestShelves = null,Object? hideIp = null,Object? editorLineWrap = null,Object? editorFontSize = null,Object? disclaimerAccepted = null,Object? minimizeOnExit = null,Object? hidden = null,Object? developerMode = null,Object? restoreStrategy = null,Object? showTrayTitle = null,Object? monochromeTrayIcon = null,Object? scriptOptions = null,Object? tableColumnWidths = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? locale = freezed,Object? userAgents = null,Object? dashboardWidgets = null,Object? showNetworkSpeedChart = null,Object? onlyStatisticsProxy = null,Object? showNotificationStopAction = null,Object? autoLaunch = null,Object? silentLaunch = null,Object? autoRun = null,Object? openLogs = null,Object? closeConnections = null,Object? connectionCloseScope = null,Object? delayTestTimeout = null,Object? tabAnimation = null,Object? floatingNavigationBar = null,Object? favoriteSettings = null,Object? showLabel = null,Object? filters = null,Object? routingModules = null,Object? networkScenes = null,Object? temporaryRules = null,Object? favoriteNodes = null,Object? recentNodes = null,Object? requestShelves = null,Object? usagePeriod = null,Object? requestViews = null,Object? hideIp = null,Object? editorLineWrap = null,Object? editorFontSize = null,Object? disclaimerAccepted = null,Object? minimizeOnExit = null,Object? hidden = null,Object? developerMode = null,Object? restoreStrategy = null,Object? showTrayTitle = null,Object? monochromeTrayIcon = null,Object? scriptOptions = null,Object? tableColumnWidths = null,}) {
   return _then(AppSettingProps(
 locale: freezed == locale ? _self.locale : locale // ignore: cast_nullable_to_non_nullable
 as String?,userAgents: null == userAgents ? _self.userAgents : userAgents // ignore: cast_nullable_to_non_nullable
@@ -2083,7 +3209,9 @@ as Map<String, ScenePlan>,temporaryRules: null == temporaryRules ? _self.tempora
 as Map<String, List<TemporaryRule>>,favoriteNodes: null == favoriteNodes ? _self.favoriteNodes : favoriteNodes // ignore: cast_nullable_to_non_nullable
 as Map<String, List<String>>,recentNodes: null == recentNodes ? _self.recentNodes : recentNodes // ignore: cast_nullable_to_non_nullable
 as Map<String, List<String>>,requestShelves: null == requestShelves ? _self.requestShelves : requestShelves // ignore: cast_nullable_to_non_nullable
-as Map<String, RequestShelf>,hideIp: null == hideIp ? _self.hideIp : hideIp // ignore: cast_nullable_to_non_nullable
+as Map<String, RequestShelf>,usagePeriod: null == usagePeriod ? _self.usagePeriod : usagePeriod // ignore: cast_nullable_to_non_nullable
+as UsagePeriod,requestViews: null == requestViews ? _self.requestViews : requestViews // ignore: cast_nullable_to_non_nullable
+as Map<String, RequestsViewProps>,hideIp: null == hideIp ? _self.hideIp : hideIp // ignore: cast_nullable_to_non_nullable
 as bool,editorLineWrap: null == editorLineWrap ? _self.editorLineWrap : editorLineWrap // ignore: cast_nullable_to_non_nullable
 as bool,editorFontSize: null == editorFontSize ? _self.editorFontSize : editorFontSize // ignore: cast_nullable_to_non_nullable
 as EditorFontSize,disclaimerAccepted: null == disclaimerAccepted ? _self.disclaimerAccepted : disclaimerAccepted // ignore: cast_nullable_to_non_nullable
@@ -2180,10 +3308,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  UsagePeriod usagePeriod,  Map<String, RequestsViewProps> requestViews,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AppSettingProps() when $default != null:
-return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
+return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.usagePeriod,_that.requestViews,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
   return orElse();
 
 }
@@ -2201,10 +3329,10 @@ return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showN
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  UsagePeriod usagePeriod,  Map<String, RequestsViewProps> requestViews,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)  $default,) {final _that = this;
 switch (_that) {
 case _AppSettingProps():
-return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
+return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.usagePeriod,_that.requestViews,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2221,10 +3349,10 @@ return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showN
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? locale,  List<String> userAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets,  bool showNetworkSpeedChart,  bool onlyStatisticsProxy,  bool showNotificationStopAction,  bool autoLaunch,  bool silentLaunch,  bool autoRun,  bool openLogs,  bool closeConnections, @JsonKey(unknownEnumValue: ConnectionCloseScope.all)  ConnectionCloseScope connectionCloseScope,  int delayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade)  TabAnimation tabAnimation,  bool floatingNavigationBar,  List<String> favoriteSettings,  bool showLabel,  List<Filter> filters,  Map<String, List<RoutingModule>> routingModules,  Map<String, ScenePlan> networkScenes,  Map<String, List<TemporaryRule>> temporaryRules,  Map<String, List<String>> favoriteNodes,  Map<String, List<String>> recentNodes,  Map<String, RequestShelf> requestShelves,  UsagePeriod usagePeriod,  Map<String, RequestsViewProps> requestViews,  bool hideIp,  bool editorLineWrap,  EditorFontSize editorFontSize,  bool disclaimerAccepted,  bool minimizeOnExit,  bool hidden,  bool developerMode,  RestoreStrategy restoreStrategy,  bool showTrayTitle,  bool monochromeTrayIcon,  Map<String, Map<String, bool>> scriptOptions,  Map<String, Map<String, double>> tableColumnWidths)?  $default,) {final _that = this;
 switch (_that) {
 case _AppSettingProps() when $default != null:
-return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
+return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showNetworkSpeedChart,_that.onlyStatisticsProxy,_that.showNotificationStopAction,_that.autoLaunch,_that.silentLaunch,_that.autoRun,_that.openLogs,_that.closeConnections,_that.connectionCloseScope,_that.delayTestTimeout,_that.tabAnimation,_that.floatingNavigationBar,_that.favoriteSettings,_that.showLabel,_that.filters,_that.routingModules,_that.networkScenes,_that.temporaryRules,_that.favoriteNodes,_that.recentNodes,_that.requestShelves,_that.usagePeriod,_that.requestViews,_that.hideIp,_that.editorLineWrap,_that.editorFontSize,_that.disclaimerAccepted,_that.minimizeOnExit,_that.hidden,_that.developerMode,_that.restoreStrategy,_that.showTrayTitle,_that.monochromeTrayIcon,_that.scriptOptions,_that.tableColumnWidths);case _:
   return null;
 
 }
@@ -2236,7 +3364,7 @@ return $default(_that.locale,_that.userAgents,_that.dashboardWidgets,_that.showN
 @JsonSerializable()
 
 class _AppSettingProps implements AppSettingProps {
-  const _AppSettingProps({this.locale,  List<String> userAgents = defaultUserAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets = defaultDashboardWidgets, this.showNetworkSpeedChart = true, this.onlyStatisticsProxy = false, this.showNotificationStopAction = true, this.autoLaunch = false, this.silentLaunch = false, this.autoRun = false, this.openLogs = false, this.closeConnections = true, @JsonKey(unknownEnumValue: ConnectionCloseScope.all) this.connectionCloseScope = ConnectionCloseScope.all, this.delayTestTimeout = defaultDelayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) this.tabAnimation = TabAnimation.fade, this.floatingNavigationBar = true,  List<String> favoriteSettings = const [], this.showLabel = true,  List<Filter> filters = const [],  Map<String, List<RoutingModule>> routingModules = const {},  Map<String, ScenePlan> networkScenes = const {},  Map<String, List<TemporaryRule>> temporaryRules = const {},  Map<String, List<String>> favoriteNodes = const {},  Map<String, List<String>> recentNodes = const {},  Map<String, RequestShelf> requestShelves = const {}, this.hideIp = false, this.editorLineWrap = false, this.editorFontSize = EditorFontSize.standard, this.disclaimerAccepted = false, this.minimizeOnExit = true, this.hidden = false, this.developerMode = false, this.restoreStrategy = RestoreStrategy.compatible, this.showTrayTitle = true, this.monochromeTrayIcon = true,  Map<String, Map<String, bool>> scriptOptions = const {},  Map<String, Map<String, double>> tableColumnWidths = const {}}): _userAgents = userAgents,_dashboardWidgets = dashboardWidgets,_favoriteSettings = favoriteSettings,_filters = filters,_routingModules = routingModules,_networkScenes = networkScenes,_temporaryRules = temporaryRules,_favoriteNodes = favoriteNodes,_recentNodes = recentNodes,_requestShelves = requestShelves,_scriptOptions = scriptOptions,_tableColumnWidths = tableColumnWidths;
+  const _AppSettingProps({this.locale,  List<String> userAgents = defaultUserAgents, @JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets)  List<DashboardWidget> dashboardWidgets = defaultDashboardWidgets, this.showNetworkSpeedChart = true, this.onlyStatisticsProxy = false, this.showNotificationStopAction = true, this.autoLaunch = false, this.silentLaunch = false, this.autoRun = false, this.openLogs = false, this.closeConnections = true, @JsonKey(unknownEnumValue: ConnectionCloseScope.all) this.connectionCloseScope = ConnectionCloseScope.all, this.delayTestTimeout = defaultDelayTestTimeout, @JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) this.tabAnimation = TabAnimation.fade, this.floatingNavigationBar = true,  List<String> favoriteSettings = const [], this.showLabel = true,  List<Filter> filters = const [],  Map<String, List<RoutingModule>> routingModules = const {},  Map<String, ScenePlan> networkScenes = const {},  Map<String, List<TemporaryRule>> temporaryRules = const {},  Map<String, List<String>> favoriteNodes = const {},  Map<String, List<String>> recentNodes = const {},  Map<String, RequestShelf> requestShelves = const {}, this.usagePeriod = UsagePeriod.day,  Map<String, RequestsViewProps> requestViews = const {}, this.hideIp = false, this.editorLineWrap = false, this.editorFontSize = EditorFontSize.standard, this.disclaimerAccepted = false, this.minimizeOnExit = true, this.hidden = false, this.developerMode = false, this.restoreStrategy = RestoreStrategy.compatible, this.showTrayTitle = true, this.monochromeTrayIcon = true,  Map<String, Map<String, bool>> scriptOptions = const {},  Map<String, Map<String, double>> tableColumnWidths = const {}}): _userAgents = userAgents,_dashboardWidgets = dashboardWidgets,_favoriteSettings = favoriteSettings,_filters = filters,_routingModules = routingModules,_networkScenes = networkScenes,_temporaryRules = temporaryRules,_favoriteNodes = favoriteNodes,_recentNodes = recentNodes,_requestShelves = requestShelves,_requestViews = requestViews,_scriptOptions = scriptOptions,_tableColumnWidths = tableColumnWidths;
   factory _AppSettingProps.fromJson(Map<String, dynamic> json) => _$AppSettingPropsFromJson(json);
 
 @override final  String? locale;
@@ -2323,6 +3451,14 @@ class _AppSettingProps implements AppSettingProps {
   return EqualUnmodifiableMapView(_requestShelves);
 }
 
+@override@JsonKey() final  UsagePeriod usagePeriod;
+ final  Map<String, RequestsViewProps> _requestViews;
+@override@JsonKey() Map<String, RequestsViewProps> get requestViews {
+  if (_requestViews is EqualUnmodifiableMapView) return _requestViews;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_requestViews);
+}
+
 @override@JsonKey() final  bool hideIp;
 @override@JsonKey() final  bool editorLineWrap;
 @override@JsonKey() final  EditorFontSize editorFontSize;
@@ -2361,18 +3497,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppSettingProps&&(identical(other.locale, locale) || other.locale == locale)&&const DeepCollectionEquality().equals(other.userAgents, _userAgents)&&const DeepCollectionEquality().equals(other.dashboardWidgets, _dashboardWidgets)&&(identical(other.showNetworkSpeedChart, showNetworkSpeedChart) || other.showNetworkSpeedChart == showNetworkSpeedChart)&&(identical(other.onlyStatisticsProxy, onlyStatisticsProxy) || other.onlyStatisticsProxy == onlyStatisticsProxy)&&(identical(other.showNotificationStopAction, showNotificationStopAction) || other.showNotificationStopAction == showNotificationStopAction)&&(identical(other.autoLaunch, autoLaunch) || other.autoLaunch == autoLaunch)&&(identical(other.silentLaunch, silentLaunch) || other.silentLaunch == silentLaunch)&&(identical(other.autoRun, autoRun) || other.autoRun == autoRun)&&(identical(other.openLogs, openLogs) || other.openLogs == openLogs)&&(identical(other.closeConnections, closeConnections) || other.closeConnections == closeConnections)&&(identical(other.connectionCloseScope, connectionCloseScope) || other.connectionCloseScope == connectionCloseScope)&&(identical(other.delayTestTimeout, delayTestTimeout) || other.delayTestTimeout == delayTestTimeout)&&(identical(other.tabAnimation, tabAnimation) || other.tabAnimation == tabAnimation)&&(identical(other.floatingNavigationBar, floatingNavigationBar) || other.floatingNavigationBar == floatingNavigationBar)&&const DeepCollectionEquality().equals(other.favoriteSettings, _favoriteSettings)&&(identical(other.showLabel, showLabel) || other.showLabel == showLabel)&&const DeepCollectionEquality().equals(other.filters, _filters)&&const DeepCollectionEquality().equals(other.routingModules, _routingModules)&&const DeepCollectionEquality().equals(other.networkScenes, _networkScenes)&&const DeepCollectionEquality().equals(other.temporaryRules, _temporaryRules)&&const DeepCollectionEquality().equals(other.favoriteNodes, _favoriteNodes)&&const DeepCollectionEquality().equals(other.recentNodes, _recentNodes)&&const DeepCollectionEquality().equals(other.requestShelves, _requestShelves)&&(identical(other.hideIp, hideIp) || other.hideIp == hideIp)&&(identical(other.editorLineWrap, editorLineWrap) || other.editorLineWrap == editorLineWrap)&&(identical(other.editorFontSize, editorFontSize) || other.editorFontSize == editorFontSize)&&(identical(other.disclaimerAccepted, disclaimerAccepted) || other.disclaimerAccepted == disclaimerAccepted)&&(identical(other.minimizeOnExit, minimizeOnExit) || other.minimizeOnExit == minimizeOnExit)&&(identical(other.hidden, hidden) || other.hidden == hidden)&&(identical(other.developerMode, developerMode) || other.developerMode == developerMode)&&(identical(other.restoreStrategy, restoreStrategy) || other.restoreStrategy == restoreStrategy)&&(identical(other.showTrayTitle, showTrayTitle) || other.showTrayTitle == showTrayTitle)&&(identical(other.monochromeTrayIcon, monochromeTrayIcon) || other.monochromeTrayIcon == monochromeTrayIcon)&&const DeepCollectionEquality().equals(other.scriptOptions, _scriptOptions)&&const DeepCollectionEquality().equals(other.tableColumnWidths, _tableColumnWidths));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppSettingProps&&(identical(other.locale, locale) || other.locale == locale)&&const DeepCollectionEquality().equals(other.userAgents, _userAgents)&&const DeepCollectionEquality().equals(other.dashboardWidgets, _dashboardWidgets)&&(identical(other.showNetworkSpeedChart, showNetworkSpeedChart) || other.showNetworkSpeedChart == showNetworkSpeedChart)&&(identical(other.onlyStatisticsProxy, onlyStatisticsProxy) || other.onlyStatisticsProxy == onlyStatisticsProxy)&&(identical(other.showNotificationStopAction, showNotificationStopAction) || other.showNotificationStopAction == showNotificationStopAction)&&(identical(other.autoLaunch, autoLaunch) || other.autoLaunch == autoLaunch)&&(identical(other.silentLaunch, silentLaunch) || other.silentLaunch == silentLaunch)&&(identical(other.autoRun, autoRun) || other.autoRun == autoRun)&&(identical(other.openLogs, openLogs) || other.openLogs == openLogs)&&(identical(other.closeConnections, closeConnections) || other.closeConnections == closeConnections)&&(identical(other.connectionCloseScope, connectionCloseScope) || other.connectionCloseScope == connectionCloseScope)&&(identical(other.delayTestTimeout, delayTestTimeout) || other.delayTestTimeout == delayTestTimeout)&&(identical(other.tabAnimation, tabAnimation) || other.tabAnimation == tabAnimation)&&(identical(other.floatingNavigationBar, floatingNavigationBar) || other.floatingNavigationBar == floatingNavigationBar)&&const DeepCollectionEquality().equals(other.favoriteSettings, _favoriteSettings)&&(identical(other.showLabel, showLabel) || other.showLabel == showLabel)&&const DeepCollectionEquality().equals(other.filters, _filters)&&const DeepCollectionEquality().equals(other.routingModules, _routingModules)&&const DeepCollectionEquality().equals(other.networkScenes, _networkScenes)&&const DeepCollectionEquality().equals(other.temporaryRules, _temporaryRules)&&const DeepCollectionEquality().equals(other.favoriteNodes, _favoriteNodes)&&const DeepCollectionEquality().equals(other.recentNodes, _recentNodes)&&const DeepCollectionEquality().equals(other.requestShelves, _requestShelves)&&(identical(other.usagePeriod, usagePeriod) || other.usagePeriod == usagePeriod)&&const DeepCollectionEquality().equals(other.requestViews, _requestViews)&&(identical(other.hideIp, hideIp) || other.hideIp == hideIp)&&(identical(other.editorLineWrap, editorLineWrap) || other.editorLineWrap == editorLineWrap)&&(identical(other.editorFontSize, editorFontSize) || other.editorFontSize == editorFontSize)&&(identical(other.disclaimerAccepted, disclaimerAccepted) || other.disclaimerAccepted == disclaimerAccepted)&&(identical(other.minimizeOnExit, minimizeOnExit) || other.minimizeOnExit == minimizeOnExit)&&(identical(other.hidden, hidden) || other.hidden == hidden)&&(identical(other.developerMode, developerMode) || other.developerMode == developerMode)&&(identical(other.restoreStrategy, restoreStrategy) || other.restoreStrategy == restoreStrategy)&&(identical(other.showTrayTitle, showTrayTitle) || other.showTrayTitle == showTrayTitle)&&(identical(other.monochromeTrayIcon, monochromeTrayIcon) || other.monochromeTrayIcon == monochromeTrayIcon)&&const DeepCollectionEquality().equals(other.scriptOptions, _scriptOptions)&&const DeepCollectionEquality().equals(other.tableColumnWidths, _tableColumnWidths));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hashAll([runtimeType,locale,const DeepCollectionEquality().hash(_userAgents),const DeepCollectionEquality().hash(_dashboardWidgets),showNetworkSpeedChart,onlyStatisticsProxy,showNotificationStopAction,autoLaunch,silentLaunch,autoRun,openLogs,closeConnections,connectionCloseScope,delayTestTimeout,tabAnimation,floatingNavigationBar,const DeepCollectionEquality().hash(_favoriteSettings),showLabel,const DeepCollectionEquality().hash(_filters),const DeepCollectionEquality().hash(_routingModules),const DeepCollectionEquality().hash(_networkScenes),const DeepCollectionEquality().hash(_temporaryRules),const DeepCollectionEquality().hash(_favoriteNodes),const DeepCollectionEquality().hash(_recentNodes),const DeepCollectionEquality().hash(_requestShelves),hideIp,editorLineWrap,editorFontSize,disclaimerAccepted,minimizeOnExit,hidden,developerMode,restoreStrategy,showTrayTitle,monochromeTrayIcon,const DeepCollectionEquality().hash(_scriptOptions),const DeepCollectionEquality().hash(_tableColumnWidths)]);
+    return Object.hashAll([runtimeType,locale,const DeepCollectionEquality().hash(_userAgents),const DeepCollectionEquality().hash(_dashboardWidgets),showNetworkSpeedChart,onlyStatisticsProxy,showNotificationStopAction,autoLaunch,silentLaunch,autoRun,openLogs,closeConnections,connectionCloseScope,delayTestTimeout,tabAnimation,floatingNavigationBar,const DeepCollectionEquality().hash(_favoriteSettings),showLabel,const DeepCollectionEquality().hash(_filters),const DeepCollectionEquality().hash(_routingModules),const DeepCollectionEquality().hash(_networkScenes),const DeepCollectionEquality().hash(_temporaryRules),const DeepCollectionEquality().hash(_favoriteNodes),const DeepCollectionEquality().hash(_recentNodes),const DeepCollectionEquality().hash(_requestShelves),usagePeriod,const DeepCollectionEquality().hash(_requestViews),hideIp,editorLineWrap,editorFontSize,disclaimerAccepted,minimizeOnExit,hidden,developerMode,restoreStrategy,showTrayTitle,monochromeTrayIcon,const DeepCollectionEquality().hash(_scriptOptions),const DeepCollectionEquality().hash(_tableColumnWidths)]);
 }
 
 @override
 String toString() {
-    return 'AppSettingProps(locale: $locale, userAgents: $userAgents, dashboardWidgets: $dashboardWidgets, showNetworkSpeedChart: $showNetworkSpeedChart, onlyStatisticsProxy: $onlyStatisticsProxy, showNotificationStopAction: $showNotificationStopAction, autoLaunch: $autoLaunch, silentLaunch: $silentLaunch, autoRun: $autoRun, openLogs: $openLogs, closeConnections: $closeConnections, connectionCloseScope: $connectionCloseScope, delayTestTimeout: $delayTestTimeout, tabAnimation: $tabAnimation, floatingNavigationBar: $floatingNavigationBar, favoriteSettings: $favoriteSettings, showLabel: $showLabel, filters: $filters, routingModules: $routingModules, networkScenes: $networkScenes, temporaryRules: $temporaryRules, favoriteNodes: $favoriteNodes, recentNodes: $recentNodes, requestShelves: $requestShelves, hideIp: $hideIp, editorLineWrap: $editorLineWrap, editorFontSize: $editorFontSize, disclaimerAccepted: $disclaimerAccepted, minimizeOnExit: $minimizeOnExit, hidden: $hidden, developerMode: $developerMode, restoreStrategy: $restoreStrategy, showTrayTitle: $showTrayTitle, monochromeTrayIcon: $monochromeTrayIcon, scriptOptions: $scriptOptions, tableColumnWidths: $tableColumnWidths)';
+    return 'AppSettingProps(locale: $locale, userAgents: $userAgents, dashboardWidgets: $dashboardWidgets, showNetworkSpeedChart: $showNetworkSpeedChart, onlyStatisticsProxy: $onlyStatisticsProxy, showNotificationStopAction: $showNotificationStopAction, autoLaunch: $autoLaunch, silentLaunch: $silentLaunch, autoRun: $autoRun, openLogs: $openLogs, closeConnections: $closeConnections, connectionCloseScope: $connectionCloseScope, delayTestTimeout: $delayTestTimeout, tabAnimation: $tabAnimation, floatingNavigationBar: $floatingNavigationBar, favoriteSettings: $favoriteSettings, showLabel: $showLabel, filters: $filters, routingModules: $routingModules, networkScenes: $networkScenes, temporaryRules: $temporaryRules, favoriteNodes: $favoriteNodes, recentNodes: $recentNodes, requestShelves: $requestShelves, usagePeriod: $usagePeriod, requestViews: $requestViews, hideIp: $hideIp, editorLineWrap: $editorLineWrap, editorFontSize: $editorFontSize, disclaimerAccepted: $disclaimerAccepted, minimizeOnExit: $minimizeOnExit, hidden: $hidden, developerMode: $developerMode, restoreStrategy: $restoreStrategy, showTrayTitle: $showTrayTitle, monochromeTrayIcon: $monochromeTrayIcon, scriptOptions: $scriptOptions, tableColumnWidths: $tableColumnWidths)';
 }
 
 
@@ -2383,7 +3519,7 @@ abstract mixin class _$AppSettingPropsCopyWith<$Res> implements $AppSettingProps
   factory _$AppSettingPropsCopyWith(_AppSettingProps value, $Res Function(_AppSettingProps) _then) = __$AppSettingPropsCopyWithImpl;
 @override @useResult
 $Res call({
- String? locale, List<String> userAgents,@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> dashboardWidgets, bool showNetworkSpeedChart, bool onlyStatisticsProxy, bool showNotificationStopAction, bool autoLaunch, bool silentLaunch, bool autoRun, bool openLogs, bool closeConnections,@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope connectionCloseScope, int delayTestTimeout,@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation tabAnimation, bool floatingNavigationBar, List<String> favoriteSettings, bool showLabel, List<Filter> filters, Map<String, List<RoutingModule>> routingModules, Map<String, ScenePlan> networkScenes, Map<String, List<TemporaryRule>> temporaryRules, Map<String, List<String>> favoriteNodes, Map<String, List<String>> recentNodes, Map<String, RequestShelf> requestShelves, bool hideIp, bool editorLineWrap, EditorFontSize editorFontSize, bool disclaimerAccepted, bool minimizeOnExit, bool hidden, bool developerMode, RestoreStrategy restoreStrategy, bool showTrayTitle, bool monochromeTrayIcon, Map<String, Map<String, bool>> scriptOptions, Map<String, Map<String, double>> tableColumnWidths
+ String? locale, List<String> userAgents,@JsonKey(fromJson: dashboardWidgetsSafeFormJson, readValue: _readDashboardWidgets) List<DashboardWidget> dashboardWidgets, bool showNetworkSpeedChart, bool onlyStatisticsProxy, bool showNotificationStopAction, bool autoLaunch, bool silentLaunch, bool autoRun, bool openLogs, bool closeConnections,@JsonKey(unknownEnumValue: ConnectionCloseScope.all) ConnectionCloseScope connectionCloseScope, int delayTestTimeout,@JsonKey(readValue: _readTabAnimation, unknownEnumValue: TabAnimation.fade) TabAnimation tabAnimation, bool floatingNavigationBar, List<String> favoriteSettings, bool showLabel, List<Filter> filters, Map<String, List<RoutingModule>> routingModules, Map<String, ScenePlan> networkScenes, Map<String, List<TemporaryRule>> temporaryRules, Map<String, List<String>> favoriteNodes, Map<String, List<String>> recentNodes, Map<String, RequestShelf> requestShelves, UsagePeriod usagePeriod, Map<String, RequestsViewProps> requestViews, bool hideIp, bool editorLineWrap, EditorFontSize editorFontSize, bool disclaimerAccepted, bool minimizeOnExit, bool hidden, bool developerMode, RestoreStrategy restoreStrategy, bool showTrayTitle, bool monochromeTrayIcon, Map<String, Map<String, bool>> scriptOptions, Map<String, Map<String, double>> tableColumnWidths
 });
 
 
@@ -2400,7 +3536,7 @@ class __$AppSettingPropsCopyWithImpl<$Res>
 
 /// Create a copy of AppSettingProps
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? locale = freezed,Object? userAgents = null,Object? dashboardWidgets = null,Object? showNetworkSpeedChart = null,Object? onlyStatisticsProxy = null,Object? showNotificationStopAction = null,Object? autoLaunch = null,Object? silentLaunch = null,Object? autoRun = null,Object? openLogs = null,Object? closeConnections = null,Object? connectionCloseScope = null,Object? delayTestTimeout = null,Object? tabAnimation = null,Object? floatingNavigationBar = null,Object? favoriteSettings = null,Object? showLabel = null,Object? filters = null,Object? routingModules = null,Object? networkScenes = null,Object? temporaryRules = null,Object? favoriteNodes = null,Object? recentNodes = null,Object? requestShelves = null,Object? hideIp = null,Object? editorLineWrap = null,Object? editorFontSize = null,Object? disclaimerAccepted = null,Object? minimizeOnExit = null,Object? hidden = null,Object? developerMode = null,Object? restoreStrategy = null,Object? showTrayTitle = null,Object? monochromeTrayIcon = null,Object? scriptOptions = null,Object? tableColumnWidths = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? locale = freezed,Object? userAgents = null,Object? dashboardWidgets = null,Object? showNetworkSpeedChart = null,Object? onlyStatisticsProxy = null,Object? showNotificationStopAction = null,Object? autoLaunch = null,Object? silentLaunch = null,Object? autoRun = null,Object? openLogs = null,Object? closeConnections = null,Object? connectionCloseScope = null,Object? delayTestTimeout = null,Object? tabAnimation = null,Object? floatingNavigationBar = null,Object? favoriteSettings = null,Object? showLabel = null,Object? filters = null,Object? routingModules = null,Object? networkScenes = null,Object? temporaryRules = null,Object? favoriteNodes = null,Object? recentNodes = null,Object? requestShelves = null,Object? usagePeriod = null,Object? requestViews = null,Object? hideIp = null,Object? editorLineWrap = null,Object? editorFontSize = null,Object? disclaimerAccepted = null,Object? minimizeOnExit = null,Object? hidden = null,Object? developerMode = null,Object? restoreStrategy = null,Object? showTrayTitle = null,Object? monochromeTrayIcon = null,Object? scriptOptions = null,Object? tableColumnWidths = null,}) {
   return _then(_AppSettingProps(
 locale: freezed == locale ? _self.locale : locale // ignore: cast_nullable_to_non_nullable
 as String?,userAgents: null == userAgents ? _self._userAgents : userAgents // ignore: cast_nullable_to_non_nullable
@@ -2426,7 +3562,9 @@ as Map<String, ScenePlan>,temporaryRules: null == temporaryRules ? _self._tempor
 as Map<String, List<TemporaryRule>>,favoriteNodes: null == favoriteNodes ? _self._favoriteNodes : favoriteNodes // ignore: cast_nullable_to_non_nullable
 as Map<String, List<String>>,recentNodes: null == recentNodes ? _self._recentNodes : recentNodes // ignore: cast_nullable_to_non_nullable
 as Map<String, List<String>>,requestShelves: null == requestShelves ? _self._requestShelves : requestShelves // ignore: cast_nullable_to_non_nullable
-as Map<String, RequestShelf>,hideIp: null == hideIp ? _self.hideIp : hideIp // ignore: cast_nullable_to_non_nullable
+as Map<String, RequestShelf>,usagePeriod: null == usagePeriod ? _self.usagePeriod : usagePeriod // ignore: cast_nullable_to_non_nullable
+as UsagePeriod,requestViews: null == requestViews ? _self._requestViews : requestViews // ignore: cast_nullable_to_non_nullable
+as Map<String, RequestsViewProps>,hideIp: null == hideIp ? _self.hideIp : hideIp // ignore: cast_nullable_to_non_nullable
 as bool,editorLineWrap: null == editorLineWrap ? _self.editorLineWrap : editorLineWrap // ignore: cast_nullable_to_non_nullable
 as bool,editorFontSize: null == editorFontSize ? _self.editorFontSize : editorFontSize // ignore: cast_nullable_to_non_nullable
 as EditorFontSize,disclaimerAccepted: null == disclaimerAccepted ? _self.disclaimerAccepted : disclaimerAccepted // ignore: cast_nullable_to_non_nullable
@@ -4507,7 +5645,7 @@ as double,
 /// @nodoc
 mixin _$ThemeProps {
 
- int? get primaryColor; List<int> get primaryColors; ThemeMode get themeMode;@JsonKey(readValue: _readColorStyle) ColorStyle get colorStyle; bool get pureBlack; bool get sidebarBlur; LiquidGlassMode get liquidGlass; TextScale get textScale;@JsonKey(name: 'systemFontFamily') String? get fontFamily;
+ int? get primaryColor; List<int> get primaryColors; ThemeMode get themeMode;@JsonKey(readValue: _readColorStyle) ColorStyle get colorStyle; bool get pureBlack; bool get sidebarBlur; bool get filledPrefixIcons; LiquidGlassMode get liquidGlass; TextScale get textScale;@JsonKey(name: 'systemFontFamily') String? get fontFamily;
 /// Create a copy of ThemeProps
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -4521,20 +5659,20 @@ $ThemePropsCopyWith<ThemeProps> get copyWith => _$ThemePropsCopyWithImpl<ThemePr
 @override
 bool operator ==(Object other) {
   final _this = this as ThemeProps;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ThemeProps&&(identical(other.primaryColor, _this.primaryColor) || other.primaryColor == _this.primaryColor)&&const DeepCollectionEquality().equals(other.primaryColors, _this.primaryColors)&&(identical(other.themeMode, _this.themeMode) || other.themeMode == _this.themeMode)&&(identical(other.colorStyle, _this.colorStyle) || other.colorStyle == _this.colorStyle)&&(identical(other.pureBlack, _this.pureBlack) || other.pureBlack == _this.pureBlack)&&(identical(other.sidebarBlur, _this.sidebarBlur) || other.sidebarBlur == _this.sidebarBlur)&&(identical(other.liquidGlass, _this.liquidGlass) || other.liquidGlass == _this.liquidGlass)&&(identical(other.textScale, _this.textScale) || other.textScale == _this.textScale)&&(identical(other.fontFamily, _this.fontFamily) || other.fontFamily == _this.fontFamily));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ThemeProps&&(identical(other.primaryColor, _this.primaryColor) || other.primaryColor == _this.primaryColor)&&const DeepCollectionEquality().equals(other.primaryColors, _this.primaryColors)&&(identical(other.themeMode, _this.themeMode) || other.themeMode == _this.themeMode)&&(identical(other.colorStyle, _this.colorStyle) || other.colorStyle == _this.colorStyle)&&(identical(other.pureBlack, _this.pureBlack) || other.pureBlack == _this.pureBlack)&&(identical(other.sidebarBlur, _this.sidebarBlur) || other.sidebarBlur == _this.sidebarBlur)&&(identical(other.filledPrefixIcons, _this.filledPrefixIcons) || other.filledPrefixIcons == _this.filledPrefixIcons)&&(identical(other.liquidGlass, _this.liquidGlass) || other.liquidGlass == _this.liquidGlass)&&(identical(other.textScale, _this.textScale) || other.textScale == _this.textScale)&&(identical(other.fontFamily, _this.fontFamily) || other.fontFamily == _this.fontFamily));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ThemeProps;
-  return Object.hash(runtimeType,_this.primaryColor,const DeepCollectionEquality().hash(_this.primaryColors),_this.themeMode,_this.colorStyle,_this.pureBlack,_this.sidebarBlur,_this.liquidGlass,_this.textScale,_this.fontFamily);
+  return Object.hash(runtimeType,_this.primaryColor,const DeepCollectionEquality().hash(_this.primaryColors),_this.themeMode,_this.colorStyle,_this.pureBlack,_this.sidebarBlur,_this.filledPrefixIcons,_this.liquidGlass,_this.textScale,_this.fontFamily);
 }
 
 @override
 String toString() {
   final _this = this as ThemeProps;
-  return 'ThemeProps(primaryColor: ${_this.primaryColor}, primaryColors: ${_this.primaryColors}, themeMode: ${_this.themeMode}, colorStyle: ${_this.colorStyle}, pureBlack: ${_this.pureBlack}, sidebarBlur: ${_this.sidebarBlur}, liquidGlass: ${_this.liquidGlass}, textScale: ${_this.textScale}, fontFamily: ${_this.fontFamily})';
+  return 'ThemeProps(primaryColor: ${_this.primaryColor}, primaryColors: ${_this.primaryColors}, themeMode: ${_this.themeMode}, colorStyle: ${_this.colorStyle}, pureBlack: ${_this.pureBlack}, sidebarBlur: ${_this.sidebarBlur}, filledPrefixIcons: ${_this.filledPrefixIcons}, liquidGlass: ${_this.liquidGlass}, textScale: ${_this.textScale}, fontFamily: ${_this.fontFamily})';
 }
 
 
@@ -4545,7 +5683,7 @@ abstract mixin class $ThemePropsCopyWith<$Res>  {
   factory $ThemePropsCopyWith(ThemeProps value, $Res Function(ThemeProps) _then) = _$ThemePropsCopyWithImpl;
 @useResult
 $Res call({
- int? primaryColor, List<int> primaryColors, ThemeMode themeMode,@JsonKey(readValue: _readColorStyle) ColorStyle colorStyle, bool pureBlack, bool sidebarBlur, LiquidGlassMode liquidGlass, TextScale textScale,@JsonKey(name: 'systemFontFamily') String? fontFamily
+ int? primaryColor, List<int> primaryColors, ThemeMode themeMode,@JsonKey(readValue: _readColorStyle) ColorStyle colorStyle, bool pureBlack, bool sidebarBlur, bool filledPrefixIcons, LiquidGlassMode liquidGlass, TextScale textScale,@JsonKey(name: 'systemFontFamily') String? fontFamily
 });
 
 
@@ -4562,7 +5700,7 @@ class _$ThemePropsCopyWithImpl<$Res>
 
 /// Create a copy of ThemeProps
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? primaryColor = freezed,Object? primaryColors = null,Object? themeMode = null,Object? colorStyle = null,Object? pureBlack = null,Object? sidebarBlur = null,Object? liquidGlass = null,Object? textScale = null,Object? fontFamily = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? primaryColor = freezed,Object? primaryColors = null,Object? themeMode = null,Object? colorStyle = null,Object? pureBlack = null,Object? sidebarBlur = null,Object? filledPrefixIcons = null,Object? liquidGlass = null,Object? textScale = null,Object? fontFamily = freezed,}) {
   return _then(ThemeProps(
 primaryColor: freezed == primaryColor ? _self.primaryColor : primaryColor // ignore: cast_nullable_to_non_nullable
 as int?,primaryColors: null == primaryColors ? _self.primaryColors : primaryColors // ignore: cast_nullable_to_non_nullable
@@ -4570,6 +5708,7 @@ as List<int>,themeMode: null == themeMode ? _self.themeMode : themeMode // ignor
 as ThemeMode,colorStyle: null == colorStyle ? _self.colorStyle : colorStyle // ignore: cast_nullable_to_non_nullable
 as ColorStyle,pureBlack: null == pureBlack ? _self.pureBlack : pureBlack // ignore: cast_nullable_to_non_nullable
 as bool,sidebarBlur: null == sidebarBlur ? _self.sidebarBlur : sidebarBlur // ignore: cast_nullable_to_non_nullable
+as bool,filledPrefixIcons: null == filledPrefixIcons ? _self.filledPrefixIcons : filledPrefixIcons // ignore: cast_nullable_to_non_nullable
 as bool,liquidGlass: null == liquidGlass ? _self.liquidGlass : liquidGlass // ignore: cast_nullable_to_non_nullable
 as LiquidGlassMode,textScale: null == textScale ? _self.textScale : textScale // ignore: cast_nullable_to_non_nullable
 as TextScale,fontFamily: freezed == fontFamily ? _self.fontFamily : fontFamily // ignore: cast_nullable_to_non_nullable
@@ -4667,10 +5806,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  bool filledPrefixIcons,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ThemeProps() when $default != null:
-return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
+return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.filledPrefixIcons,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
   return orElse();
 
 }
@@ -4688,10 +5827,10 @@ return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.col
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  bool filledPrefixIcons,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)  $default,) {final _that = this;
 switch (_that) {
 case _ThemeProps():
-return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
+return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.filledPrefixIcons,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -4708,10 +5847,10 @@ return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.col
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int? primaryColor,  List<int> primaryColors,  ThemeMode themeMode, @JsonKey(readValue: _readColorStyle)  ColorStyle colorStyle,  bool pureBlack,  bool sidebarBlur,  bool filledPrefixIcons,  LiquidGlassMode liquidGlass,  TextScale textScale, @JsonKey(name: 'systemFontFamily')  String? fontFamily)?  $default,) {final _that = this;
 switch (_that) {
 case _ThemeProps() when $default != null:
-return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
+return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.colorStyle,_that.pureBlack,_that.sidebarBlur,_that.filledPrefixIcons,_that.liquidGlass,_that.textScale,_that.fontFamily);case _:
   return null;
 
 }
@@ -4723,7 +5862,7 @@ return $default(_that.primaryColor,_that.primaryColors,_that.themeMode,_that.col
 @JsonSerializable()
 
 class _ThemeProps implements ThemeProps {
-  const _ThemeProps({this.primaryColor,  List<int> primaryColors = defaultPrimaryColors, this.themeMode = ThemeMode.system, @JsonKey(readValue: _readColorStyle) this.colorStyle = ColorStyle.vivid, this.pureBlack = false, this.sidebarBlur = false, this.liquidGlass = LiquidGlassMode.none, this.textScale = const TextScale(), @JsonKey(name: 'systemFontFamily') this.fontFamily}): _primaryColors = primaryColors;
+  const _ThemeProps({this.primaryColor,  List<int> primaryColors = defaultPrimaryColors, this.themeMode = ThemeMode.system, @JsonKey(readValue: _readColorStyle) this.colorStyle = ColorStyle.vivid, this.pureBlack = false, this.sidebarBlur = false, this.filledPrefixIcons = false, this.liquidGlass = LiquidGlassMode.none, this.textScale = const TextScale(), @JsonKey(name: 'systemFontFamily') this.fontFamily}): _primaryColors = primaryColors;
   factory _ThemeProps.fromJson(Map<String, dynamic> json) => _$ThemePropsFromJson(json);
 
 @override final  int? primaryColor;
@@ -4738,6 +5877,7 @@ class _ThemeProps implements ThemeProps {
 @override@JsonKey(readValue: _readColorStyle) final  ColorStyle colorStyle;
 @override@JsonKey() final  bool pureBlack;
 @override@JsonKey() final  bool sidebarBlur;
+@override@JsonKey() final  bool filledPrefixIcons;
 @override@JsonKey() final  LiquidGlassMode liquidGlass;
 @override@JsonKey() final  TextScale textScale;
 @override@JsonKey(name: 'systemFontFamily') final  String? fontFamily;
@@ -4755,18 +5895,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ThemeProps&&(identical(other.primaryColor, primaryColor) || other.primaryColor == primaryColor)&&const DeepCollectionEquality().equals(other.primaryColors, _primaryColors)&&(identical(other.themeMode, themeMode) || other.themeMode == themeMode)&&(identical(other.colorStyle, colorStyle) || other.colorStyle == colorStyle)&&(identical(other.pureBlack, pureBlack) || other.pureBlack == pureBlack)&&(identical(other.sidebarBlur, sidebarBlur) || other.sidebarBlur == sidebarBlur)&&(identical(other.liquidGlass, liquidGlass) || other.liquidGlass == liquidGlass)&&(identical(other.textScale, textScale) || other.textScale == textScale)&&(identical(other.fontFamily, fontFamily) || other.fontFamily == fontFamily));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ThemeProps&&(identical(other.primaryColor, primaryColor) || other.primaryColor == primaryColor)&&const DeepCollectionEquality().equals(other.primaryColors, _primaryColors)&&(identical(other.themeMode, themeMode) || other.themeMode == themeMode)&&(identical(other.colorStyle, colorStyle) || other.colorStyle == colorStyle)&&(identical(other.pureBlack, pureBlack) || other.pureBlack == pureBlack)&&(identical(other.sidebarBlur, sidebarBlur) || other.sidebarBlur == sidebarBlur)&&(identical(other.filledPrefixIcons, filledPrefixIcons) || other.filledPrefixIcons == filledPrefixIcons)&&(identical(other.liquidGlass, liquidGlass) || other.liquidGlass == liquidGlass)&&(identical(other.textScale, textScale) || other.textScale == textScale)&&(identical(other.fontFamily, fontFamily) || other.fontFamily == fontFamily));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,primaryColor,const DeepCollectionEquality().hash(_primaryColors),themeMode,colorStyle,pureBlack,sidebarBlur,liquidGlass,textScale,fontFamily);
+    return Object.hash(runtimeType,primaryColor,const DeepCollectionEquality().hash(_primaryColors),themeMode,colorStyle,pureBlack,sidebarBlur,filledPrefixIcons,liquidGlass,textScale,fontFamily);
 }
 
 @override
 String toString() {
-    return 'ThemeProps(primaryColor: $primaryColor, primaryColors: $primaryColors, themeMode: $themeMode, colorStyle: $colorStyle, pureBlack: $pureBlack, sidebarBlur: $sidebarBlur, liquidGlass: $liquidGlass, textScale: $textScale, fontFamily: $fontFamily)';
+    return 'ThemeProps(primaryColor: $primaryColor, primaryColors: $primaryColors, themeMode: $themeMode, colorStyle: $colorStyle, pureBlack: $pureBlack, sidebarBlur: $sidebarBlur, filledPrefixIcons: $filledPrefixIcons, liquidGlass: $liquidGlass, textScale: $textScale, fontFamily: $fontFamily)';
 }
 
 
@@ -4777,7 +5917,7 @@ abstract mixin class _$ThemePropsCopyWith<$Res> implements $ThemePropsCopyWith<$
   factory _$ThemePropsCopyWith(_ThemeProps value, $Res Function(_ThemeProps) _then) = __$ThemePropsCopyWithImpl;
 @override @useResult
 $Res call({
- int? primaryColor, List<int> primaryColors, ThemeMode themeMode,@JsonKey(readValue: _readColorStyle) ColorStyle colorStyle, bool pureBlack, bool sidebarBlur, LiquidGlassMode liquidGlass, TextScale textScale,@JsonKey(name: 'systemFontFamily') String? fontFamily
+ int? primaryColor, List<int> primaryColors, ThemeMode themeMode,@JsonKey(readValue: _readColorStyle) ColorStyle colorStyle, bool pureBlack, bool sidebarBlur, bool filledPrefixIcons, LiquidGlassMode liquidGlass, TextScale textScale,@JsonKey(name: 'systemFontFamily') String? fontFamily
 });
 
 
@@ -4794,7 +5934,7 @@ class __$ThemePropsCopyWithImpl<$Res>
 
 /// Create a copy of ThemeProps
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? primaryColor = freezed,Object? primaryColors = null,Object? themeMode = null,Object? colorStyle = null,Object? pureBlack = null,Object? sidebarBlur = null,Object? liquidGlass = null,Object? textScale = null,Object? fontFamily = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? primaryColor = freezed,Object? primaryColors = null,Object? themeMode = null,Object? colorStyle = null,Object? pureBlack = null,Object? sidebarBlur = null,Object? filledPrefixIcons = null,Object? liquidGlass = null,Object? textScale = null,Object? fontFamily = freezed,}) {
   return _then(_ThemeProps(
 primaryColor: freezed == primaryColor ? _self.primaryColor : primaryColor // ignore: cast_nullable_to_non_nullable
 as int?,primaryColors: null == primaryColors ? _self._primaryColors : primaryColors // ignore: cast_nullable_to_non_nullable
@@ -4802,6 +5942,7 @@ as List<int>,themeMode: null == themeMode ? _self.themeMode : themeMode // ignor
 as ThemeMode,colorStyle: null == colorStyle ? _self.colorStyle : colorStyle // ignore: cast_nullable_to_non_nullable
 as ColorStyle,pureBlack: null == pureBlack ? _self.pureBlack : pureBlack // ignore: cast_nullable_to_non_nullable
 as bool,sidebarBlur: null == sidebarBlur ? _self.sidebarBlur : sidebarBlur // ignore: cast_nullable_to_non_nullable
+as bool,filledPrefixIcons: null == filledPrefixIcons ? _self.filledPrefixIcons : filledPrefixIcons // ignore: cast_nullable_to_non_nullable
 as bool,liquidGlass: null == liquidGlass ? _self.liquidGlass : liquidGlass // ignore: cast_nullable_to_non_nullable
 as LiquidGlassMode,textScale: null == textScale ? _self.textScale : textScale // ignore: cast_nullable_to_non_nullable
 as TextScale,fontFamily: freezed == fontFamily ? _self.fontFamily : fontFamily // ignore: cast_nullable_to_non_nullable

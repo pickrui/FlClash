@@ -23,8 +23,8 @@ void main() {
       trayTraffic: false,
     );
   });
-  tearDown(() {
-    globalState.stopUpdateTasks();
+  tearDown(() async {
+    await globalState.startUpdateTasks(const []);
     globalState.startTime = null;
     globalState.setUpdateVisibility(
       appVisible: true,

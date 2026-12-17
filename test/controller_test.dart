@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fl_clash/common/oix_cloud.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/common/boot_guard.dart';
@@ -459,6 +460,7 @@ void main() {
         recentNodes: {
           '2': ['hidden-recent'],
         },
+        requestViews: {'2': RequestsViewProps(segment: RequestsSegment.dns)},
         requestShelves: {
           '2': RequestShelf(
             apps: ['private-app'],
@@ -479,6 +481,10 @@ void main() {
     expect(backup.toString(), isNot(contains('private-temp.test')));
     expect(backup.toString(), isNot(contains('module.private')));
     expect(backup.toString(), isNot(contains('local-file.conf')));
+    expect(
+      (backup['appSettingProps'] as Map).containsKey('requestViews'),
+      isFalse,
+    );
     expect(
       (backup['appSettingProps'] as Map).containsKey('requestShelves'),
       isFalse,
@@ -766,6 +772,27 @@ void main() {
     expect(merged.autoUpdate, false);
     expect(merged.lastUpdateDate, refreshed.lastUpdateDate);
     expect(merged.subscriptionInfo, refreshed.subscriptionInfo);
+  });
+
+  test('a stale team editor only changes the scheduling fields', () {
+    final old = Profile.normal(label: 'old', url: oixCloudManagedProfileUrl);
+    final current = old.copyWith(
+      label: 'current',
+      url: '$oixCloudManagedProfileUrl/team/2',
+      ageSecretKey: 'new-key',
+      subscriptionInfo: const SubscriptionInfo(total: 42),
+    );
+    final edited = old.copyWith(
+      autoUpdate: false,
+      autoUpdateDuration: const Duration(hours: 4),
+    );
+    expect(
+      mergeProfileMetadata(current, edited),
+      current.copyWith(
+        autoUpdate: false,
+        autoUpdateDuration: const Duration(hours: 4),
+      ),
+    );
   });
 
   test('metadata edits preserve newer subscription and personal state', () {

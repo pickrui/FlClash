@@ -20,14 +20,12 @@ void main() {
   ) async {
     await tester.pumpWidget(
       PrismApp(
-        home: InitErrorScreen(
-          error: StateError('early startup failure'),
-          stack: StackTrace.empty,
-        ),
+        home: InitErrorScreen(error: StateError('early startup failure')),
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('Bad state: early startup failure'), findsOneWidget);
+    expect(find.text('StateError'), findsOneWidget);
+    expect(find.textContaining('early startup failure'), findsNothing);
   });
 
   testWidgets('the startup failure page speaks the system language', (
@@ -42,16 +40,13 @@ void main() {
           ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        home: InitErrorScreen(
-          error: StateError('early startup failure'),
-          stack: StackTrace.empty,
-        ),
+        home: InitErrorScreen(error: StateError('early startup failure')),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('启动失败'), findsOneWidget);
     expect(find.text('错误详情'), findsOneWidget);
-    expect(find.text('堆栈信息'), findsOneWidget);
+    expect(find.text('堆栈信息'), findsNothing);
     await tester.tap(find.text('复制'));
     await tester.pump();
     expect(find.text('复制成功'), findsOneWidget);
@@ -82,10 +77,9 @@ void main() {
     await tester.pumpWidget(
       InitErrorApp(
         error: TimeoutException(
-          'Startup stage: configurationKey',
+          'https://user:fixture@example.invalid/?token=private-test',
           const Duration(seconds: 30),
         ),
-        stack: StackTrace.empty,
         diagnostics: 'stage=configurationKey timeout elapsed_ms=30000',
       ),
     );
@@ -98,6 +92,9 @@ void main() {
     );
     await tester.tap(find.text('复制'));
     await tester.pump();
+    expect(copied, contains('TimeoutException'));
+    expect(copied, isNot(contains('private-test')));
+    expect(copied, isNot(contains('user:fixture')));
     expect(
       copied,
       contains(
@@ -113,34 +110,22 @@ void main() {
     tester.platformDispatcher.localesTestValue = const [Locale('zh', 'CN')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(
-      InitErrorApp(
-        error: StateError('early startup failure'),
-        stack: StackTrace.empty,
-      ),
+      InitErrorApp(error: StateError('early startup failure')),
     );
     await tester.pumpAndSettle();
     expect(find.text('启动失败'), findsOneWidget);
-    expect(find.text('Bad state: early startup failure'), findsOneWidget);
+    expect(find.text('StateError'), findsOneWidget);
+    expect(find.textContaining('early startup failure'), findsNothing);
   });
 
-  test('a startup failure is logged with its stack trace', () {
+  test('a startup failure logs only its diagnostic label', () {
     final printed = <String>[];
     final original = debugPrint;
     debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
     addTearDown(() => debugPrint = original);
-    final error = StateError('boot failed');
-    final stack = StackTrace.fromString(
-      '#0 boot (package:fl_clash/main.dart:1)',
-    );
-
-    final app = initFailureApp(error, stack);
-
+    final error = StateError('https://example.invalid/?token=private-test');
+    final app = initFailureApp(error);
     expect(app, isA<InitErrorApp>().having((app) => app.error, 'error', error));
-    expect(printed, [
-      allOf(
-        startsWith('[APP] Startup failed: $error'),
-        contains('package:fl_clash/main.dart:1'),
-      ),
-    ]);
+    expect(printed, ['[APP] Startup failed: StateError']);
   });
 }

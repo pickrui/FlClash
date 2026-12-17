@@ -35,13 +35,14 @@ type ProviderFileChange struct {
 }
 
 type providerFileRevision struct {
-	revision   uint64
-	last       ProviderFileChange
-	rolledBack bool
+	revision    uint64
+	last        ProviderFileChange
+	rolledBack  bool
+	unconfirmed bool
 }
 
 var providerFileEpoch = rand.Text()
-var providerFileRevisions = map[cp.Provider]*providerFileRevision{}
+var providerFileRevisions = map[any]*providerFileRevision{}
 var providerCacheName = regexp.MustCompile(`^[0-9a-f]{32}$`)
 var providerContentDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -49,6 +50,10 @@ func providerFileVersion(p cp.Provider) string {
 	if p.VehicleType() != cp.File {
 		return ""
 	}
+	return fileRevisionVersion(p)
+}
+
+func fileRevisionVersion(p any) string {
 	state := providerFileRevisions[p]
 	if state == nil {
 		state = &providerFileRevision{}
@@ -59,7 +64,7 @@ func providerFileVersion(p cp.Provider) string {
 
 func resetProviderFileRevisions() {
 	providerFileEpoch = rand.Text()
-	providerFileRevisions = map[cp.Provider]*providerFileRevision{}
+	providerFileRevisions = map[any]*providerFileRevision{}
 }
 
 func readLibraryProviderRevision(path, kind, digest string) ([]byte, error) {
@@ -135,12 +140,24 @@ func handleReplaceProviderFile(params ProviderFileChange) *MethodError {
 		}
 		return fail(errors.New("provider configuration changed"))
 	}
-	p, ok := lookupExternalProviderLocked(params.Name, params.Type)
-	if !ok || p.VehicleType() != cp.File {
+	var p cp.Provider
+	var info *ExternalProvider
+	var key any
+	if concord != nil {
+		info = concord.providerLocked(params.Name, params.Type)
+		key = concordProviderKey{params.Name, params.Type}
+	} else if provider, ok := lookupExternalProviderLocked(params.Name, params.Type); ok {
+		p, key = provider, provider
+		info, _ = toExternalProvider(p)
+	}
+	if info == nil || info.VehicleType != cp.File.String() {
 		return fail(errors.New("local provider is unavailable"))
 	}
-	current := providerFileVersion(p)
-	state := providerFileRevisions[p]
+	current := info.ContentVersion
+	state := providerFileRevisions[key]
+	if state.unconfirmed {
+		return fail(errConcordUnconfirmed)
+	}
 	rollback := params.Rollback
 	params.Rollback = false
 	same := state.last == params
@@ -151,9 +168,17 @@ func handleReplaceProviderFile(params ProviderFileChange) *MethodError {
 		return fail(errors.New("provider change was rolled back"))
 	}
 	if same && !rollback {
-		info, err := toExternalProvider(p)
-		if err != nil || info.Path != params.Path {
+		if info.Path != params.Path {
 			return fail(errors.New("provider revision changed"))
+		}
+		if concord != nil {
+			if _, err := readLibraryProviderRevision(info.Path, params.Type, params.Digest); err != nil {
+				return fail(err)
+			}
+			if err := concord.replaceProvider(params.Name, params.Type, info.Path, info.Path, params.Digest, params.Digest); err != nil {
+				return fail(err)
+			}
+			return nil
 		}
 		snapshot, ok := p.(interface{ ReadSnapshot(int64) ([]byte, error) })
 		if !ok {
@@ -189,6 +214,23 @@ func handleReplaceProviderFile(params ProviderFileChange) *MethodError {
 	from, to := params.PreviousPath, params.Path
 	if rollback {
 		from, to, previous, next = to, from, next, previous
+	}
+	if concord != nil {
+		if info.Path != from {
+			return fail(errors.New("provider revision changed"))
+		}
+		before, after := params.PreviousDigest, params.Digest
+		if rollback {
+			before, after = after, before
+		}
+		if err := concord.replaceProvider(params.Name, params.Type, from, to, before, after); err != nil {
+			// A late commit can follow a lost reply. The caller must recover from its saved profile.
+			state.unconfirmed = errors.Is(err, errConcordUnconfirmed)
+			return fail(err)
+		}
+		state.revision++
+		state.last, state.rolledBack = params, rollback
+		return nil
 	}
 	replacer, ok := p.(interface {
 		ReplaceFile(string, string, []byte, []byte) error

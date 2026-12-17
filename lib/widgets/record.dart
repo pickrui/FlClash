@@ -7,6 +7,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -268,14 +269,14 @@ class RecordSelectedRow extends StatelessWidget {
 /// The head of a record's detail: its well, its name, a line under it, and
 /// [actions] at the end, which share the width of the content below.
 class DetailHeader extends StatelessWidget {
-  final Widget Function(double size) well;
+  final Widget Function(double size)? well;
   final String title;
   final Widget subtitle;
   final List<Widget> actions;
 
   const DetailHeader({
     super.key,
-    required this.well,
+    this.well,
     required this.title,
     required this.subtitle,
     this.actions = const [],
@@ -287,7 +288,7 @@ class DetailHeader extends StatelessWidget {
     return Row(
       spacing: compact ? 14 : 16,
       children: [
-        well(compact ? 40 : 48),
+        ?well?.call(compact ? 40 : 48),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -430,7 +431,7 @@ class DetailPaneState extends State<DetailPane> {
               alignment: AlignmentDirectional.centerStart,
               child: TonalButton(
                 size: TonalButtonSize.bar,
-                glyph: Glyphs.backFor(Theme.of(context).platform),
+                glyph: Glyphs.backFor(defaultTargetPlatform),
                 label: pushed.back,
                 onPressed: _pop,
               ),
@@ -496,6 +497,9 @@ class DetailMenuButton extends StatelessWidget {
 /// A figure in a card: its label, the figure, and what [below] adds under it.
 class FigureCard extends StatelessWidget {
   final Glyph? glyph;
+
+  /// The color the figure is drawn in on a chart beside it.
+  final Color? dot;
   final String label;
   final String figure;
   final List<Widget> below;
@@ -503,6 +507,7 @@ class FigureCard extends StatelessWidget {
   const FigureCard({
     super.key,
     this.glyph,
+    this.dot,
     required this.label,
     required this.figure,
     this.below = const [],
@@ -512,6 +517,7 @@ class FigureCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final caption = context.listCaptionStyle.toTabular;
     final glyph = this.glyph;
+    final dot = this.dot;
     final labelText = Text(
       label,
       maxLines: 1,
@@ -526,7 +532,21 @@ class FigureCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 2,
           children: [
-            if (glyph == null)
+            if (dot != null)
+              Row(
+                spacing: 6,
+                children: [
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: dot,
+                      shape: AppShape.circle,
+                    ),
+                    child: const SizedBox.square(dimension: 8),
+                  ),
+                  Flexible(child: labelText),
+                ],
+              )
+            else if (glyph == null)
               labelText
             else
               Row(

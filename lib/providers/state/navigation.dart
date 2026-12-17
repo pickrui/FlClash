@@ -7,14 +7,22 @@ part of '../state.dart';
 
 @riverpod
 NavigationItemsState navigationItemsState(Ref ref) {
-  final openLogs = ref.watch(appSettingProvider).openLogs;
+  final openLogs = ref.watch(
+    appSettingProvider.select((state) => state.openLogs),
+  );
   final hasProfiles = ref.watch(
     profilesProvider.select((state) => state.isNotEmpty),
   );
-  final hasProxies = ref.watch(
-    currentGroupsStateProvider.select((state) => state.value.isNotEmpty),
-  );
-  final isInit = ref.watch(initProvider);
+  final hasProxies = ref.watch(initProvider)
+      ? ref.watch(
+          currentGroupsStateProvider.select((state) => state.value.isNotEmpty),
+        )
+      : hasProfiles &&
+            ref.watch(
+              patchClashConfigProvider.select(
+                (state) => state.mode != Mode.direct,
+              ),
+            );
   final capturing =
       mitmFeature &&
       ref.watch(
@@ -23,7 +31,7 @@ NavigationItemsState navigationItemsState(Ref ref) {
   return NavigationItemsState(
     value: navigation.getItems(
       openLogs: openLogs,
-      hasProxies: !isInit ? hasProfiles : hasProxies,
+      hasProxies: hasProxies,
       capturing: capturing,
     ),
   );
@@ -45,19 +53,73 @@ NavigationItemsState currentNavigationItemsState(Ref ref) {
 }
 
 @riverpod
+class StackedDestinations extends _$StackedDestinations {
+  @override
+  Set<PageLabel> build() {
+    final items = ref.watch(navigationItemsStateProvider).value;
+    final previous = stateOrNull ?? const <PageLabel>{};
+    return {
+      for (final item in items)
+        if (item.modes.contains(NavigationItemMode.desktop) &&
+            previous.contains(item.label))
+          item.label,
+    };
+  }
+
+  void setStacked(PageLabel label, bool stacked) {
+    if (state.contains(label) == stacked) return;
+    state = stacked ? {...state, label} : ({...state}..remove(label));
+  }
+}
+
+@riverpod
+NavigationItemsState homePages(Ref ref) {
+  final bar = ref.watch(currentNavigationItemsStateProvider);
+  if (!ref.watch(isMobileViewProvider)) return bar;
+  final stacked = ref.watch(stackedDestinationsProvider);
+  if (stacked.isEmpty) return bar;
+  return NavigationItemsState(
+    value: [
+      ...bar.value,
+      for (final item in ref.watch(navigationItemsStateProvider).value)
+        if (stacked.contains(item.label) &&
+            !item.modes.contains(NavigationItemMode.mobile))
+          item,
+    ],
+  );
+}
+
+PageLabel shownPageLabelOf(
+  PageLabel pageLabel,
+  List<NavigationItem> navigationItems,
+) {
+  if (navigationItems.isEmpty ||
+      navigationItems.any((item) => item.label == pageLabel)) {
+    return pageLabel;
+  }
+  return navigationItems.first.label;
+}
+
+@riverpod
+PageLabel shownPageLabel(Ref ref) {
+  return shownPageLabelOf(
+    ref.watch(currentPageLabelProvider),
+    ref.watch(homePagesProvider).value,
+  );
+}
+
+@riverpod
 NavigationState navigationState(Ref ref) {
-  final pageLabel = ref.watch(currentPageLabelProvider);
+  final pageLabel = ref.watch(shownPageLabelProvider);
   final navigationItems = ref.watch(currentNavigationItemsStateProvider).value;
   final viewMode = ref.watch(viewModeProvider);
-  final locale = ref.watch(appSettingProvider).locale;
+  final locale = ref.watch(appSettingProvider.select((state) => state.locale));
   final index = navigationItems.lastIndexWhere(
     (element) => element.label == pageLabel,
   );
   final currentIndex = index == -1 ? 0 : index;
   return NavigationState(
-    pageLabel: navigationItems.isEmpty
-        ? pageLabel
-        : navigationItems[currentIndex].label,
+    pageLabel: pageLabel,
     navigationItems: navigationItems,
     viewMode: viewMode,
     locale: locale,

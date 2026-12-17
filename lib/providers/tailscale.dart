@@ -28,10 +28,10 @@ class TailscaleMissingAuthKeyException implements Exception {
 class TailscaleNetworkInUseException implements Exception {
   final String name;
 
-  /// The profile whose rules or groups use the network; null for a global rule.
   final String? profile;
+  final String? setting;
 
-  const TailscaleNetworkInUseException(this.name, {this.profile});
+  const TailscaleNetworkInUseException(this.name, {this.profile, this.setting});
 }
 
 class TailscaleBackend {
@@ -254,6 +254,19 @@ class TailscaleAction {
       }
     }
     final rule = await _backend.findRuleTarget(name);
+    final config = _ref.read(patchClashConfigProvider);
+    final global = ProfileOverrides(
+      dns: config.dns,
+      dnsOverrideKeys: config.dnsOverrideKeys,
+      ntp: config.ntp,
+      ntpOverrideKeys: config.ntpOverrideKeys,
+    );
+    if (global.dnsProxies.contains(name)) {
+      throw TailscaleNetworkInUseException(name, setting: 'DNS');
+    }
+    if (global.ntpProxy == name) {
+      throw TailscaleNetworkInUseException(name, setting: 'NTP');
+    }
     if (rule == null) return;
     final profileId = rule.profileId;
     throw TailscaleNetworkInUseException(

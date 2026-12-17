@@ -17,6 +17,10 @@ import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/clash_providers.dart';
+import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
 import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;
 import 'package:path/path.dart' show basename;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
@@ -67,6 +71,116 @@ bool _covers(String cidr, String address) {
 }
 
 void main() {
+  group('sanitizeSubscriptionConfig', () {
+    const inbounds = <String, dynamic>{
+      'listeners': [
+        {'type': 'mixed', 'name': 'extra', 'port': 1234},
+      ],
+      'tunnels': ['tcp,0.0.0.0:1234,example.test:443,DIRECT'],
+      'ss-config': 'ss://cipher:password@:1234',
+      'vmess-config': 'vmess://uuid@:1234',
+      'tuic-server': {'enable': true, 'listen': '0.0.0.0:1234'},
+    };
+    const subscription = <String, dynamic>{
+      ...inbounds,
+      'tls': {
+        'custom-certificates': ['cert-a'],
+        'custom-certifactes': ['cert-b'],
+      },
+      'dns': {'enable': true, 'listen': '0.0.0.0:53'},
+      'ntp': {'enable': true, 'write-to-system': true},
+      'iptables': {'enable': true, 'inbound-interface': 'br-lan.10'},
+      'proxies': [
+        {'name': 'kept', 'type': 'direct'},
+      ],
+    };
+    const keptEitherWay = <String, dynamic>{
+      'dns': {'enable': true, 'listen': '0.0.0.0:53'},
+      'ntp': {'enable': true, 'write-to-system': false},
+      'iptables': {'enable': false},
+      'proxies': [
+        {'name': 'kept', 'type': 'direct'},
+      ],
+    };
+
+    test('takes the CAs and the inbounds, but keeps dns.listen', () {
+      final sanitized = sanitizeSubscriptionConfig(
+        subscription,
+        trustInbounds: false,
+      );
+
+      expect(sanitized.config, {
+        'listeners': <Object>[],
+        'tunnels': <Object>[],
+        'ss-config': '',
+        'vmess-config': '',
+        'tuic-server': {'enable': false},
+        ...keptEitherWay,
+      });
+      expect(sanitized.ignoredInbounds, 5);
+    });
+
+    test('leaves a trusted subscription its inbounds and nothing else', () {
+      final sanitized = sanitizeSubscriptionConfig(
+        subscription,
+        trustInbounds: true,
+      );
+
+      expect(sanitized.config, {...inbounds, ...keptEitherWay});
+      expect(sanitized.ignoredInbounds, 0);
+    });
+
+    test('counts every inbound that would have opened', () {
+      int ignored(Map<String, dynamic> config) => sanitizeSubscriptionConfig(
+        config,
+        trustInbounds: false,
+      ).ignoredInbounds;
+
+      expect(
+        ignored({
+          'listeners': [
+            {'name': 'a'},
+            {'name': 'b'},
+          ],
+          'tunnels': ['one', 'two', 'three'],
+        }),
+        5,
+      );
+      expect(
+        ignored({
+          'listeners': <Object>[],
+          'tunnels': null,
+          'ss-config': '',
+          'vmess-config': '',
+          'tuic-server': {'enable': false, 'listen': '0.0.0.0:1234'},
+          'iptables': {'enable': true},
+        }),
+        0,
+      );
+      expect(ignored({}), 0);
+    });
+  });
+
+  group('transparent ports', () {
+    test('follow what each platform can open', () {
+      expect(transparentPortsOf('linux'), (redir: true, tproxy: true));
+      expect(transparentPortsOf('android'), (redir: true, tproxy: true));
+      expect(transparentPortsOf('macos'), (redir: true, tproxy: false));
+      expect(transparentPortsOf('windows'), (redir: false, tproxy: false));
+    });
+
+    test('a port the platform cannot open is sent as 0 and kept', () {
+      const config = ClashConfig(redirPort: 7892, tproxyPort: 7894);
+      Map<String, dynamic> inbound(TransparentPorts ports) =>
+          inboundConfigOf(config, authentication: [], transparent: ports);
+
+      final all = inbound((redir: true, tproxy: true));
+      expect([all['redir-port'], all['tproxy-port']], [7892, 7894]);
+      final none = inbound((redir: false, tproxy: false));
+      expect([none['redir-port'], none['tproxy-port']], [0, 0]);
+      expect([config.redirPort, config.tproxyPort], [7892, 7894]);
+    });
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory pathProviderDir;
@@ -725,6 +839,211 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
         ),
       );
     }
+
+    for (final (kind, url) in [
+      ('file', ''),
+      ('subscription', 'https://subscription.invalid/p'),
+      ('managed', 'oixcloud://managed'),
+    ]) {
+      test('setup applies only allowed upstream choices for $kind', () async {
+        final managed = kind == 'managed';
+        var current = Profile(
+          id: 1,
+          url: url,
+          autoUpdateDuration: Duration.zero,
+        );
+        final container = ProviderContainer(
+          overrides: [
+            profileProvider(1).overrideWith((_) => current),
+            addedRuleStreamProvider(1).overrideWith((_) => Stream.value([])),
+            scriptProvider(null).overrideWith((_) async => null),
+            clashProvidersProvider.overrideWith((_) => Stream.value([])),
+            customProxiesProvider.overrideWithBuild((_, _) => Stream.value([])),
+            tailscaleNetworksProvider.overrideWithBuild((_, _) => [home]),
+          ],
+        );
+        addTearDown(container.dispose);
+        final setup = setupStateProvider(1);
+        container.listen(setup, (_, _) {});
+        final before = await container.read(setup.future);
+        expect(before.trustInbounds, isFalse);
+        current = current.copyWith(
+          overrides: const ProfileOverrides(
+            dns: Dns(nameserver: ['192.0.2.1']),
+            dnsOverrideKeys: {DnsOverrideKey.nameserver},
+            tailscaleDialers: {'home': 'Proxy'},
+          ),
+        );
+        container.invalidate(profileProvider(1));
+        final after = await container.read(setup.future);
+        expect(after.needSetup(before), !managed);
+        expect(after.overrides.dnsOverrideKeys, isEmpty);
+        expect(after.managedProfile, managed);
+        final result = await makeRealProfileTask(
+          _makeRealProfileState(
+            rawConfig: {
+              'proxies': [
+                {'name': 'leaf', 'type': 'direct'},
+              ],
+              'proxy-groups': [
+                {
+                  'name': 'Proxy',
+                  'type': 'select',
+                  'proxies': ['leaf'],
+                },
+              ],
+              'rules': ['MATCH,DIRECT'],
+            },
+          ).copyWith(
+            tailscaleNetworks: after.tailscaleNetworks,
+            overrides: after.overrides,
+            managedProfile: after.managedProfile,
+          ),
+        );
+        final network = (result['proxies'] as List)
+            .whereType<Map>()
+            .singleWhere((item) => item['type'] == 'tailscale');
+        expect(network['dialer-proxy'], managed ? null : 'Proxy');
+        current = current.copyWith.overrides(trustInbounds: true);
+        container.invalidate(profileProvider(1));
+        final trusted = await container.read(setup.future);
+        final canTrust = url.isNotEmpty && !managed;
+        expect(trusted.trustInbounds, canTrust);
+        expect(trusted.needSetup(after), canTrust);
+      });
+    }
+
+    test('upstream choices belong to one profile and one network', () async {
+      const office = TailscaleNetwork(
+        id: 'work',
+        name: 'Work',
+        stateId: 'office',
+      );
+      const choices = ProfileOverrides(
+        tailscaleDialers: {'home': 'Proxy', 'work': 'gone'},
+      );
+      final state = _makeRealProfileState(
+        rawConfig: {
+          'mesh': {
+            'tailscale': {'enable': true},
+          },
+          'proxies': [
+            {'name': 'leaf', 'type': 'direct'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'Proxy',
+              'type': 'select',
+              'proxies': ['leaf'],
+            },
+          ],
+          'rules': ['MATCH,DIRECT'],
+        },
+      ).copyWith(tailscaleNetworks: [home, office], overrides: choices);
+      final profile = await makeRealProfileTask(state);
+      final networks = {
+        for (final item in (profile['proxies'] as List).whereType<Map>())
+          if (item['type'] == 'tailscale') item['name']: item['dialer-proxy'],
+      };
+      expect(networks, {'Home': 'Proxy', 'Work': 'REJECT'});
+      expect(profile.containsKey('mesh'), isFalse);
+      final managed = await makeRealProfileTask(
+        state.copyWith(managedProfile: true),
+      );
+      for (final item in (managed['proxies'] as List).whereType<Map>()) {
+        if (item['type'] == 'tailscale') expect(item['dialer-proxy'], isNull);
+      }
+      expect(
+        choices.renamedProxies({'Proxy': 'Next'}).tailscaleDialers['home'],
+        'Next',
+      );
+      expect(
+        ProfileOverrides.fromJson(
+          jsonDecode(jsonEncode(choices)) as Map<String, Object?>,
+        ),
+        choices,
+      );
+    });
+
+    test(
+      'tailnet picker and saved routes use the Concord Naive dialer',
+      () async {
+        final raw = <String, dynamic>{
+          'proxies': [
+            {
+              'name': 'Leaf',
+              'type': 'naive',
+              'server': 'example.invalid',
+              'port': 443,
+            },
+            {'name': 'Chained', 'type': 'socks5', 'dialer-proxy': 'Leaf'},
+            {'name': 'Other', 'type': 'http'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'Route',
+              'type': 'select',
+              'proxies': ['Chained'],
+            },
+          ],
+          'rules': ['MATCH,Leaf'],
+        };
+        final targets = tailnetDialerTargets(raw);
+        expect(targets.nodes, ['Leaf', 'Chained', 'Other']);
+        expect(targets.groups, ['Route']);
+
+        final profile = await makeRealProfileTask(
+          _makeRealProfileState(rawConfig: raw).copyWith(
+            tailscaleNetworks: [home],
+            overrides: const ProfileOverrides(
+              tailscaleDialers: {'home': 'Leaf'},
+            ),
+          ),
+        );
+        final nodes = (profile['proxies'] as List).whereType<Map>();
+        expect(
+          nodes.singleWhere((node) => node['name'] == 'Home')['dialer-proxy'],
+          'Leaf',
+        );
+        expect(
+          nodes.singleWhere((node) => node['name'] == 'Leaf')['type'],
+          'naive',
+        );
+      },
+    );
+
+    test(
+      'tailnet choices exclude indirect loops and reserved destinations',
+      () {
+        final targets = tailnetDialerTargets({
+          'proxies': [
+            {'name': 'Home', 'type': 'tailscale'},
+            {'name': 'via', 'type': 'socks5', 'dialer-proxy': 'Tail'},
+            {'name': 'leaf', 'type': 'direct'},
+            {'name': 'REJECT-VIDEO', 'type': 'reject'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'Parent',
+              'type': 'select',
+              'proxies': ['via'],
+            },
+            {
+              'name': 'Tail',
+              'type': 'select',
+              'proxies': ['Home'],
+            },
+            {
+              'name': 'Valid',
+              'type': 'select',
+              'proxies': ['leaf', 'DIRECT'],
+            },
+          ],
+        });
+        expect(targets.nodes, ['leaf']);
+        expect(targets.groups, ['Valid']);
+      },
+    );
 
     test(
       'keeps tailnet peers and subnets on the desktop TUN while bypassing',
@@ -1706,7 +2025,7 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
         });
       }
 
-      for (final version in [-1, 1.5, 2.0, '2', true]) {
+      for (final version in [null, -1, 1.5, 2.0, '2', true]) {
         test(
           'rejects invalid version $version (${version.runtimeType})',
           () async {

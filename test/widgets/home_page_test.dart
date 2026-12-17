@@ -13,7 +13,8 @@ import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' hide FilledButton, Scaffold;
+import 'package:material_ui/material_ui.dart'
+    hide FilledButton, NavigationBar, Scaffold, TextField;
 import 'package:material_ui/material_ui.dart' as material show Scaffold;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -32,27 +33,6 @@ class _Probe extends StatelessWidget {
 
 NavigationItem _item(PageLabel label) =>
     NavigationItem(label: label, builder: (_) => _Probe(label));
-
-class _PageOpener extends StatelessWidget {
-  final ValueChanged<String?> onClosed;
-
-  const _PageOpener({required this.onClosed});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: FilledButton(
-        onPressed: () async => onClosed(
-          await BaseNavigator.push<String>(
-            context,
-            const material.Scaffold(body: Center(child: Text('Sub page'))),
-          ),
-        ),
-        child: const Text('Open page'),
-      ),
-    );
-  }
-}
 
 Override _items(List<PageLabel> labels) =>
     currentNavigationItemsStateProvider.overrideWithValue(
@@ -312,10 +292,17 @@ void main() {
     final page = find.text('tools:true');
     expect(page.hitTestable(), findsOneWidget);
     expect(
-      tester
-          .widget<Opacity>(
-            find.ancestor(of: page, matching: find.byType(Opacity)).first,
-          )
+      (tester
+                  .widget<SnapshotWidget>(
+                    find
+                        .ancestor(
+                          of: page,
+                          matching: find.byType(SnapshotWidget),
+                        )
+                        .first,
+                  )
+                  .painter
+              as FadeSnapshotPainter)
           .opacity,
       1,
     );
@@ -377,25 +364,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a desktop page left open reopens in the mobile layout', (
-    tester,
-  ) async {
+  Future<ProviderContainer> pumpOpener(
+    WidgetTester tester,
+    Future<void> Function(BuildContext context) open, {
+    NavigationItem? desktopItem,
+    Widget home = const HomePage(),
+  }) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final results = <String?>[];
     final container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWithValue([]),
-        currentNavigationItemsStateProvider.overrideWithValue(
+        navigationItemsStateProvider.overrideWithValue(
           NavigationItemsState(
             value: [
               NavigationItem(
                 label: PageLabel.dashboard,
-                builder: (_) => _PageOpener(onClosed: results.add),
+                builder: (_) => Center(
+                  child: Builder(
+                    builder: (context) => FilledButton(
+                      onPressed: () => open(context),
+                      child: const Text('Open page'),
+                    ),
+                  ),
+                ),
               ),
-              _item(PageLabel.tools),
+              ?desktopItem,
+              NavigationItem(
+                label: PageLabel.tools,
+                builder: (_) => const SizedBox.shrink(),
+              ),
             ],
           ),
         ),
@@ -406,30 +406,244 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(includeNavigatorKey: false, child: HomePage()),
+        child: TestApp(includeNavigatorKey: false, child: home),
       ),
     );
-    await tester.pumpAndSettle();
-
+    await tester.pump();
     await tester.tap(find.text('Open page'));
     await tester.pumpAndSettle();
-    expect(
-      ModalRoute.of(tester.element(find.text('Sub page'))),
-      isA<FadePageRoute<String>>(),
-    );
+    return container;
+  }
 
-    tester.view.physicalSize = const Size(500, 800);
-    container.read(viewSizeProvider.notifier).value = const Size(500, 800);
+  Future<void> resize(
+    WidgetTester tester,
+    ProviderContainer container,
+    double width,
+  ) async {
+    tester.view.physicalSize = Size(width, 800);
+    container.read(viewSizeProvider.notifier).value = Size(width, 800);
     await tester.pumpAndSettle();
+  }
 
-    final reopened = tester.element(find.text('Sub page'));
-    expect(ModalRoute.of(reopened), isA<CardPageRoute<String>>());
+  testWidgets('a pushed page', (tester) async {
+    final results = <String?>[];
+    final container = await pumpOpener(
+      tester,
+      (context) async => results.add(
+        await BaseNavigator.push<String>(
+          context,
+          const material.Scaffold(body: TextField(key: ValueKey('draft'))),
+        ),
+      ),
+    );
+    final field = find.byKey(const ValueKey('draft'));
+    await tester.enterText(field, 'typed');
+    final draft = tester.element(field);
+    final focus = tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode;
+    await tester.pump();
+
+    await resize(tester, container, 500);
+    expect(field, findsOneWidget);
+    expect(find.text('typed'), findsOneWidget);
+    expect(tester.element(field), same(draft));
+    expect(focus.hasFocus, isTrue);
+
+    await resize(tester, container, 1200);
+    expect(field, findsOneWidget);
+    expect(find.text('typed'), findsOneWidget);
+    expect(tester.element(field), same(draft));
+    expect(focus.hasFocus, isTrue);
     expect(results, isEmpty);
 
-    Navigator.of(reopened).pop('done');
+    Navigator.of(tester.element(field)).pop('done');
     await tester.pumpAndSettle();
-    expect(find.text('Sub page'), findsNothing);
+    expect(field, findsNothing);
     expect(results, ['done']);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final floating in [true, false]) {
+    testWidgets('keeps the Fade route above the bar (floating: $floating)', (
+      tester,
+    ) async {
+      tester.view.padding = const FakeViewPadding(left: 10, bottom: 24);
+      addTearDown(tester.view.resetPadding);
+      final results = <String?>[];
+      final container = await pumpOpener(tester, (context) async {
+        results.add(
+          await BaseNavigator.push<String>(
+            context,
+            const material.Scaffold(body: Center(child: Text('Sub page'))),
+          ),
+        );
+      });
+      container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(floatingNavigationBar: floating));
+      final page = find.text('Sub page');
+      final route = ModalRoute.of(tester.element(page));
+      expect(route, isA<FadePageRoute<String>>());
+      for (final width in [601.0, 600.0, 500.0]) {
+        await resize(tester, container, width);
+        expect(page, findsOneWidget);
+        final kept = tester.element(page);
+        expect(ModalRoute.of(kept), same(route));
+        expect(BottomInsetScope.of(kept), 0);
+        expect(
+          MediaQuery.paddingOf(kept),
+          EdgeInsets.only(left: width <= 600 ? 10 : 0, bottom: 24),
+        );
+        expect(find.byType(NavigationDock), findsNothing);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(results, isEmpty);
+      }
+
+      Navigator.of(tester.element(page)).pop('done');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(NavigationDock), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.pumpAndSettle();
+      expect(page, findsNothing);
+      expect(results, ['done']);
+      expect(
+        find.byType(floating ? NavigationDock : NavigationBar),
+        findsOneWidget,
+      );
+      final opener = tester.element(find.text('Open page'));
+      expect(
+        BottomInsetScope.of(opener),
+        floating ? greaterThan(0) : equals(0),
+      );
+      expect(MediaQuery.paddingOf(opener).bottom, 0);
+      await tester.tap(find.text('Open page'));
+      await tester.pumpAndSettle();
+      final mobile = tester.element(page);
+      expect(ModalRoute.of(mobile), isA<CardPageRoute<String>>());
+      expect(
+        Navigator.of(mobile),
+        same(Navigator.of(mobile, rootNavigator: true)),
+      );
+      expect(results, ['done']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('a desktop-only stack survives independently of the bar', (
+    tester,
+  ) async {
+    final results = <String?>[];
+    Future<void> open(BuildContext context) async {
+      results.add(
+        await BaseNavigator.push<String>(
+          context,
+          const material.Scaffold(body: TextField()),
+        ),
+      );
+    }
+
+    final container = await pumpOpener(
+      tester,
+      open,
+      desktopItem: NavigationItem(
+        label: PageLabel.logs,
+        modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
+        builder: (_) => Builder(
+          builder: (context) => FilledButton(
+            onPressed: () => open(context),
+            child: const Text('Logs page'),
+          ),
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'first');
+    final first = tester.element(field);
+    final focus = tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode;
+    final labels = container.read(currentPageLabelProvider.notifier);
+    labels.toPage(PageLabel.logs);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logs page'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'second');
+    await resize(tester, container, 500);
+    expect(container.read(shownPageLabelProvider), PageLabel.logs);
+    expect(
+      container
+          .read(currentNavigationItemsStateProvider)
+          .value
+          .map((item) => item.label),
+      [PageLabel.dashboard, PageLabel.tools],
+    );
+    expect(find.text('second').hitTestable(), findsOneWidget);
+    expect(focus.canRequestFocus, isFalse);
+    expect(TickerMode.valuesOf(first).enabled, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await resize(tester, container, 1200);
+    labels.toPage(PageLabel.dashboard);
+    await tester.pumpAndSettle();
+    expect(find.text('first'), findsOneWidget);
+    expect(results, isEmpty);
+    Navigator.of(first).pop('one');
+    await tester.pumpAndSettle();
+    await resize(tester, container, 500);
+    expect(find.byType(NavigationDock), findsOneWidget);
+    await resize(tester, container, 1200);
+    labels.toPage(PageLabel.logs);
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
+    await resize(tester, container, 500);
+    Navigator.of(tester.element(field)).pop('two');
+    await tester.pumpAndSettle();
+    expect(results, ['one', 'two']);
+    expect(container.read(shownPageLabelProvider), PageLabel.dashboard);
+    expect(find.text('Open page').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('a new page pushed during exit keeps the destination', (
+    tester,
+  ) async {
+    final container = await pumpOpener(
+      tester,
+      (context) => BaseNavigator.push<void>(
+        context,
+        const material.Scaffold(body: Text('first')),
+      ),
+    );
+    await resize(tester, container, 500);
+    final navigator = Navigator.of(tester.element(find.text('first')));
+    navigator.pop();
+    await tester.pump();
+    navigator.push(FadePageRoute<void>(builder: (_) => const Text('next')));
+    await tester.pumpAndSettle();
+    expect(find.text('next'), findsOneWidget);
+    expect(Navigator.of(tester.element(find.text('next'))), same(navigator));
+    expect(find.byType(NavigationDock), findsNothing);
+    navigator.pop();
+    await resize(tester, container, 1200);
+    expect(
+      Navigator.of(tester.element(find.text('Open page'))),
+      same(navigator),
+    );
+  });
+
+  testWidgets('local history alone leaves the mobile bar usable', (
+    tester,
+  ) async {
+    final container = await pumpOpener(tester, (context) async {
+      ModalRoute.of(context)!.addLocalHistoryEntry(LocalHistoryEntry());
+    });
+    expect(
+      Navigator.of(tester.element(find.text('Open page'))).canPop(),
+      isTrue,
+    );
+    await resize(tester, container, 500);
+    expect(find.byType(NavigationDock), findsOneWidget);
+    container.read(currentPageLabelProvider.notifier).toPage(PageLabel.tools);
+    await tester.pumpAndSettle();
+    expect(container.read(shownPageLabelProvider), PageLabel.tools);
   });
 }

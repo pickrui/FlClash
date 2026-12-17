@@ -97,6 +97,7 @@ void main() {
             profileProvider(null).overrideWith((_) => null),
             scriptProvider(null).overrideWith((_) async => null),
             clashProvidersProvider.overrideWith((_) => Stream.value([])),
+            customProxiesProvider.overrideWithBuild((_, _) => Stream.value([])),
             mitmModulesProvider.overrideWithBuild((_, _) {
               moduleReads++;
               return Stream.value([item]);

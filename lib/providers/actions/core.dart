@@ -96,7 +96,7 @@ class CoreAction extends _$CoreAction {
       return;
     }
     try {
-      await ref.read(coreHandlerProvider).clearDnsState();
+      await ref.read(coreHandlerProvider).clearDnsState(networkChange: true);
     } catch (error) {
       commonPrint.log(
         'clearDnsState error: $error',

@@ -9,7 +9,6 @@
 package core
 
 import (
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,35 +16,7 @@ import (
 
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/listener"
 )
-
-func TestUpdateConfigReportsAnUnboundMixedPort(t *testing.T) {
-	stubLiveConfig(t)
-	currentConfig.Controller = &config.Controller{}
-	runLock.Lock()
-	isRunning = true
-	runLock.Unlock()
-	t.Cleanup(func() {
-		runLock.Lock()
-		isRunning = false
-		listener.StopListener()
-		runLock.Unlock()
-	})
-	first := freeMixedPort(t)
-	if err := updateConfig(&UpdateParams{MixedPort: &first}); err != nil {
-		t.Fatal(err)
-	}
-	busy, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer busy.Close()
-	second := busy.Addr().(*net.TCPAddr).Port
-	if err := updateConfig(&UpdateParams{MixedPort: &second}); err == nil {
-		t.Fatalf("mixed port %d was reported as applied while %d listens", second, listener.GetPorts().MixedPort)
-	}
-}
 
 func TestShutdownStopsASchedulerStartedByAnInFlightApply(t *testing.T) {
 	previousHome := constant.Path.HomeDir()

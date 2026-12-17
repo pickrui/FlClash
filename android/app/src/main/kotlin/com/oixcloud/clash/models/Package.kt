@@ -5,10 +5,12 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 package com.oixcloud.clash.models
 
+import com.google.gson.annotations.SerializedName
+
 data class Package(
-    val packageName: String,
-    val label: String,
-    val system: Boolean,
-    val internet: Boolean,
-    val lastUpdateTime: Long,
+    @field:SerializedName("packageName") val packageName: String,
+    @field:SerializedName("label") val label: String,
+    @field:SerializedName("system") val system: Boolean,
+    @field:SerializedName("internet") val internet: Boolean,
+    @field:SerializedName("lastUpdateTime") val lastUpdateTime: Long,
 )

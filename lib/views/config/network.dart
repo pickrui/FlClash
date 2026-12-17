@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_network.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
@@ -248,21 +247,6 @@ class TunMtuItem extends ConsumerWidget {
             .read(patchClashConfigProvider.notifier)
             .update((state) => state.copyWith.tun(mtu: int.parse(value)));
       },
-    );
-  }
-}
-
-class TunStackItem extends ConsumerWidget {
-  const TunStackItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    return ConfigOptionsItem<TunStack>(
-      title: (l) => l.stackMode,
-      options: TunStack.values,
-      textBuilder: (stack) => stack.name,
-      selector: patchClashConfigProvider.select((state) => state.tun.stack),
-      onChanged: _tunWriter((state, value) => state.copyWith.tun(stack: value)),
     );
   }
 }
@@ -637,8 +621,6 @@ class SystemProxySection extends ConsumerWidget {
   }
 }
 
-// mihomo's DefaultSocketHook ignores interface-name on Android (core/lib.go,
-// vendored dialer.go), so the interface rows only apply on desktop.
 List<Widget> networkOptionsItems({
   required bool isDesktop,
   required bool isMacOS,
@@ -647,7 +629,6 @@ List<Widget> networkOptionsItems({
   return [
     if (isDesktop) const TUNItem(),
     if (isMacOS) const AutoSetSystemDnsItem(),
-    const TunStackItem(),
     if (isDesktop) ...[
       const InterfaceNameModeItem(),
       if (isCustomInterfaceName) const InterfaceNameItem(),
@@ -709,16 +690,11 @@ class TunSection extends ConsumerWidget {
       final bypassPrivateRoute = ref.watch(
         networkSettingProvider.select((state) => state.bypassPrivateRoute),
       );
-      final isMipsStack = ref.watch(
-        patchClashConfigProvider.select(
-          (state) => state.tun.stack == TunStack.mips,
-        ),
-      );
       return generateSection(
         title: appLocalizations.tun,
         items: [
           const TunMtuItem(),
-          if (isMipsStack) const CongestionControllerItem(),
+          const CongestionControllerItem(),
           const BypassPrivateRouteItem(),
           if (!bypassPrivateRoute) const RouteAddressItem(),
           const RouteExcludeAddressItem(),

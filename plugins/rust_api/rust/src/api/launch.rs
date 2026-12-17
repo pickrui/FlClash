@@ -23,3 +23,8 @@ pub fn register_url_scheme(scheme: String, executable: String) -> bool {
 pub fn read_local_machine_dword(key: String, value: String) -> Option<u32> {
     crate::launch::read_local_machine_dword(&key, &value)
 }
+
+#[frb(sync)]
+pub fn program_files_dir() -> Option<String> {
+    crate::launch::program_files_dir()
+}

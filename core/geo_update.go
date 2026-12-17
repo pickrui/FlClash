@@ -580,7 +580,32 @@ func replaceGeoData(ctx context.Context, geoType string, path string, data []byt
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = replaceFileAtomic(tempPath, path); err != nil {
+	if concord != nil && geoType != "GEOIP" && concord.geoActive.Load() {
+		publish := func(expected string) bool {
+			if err = ctx.Err(); err != nil {
+				return false
+			}
+			if filepath.Clean(expected) != filepath.Clean(path) {
+				dir, dirErr := os.Stat(directory)
+				active, activeErr := os.Stat(filepath.Dir(expected))
+				if dirErr != nil || activeErr != nil || !os.SameFile(dir, active) || !strings.EqualFold(filepath.Base(path), filepath.Base(expected)) {
+					err = errors.New("active GEO path changed")
+					return false
+				}
+				if _, statErr := os.Stat(expected); statErr == nil {
+					path = expected
+				}
+			}
+			err = replaceFileAtomic(tempPath, path)
+			return err == nil
+		}
+		if !concord.installGeo(geoType, data, publish) {
+			if err != nil {
+				return err
+			}
+			return errors.New("active core rejected GEO update")
+		}
+	} else if err = replaceFileAtomic(tempPath, path); err != nil {
 		return err
 	}
 	switch geoType {

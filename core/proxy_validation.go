@@ -30,7 +30,7 @@ func handleValidateProxies(mappings []map[string]any) []ValidationIssue {
 		case "tailscale", "easytier":
 			probe["name"] = name + suffix
 		}
-		proxy, err := adapter.ParseProxy(probe)
+		proxy, err := adapter.ParseProxy(probe, adapter.WithPreconnect(false))
 		if err != nil {
 			results = append(results, ValidationIssue{Index: i, Message: strings.ReplaceAll(err.Error(), suffix, "")})
 			continue

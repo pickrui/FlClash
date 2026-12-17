@@ -20,6 +20,28 @@ void main() {
     final identity = File(p.join(root.path, 'identity.txt'));
     final recipient = await keygen(identity);
 
+    final output = Directory(p.join(root.path, 'sealed'))..createSync();
+    await expectLater(seal(source, output, recipient), throwsStateError);
+    final symbols = File(p.join(source.path, 'app.android-arm.symbols'));
+    symbols.createSync();
+    await expectLater(seal(source, output, recipient), throwsStateError);
+    symbols.writeAsStringSync('fixture');
+    final stray = File(p.join(output.path, 'stray.txt'))
+      ..writeAsStringSync('private');
+    await expectLater(seal(source, output, recipient), throwsStateError);
+    expect(stray.readAsStringSync(), 'private');
+    stray.deleteSync();
+    if (!Platform.isWindows) {
+      final alias = Link(p.join(root.path, 'alias'))..createSync(source.path);
+      await expectLater(
+        seal(Directory(alias.path), output, recipient),
+        throwsStateError,
+      );
+      final link = Link(p.join(source.path, 'external'))
+        ..createSync(identity.path);
+      await expectLater(seal(source, output, recipient), throwsStateError);
+      link.deleteSync();
+    }
     await seal(
       Directory(p.join(root.path, 'symbols')),
       Directory(p.join(root.path, 'sealed')),

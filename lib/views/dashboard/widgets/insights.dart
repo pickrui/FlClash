@@ -22,6 +22,9 @@ import 'card.dart';
 
 final _readUsage = Provider.autoDispose((ref) {
   ref.watch(isStartProvider);
+  final proxyOnly = ref.watch(
+    appSettingProvider.select((s) => s.onlyStatisticsProxy),
+  );
   final connected = ref.watch(coreStatusProvider) == CoreStatus.connected;
   Future<UsageReport?>? active;
   Timer? expiry;
@@ -32,6 +35,7 @@ final _readUsage = Provider.autoDispose((ref) {
       return UsageReport(
         await ref.read(coreCommandsProvider).usage({
           'dimension': 'app',
+          if (proxyOnly) 'onlyProxy': true,
           'order': 'total',
           'limit': 4,
         }),
@@ -83,7 +87,9 @@ class _TrafficSummaryState extends ConsumerState<TrafficSummaryCard>
       final online = ref.read(coreStatusProvider) == CoreStatus.connected;
       // The run flag falls before traffic.reset finishes rotating the previous total.
       final awaitingReset =
-          online && !running && (next == null || next.total.speed != 0);
+          online &&
+          !running &&
+          (next == null || next.started > 0 || next.total.speed != 0);
       setState(() => _report = awaitingReset ? null : next);
       if (awaitingReset && ++_pendingReads < 4) return;
       _pendingReads = 0;

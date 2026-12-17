@@ -85,7 +85,13 @@ List<_Section> _tools(AppLocalizations l, Profile? profile, bool developer) => [
         l.trafficUsage,
         AppGlyphs.dataUsage,
         const TrafficUsageView(),
-        terms: [l.usageHourly, l.usageHistory, l.usageDaily, l.usageMonthly],
+        terms: [
+          l.usageByDate,
+          l.usageHourly,
+          l.usageHistory,
+          l.usageDaily,
+          l.usageMonthly,
+        ],
       ),
       if (system.isWindows || system.isMacOS)
         _Setting(
@@ -161,7 +167,7 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
   );
   final aliases = {
     'authentication': [l.password, l.account],
-    'externalController': [l.address, l.password],
+    'externalController': [l.address, l.password, l.externalControllerCors],
     'closeConnections': [l.connectionCloseScope],
     'interfaceName': [l.interfaceName],
     'sidebar': [l.sidebar],
@@ -221,7 +227,8 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
           {
             'port': l.port,
             'allowLan': l.allowLan,
-            'externalController': l.externalController,
+            if (ref.watch(externalControllerAllowedProvider))
+              'externalController': l.externalController,
             'authentication': l.authentication,
           },
           AppGlyphs.key,
@@ -234,6 +241,7 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
             'userAgent': l.userAgent,
             'findProcess': l.findProcessMode,
             'closeConnections': l.autoCloseConnections,
+            'usageRecording': l.usageRecording,
             'onlyStatisticsProxy': l.onlyStatisticsProxy,
           },
           AppGlyphs.connections,
@@ -245,7 +253,6 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
             'autoIPv6': l.autoIpv6,
             'ipv6': 'IPv6',
             'tcpConcurrent': l.tcpConcurrent,
-            'geodataLoader': l.geodataLoader,
             'hosts': 'Hosts',
             'appendSystemDNS': l.appendSystemDns,
           },
@@ -339,7 +346,6 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
           {
             if (system.isDesktop) 'tun': l.tun,
             if (system.isMacOS) 'autoSetSystemDns': l.autoSetSystemDns,
-            'stackMode': l.stackMode,
             if (system.isDesktop) 'interfaceName': l.interfaceNameMode,
             'blockQuic': l.blockQuic,
             'blockWebRTC': l.blockWebRtc,
@@ -363,12 +369,7 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
               ))
                 l.routeAddress,
               l.routeExcludeAddress,
-              if (ref.watch(
-                patchClashConfigProvider.select(
-                  (s) => s.tun.stack == TunStack.mips,
-                ),
-              ))
-                l.congestionController,
+              l.congestionController,
             ],
           ],
         ),

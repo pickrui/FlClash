@@ -236,6 +236,9 @@ String trackerLifetimeText(TrackerInfo trackerInfo, DateTime now) {
   return '${elapsed ~/ 3600}:${twoDigits(elapsed ~/ 60 % 60)}:$seconds';
 }
 
+String trackerTotalText(TrackerInfo trackerInfo) =>
+    (trackerInfo.upload + trackerInfo.download).traffic.show;
+
 String trackerSpeedText(TrackerInfo trackerInfo) {
   final speed =
       (trackerInfo.uploadSpeed ?? 0) + (trackerInfo.downloadSpeed ?? 0);

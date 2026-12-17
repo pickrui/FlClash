@@ -18,7 +18,6 @@ import 'package:material_ui/material_ui.dart' hide ThemeData;
 
 Future<void> _pump(
   WidgetTester tester, {
-  TargetPlatform platform = TargetPlatform.windows,
   bool authenticated = false,
   bool running = true,
   Future<bool> Function(int)? recoverProxy,
@@ -37,7 +36,7 @@ Future<void> _pump(
         ),
       ],
       child: PrismApp(
-        theme: ThemeData(platform: platform),
+        theme: ThemeData(),
         locale: locale,
         localizationsDelegates: const [
           appLocalizationsDelegate,
@@ -80,7 +79,7 @@ void main() {
     testWidgets('guide uses the supported path for ${platform.name}', (
       tester,
     ) async {
-      await _pump(tester, platform: platform);
+      await _pump(tester);
       final l = currentAppLocalizations;
       final steps = switch (platform) {
         TargetPlatform.windows => l.diagProxyGuideWindows,
@@ -97,19 +96,14 @@ void main() {
             : findsNothing,
       );
       expect(tester.takeException(), isNull);
-    });
+    }, variant: TargetPlatformVariant.only(platform));
   }
 
   testWidgets('Linux recovery requires a stopped connection and valid port', (
     tester,
   ) async {
     for (final (running, port) in [(true, 17890), (false, 0)]) {
-      await _pump(
-        tester,
-        platform: TargetPlatform.linux,
-        running: running,
-        port: port,
-      );
+      await _pump(tester, running: running, port: port);
       final button = tester.widget<TonalButton>(
         find.widgetWithText(
           TonalButton,
@@ -118,7 +112,7 @@ void main() {
       );
       expect(button.onPressed, isNull);
     }
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets(
     'Linux recovery is explicit, uses the current port and shows failure',
@@ -127,7 +121,6 @@ void main() {
       final ports = <int>[];
       await _pump(
         tester,
-        platform: TargetPlatform.linux,
         running: false,
         recoverProxy: (port) {
           ports.add(port);
@@ -153,17 +146,13 @@ void main() {
       expect(find.text(l.diagFixFailed), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
   testWidgets('successful Linux recovery returns to recheck diagnostics', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      platform: TargetPlatform.linux,
-      running: false,
-      recoverProxy: (_) async => true,
-    );
+    await _pump(tester, running: false, recoverProxy: (_) async => true);
     final guide = tester.widget<NetworkDiagnosticProxyGuide>(
       find.byType(NetworkDiagnosticProxyGuide),
     );
@@ -184,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await result, true);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets(
     'recovery completion after closing the guide keeps the parent page',
@@ -192,7 +181,6 @@ void main() {
       final completion = Completer<bool>();
       await _pump(
         tester,
-        platform: TargetPlatform.linux,
         running: false,
         recoverProxy: (_) => completion.future,
       );
@@ -232,6 +220,7 @@ void main() {
       await parent;
       expect(tester.takeException(), isNull);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
   testWidgets('copy follows the current port and leaves out credentials', (
@@ -265,7 +254,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(clipboard, '127.0.0.1:23456');
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('launch failures retain the manual path and show a fallback', (
     tester,
@@ -286,27 +275,27 @@ void main() {
     expect(find.text(l.diagOpenSettingsFailed), findsOneWidget);
     expect(find.text(l.diagProxyGuideWindows), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('an unavailable listener port cannot be copied', (tester) async {
     await _pump(tester, port: 0);
     final l = currentAppLocalizations;
     expect(find.text(l.diagProxyGuideInvalidPort), findsOneWidget);
     expect(find.text(l.diagCopyProxyAddress), findsNothing);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('translated guide scrolls in a narrow window with large text', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 760);
-    tester.view.devicePixelRatio = 1;
-    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+  for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+    testWidgets('translated guide scrolls in a narrow window with large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       for (final locale in [const Locale('zh', 'CN'), const Locale('ru')]) {
-        await _pump(tester, locale: locale, platform: platform, running: false);
+        await _pump(tester, locale: locale, running: false);
         final l = currentAppLocalizations;
         if (platform == TargetPlatform.linux) {
           await tester.ensureVisible(find.text(l.diagProxyRecover));
@@ -316,6 +305,6 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text(l.diagRecheck).hitTestable(), findsOneWidget);
       }
-    }
-  });
+    }, variant: TargetPlatformVariant.only(platform));
+  }
 }

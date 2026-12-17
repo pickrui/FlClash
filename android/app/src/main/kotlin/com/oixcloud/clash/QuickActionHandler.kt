@@ -6,6 +6,7 @@
 package com.oixcloud.clash
 
 import com.oixcloud.clash.common.QuickAction
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -14,15 +15,23 @@ internal class QuickActionHandler(
     private val isRunning: suspend () -> Boolean,
     private val start: suspend () -> Unit,
     private val stop: suspend () -> Unit,
+    private val stopWithUi: suspend () -> Boolean = { false },
 ) {
     private val mutex = Mutex()
+    private val stops = AtomicLong()
 
-    suspend fun handle(action: QuickAction) = mutex.withLock {
-        val running = isRunning()
-        when (action) {
-            QuickAction.TOGGLE -> if (running) stop() else start()
-            QuickAction.START -> if (!running) start()
-            QuickAction.STOP -> if (running) stop()
+    suspend fun handle(action: QuickAction) {
+        val revision = if (action == QuickAction.STOP) stops.incrementAndGet() else stops.get()
+        mutex.withLock {
+            // A restart can hold the run lock and then report stopped before starting again.
+            if (action == QuickAction.STOP && stopWithUi()) return
+            val running = isRunning()
+            if (action != QuickAction.STOP && revision != stops.get()) return
+            when (action) {
+                QuickAction.TOGGLE -> if (running) stop() else start()
+                QuickAction.START -> if (!running) start()
+                QuickAction.STOP -> if (running) stop()
+            }
         }
     }
 }

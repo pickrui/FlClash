@@ -113,6 +113,8 @@ enum TailscaleState {
 abstract class TailscaleDevice with _$TailscaleDevice {
   const factory TailscaleDevice({
     @Default('') String ticket,
+    @Default(0) int rx,
+    @Default(0) int tx,
     int? lastTcp,
     int? lastHandshake,
     @Default([]) List<String> primaryRoutes,

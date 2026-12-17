@@ -32,6 +32,7 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/service.dart' show Service, service;
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/clash_providers.dart';
 import 'package:fl_clash/services/cloud_api_service.dart';

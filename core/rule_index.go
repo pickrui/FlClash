@@ -128,12 +128,32 @@ type ruleEntry struct {
 	Target  string `json:"target"`
 }
 
+func (entry *ruleEntry) redact() {
+	entry.Payload = redactManagedDNSText(entry.Payload)
+	if shouldSuppressCloudOutput(entry.Payload) || managedSuffixInText(entry.Payload) {
+		entry.Payload = ""
+	}
+	if shouldSuppressCloudOutput(entry.Target) || managedSuffixInText(entry.Target) {
+		entry.Target = ""
+	}
+}
+
 type ruleList struct {
 	Rules []ruleEntry `json:"rules"`
 }
 
 // handleGetRules lists the table ruleIndex points into, written as a tracker names its rule.
 func handleGetRules() ruleList {
+	if concord != nil {
+		list := ruleList{Rules: []ruleEntry{}}
+		if concord.call("rule.list", nil, &list) != nil {
+			return ruleList{Rules: []ruleEntry{}}
+		}
+		for i := range list.Rules {
+			list.Rules[i].redact()
+		}
+		return list
+	}
 	t := &currentRuleTable
 	t.mu.Lock()
 	defer t.mu.Unlock()

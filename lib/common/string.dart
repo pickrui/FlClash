@@ -215,5 +215,7 @@ bool isProfileImportLink(String value) {
     'socks5h',
     'anytls',
     'mierus',
+    'naive+https',
+    'naive+quic',
   }.contains(uri.scheme.toLowerCase());
 }

@@ -42,6 +42,9 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _ageSecretKeyController;
   late final TextEditingController _autoUpdateDurationController;
   late bool _autoUpdate;
+  String? _trustedUrl;
+  bool get _trustInbounds =>
+      _trustedUrl != null && _urlController.text.trim() == _trustedUrl;
   bool _tfo = false;
   bool _minimalConfig = false;
   bool _saving = false;
@@ -64,6 +67,9 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       text: widget.profile.ageSecretKey,
     );
     _autoUpdate = widget.profile.autoUpdate;
+    if (widget.profile.overrides.trustInbounds) {
+      _trustedUrl = widget.profile.url.trim();
+    }
     _autoUpdateDurationController = TextEditingController(
       text: widget.profile.autoUpdateDuration.inMinutes.toString(),
     );
@@ -145,6 +151,15 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
           message: appLocalizations.profileUrlNullValidationDesc,
         );
       }
+      if (_fileData != null &&
+          (url != widget.profile.url.trim() ||
+              _ageSecretKeyController.text.trim() !=
+                  widget.profile.ageSecretKey.trim())) {
+        return (
+          field: _ProfileField.url,
+          message: appLocalizations.profileSourceAndFileChanged,
+        );
+      }
       if (!url.isUrl) {
         return (
           field: _ProfileField.url,
@@ -185,6 +200,12 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     }
     final interval = int.tryParse(_autoUpdateDurationController.text);
     var profile = widget.profile.copyWith(
+      overrides: widget.profile.overrides.copyWith(
+        trustInbounds:
+            _trustInbounds &&
+            widget.profile.type == ProfileType.url &&
+            !widget.profile.isoixCloudProfile,
+      ),
       ageSecretKey: widget.profile.isoixCloudProfile
           ? widget.profile.ageSecretKey
           : _ageSecretKeyController.text.trim(),
@@ -232,6 +253,12 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _setTrustInbounds(bool value) {
+    final url = value ? _urlController.text.trim() : null;
+    if (_saving || _trustedUrl == url) return;
+    setState(() => _trustedUrl = url);
   }
 
   void _setAutoUpdate(bool value) {
@@ -400,13 +427,20 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
             _ProfileUrlField(
               controller: _urlController,
               invalid: issue?.field == _ProfileField.url,
-              onChanged: _handleChanged,
+              onChanged: (url) {
+                if (url.trim() != _trustedUrl) _setTrustInbounds(false);
+                _handleChanged(url);
+              },
             ),
           if (widget.profile.type == ProfileType.url && !isoixCloud)
             FormRow(
               title: appLocalizations.ageSecretKey,
               trailing: FormRowSecretTextField(
                 controller: _ageSecretKeyController,
+                onChanged: (text) {
+                  _setTrustInbounds(false);
+                  _handleChanged(text);
+                },
                 inputFormatters: TextInputLimits.limit(
                   TextInputLimits.ageSecretKey,
                 ),
@@ -414,6 +448,20 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
             ),
         ],
       ),
+      if (widget.profile.type == ProfileType.url && !isoixCloud)
+        generateSection(
+          items: [
+            FormRow(
+              title: appLocalizations.trustSubscription,
+              onPressed: () => _setTrustInbounds(!_trustInbounds),
+              trailing: Switch(
+                value: _trustInbounds,
+                onChanged: _setTrustInbounds,
+              ),
+            ),
+          ],
+          footer: appLocalizations.trustSubscriptionDesc,
+        ),
       if (_hasAutoUpdate)
         generateSection(
           items: [
@@ -571,6 +619,7 @@ class _ProfileUrlField extends StatelessWidget {
         keyboardType: TextInputType.url,
         textInputAction: TextInputAction.next,
         autocorrect: false,
+        enableIMEPersonalizedLearning: false,
         inputFormatters: TextInputLimits.limit(TextInputLimits.url),
         onChanged: onChanged,
       ),

@@ -133,14 +133,38 @@ func (f *delayEventFilter) begin(name, url string) func() {
 	}
 }
 
+func (f *delayEventFilter) testing(url, name string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.active[delayTestTarget{name: name, url: url}] > 0
+}
+
+func (d *Delay) setConcordValue(value int32) {
+	d.Value = value
+	switch {
+	case value == -1:
+		d.Failure = "timeout"
+	case value < -1:
+		d.Failure = "other"
+	default:
+		d.Failure = ""
+	}
+}
+
+func (f *delayEventFilter) concordMessage(url, name string, value int32) *Delay {
+	if f.testing(url, name) {
+		return nil
+	}
+	d := &Delay{Url: url, Name: name}
+	d.setConcordValue(value)
+	return d
+}
+
 // message converts a background probe into a UI event. A health check applies
 // its group's expected-status, so a measured delay alone does not mean the
 // node is usable for that URL; only alive decides success here.
 func (f *delayEventFilter) message(url, name string, value uint16, alive bool) *Delay {
-	f.mu.Lock()
-	active := f.active[delayTestTarget{name: name, url: url}] > 0
-	f.mu.Unlock()
-	if active {
+	if f.testing(url, name) {
 		return nil
 	}
 	result := &Delay{Url: url, Name: name, Value: -1}
@@ -242,9 +266,11 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 				fn(delayData)
 			}
 		}()
-		timeout, configured := configuredTestTimeout(params.ProxyName, testUrl)
-		if !configured {
-			timeout = delayTestTimeout(params.Timeout)
+		timeout := delayTestTimeout(params.Timeout)
+		if concord == nil {
+			if budget, ok := configuredTestTimeout(params.ProxyName, testUrl); ok {
+				timeout = budget
+			}
 		}
 		runCtx, cancelRun := context.WithCancel(context.Background())
 		defer cancelRun()
@@ -265,6 +291,20 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 		}
 		defer delaySem.Release(1)
 
+		if concord != nil {
+			// Concord applies the current provider deadline after resolving the member.
+			var result struct {
+				Value int32 `json:"value"`
+			}
+			err := concord.request(runCtx, "delay.test", map[string]any{"proxy": params.ProxyName, "url": testUrl, "timeout": timeout.Milliseconds()}, &result)
+			if err != nil {
+				delayData.Failure = delayFailureReason(err)
+			} else {
+				delayData.setConcordValue(result.Value)
+			}
+			reply()
+			return
+		}
 		proxy := proxyForDelay(params.ProxyName, testUrl)
 		if proxy == nil {
 			delayData.Failure = "missingProxy"

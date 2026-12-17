@@ -23,7 +23,12 @@ import 'package:flutter_svg/svg.dart';
 import 'package:fl_clash/common/icon_file_service.dart';
 
 export 'package:fl_clash/plugins/app_icon.dart'
-    show appIconBodies, appIconIdOf, hostAppIconBody;
+    show
+        appIconBodies,
+        appIconBodyOf,
+        appIconIdOf,
+        appIconMarginOf,
+        hostAppIconBody;
 
 final _decodedIcons = _IconCache();
 final _remoteIcons = _IconCache(maxEntries: 256, maxBytes: 16 * 1024 * 1024);

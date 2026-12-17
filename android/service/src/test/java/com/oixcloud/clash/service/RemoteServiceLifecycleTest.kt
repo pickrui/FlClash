@@ -90,6 +90,25 @@ class RemoteServiceLifecycleTest {
             assertTrue(response.await(5, TimeUnit.SECONDS))
             State.runTime = 123L
             assertFalse(running.runId == State.running.runId)
+            fun verifyStale(id: String) {
+                val rejected = CountDownLatch(1)
+                binder.stopForRestart(id, object : IResultInterface.Stub() {
+                    override fun onResult(runTime: Long) {
+                        assertEquals(-1L, runTime)
+                        rejected.countDown()
+                    }
+                })
+                assertTrue(rejected.await(5, TimeUnit.SECONDS))
+                assertEquals(123L, State.runTime)
+            }
+            verifyStale(running.runId)
+            val excluded = State.networkExcluded
+            try {
+                State.networkExcluded = true
+                verifyStale(State.running.runId)
+            } finally {
+                State.networkExcluded = excluded
+            }
             State.runTime = 0L
             val stopped = Gson().fromJson(binder.runState, ServiceRunState::class.java)
             assertEquals(0L, stopped.runTime)

@@ -70,14 +70,16 @@ class _PortFormState extends ConsumerState<_PortForm> {
         controller: _socksPortController,
         label: (appLocalizations) => appLocalizations.socksPort,
       ),
-      _PortField(
-        controller: _redirPortController,
-        label: (appLocalizations) => appLocalizations.redirPort,
-      ),
-      _PortField(
-        controller: _tProxyPortController,
-        label: (appLocalizations) => appLocalizations.tproxyPort,
-      ),
+      if (transparentPorts.redir)
+        _PortField(
+          controller: _redirPortController,
+          label: (appLocalizations) => appLocalizations.redirPort,
+        ),
+      if (transparentPorts.tproxy)
+        _PortField(
+          controller: _tProxyPortController,
+          label: (appLocalizations) => appLocalizations.tproxyPort,
+        ),
     ];
   }
 
@@ -90,8 +92,12 @@ class _PortFormState extends ConsumerState<_PortForm> {
             mixedPort: defaultClashConfig.mixedPort,
             port: defaultClashConfig.port,
             socksPort: defaultClashConfig.socksPort,
-            redirPort: defaultClashConfig.redirPort,
-            tproxyPort: defaultClashConfig.tproxyPort,
+            redirPort: transparentPorts.redir
+                ? defaultClashConfig.redirPort
+                : state.redirPort,
+            tproxyPort: transparentPorts.tproxy
+                ? defaultClashConfig.tproxyPort
+                : state.tproxyPort,
           ),
         );
     closePage(context);

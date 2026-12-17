@@ -542,6 +542,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                         invalid: issue == l10n.resetTokenValidation,
                         trailing: FormRowTextField(
                           controller: _tokenController,
+                          enableIMEPersonalizedLearning: false,
                           hintText: l10n.required,
                           autocorrect: false,
                           textInputAction: TextInputAction.next,

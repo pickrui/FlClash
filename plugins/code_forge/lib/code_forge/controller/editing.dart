@@ -194,6 +194,7 @@ extension CodeForgeControllerEditing on CodeForgeController {
   }
 
   void _replaceRange(int start, int end, String normalized, {String? deleted}) {
+    if (readOnly) return;
     if (_undoController?.isUndoRedoInProgress ?? false) return;
     _closeCompletion();
     _editRope(start, end, normalized, null, deleted: deleted);

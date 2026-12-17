@@ -327,6 +327,7 @@ abstract class SetupState with _$SetupState {
     required int? profileId,
     required int? profileLastUpdateDate,
     ProfileType? profileType,
+    @Default(false) bool trustInbounds,
     required OverwriteType overwriteType,
     @Default([]) List<RoutingModule> routingModules,
     @Default([]) List<TemporaryRule> temporaryRules,
@@ -402,7 +403,8 @@ extension SetupStateExt on SetupState {
     )) {
       return true;
     }
-    if (managedProfile != lastSetupState.managedProfile ||
+    if (trustInbounds != lastSetupState.trustInbounds ||
+        managedProfile != lastSetupState.managedProfile ||
         !const MapEquality<String, String>().equals(
           proxyAliases,
           lastSetupState.proxyAliases,

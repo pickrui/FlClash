@@ -7,6 +7,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
@@ -108,6 +109,23 @@ func probeRules(p ruleProbeParams) (ruleProbeResult, error) {
 	}
 	defer runLock.Unlock()
 	var result ruleProbeResult
+	if concord != nil {
+		p.Host = m.Host
+		if m.DstIP.IsValid() {
+			p.IP = m.DstIP.String()
+		}
+		if m.SrcIP.IsValid() {
+			p.Source = m.SrcIP.String()
+		}
+		data, err := json.Marshal(p)
+		if err != nil || concord.profile == nil || concord.session.Load() == 0 || json.Unmarshal(concord.ruleInspect(data, false), &result) != nil {
+			return ruleProbeResult{}, errors.New("active rule table unavailable")
+		}
+		if result.Entry != nil {
+			result.Entry.redact()
+		}
+		return result, nil
+	}
 	tunnel.InspectRules(func(rules []C.Rule, proxies map[string]C.Proxy, providers map[string]P.RuleProvider) {
 		result = probeRuleTable(m, rules, proxies, providers)
 	})

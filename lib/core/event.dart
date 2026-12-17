@@ -37,7 +37,10 @@ abstract mixin class CoreEventListener {
 
   void onRequestTraffic(Map<String, RequestTraffic> traffic) {}
 
-  void onRequestsClosed(Set<String> ids) {}
+  void onRequestsClosed(
+    Set<String> ids, {
+    Map<String, ConnectionEnd> ends = const {},
+  }) {}
 
   void onConnections(Map<String, dynamic> delta) {}
 
@@ -57,7 +60,11 @@ abstract mixin class CoreEventListener {
 
   void onSceneChanged() {}
 
+  void onRouteChanged(Map<String, dynamic> route) {}
+
   void onListenerState(bool available, String ended) {}
+
+  void onCoreIssues(CoreIssues issues) {}
 
   void onModeChanged(String mode) {}
 
@@ -92,16 +99,26 @@ class CoreEventManager {
                 case CoreEventType.requestTraffic:
                   final traffic = <String, RequestTraffic>{};
                   final closed = <String>{};
+                  final ends = <String, ConnectionEnd>{};
                   for (final item in (event.data as List).cast<Map>()) {
                     final id = item['id'] as String;
                     traffic[id] = (
                       upload: (item['upload'] as num).toInt(),
                       download: (item['download'] as num).toInt(),
                     );
-                    if (item['closed'] == true) closed.add(id);
+                    if (item['closed'] == true) {
+                      closed.add(id);
+                      if (item['end'] case final Map end) {
+                        ends[id] = ConnectionEnd.fromJson(
+                          Map<String, Object?>.from(end),
+                        );
+                      }
+                    }
                   }
                   listener.onRequestTraffic(traffic);
-                  if (closed.isNotEmpty) listener.onRequestsClosed(closed);
+                  if (closed.isNotEmpty) {
+                    listener.onRequestsClosed(closed, ends: ends);
+                  }
                   break;
                 case CoreEventType.connections:
                   listener.onConnections(
@@ -132,6 +149,12 @@ class CoreEventManager {
                   listener.onListenerState(
                     data['available'] as bool,
                     data['ended'] as String,
+                  );
+                  listener.onCoreIssues(CoreIssues.fromListener(data));
+                  break;
+                case CoreEventType.routeChanged:
+                  listener.onRouteChanged(
+                    Map<String, dynamic>.from(event.data as Map),
                   );
                   break;
                 case CoreEventType.sceneChanged:

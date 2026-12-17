@@ -5,9 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
@@ -26,47 +24,22 @@ class _VpnContainerState extends ConsumerState<VpnManager> {
   @override
   void initState() {
     super.initState();
-    ref.listenManual(isStartProvider, (_, _) => _checkOptions());
-    ref.listenManual(runningVpnOptionsProvider, (_, _) => _checkOptions());
-    ref.listenManual(
-      sharedStateProvider.select((state) => state.vpnOptions?.effective),
-      (_, _) => _checkOptions(),
-    );
-    Future.microtask(() {
-      if (mounted) _checkOptions();
-    });
-  }
-
-  bool get _needsRestart {
-    if (!ref.read(isStartProvider)) return false;
-    final running = ref.read(runningVpnOptionsProvider);
-    var desired = ref.read(sharedStateProvider).vpnOptions;
-    if (running == null || desired == null) return false;
-    if (!running.localNetworkAccess &&
-        desired.enable &&
-        const {'system', 'mixed'}.contains(desired.stack)) {
-      desired = desired.copyWith(stack: 'gvisor');
-    }
-    return running.options.effective != desired.effective;
-  }
-
-  void _checkOptions() {
-    if (!_needsRestart) return;
-    throttler.call(
-      FunctionTag.vpnTip,
-      () {
+    ref.listenManual(vpnRestartTargetProvider, (prev, target) {
+      if (target == null || prev == target) return;
+      Future.microtask(() {
+        if (!mounted || ref.read(vpnRestartTargetProvider) != target) return;
         globalState.showNotifier(
           appLocalizations.vpnConfigChangeDetected,
           level: MessageLevel.warning,
           onTap: () async {
-            if (!mounted || !_needsRestart) return;
-            await ref.read(setupActionProvider.notifier).restartVpn();
+            if (!mounted || ref.read(vpnRestartTargetProvider) != target) {
+              return;
+            }
+            await ref.read(setupActionProvider.notifier).restartVpn(target);
           },
         );
-      },
-      duration: const Duration(seconds: 6),
-      fire: true,
-    );
+      });
+    }, fireImmediately: true);
   }
 
   @override

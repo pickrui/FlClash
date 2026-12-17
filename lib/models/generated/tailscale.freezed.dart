@@ -321,7 +321,7 @@ as String,
 /// @nodoc
 mixin _$TailscaleDevice {
 
- String get ticket; int? get lastTcp; int? get lastHandshake; List<String> get primaryRoutes; bool get expired; bool get peerRelay; String get name; String get hostName; String get os; List<String> get addresses; bool get online; bool get direct; String get relay; bool get exitNodeOption; bool get exitNode;
+ String get ticket; int get rx; int get tx; int? get lastTcp; int? get lastHandshake; List<String> get primaryRoutes; bool get expired; bool get peerRelay; String get name; String get hostName; String get os; List<String> get addresses; bool get online; bool get direct; String get relay; bool get exitNodeOption; bool get exitNode;
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -335,20 +335,20 @@ $TailscaleDeviceCopyWith<TailscaleDevice> get copyWith => _$TailscaleDeviceCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleDevice;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleDevice&&(identical(other.ticket, _this.ticket) || other.ticket == _this.ticket)&&(identical(other.lastTcp, _this.lastTcp) || other.lastTcp == _this.lastTcp)&&(identical(other.lastHandshake, _this.lastHandshake) || other.lastHandshake == _this.lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _this.primaryRoutes)&&(identical(other.expired, _this.expired) || other.expired == _this.expired)&&(identical(other.peerRelay, _this.peerRelay) || other.peerRelay == _this.peerRelay)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.hostName, _this.hostName) || other.hostName == _this.hostName)&&(identical(other.os, _this.os) || other.os == _this.os)&&const DeepCollectionEquality().equals(other.addresses, _this.addresses)&&(identical(other.online, _this.online) || other.online == _this.online)&&(identical(other.direct, _this.direct) || other.direct == _this.direct)&&(identical(other.relay, _this.relay) || other.relay == _this.relay)&&(identical(other.exitNodeOption, _this.exitNodeOption) || other.exitNodeOption == _this.exitNodeOption)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleDevice&&(identical(other.ticket, _this.ticket) || other.ticket == _this.ticket)&&(identical(other.rx, _this.rx) || other.rx == _this.rx)&&(identical(other.tx, _this.tx) || other.tx == _this.tx)&&(identical(other.lastTcp, _this.lastTcp) || other.lastTcp == _this.lastTcp)&&(identical(other.lastHandshake, _this.lastHandshake) || other.lastHandshake == _this.lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _this.primaryRoutes)&&(identical(other.expired, _this.expired) || other.expired == _this.expired)&&(identical(other.peerRelay, _this.peerRelay) || other.peerRelay == _this.peerRelay)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.hostName, _this.hostName) || other.hostName == _this.hostName)&&(identical(other.os, _this.os) || other.os == _this.os)&&const DeepCollectionEquality().equals(other.addresses, _this.addresses)&&(identical(other.online, _this.online) || other.online == _this.online)&&(identical(other.direct, _this.direct) || other.direct == _this.direct)&&(identical(other.relay, _this.relay) || other.relay == _this.relay)&&(identical(other.exitNodeOption, _this.exitNodeOption) || other.exitNodeOption == _this.exitNodeOption)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleDevice;
-  return Object.hash(runtimeType,_this.ticket,_this.lastTcp,_this.lastHandshake,const DeepCollectionEquality().hash(_this.primaryRoutes),_this.expired,_this.peerRelay,_this.name,_this.hostName,_this.os,const DeepCollectionEquality().hash(_this.addresses),_this.online,_this.direct,_this.relay,_this.exitNodeOption,_this.exitNode);
+  return Object.hash(runtimeType,_this.ticket,_this.rx,_this.tx,_this.lastTcp,_this.lastHandshake,const DeepCollectionEquality().hash(_this.primaryRoutes),_this.expired,_this.peerRelay,_this.name,_this.hostName,_this.os,const DeepCollectionEquality().hash(_this.addresses),_this.online,_this.direct,_this.relay,_this.exitNodeOption,_this.exitNode);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleDevice;
-  return 'TailscaleDevice(ticket: ${_this.ticket}, lastTcp: ${_this.lastTcp}, lastHandshake: ${_this.lastHandshake}, primaryRoutes: ${_this.primaryRoutes}, expired: ${_this.expired}, peerRelay: ${_this.peerRelay}, name: ${_this.name}, hostName: ${_this.hostName}, os: ${_this.os}, addresses: ${_this.addresses}, online: ${_this.online}, direct: ${_this.direct}, relay: ${_this.relay}, exitNodeOption: ${_this.exitNodeOption}, exitNode: ${_this.exitNode})';
+  return 'TailscaleDevice(ticket: ${_this.ticket}, rx: ${_this.rx}, tx: ${_this.tx}, lastTcp: ${_this.lastTcp}, lastHandshake: ${_this.lastHandshake}, primaryRoutes: ${_this.primaryRoutes}, expired: ${_this.expired}, peerRelay: ${_this.peerRelay}, name: ${_this.name}, hostName: ${_this.hostName}, os: ${_this.os}, addresses: ${_this.addresses}, online: ${_this.online}, direct: ${_this.direct}, relay: ${_this.relay}, exitNodeOption: ${_this.exitNodeOption}, exitNode: ${_this.exitNode})';
 }
 
 
@@ -359,7 +359,7 @@ abstract mixin class $TailscaleDeviceCopyWith<$Res>  {
   factory $TailscaleDeviceCopyWith(TailscaleDevice value, $Res Function(TailscaleDevice) _then) = _$TailscaleDeviceCopyWithImpl;
 @useResult
 $Res call({
- String ticket, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
+ String ticket, int rx, int tx, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
 });
 
 
@@ -376,10 +376,12 @@ class _$TailscaleDeviceCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? ticket = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? ticket = null,Object? rx = null,Object? tx = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
   return _then(TailscaleDevice(
 ticket: null == ticket ? _self.ticket : ticket // ignore: cast_nullable_to_non_nullable
-as String,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
+as String,rx: null == rx ? _self.rx : rx // ignore: cast_nullable_to_non_nullable
+as int,tx: null == tx ? _self.tx : tx // ignore: cast_nullable_to_non_nullable
+as int,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
 as int?,lastHandshake: freezed == lastHandshake ? _self.lastHandshake : lastHandshake // ignore: cast_nullable_to_non_nullable
 as int?,primaryRoutes: null == primaryRoutes ? _self.primaryRoutes : primaryRoutes // ignore: cast_nullable_to_non_nullable
 as List<String>,expired: null == expired ? _self.expired : expired // ignore: cast_nullable_to_non_nullable
@@ -478,10 +480,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String ticket,  int rx,  int tx,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleDevice() when $default != null:
-return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.rx,_that.tx,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   return orElse();
 
 }
@@ -499,10 +501,10 @@ return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRout
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String ticket,  int rx,  int tx,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleDevice():
-return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.rx,_that.tx,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -519,10 +521,10 @@ return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRout
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String ticket,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String ticket,  int rx,  int tx,  int? lastTcp,  int? lastHandshake,  List<String> primaryRoutes,  bool expired,  bool peerRelay,  String name,  String hostName,  String os,  List<String> addresses,  bool online,  bool direct,  String relay,  bool exitNodeOption,  bool exitNode)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleDevice() when $default != null:
-return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
+return $default(_that.ticket,_that.rx,_that.tx,_that.lastTcp,_that.lastHandshake,_that.primaryRoutes,_that.expired,_that.peerRelay,_that.name,_that.hostName,_that.os,_that.addresses,_that.online,_that.direct,_that.relay,_that.exitNodeOption,_that.exitNode);case _:
   return null;
 
 }
@@ -534,10 +536,12 @@ return $default(_that.ticket,_that.lastTcp,_that.lastHandshake,_that.primaryRout
 @JsonSerializable()
 
 class _TailscaleDevice implements TailscaleDevice {
-  const _TailscaleDevice({this.ticket = '', this.lastTcp, this.lastHandshake,  List<String> primaryRoutes = const [], this.expired = false, this.peerRelay = false, this.name = '', this.hostName = '', this.os = '',  List<String> addresses = const [], this.online = false, this.direct = false, this.relay = '', this.exitNodeOption = false, this.exitNode = false}): _primaryRoutes = primaryRoutes,_addresses = addresses;
+  const _TailscaleDevice({this.ticket = '', this.rx = 0, this.tx = 0, this.lastTcp, this.lastHandshake,  List<String> primaryRoutes = const [], this.expired = false, this.peerRelay = false, this.name = '', this.hostName = '', this.os = '',  List<String> addresses = const [], this.online = false, this.direct = false, this.relay = '', this.exitNodeOption = false, this.exitNode = false}): _primaryRoutes = primaryRoutes,_addresses = addresses;
   factory _TailscaleDevice.fromJson(Map<String, dynamic> json) => _$TailscaleDeviceFromJson(json);
 
 @override@JsonKey() final  String ticket;
+@override@JsonKey() final  int rx;
+@override@JsonKey() final  int tx;
 @override final  int? lastTcp;
 @override final  int? lastHandshake;
  final  List<String> _primaryRoutes;
@@ -578,18 +582,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleDevice&&(identical(other.ticket, ticket) || other.ticket == ticket)&&(identical(other.lastTcp, lastTcp) || other.lastTcp == lastTcp)&&(identical(other.lastHandshake, lastHandshake) || other.lastHandshake == lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _primaryRoutes)&&(identical(other.expired, expired) || other.expired == expired)&&(identical(other.peerRelay, peerRelay) || other.peerRelay == peerRelay)&&(identical(other.name, name) || other.name == name)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.os, os) || other.os == os)&&const DeepCollectionEquality().equals(other.addresses, _addresses)&&(identical(other.online, online) || other.online == online)&&(identical(other.direct, direct) || other.direct == direct)&&(identical(other.relay, relay) || other.relay == relay)&&(identical(other.exitNodeOption, exitNodeOption) || other.exitNodeOption == exitNodeOption)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleDevice&&(identical(other.ticket, ticket) || other.ticket == ticket)&&(identical(other.rx, rx) || other.rx == rx)&&(identical(other.tx, tx) || other.tx == tx)&&(identical(other.lastTcp, lastTcp) || other.lastTcp == lastTcp)&&(identical(other.lastHandshake, lastHandshake) || other.lastHandshake == lastHandshake)&&const DeepCollectionEquality().equals(other.primaryRoutes, _primaryRoutes)&&(identical(other.expired, expired) || other.expired == expired)&&(identical(other.peerRelay, peerRelay) || other.peerRelay == peerRelay)&&(identical(other.name, name) || other.name == name)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.os, os) || other.os == os)&&const DeepCollectionEquality().equals(other.addresses, _addresses)&&(identical(other.online, online) || other.online == online)&&(identical(other.direct, direct) || other.direct == direct)&&(identical(other.relay, relay) || other.relay == relay)&&(identical(other.exitNodeOption, exitNodeOption) || other.exitNodeOption == exitNodeOption)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,ticket,lastTcp,lastHandshake,const DeepCollectionEquality().hash(_primaryRoutes),expired,peerRelay,name,hostName,os,const DeepCollectionEquality().hash(_addresses),online,direct,relay,exitNodeOption,exitNode);
+    return Object.hash(runtimeType,ticket,rx,tx,lastTcp,lastHandshake,const DeepCollectionEquality().hash(_primaryRoutes),expired,peerRelay,name,hostName,os,const DeepCollectionEquality().hash(_addresses),online,direct,relay,exitNodeOption,exitNode);
 }
 
 @override
 String toString() {
-    return 'TailscaleDevice(ticket: $ticket, lastTcp: $lastTcp, lastHandshake: $lastHandshake, primaryRoutes: $primaryRoutes, expired: $expired, peerRelay: $peerRelay, name: $name, hostName: $hostName, os: $os, addresses: $addresses, online: $online, direct: $direct, relay: $relay, exitNodeOption: $exitNodeOption, exitNode: $exitNode)';
+    return 'TailscaleDevice(ticket: $ticket, rx: $rx, tx: $tx, lastTcp: $lastTcp, lastHandshake: $lastHandshake, primaryRoutes: $primaryRoutes, expired: $expired, peerRelay: $peerRelay, name: $name, hostName: $hostName, os: $os, addresses: $addresses, online: $online, direct: $direct, relay: $relay, exitNodeOption: $exitNodeOption, exitNode: $exitNode)';
 }
 
 
@@ -600,7 +604,7 @@ abstract mixin class _$TailscaleDeviceCopyWith<$Res> implements $TailscaleDevice
   factory _$TailscaleDeviceCopyWith(_TailscaleDevice value, $Res Function(_TailscaleDevice) _then) = __$TailscaleDeviceCopyWithImpl;
 @override @useResult
 $Res call({
- String ticket, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
+ String ticket, int rx, int tx, int? lastTcp, int? lastHandshake, List<String> primaryRoutes, bool expired, bool peerRelay, String name, String hostName, String os, List<String> addresses, bool online, bool direct, String relay, bool exitNodeOption, bool exitNode
 });
 
 
@@ -617,10 +621,12 @@ class __$TailscaleDeviceCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleDevice
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? ticket = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? ticket = null,Object? rx = null,Object? tx = null,Object? lastTcp = freezed,Object? lastHandshake = freezed,Object? primaryRoutes = null,Object? expired = null,Object? peerRelay = null,Object? name = null,Object? hostName = null,Object? os = null,Object? addresses = null,Object? online = null,Object? direct = null,Object? relay = null,Object? exitNodeOption = null,Object? exitNode = null,}) {
   return _then(_TailscaleDevice(
 ticket: null == ticket ? _self.ticket : ticket // ignore: cast_nullable_to_non_nullable
-as String,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
+as String,rx: null == rx ? _self.rx : rx // ignore: cast_nullable_to_non_nullable
+as int,tx: null == tx ? _self.tx : tx // ignore: cast_nullable_to_non_nullable
+as int,lastTcp: freezed == lastTcp ? _self.lastTcp : lastTcp // ignore: cast_nullable_to_non_nullable
 as int?,lastHandshake: freezed == lastHandshake ? _self.lastHandshake : lastHandshake // ignore: cast_nullable_to_non_nullable
 as int?,primaryRoutes: null == primaryRoutes ? _self._primaryRoutes : primaryRoutes // ignore: cast_nullable_to_non_nullable
 as List<String>,expired: null == expired ? _self.expired : expired // ignore: cast_nullable_to_non_nullable

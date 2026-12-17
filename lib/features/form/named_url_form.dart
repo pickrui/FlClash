@@ -254,6 +254,7 @@ class _NamedUrlFormState extends State<_NamedUrlForm> {
                   controller: _url,
                   autofocus: true,
                   autocorrect: false,
+                  enableIMEPersonalizedLearning: false,
                   keyboardType: TextInputType.url,
                   inputFormatters: TextInputLimits.limit(
                     widget.enableBatch

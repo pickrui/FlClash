@@ -14,10 +14,14 @@ import 'package:fl_clash/models/models.dart';
 
 import 'package:fl_clash/core/controller.dart';
 
+import 'proxy_fields.dart';
+
 /// The app's providers a config is matched against: a label stays unique
 /// and a source the app already has is used under its label.
 typedef CustomImportContext = ({
+  ProxyCapabilities? capabilities,
   Set<String> proxyLabels,
+  Set<String> providerNames,
   Map<String, String> proxySources,
   Set<String> ruleLabels,
   Map<String, String> ruleSources,
@@ -27,19 +31,20 @@ typedef CustomImportContext = ({
 CustomImportContext customImportContext({
   required Iterable<ClashProvider> providers,
   required List<Profile> profiles,
+  ProxyCapabilities? capabilities,
   List<String>? cloudHosts,
 }) {
   final library = libraryProxyProviderLabels(providers);
+  final byLabel = profileProviderIds(profiles, reserved: library);
   return (
+    capabilities: capabilities,
     proxyLabels: {
       ...library,
       for (final profile in profiles) ...{profile.label, profile.realLabel},
     },
+    providerNames: {...library, ...byLabel.keys},
     proxySources: {
-      for (final MapEntry(key: label, value: id) in profileProviderIds(
-        profiles,
-        reserved: library,
-      ).entries)
+      for (final MapEntry(key: label, value: id) in byLabel.entries)
         if (profiles.getProfile(id) case final profile?
             when profile.type == ProfileType.url)
           profile.url: label,
@@ -61,7 +66,9 @@ CustomImportContext customImportContext({
 }
 
 final class CustomImportException implements Exception {
-  const CustomImportException();
+  const CustomImportException({this.provider, this.outbound});
+  final String? outbound;
+  final String? provider;
 }
 
 /// A provider the import adds to the library; a local one has no url.
@@ -78,6 +85,7 @@ class CustomImportReport {
   const CustomImportReport({
     this.subRules = 0,
     this.proxies = 0,
+    this.unsupported = 0,
     this.providers = const [],
     this.groups = const [],
     this.dialers = const [],
@@ -87,6 +95,7 @@ class CustomImportReport {
 
   final int subRules;
   final int proxies;
+  final int unsupported;
   final List<String> providers;
   final List<String> groups;
   final List<String> dialers;
@@ -96,6 +105,7 @@ class CustomImportReport {
   bool get isEmpty =>
       subRules == 0 &&
       proxies == 0 &&
+      unsupported == 0 &&
       providers.isEmpty &&
       groups.isEmpty &&
       dialers.isEmpty &&
@@ -106,6 +116,7 @@ class CustomImportReport {
       CustomImportReport(
         subRules: subRules,
         proxies: proxies,
+        unsupported: unsupported,
         providers: [...providers, ...labels],
         groups: groups,
         dialers: dialers,
@@ -306,10 +317,37 @@ class _Importer {
   final _droppedSettings = <String>[];
   var _subRules = 0;
   var _invalidProxies = 0;
+  var _unsupported = 0;
+  final _emptyProviders = <String>{};
+
+  List<Map<String, Object?>> _nodes(
+    List<dynamic> items, {
+    Set<String>? skippedNames,
+  }) {
+    final retained = <Map<String, Object?>>[];
+    final caps = context.capabilities;
+    for (final item in items) {
+      final proxy = _mapOf(item);
+      if (proxy == null || _textOf(proxy['type']).isEmpty) {
+        _invalidProxies++;
+        continue;
+      }
+      if ((proxy['type'] == 'rematch' && proxy['target-sub-rule'] != null) ||
+          (caps != null && !ProxyDefinition(proxy).supportedBy(caps))) {
+        _unsupported++;
+        final name = _textOf(proxy['name']);
+        if (name.isNotEmpty) skippedNames?.add(name);
+        continue;
+      }
+      retained.add(proxy);
+    }
+    return retained;
+  }
 
   CustomProfileImport read(Map<String, Object?> document) {
+    final declared = _mapOf(document['proxy-providers']);
     final proxyProviders = _importProviders(
-      document['proxy-providers'],
+      declared,
       ProviderKind.proxy,
       labels: context.proxyLabels,
       sources: context.proxySources,
@@ -320,19 +358,28 @@ class _Importer {
       labels: context.ruleLabels,
       sources: context.ruleSources,
     );
-    final sourceProxies = [
-      for (final item in _listOf(document['proxies'])) _mapOf(item),
-    ];
+    final skippedNames = <String>{};
+    final sourceProxies = _nodes(
+      _listOf(document['proxies']),
+      skippedNames: skippedNames,
+    );
     final sourceGroups = [
       for (final item in _listOf(document['proxy-groups']))
         if (_mapOf(item) case final group?
             when _textOf(group['name']).isNotEmpty)
           group,
     ];
+    final unmapped = {...context.providerNames, ...proxyProviders.values}
+      ..removeAll(proxyProviders.keys);
+    for (final item in sourceGroups.expand((group) => _listOf(group['use']))) {
+      final label = _textOf(item);
+      if (_emptyProviders.contains(label) ||
+          (declared?.containsKey(label) == true && unmapped.contains(label))) {
+        throw CustomImportException(provider: label);
+      }
+    }
     final kept = {
-      for (final proxy in sourceProxies)
-        if (proxy != null && _textOf(proxy['type']).isNotEmpty)
-          importedProxyName(proxy),
+      for (final proxy in sourceProxies) importedProxyName(proxy),
       for (final group in sourceGroups) _textOf(group['name']),
     }..removeAll(RuleTarget.ruleTargets);
     final taken = {...RuleTarget.ruleTargets, ...kept};
@@ -352,10 +399,6 @@ class _Importer {
       hashCode: _nodeEquality.hash,
     );
     for (final proxy in sourceProxies) {
-      if (proxy == null || _textOf(proxy['type']).isEmpty) {
-        _invalidProxies++;
-        continue;
-      }
       final name = importedProxyName(proxy);
       final definition = normalizeProfileProxyMap(proxy)
         ..remove('dialer-proxy')
@@ -366,7 +409,10 @@ class _Importer {
         proxies.add({...definition, 'name': free});
         return free;
       });
-      names.putIfAbsent(_textOf(proxy['name']), () => imported);
+      final originalName = _textOf(proxy['name']);
+      if (originalName.isNotEmpty) {
+        names.putIfAbsent(originalName, () => imported);
+      }
       if (_textOf(proxy['dialer-proxy']) case final dialer
           when dialer.isNotEmpty) {
         dialers.putIfAbsent(imported, () => dialer);
@@ -378,6 +424,24 @@ class _Importer {
       final imported = freeName(name);
       names.putIfAbsent(name, () => imported);
       groups.add((imported, group));
+    }
+    skippedNames.removeAll(names.keys);
+    skippedNames.removeAll(RuleTarget.ruleTargets);
+    void checkReference(String target) {
+      if (skippedNames.contains(target)) {
+        throw CustomImportException(outbound: target);
+      }
+    }
+
+    if (skippedNames.isNotEmpty) {
+      dialers.values.forEach(checkReference);
+      for (final group in sourceGroups) {
+        for (final item in _listOf(group['proxies'])) {
+          checkReference(_textOf(item));
+        }
+        checkReference(_textOf(group['default-selected']));
+        checkReference(_textOf(group['empty-fallback']));
+      }
     }
     final proxyGroups = [
       for (final (name, group) in groups)
@@ -408,6 +472,9 @@ class _Importer {
         continue;
       }
       rule = renamedRuleSetReferences(rule, renamedRuleSets);
+      if (skippedNames.isNotEmpty) {
+        ruleOutbounds(rule).forEach(checkReference);
+      }
       rules.add(renameRuleOutbounds(rule, renamedProxies));
     }
     final overrides = _importOverrides(
@@ -416,16 +483,21 @@ class _Importer {
         proxyProviders: _providerOptions(document, proxyProviders),
       ),
     ).renamedRuleSets(renamedRuleSets);
+    if (skippedNames.isNotEmpty) {
+      overrides.dnsProxies.forEach(checkReference);
+      if (overrides.ntpProxy case final target?) checkReference(target);
+    }
     return CustomProfileImport(
       providers: _providers,
       proxies: proxies,
       proxyChains: chains,
       proxyGroups: proxyGroups,
       rules: rules,
-      overrides: overrides,
+      overrides: overrides.renamedProxies(renamedProxies),
       report: CustomImportReport(
         subRules: _subRules,
         proxies: _invalidProxies,
+        unsupported: _unsupported,
         providers: _droppedProviders,
         groups: _droppedGroups,
         dialers: _droppedDialers,
@@ -455,7 +527,7 @@ class _Importer {
       final provider = _mapOf(value);
       final type = _textOf(provider?['type']);
       final url = type == 'http' ? _textOf(provider?['url']) : '';
-      final payload = provider?['payload'];
+      var payload = provider?['payload'];
       final behavior = kind == ProviderKind.rule
           ? RuleProviderBehavior.values.asNameMap()[_textOf(
               provider?['behavior'],
@@ -482,6 +554,18 @@ class _Importer {
       if (!usable) {
         _droppedProviders.add(key);
         continue;
+      }
+      if (kind == ProviderKind.proxy &&
+          type == 'inline' &&
+          payload is List &&
+          payload.isNotEmpty) {
+        final nodes = _nodes(payload);
+        if (nodes.isEmpty) {
+          _emptyProviders.add(key);
+          _droppedProviders.add(key);
+          continue;
+        }
+        payload = nodes;
       }
       if (bySource[url] case final label? when url.isNotEmpty) {
         names[key] = label;

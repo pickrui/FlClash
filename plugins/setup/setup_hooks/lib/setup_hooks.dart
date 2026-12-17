@@ -6,7 +6,6 @@
 export 'src/build.dart' show BuildReport, BuildRequest, buildPlatform;
 export 'src/core_builder.dart' show CoreBuilder;
 export 'src/error.dart';
-export 'src/hardening.dart' show resolveBuildToolVersion;
 export 'src/path_remap.dart' show trimmedPathEnvironment;
 export 'src/target.dart' show Target, rustTargetTriple;
 export 'src/redaction.dart' show redactBuildOutput;

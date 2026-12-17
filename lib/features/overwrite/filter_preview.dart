@@ -93,6 +93,7 @@ String _coreType(String type) => switch (type.toLowerCase()) {
   'ssr' => 'ShadowsocksR',
   'select' => 'Selector',
   'url-test' => 'URLTest',
+  'smart' => 'Smart',
   'load-balance' => 'LoadBalance',
   'reject-drop' => 'RejectDrop',
   _ => type,

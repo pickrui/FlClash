@@ -9,6 +9,7 @@ package core
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
@@ -26,6 +27,31 @@ type ruleSetDumper interface {
 }
 
 func handleDumpRuleSet(name, path string) (string, error) {
+	if concord != nil {
+		if !runLock.TryLock() {
+			return "", errors.New("configuration busy")
+		}
+		defer runLock.Unlock()
+		if concord.profile == nil || concord.session.Load() == 0 || name == "" || path == "" {
+			return "", errors.New("rule provider unavailable")
+		}
+		if concord.profile.managed || concord.sensitive.Load() {
+			return "", errManagedLookup
+		}
+		data, err := json.Marshal(map[string]string{"name": name, "path": filepath.Clean(path)})
+		if err != nil {
+			return "", err
+		}
+		raw := concord.ruleInspect(data, true)
+		if len(raw) == 0 || len(raw) > maxRuleSetPreviewBytes {
+			return "", errors.New("active rule set preview unavailable")
+		}
+		text := string(raw)
+		if shouldSuppressCloudOutput(text) || managedSuffixInText(text) {
+			return "", errManagedLookup
+		}
+		return text, nil
+	}
 	external, found := lookupExternalProvider(name, "Rule")
 	if !found {
 		return "", errors.New("rule provider no longer exists")

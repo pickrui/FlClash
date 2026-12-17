@@ -127,6 +127,8 @@ class GroupedMinuteRows<T> implements MinuteRows<T> {
   }
 }
 
+const _headerTop = 14.0;
+
 /// Newest at the top, each row keyed to its record so one arriving above
 /// them moves the rows built rather than building them anew.
 class RecordMinuteList<T> extends StatelessWidget {
@@ -149,6 +151,11 @@ class RecordMinuteList<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The first minute's header holds the list clear of what is above it, and a
+    // ranked list has no header.
+    final headless =
+        rows.length > 0 && rows.rowAt(rows.length - 1) is! MinuteHeader<T>;
+    final inner = padding ?? EdgeInsets.zero;
     return ArrivalCacheExtentBuilder(
       builder: (cacheExtent) => CustomScrollView(
         reverse: true,
@@ -158,7 +165,9 @@ class RecordMinuteList<T> extends StatelessWidget {
         scrollCacheExtent: cacheExtent,
         slivers: [
           SliverPadding(
-            padding: padding ?? EdgeInsets.zero,
+            padding: headless
+                ? inner.add(const EdgeInsets.only(top: _headerTop))
+                : inner,
             sliver: SliverPrismList(
               itemCount: rows.length,
               estimatedItemExtent: recordListEstimatedExtent,
@@ -207,7 +216,7 @@ class RecordMinuteHeader extends StatelessWidget {
         .copyWith(color: color);
     final leading = context.listInsets.leading;
     return Padding(
-      padding: EdgeInsets.fromLTRB(leading, 14, leading, 6),
+      padding: EdgeInsets.fromLTRB(leading, _headerTop, leading, 6),
       child: Text.rich(
         TextSpan(
           children: [

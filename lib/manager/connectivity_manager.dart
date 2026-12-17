@@ -14,6 +14,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
+import 'package:fl_clash/plugins/app.dart';
 
 String networkTransportOf(Set<ConnectivityResult> links) {
   if (links.contains(ConnectivityResult.wifi)) return 'wifi';
@@ -44,6 +45,7 @@ class ConnectivityManager extends ConsumerStatefulWidget {
   final void Function(List<ConnectivityResult>)? onConnectivityChanged;
   final Stream<List<ConnectivityResult>>? connectivityStream;
   final Future<List<ConnectivityResult>> Function()? checkConnectivity;
+  final Stream<void>? networkChanges;
   final SsidReader? readSsid;
   final Widget child;
 
@@ -52,6 +54,7 @@ class ConnectivityManager extends ConsumerStatefulWidget {
     this.onConnectivityChanged,
     this.connectivityStream,
     this.checkConnectivity,
+    this.networkChanges,
     this.readSsid,
     required this.child,
   });
@@ -64,9 +67,11 @@ class ConnectivityManager extends ConsumerStatefulWidget {
 class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _subscription;
+  StreamSubscription<void>? _networkChanges;
   Timer? _timer;
   int _revision = 0;
   int _networkRevision = 0;
+  bool _pathChanged = false;
   bool _onWifi = false;
   bool _publishingLink = false;
   bool _publishingScene = false;
@@ -104,6 +109,13 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
         },
       );
     }
+    final pathChanges =
+        widget.networkChanges ??
+        (system.isAndroid && !safeModeBuild ? App().networkChanges : null);
+    _networkChanges = pathChanges?.listen((_) {
+      _pathChanged = true;
+      unawaited(_refreshNetwork());
+    });
     final callbackZone = Zone.current;
     // Plugin onListen failures bypass stream onError when NetworkManager is absent.
     runZonedGuarded(() {
@@ -159,7 +171,9 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
       if (!mounted || revision != _networkRevision) return;
       final changed = _updateAvailability(results);
       _onWifi = results.contains(ConnectivityResult.wifi);
-      if (changed) widget.onConnectivityChanged?.call(results);
+      final refresh = changed || _pathChanged;
+      _pathChanged = false;
+      if (refresh) widget.onConnectivityChanged?.call(results);
       await _updateSsid();
     } catch (error, stack) {
       if (!mounted || revision != _networkRevision) return;
@@ -169,6 +183,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
 
   void _handleResults(List<ConnectivityResult> results) {
     ++_networkRevision;
+    _pathChanged = false;
     _updateAvailability(results);
     _onWifi = results.contains(ConnectivityResult.wifi);
     unawaited(_updateSsid());
@@ -314,6 +329,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     ++_networkRevision;
     _timer?.cancel();
     _sceneRetry?.cancel();
+    _networkChanges?.cancel();
     _subscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

@@ -806,6 +806,7 @@ class _EditClashProviderViewState extends ConsumerState<EditClashProviderView> {
                           title: l.url,
                           trailing: FormRowTextField(
                             controller: _urlController,
+                            enableIMEPersonalizedLearning: false,
                             hintText: l.required,
                             keyboardType: TextInputType.url,
                             autocorrect: false,

@@ -15,6 +15,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/dns.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/config/network.dart' hide Ipv6Item;
+import 'package:fl_clash/views/config/tun.dart' show appTunOverrideSpec;
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,6 +142,8 @@ void main() {
       const GeneralView(platform: TargetPlatform.macOS),
       (_) => const ClashConfig(unifiedDelay: false),
     );
+    final loader = find.text(currentAppLocalizations.geodataLoader);
+    expect(loader, findsNothing);
     final label = find.text(currentAppLocalizations.unifiedDelay);
     expect(label, findsNothing);
     await tester.scrollUntilVisible(
@@ -151,6 +154,7 @@ void main() {
     await tester.tap(find.text('Add override entry').hitTestable());
     await tester.pumpAndSettle();
     expect(label, findsNothing);
+    expect(loader, findsNothing);
     expect(container.read(updateParamsProvider).unifiedDelay, isTrue);
   });
 
@@ -605,10 +609,10 @@ void main() {
 
         await tester.tap(find.text('Add override entry'));
         await tester.pumpAndSettle();
-        final gso = find.text('GSO');
+        final included = find.text('Included interfaces');
         if (isLinux) {
           await tester.scrollUntilVisible(
-            gso,
+            included,
             100,
             scrollable: find
                 .descendant(
@@ -618,40 +622,47 @@ void main() {
                 .first,
           );
         }
-        expect(gso, isLinux ? findsOneWidget : findsNothing);
+        expect(included, isLinux ? findsOneWidget : findsNothing);
+        expect(find.text('GSO'), findsNothing);
+        expect(
+          appTunOverrideSpec(isLinux: isLinux, isWindows: false).values,
+          isNot(contains(TunOverrideKey.gso)),
+        );
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('Android offers the congestion controller only on mips', (
-    tester,
-  ) async {
-    final container = await _pumpOverrides(
-      tester,
-      const material.Scaffold(
-        body: SingleChildScrollView(
-          child: TunSection(isDesktop: false, isLinux: false, isWindows: false),
+  testWidgets(
+    'Android offers Concord congestion controls on the default stack',
+    (tester) async {
+      final container = await _pumpOverrides(
+        tester,
+        const material.Scaffold(
+          body: SingleChildScrollView(
+            child: TunSection(
+              isDesktop: false,
+              isLinux: false,
+              isWindows: false,
+            ),
+          ),
         ),
-      ),
-      (state) => state,
-    );
-    expect(find.text('TCP congestion control'), findsNothing);
-    expect(find.text('Route exclude addresses'), findsOneWidget);
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith.tun(stack: TunStack.mips));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('TCP congestion control'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('bbr3'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(patchClashConfigProvider).tun.congestionController,
-      'bbr3',
-    );
-    expect(tester.takeException(), isNull);
-  });
+        (state) => state,
+      );
+      expect(find.text('TCP congestion control'), findsOneWidget);
+      expect(find.text('Route exclude addresses'), findsOneWidget);
+      await tester.tap(find.text('TCP congestion control'));
+      await tester.pumpAndSettle();
+      expect(find.text('bbr3'), findsNothing);
+      await tester.tap(find.text('bbr'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(patchClashConfigProvider).tun.congestionController,
+        'bbr',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the NTP server must be a bare host and is trimmed', (
     tester,

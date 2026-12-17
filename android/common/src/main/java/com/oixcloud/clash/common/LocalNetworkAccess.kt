@@ -19,8 +19,4 @@ object LocalNetworkAccess {
     fun isGranted(context: Context): Boolean =
         !isRequired(Build.VERSION.SDK_INT, context.applicationInfo.targetSdkVersion) ||
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-    // Android 17 treats the kernel TCP handoff through the TUN subnet as LAN access.
-    fun effectiveStack(enabled: Boolean, stack: String, granted: Boolean): String =
-        if (enabled && !granted && stack in setOf("system", "mixed")) "gvisor" else stack
 }

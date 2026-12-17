@@ -47,6 +47,8 @@ const _$TailscaleLoginMethodEnumMap = {
 _TailscaleDevice _$TailscaleDeviceFromJson(Map<String, dynamic> json) =>
     _TailscaleDevice(
       ticket: json['ticket'] as String? ?? '',
+      rx: (json['rx'] as num?)?.toInt() ?? 0,
+      tx: (json['tx'] as num?)?.toInt() ?? 0,
       lastTcp: (json['lastTcp'] as num?)?.toInt(),
       lastHandshake: (json['lastHandshake'] as num?)?.toInt(),
       primaryRoutes:
@@ -74,6 +76,8 @@ _TailscaleDevice _$TailscaleDeviceFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$TailscaleDeviceToJson(_TailscaleDevice instance) =>
     <String, dynamic>{
       'ticket': instance.ticket,
+      'rx': instance.rx,
+      'tx': instance.tx,
       'lastTcp': instance.lastTcp,
       'lastHandshake': instance.lastHandshake,
       'primaryRoutes': instance.primaryRoutes,

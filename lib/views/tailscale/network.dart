@@ -281,6 +281,8 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       TailscaleMissingAuthKeyException() => l.tailscaleEnterAuthKey,
       TailscaleNetworkInUseException(:final name, :final profile?) =>
         l.tailscaleNetworkInUse(name, profile),
+      TailscaleNetworkInUseException(:final name, :final setting?) =>
+        l.tailscaleNetworkInSettings(name, setting),
       TailscaleNetworkInUseException(:final name) => l.customOutboundInUse(
         name,
       ),
@@ -519,7 +521,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       ),
       for (final message in [
         ?error,
-        if (status != null && status.error.isNotEmpty) status.error,
+        if (status != null && status.error.isNotEmpty)
+          status.error == 'dialer_unavailable'
+              ? l.tailscaleDialerUnavailable
+              : status.error,
         if (status != null) ...status.health,
       ])
         _footnote(message, color: context.colorScheme.error),

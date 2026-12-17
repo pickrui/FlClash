@@ -108,7 +108,7 @@ object NetworkObserver {
             .onFailure { GlobalState.log("Unable to observe networks: $it") }
     }
 
-    private fun networkPriority(capabilities: NetworkCapabilities): Int = when {
+    fun networkPriority(capabilities: NetworkCapabilities): Int = when {
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> 90
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 0
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 1

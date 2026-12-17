@@ -13,45 +13,52 @@ import 'package:prism_ui/route_motion_hold.dart';
 /// Holds a feed's updates while its page is kept alive off screen, on top of
 /// the route motion the base mixin waits out.
 mixin PageFeedHoldMixin<T extends StatefulWidget> on RouteMotionHoldMixin<T> {
-  VoidCallback? _offscreenUpdate;
-  VoidCallback? _frameUpdate;
+  static const _defaultKey = Object();
+  final _offscreen = <Object, VoidCallback>{};
+  final _frames = <Object, VoidCallback>{};
   var _pageActive = true;
   var _revealing = false;
 
   bool get _held => !_pageActive || _revealing;
 
   @override
-  void updateWhenRouteSettled(VoidCallback update) {
+  void updateWhenRouteSettled(VoidCallback update, {Object key = _defaultKey}) {
     if (_held) {
-      _offscreenUpdate = update;
+      _offscreen[key] = update;
       return;
     }
-    super.updateWhenRouteSettled(update);
+    super.updateWhenRouteSettled(update, key: key);
   }
 
   @override
-  void showFirstContent(VoidCallback update) {
+  void showFirstContent(VoidCallback update, {Object key = _defaultKey}) {
     if (_held) {
-      _offscreenUpdate = update;
+      _offscreen[key] = update;
       return;
     }
-    super.showFirstContent(update);
+    super.showFirstContent(update, key: key);
   }
 
   // Frames stop while the window is hidden, so producers that tick meanwhile
   // must not queue one post-frame callback each.
-  void updateAfterFrameWhenRouteSettled(VoidCallback update) {
+  void updateAfterFrameWhenRouteSettled(
+    VoidCallback update, {
+    Object key = _defaultKey,
+  }) {
     if (_held) {
-      _offscreenUpdate = update;
+      _offscreen[key] = update;
       return;
     }
-    final scheduled = _frameUpdate != null;
-    _frameUpdate = update;
+    final scheduled = _frames.isNotEmpty;
+    _frames[key] = update;
     if (scheduled) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      final update = _frameUpdate;
-      _frameUpdate = null;
-      if (update != null && mounted) updateWhenRouteSettled(update);
+      final pending = _frames.entries.toList();
+      _frames.clear();
+      for (final entry in pending) {
+        if (!mounted) return;
+        updateWhenRouteSettled(entry.value, key: entry.key);
+      }
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
@@ -62,7 +69,7 @@ mixin PageFeedHoldMixin<T extends StatefulWidget> on RouteMotionHoldMixin<T> {
     final pageActive = PageActivityScope.isActiveOf(context);
     final revealed = pageActive && !_pageActive;
     _pageActive = pageActive;
-    if (revealed && _offscreenUpdate != null && !_revealing) {
+    if (revealed && _offscreen.isNotEmpty && !_revealing) {
       unawaited(_applyAfterTransition());
     }
   }
@@ -75,15 +82,18 @@ mixin PageFeedHoldMixin<T extends StatefulWidget> on RouteMotionHoldMixin<T> {
     await whenNothingAnimates();
     _revealing = false;
     if (!mounted || !_pageActive) return;
-    final update = _offscreenUpdate;
-    _offscreenUpdate = null;
-    if (update != null) super.updateWhenRouteSettled(update);
+    final pending = _offscreen.entries.toList();
+    _offscreen.clear();
+    for (final entry in pending) {
+      if (!mounted) return;
+      super.updateWhenRouteSettled(entry.value, key: entry.key);
+    }
   }
 
   @override
   void dispose() {
-    _offscreenUpdate = null;
-    _frameUpdate = null;
+    _offscreen.clear();
+    _frames.clear();
     super.dispose();
   }
 }

@@ -5,53 +5,177 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 part of 'profile_proxy.dart';
 
-extension on ProxyField {
-  String label(AppLocalizations l) => switch (this) {
+/// Names a protocol gives its own settings, the same in every language.
+const _protocolTerms = {
+  ProxyField.uuid: 'UUID',
+  ProxyField.alterId: 'Alter ID',
+  ProxyField.flow: 'Flow',
+  ProxyField.wsPath: 'WebSocket Path',
+  ProxyField.wsHost: 'WebSocket Host',
+  ProxyField.wsMaxEarlyData: 'Max Early Data',
+  ProxyField.wsEarlyDataHeaderName: 'Early Data Header',
+  ProxyField.wsHttpUpgrade: 'HTTPUpgrade',
+  ProxyField.wsHttpUpgradeFastOpen: 'HTTPUpgrade Fast Open',
+  ProxyField.httpMethod: 'HTTP Method',
+  ProxyField.httpPath: 'HTTP Path',
+  ProxyField.httpHost: 'HTTP Host',
+  ProxyField.h2Host: 'HTTP/2 Host',
+  ProxyField.h2Path: 'HTTP/2 Path',
+  ProxyField.grpcServiceName: 'gRPC Service Name',
+  ProxyField.xhttpPath: 'XHTTP Path',
+  ProxyField.xhttpHost: 'XHTTP Host',
+  ProxyField.mkcpSeed: 'mKCP Seed',
+  ProxyField.mkcpHeader: 'mKCP Header',
+  ProxyField.mekyaUrl: 'Mekya URL',
+  ProxyField.tls: 'TLS',
+  ProxyField.sni: 'SNI',
+  ProxyField.servername: 'SNI',
+  ProxyField.alpn: 'ALPN',
+  ProxyField.realityPublicKey: 'Reality Public Key',
+  ProxyField.realityShortId: 'Reality Short ID',
+  ProxyField.pluginVersionHint: 'TLS Version',
+  ProxyField.pluginRestlsScript: 'Restls Script',
+  ProxyField.pluginTls: 'TLS',
+  ProxyField.pluginMux: 'Mux',
+  ProxyField.udpOverTcp: 'UDP over TCP',
+  ProxyField.ip: 'IPv4',
+  ProxyField.ipv6: 'IPv6',
+  ProxyField.dns: 'DNS',
+  ProxyField.mtu: 'MTU',
+  ProxyField.tfo: 'TCP Fast Open',
+  ProxyField.mptcp: 'MPTCP',
+  ProxyField.hysteriaAuth: 'Auth (Base64)',
+  ProxyField.openVpnAuth: 'HMAC Auth',
+  ProxyField.xudp: 'XUDP',
+  ProxyField.packetAddr: 'PacketAddr',
+  ProxyField.globalPadding: 'Global Padding',
+  ProxyField.authenticatedLength: 'Authenticated Length',
+  ProxyField.xhttpMode: 'XHTTP Mode',
+  ProxyField.xhttpNoGrpcHeader: 'XHTTP No gRPC Header',
+  ProxyField.xhttpPaddingBytes: 'X-Padding Bytes',
+  ProxyField.xhttpPaddingObfsMode: 'X-Padding Obfs Mode',
+  ProxyField.xhttpPaddingKey: 'X-Padding Key',
+  ProxyField.xhttpPaddingHeader: 'X-Padding Header',
+  ProxyField.xhttpPaddingPlacement: 'X-Padding Placement',
+  ProxyField.xhttpPaddingMethod: 'X-Padding Method',
+  ProxyField.xhttpUplinkMethod: 'Uplink HTTP Method',
+  ProxyField.xhttpSessionPlacement: 'Session Placement',
+  ProxyField.xhttpSessionKey: 'Session Key',
+  ProxyField.xhttpSessionTable: 'Session Table',
+  ProxyField.xhttpSessionLength: 'Session Length',
+  ProxyField.xhttpSeqPlacement: 'Seq Placement',
+  ProxyField.xhttpSeqKey: 'Seq Key',
+  ProxyField.xhttpUplinkDataPlacement: 'Uplink Data Placement',
+  ProxyField.xhttpUplinkDataKey: 'Uplink Data Key',
+  ProxyField.xhttpUplinkChunkSize: 'Uplink Chunk Size',
+  ProxyField.xhttpReuse: 'XHTTP Reuse Settings',
+  ProxyField.masqueUri: 'URI',
+  ProxyField.realityMlkem: 'Reality X25519MLKEM768',
+  ProxyField.ech: 'ECH',
+  ProxyField.pluginEch: 'ECH',
+  ProxyField.echConfig: 'ECH Config',
+  ProxyField.pluginEchConfig: 'ECH Config',
+  ProxyField.echQueryServerName: 'ECH Query Server Name',
+  ProxyField.pluginEchQueryServerName: 'ECH Query Server Name',
+  ProxyField.pluginAlpn: 'ALPN',
+  ProxyField.obfsOptsAlpn: 'ALPN',
+  ProxyField.pluginHttpUpgrade: 'HTTPUpgrade',
+  ProxyField.pluginHttpUpgradeFastOpen: 'HTTPUpgrade Fast Open',
+  ProxyField.trojanSs: 'Shadowsocks AEAD',
+  ProxyField.cwnd: 'CWND',
+  ProxyField.bbrProfile: 'BBR Profile',
+  ProxyField.udpOverStream: 'UDP over Stream',
+  ProxyField.fastOpen: 'Fast Open',
+  ProxyField.udpMtu: 'UDP MTU',
+  ProxyField.realm: 'Realm',
+  ProxyField.realmServerUrl: 'Realm Server URL',
+  ProxyField.realmId: 'Realm ID',
+  ProxyField.realmStunServers: 'Realm STUN Servers',
+  ProxyField.realmSni: 'Realm SNI',
+  ProxyField.realmAlpn: 'Realm ALPN',
+  ProxyField.gostMux: 'Mux',
+  ProxyField.amneziaWg: 'AmneziaWG',
+  ProxyField.compLzo: 'Comp-LZO',
+  ProxyField.smux: 'smux',
+  ProxyField.smuxBrutal: 'Brutal',
+  ProxyField.quic: 'QUIC',
+  ProxyField.tlsAuth: 'TLS Auth',
+  ProxyField.tlsCrypt: 'TLS Crypt',
+  ProxyField.tlsCryptV2: 'TLS Crypt v2',
+};
+
+extension ProxyFieldPresentation on ProxyField {
+  String label(AppLocalizations l) =>
+      _protocolTerms[this] ?? _connectionLabel(l) ?? _translatedLabel(l);
+
+  String? _connectionLabel(AppLocalizations l) => switch (this) {
+    ProxyField.xhttpMaxPostBytes => l.maxBytesPerPost,
+    ProxyField.xhttpMinPostsInterval => l.minPostInterval,
+    ProxyField.upSpeed => '${l.uploadBandwidth} (Mbps)',
+    ProxyField.downSpeed => '${l.downloadBandwidth} (Mbps)',
+    ProxyField.grpcUserAgent => 'gRPC: ${l.userAgent}',
+    ProxyField.grpcPingInterval => 'gRPC: ${l.pingInterval}',
+    ProxyField.grpcMaxConnections => 'gRPC: ${l.maxConnections}',
+    ProxyField.grpcMinStreams => 'gRPC: ${l.minStreams}',
+    ProxyField.grpcMaxStreams => 'gRPC: ${l.maxStreams}',
+    ProxyField.smuxMaxConnections => 'smux: ${l.maxConnections}',
+    ProxyField.smuxMinStreams => 'smux: ${l.minStreams}',
+    ProxyField.smuxMaxStreams => 'smux: ${l.maxStreams}',
+    ProxyField.obfsMinPacketSize => '${l.obfs}: ${l.minPacketSize}',
+    ProxyField.obfsMaxPacketSize => '${l.obfs}: ${l.maxPacketSize}',
+    ProxyField.quicVersions => l.quicVersions,
+    ProxyField.maxOpenStreams => l.maxOpenStreams,
+    ProxyField.maxDatagramFrameSize => l.maxDatagramFrameSize,
+    ProxyField.recvWindowConn ||
+    ProxyField.streamReceiveWindow => l.streamReceiveWindow,
+    ProxyField.quicSessionReceiveWindow => 'QUIC: ${l.connectionReceiveWindow}',
+    ProxyField.insecureConcurrency => l.insecureConcurrency,
+    ProxyField.recvWindow => l.connectionReceiveWindow,
+    ProxyField.initialStreamWindow => l.initialStreamReceiveWindow,
+    ProxyField.maxStreamWindow => l.maxStreamReceiveWindow,
+    ProxyField.initialConnectionWindow => l.initialConnectionReceiveWindow,
+    ProxyField.maxConnectionWindow => l.maxConnectionReceiveWindow,
+    ProxyField.disableMtuDiscovery => l.disableMtuDiscovery,
+    ProxyField.idleSessionCheckInterval => l.idleSessionCheckInterval,
+    ProxyField.idleSessionTimeout => l.idleSessionTimeout,
+    ProxyField.minIdleSession => l.minIdleSessions,
+    ProxyField.ping => l.pingInterval,
+    ProxyField.pingRestart => l.pingRestartTimeout,
+    ProxyField.tranWindow => l.transitionWindow,
+    ProxyField.heartbeatInterval => l.heartbeatInterval,
+    ProxyField.requestTimeout => l.requestTimeout,
+    ProxyField.handshakeTimeout => l.handshakeTimeout,
+    ProxyField.keepAliveInterval => l.keepAliveInterval,
+    ProxyField.maxUdpRelayPacketSize => l.maxUdpPacketSize,
+    ProxyField.persistentKeepalive => l.persistentKeepalive,
+    ProxyField.refreshServerIpInterval => l.serverIpRefreshInterval,
+    _ => null,
+  };
+
+  String _translatedLabel(AppLocalizations l) => switch (this) {
+    ProxyField.allowedIps => l.allowedIps,
+    ProxyField.reduceRtt => '0-RTT',
     ProxyField.username => l.username,
     ProxyField.password => l.password,
-    ProxyField.uuid => 'UUID',
     ProxyField.psk || ProxyField.preSharedKey => l.preSharedKey,
     ProxyField.authStr => l.password,
     ProxyField.key => l.secretKey,
-    ProxyField.privateKey => l.privateKey,
+    ProxyField.privateKey || ProxyField.sshPrivateKey => l.privateKey,
+    ProxyField.ca => l.caCertificate,
     ProxyField.publicKey => l.publicKey,
     ProxyField.privateKeyPassphrase => l.privateKeyPassphrase,
     ProxyField.cipher => l.cipher,
-    ProxyField.alterId => 'Alter ID',
     ProxyField.protocol => l.protocol,
     ProxyField.obfs => l.obfs,
     ProxyField.transport => l.transport,
     ProxyField.network => l.network,
     ProxyField.up => l.uploadBandwidth,
     ProxyField.down => l.downloadBandwidth,
-    ProxyField.flow => 'Flow',
-    ProxyField.wsPath => 'WebSocket Path',
-    ProxyField.wsHost => 'WebSocket Host',
     ProxyField.wsHeaders => l.transportHeaders('WebSocket'),
-    ProxyField.wsMaxEarlyData => 'Max Early Data',
-    ProxyField.wsEarlyDataHeaderName => 'Early Data Header',
-    ProxyField.wsHttpUpgrade => 'HTTPUpgrade',
-    ProxyField.wsHttpUpgradeFastOpen => 'HTTPUpgrade Fast Open',
-    ProxyField.httpMethod => 'HTTP Method',
-    ProxyField.httpPath => 'HTTP Path',
-    ProxyField.httpHost => 'HTTP Host',
     ProxyField.httpHeaders => l.transportHeaders('HTTP'),
-    ProxyField.h2Host => 'HTTP/2 Host',
-    ProxyField.h2Path => 'HTTP/2 Path',
-    ProxyField.grpcServiceName => 'gRPC Service Name',
-    ProxyField.xhttpPath => 'XHTTP Path',
-    ProxyField.xhttpHost => 'XHTTP Host',
-    ProxyField.mkcpSeed => 'mKCP Seed',
-    ProxyField.mkcpHeader => 'mKCP Header',
-    ProxyField.mekyaUrl => 'Mekya URL',
     ProxyField.headers => l.requestHeaders,
-    ProxyField.tls => 'TLS',
-    ProxyField.sni || ProxyField.servername => 'SNI',
-    ProxyField.alpn => 'ALPN',
     ProxyField.skipCertVerify => l.skipCertVerify,
     ProxyField.clientFingerprint => l.clientFingerprint,
-    ProxyField.realityPublicKey => 'Reality Public Key',
-    ProxyField.realityShortId => 'Reality Short ID',
     ProxyField.plugin => l.plugin,
     ProxyField.pluginMode => l.pluginMode,
     ProxyField.pluginHost => l.pluginHost,
@@ -59,14 +183,9 @@ extension on ProxyField {
     ProxyField.pluginUsername => l.pluginUsername,
     ProxyField.pluginPassword => l.pluginPassword,
     ProxyField.pluginVersion => l.protocolVersion,
-    ProxyField.pluginVersionHint => 'TLS Version',
-    ProxyField.pluginRestlsScript => 'Restls Script',
     ProxyField.pluginKey => l.secretKey,
     ProxyField.pluginCrypt => l.pluginCipher,
-    ProxyField.pluginTls => 'TLS',
-    ProxyField.pluginMux => 'Mux',
     ProxyField.pluginSkipCertVerify => l.skipCertVerify,
-    ProxyField.udpOverTcp => 'UDP over TCP',
     ProxyField.protocolParam => l.protocolParam,
     ProxyField.obfsParam => l.obfsParam,
     ProxyField.obfsPassword || ProxyField.obfsSecret => l.obfsPassword,
@@ -76,19 +195,80 @@ extension on ProxyField {
     ProxyField.ports => l.portHopping,
     ProxyField.hopInterval => l.hopInterval,
     ProxyField.congestionController => l.congestionControl,
+    ProxyField.quicCongestionControl => 'QUIC: ${l.congestionControl}',
     ProxyField.udpRelayMode => l.udpRelayMode,
-    ProxyField.reduceRtt => '0-RTT',
-    ProxyField.ip => 'IPv4',
-    ProxyField.ipv6 => 'IPv6',
-    ProxyField.allowedIps => l.allowedIps,
-    ProxyField.dns => 'DNS',
     ProxyField.remoteDnsResolve => l.remoteDnsResolve,
-    ProxyField.mtu => 'MTU',
-    ProxyField.tfo => 'TCP Fast Open',
-    ProxyField.mptcp => 'MPTCP',
     ProxyField.interfaceName => l.interfaceName,
     ProxyField.routingMark => l.routingMark,
     ProxyField.ipVersion => l.ipVersion,
+    ProxyField.token => l.token,
+    ProxyField.openVpnProto => l.protocol,
+    ProxyField.encryption => l.encryption,
+    ProxyField.packetEncoding => l.packetEncoding,
+    ProxyField.xhttpHeaders => l.transportHeaders('XHTTP'),
+    ProxyField.masqueNetwork => l.network,
+    ProxyField.disableSni => l.disableSni,
+    ProxyField.fingerprint ||
+    ProxyField.pluginFingerprint ||
+    ProxyField.obfsOptsFingerprint => l.certFingerprint,
+    ProxyField.nameCertVerify ||
+    ProxyField.pluginNameCertVerify ||
+    ProxyField.obfsOptsNameCertVerify => l.certVerifyName,
+    ProxyField.shadowTlsPassword => 'ShadowTLS: ${l.password}',
+    ProxyField.shadowTlsVersion => 'ShadowTLS: ${l.protocolVersion}',
+    ProxyField.jlsUsername => 'JLS: ${l.username}',
+    ProxyField.jlsPassword => 'JLS: ${l.password}',
+    ProxyField.pluginHeaders => l.requestHeaders,
+    ProxyField.udpOverTcpVersion => 'UDP over TCP: ${l.protocolVersion}',
+    ProxyField.trojanSsMethod => 'Shadowsocks: ${l.cipher}',
+    ProxyField.trojanSsPassword => 'Shadowsocks: ${l.password}',
+    ProxyField.obfsOptsUsername => '${l.obfs}: ${l.username}',
+    ProxyField.obfsOptsPassword => l.obfsPassword,
+    ProxyField.obfsOptsVersion => '${l.obfs}: ${l.protocolVersion}',
+    ProxyField.obfsOptsSkipCertVerify => l.skipCertVerify,
+    ProxyField.snellMode => l.mode,
+    ProxyField.udpOverStreamVersion => 'UDP over Stream: ${l.protocolVersion}',
+    ProxyField.serverIp => l.serverIp,
+    ProxyField.realmToken => 'Realm: ${l.token}',
+    ProxyField.realmSkipCertVerify => 'Realm: ${l.skipCertVerify}',
+    ProxyField.realmFingerprint => 'Realm: ${l.certFingerprint}',
+    ProxyField.openVpnCert ||
+    ProxyField.certificate ||
+    ProxyField.pluginCertificate ||
+    ProxyField.obfsOptsCertificate => l.clientCertificate,
+    ProxyField.openVpnKey ||
+    ProxyField.clientPrivateKey ||
+    ProxyField.pluginPrivateKey ||
+    ProxyField.obfsOptsPrivateKey => l.clientPrivateKey,
+    ProxyField.realmCertificate => 'Realm: ${l.clientCertificate}',
+    ProxyField.realmPrivateKey => 'Realm: ${l.clientPrivateKey}',
+    ProxyField.realmNameCertVerify => 'Realm: ${l.certVerifyName}',
+    ProxyField.portRange => l.portRange,
+    ProxyField.multiplexing => l.multiplexing,
+    ProxyField.hostKey => l.hostKey,
+    ProxyField.hostKeyAlgorithms => l.hostKeyAlgorithms,
+    ProxyField.ipStackCongestion => 'IP Stack: ${l.congestionControl}',
+    ProxyField.smuxProtocol => 'smux: ${l.protocol}',
+    ProxyField.smuxBrutalUp => 'Brutal: ${l.uploadBandwidth}',
+    ProxyField.smuxBrutalDown => 'Brutal: ${l.downloadBandwidth}',
+    ProxyField.userkey => l.userKey,
+    ProxyField.reuse => l.connectionReuse,
+    ProxyField.disableReuse => l.disableReuse,
+    ProxyField.clientMetadata => l.clientMetadata,
+    ProxyField.handshakeMode => l.handshakeMode,
+    ProxyField.trafficPattern => l.trafficPattern,
+    ProxyField.gostForward => l.forwarding,
+    ProxyField.targetRematchName => l.rematchName,
+    ProxyField.targetSubRule => l.subRule,
+    ProxyField.keyDirection => l.keyDirection,
+    ProxyField.dataCiphers => l.dataCiphers,
+    ProxyField.dataCiphersFallback => l.fallbackDataCipher,
+    ProxyField.peerInfo => l.peerInfo,
+    ProxyField.obfsProtocol => '${l.obfs}: ${l.protocol}',
+    ProxyField.smuxPadding => 'smux: ${l.padding}',
+    ProxyField.smuxOnlyTcp => 'smux: ${l.tcpOnly}',
+    ProxyField.smuxStatistic => 'smux: ${l.statistics}',
+    _ => throw StateError('$name has no label'),
   };
 
   bool get isCredential => switch (this) {
@@ -98,15 +278,34 @@ extension on ProxyField {
     ProxyField.psk ||
     ProxyField.key ||
     ProxyField.privateKey ||
+    ProxyField.sshPrivateKey ||
     ProxyField.publicKey ||
     ProxyField.privateKeyPassphrase ||
     ProxyField.preSharedKey ||
-    ProxyField.authStr => true,
+    ProxyField.authStr ||
+    ProxyField.token ||
+    ProxyField.hysteriaAuth ||
+    ProxyField.userkey ||
+    ProxyField.openVpnCert ||
+    ProxyField.openVpnKey ||
+    ProxyField.tlsAuth ||
+    ProxyField.tlsCrypt ||
+    ProxyField.tlsCryptV2 => true,
     _ => false,
   };
 
-  _OptionSection get section => switch (this) {
+  _OptionSection get _section => switch (this) {
     _ when isCredential => _OptionSection.authentication,
+    _ when const {'grpc-opts', 'xhttp-opts'}.contains(path.first) =>
+      _OptionSection.transport,
+    _
+        when const {
+          'ech-opts',
+          'shadow-tls-opts',
+          'jls-opts',
+        }.contains(path.first) =>
+      _OptionSection.tls,
+    _ when path.first == 'smux' => _OptionSection.connection,
     ProxyField.network ||
     ProxyField.flow ||
     ProxyField.wsPath ||
@@ -122,9 +321,8 @@ extension on ProxyField {
     ProxyField.httpHeaders ||
     ProxyField.h2Host ||
     ProxyField.h2Path ||
-    ProxyField.grpcServiceName ||
-    ProxyField.xhttpPath ||
-    ProxyField.xhttpHost ||
+    ProxyField.masqueNetwork ||
+    ProxyField.masqueUri ||
     ProxyField.mkcpSeed ||
     ProxyField.mkcpHeader ||
     ProxyField.mekyaUrl => _OptionSection.transport,
@@ -133,9 +331,15 @@ extension on ProxyField {
     ProxyField.servername ||
     ProxyField.alpn ||
     ProxyField.skipCertVerify ||
+    ProxyField.disableSni ||
+    ProxyField.fingerprint ||
+    ProxyField.certificate ||
+    ProxyField.clientPrivateKey ||
+    ProxyField.nameCertVerify ||
     ProxyField.clientFingerprint ||
     ProxyField.realityPublicKey ||
-    ProxyField.realityShortId => _OptionSection.tls,
+    ProxyField.realityShortId ||
+    ProxyField.realityMlkem => _OptionSection.tls,
     ProxyField.tfo ||
     ProxyField.mptcp ||
     ProxyField.interfaceName ||
@@ -147,9 +351,17 @@ extension on ProxyField {
   int get maxLength => switch (this) {
     ProxyField.username => TextInputLimits.userName,
     ProxyField.interfaceName || ProxyField.alpn => TextInputLimits.name,
+    ProxyField.encryption ||
+    ProxyField.echConfig ||
+    ProxyField.pluginEchConfig ||
+    ProxyField.trafficPattern ||
+    ProxyField.hostKey ||
+    ProxyField.amneziaWg ||
+    ProxyField.masqueUri ||
+    ProxyField.realmServerUrl => TextInputLimits.url,
+    ProxyField.allowedIps ||
     ProxyField.ip ||
-    ProxyField.ipv6 ||
-    ProxyField.allowedIps => TextInputLimits.cidr,
+    ProxyField.ipv6 => TextInputLimits.cidr,
     ProxyField.dns => TextInputLimits.dnsServer,
     ProxyField.wsPath ||
     ProxyField.httpPath ||
@@ -157,8 +369,12 @@ extension on ProxyField {
     ProxyField.xhttpPath ||
     ProxyField.mekyaUrl ||
     ProxyField.pluginPath => TextInputLimits.url,
-    _ when kind == ProxyFieldKind.number => TextInputLimits.number,
-    _ => TextInputLimits.domain,
+    _ => switch (kind) {
+      ProxyFieldKind.number => TextInputLimits.number,
+      ProxyFieldKind.certificate ||
+      ProxyFieldKind.privateKey => TextInputLimits.pem,
+      _ => TextInputLimits.domain,
+    },
   };
 
   String? get hintText => switch (this) {
@@ -228,7 +444,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
     _untouched = {
       for (final field in _definition.options)
         if (widget.profileProxy?.emptyOptions.contains(field.name) == true &&
-            _definition.valueOf(field) == null)
+            !_hasValue(_definition, field))
           field,
     };
     _shown = {..._shown, ..._untouched};
@@ -280,18 +496,23 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
     return parseProfileProxyDefinition(writeYaml(_quickDefinition()));
   }
 
+  bool _hasValue(ProxyDefinition proxy, ProxyField field) =>
+      field.kind == ProxyFieldKind.map
+      ? proxy.stringMapOf(field).isNotEmpty
+      : proxy.valueOf(field) != null;
+
   void _writeEditors() {
+    _revealed.clear();
     _udp = _proxy['udp'] is bool ? _proxy['udp'] as bool : null;
     _yamlController.text = _proxy.isEmpty ? '' : writeYaml(_proxy);
     for (final entry in _fields.entries) {
       entry.value.text = _proxy[entry.key]?.toString() ?? '';
     }
     final definition = ProxyDefinition(_proxy);
-    _untouched.removeWhere((field) => definition.valueOf(field) != null);
+    _untouched.removeWhere((field) => _hasValue(definition, field));
     _shown = {
       for (final field in definition.options)
-        if (definition.valueOf(field) != null || _untouched.contains(field))
-          field,
+        if (_hasValue(definition, field) || _untouched.contains(field)) field,
     };
     _revision++;
   }
@@ -299,23 +520,25 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
   void _updateField(ProxyField field, Object? value) {
     final previous = _definition;
     final next = previous.withField(field, value);
+    final offered = previous.options.toSet();
+    final options = next.options;
+    final unlocked = {
+      for (final option in options)
+        if (!offered.contains(option) && !option.onDemand) option,
+    };
     setState(() {
       _proxy = next.definition;
-      _untouched.removeWhere((option) => next.valueOf(option) != null);
+      _untouched.removeWhere(
+        (option) => !options.contains(option) || _hasValue(next, option),
+      );
       _shown = {
-        for (final option in next.options)
+        for (final option in options)
           if (_shown.contains(option) ||
-              next.valueOf(option) != null ||
-              !previous.options.contains(option))
+              _hasValue(next, option) ||
+              unlocked.contains(option))
             option,
       };
-      _untouched.addAll(
-        _shown.where(
-          (option) =>
-              !previous.options.contains(option) &&
-              next.valueOf(option) == null,
-        ),
-      );
+      _untouched.addAll(unlocked.where((option) => !_hasValue(next, option)));
     });
     _scheduleValidation();
   }
@@ -331,7 +554,9 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
         final proxy = await _readEditor();
         if (!mounted || revision != _validationRevision || _saving) return;
         final core = ref.read(coreHandlerProvider);
-        if (core.isCompleted) {
+        if (!ProxyDefinition(proxy).validOpenVpnCredentials) {
+          error = context.appLocalizations.openVpnCredentialsRequired;
+        } else if (core.isCompleted) {
           final errors = await core.validateProxies([proxy]);
           error = errors[0];
         }
@@ -412,6 +637,12 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
     try {
       final proxy = await _readEditor();
       if (!mounted || route?.isCurrent != true) return;
+      if (!ProxyDefinition(proxy).validOpenVpnCredentials) {
+        context.showNotifier(
+          context.appLocalizations.openVpnCredentialsRequired,
+        );
+        return;
+      }
       final core = ref.read(coreHandlerProvider);
       if (!core.isCompleted) {
         context.showNotifier(
@@ -435,7 +666,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
                 emptyOptions: {
                   for (final field in _shown)
                     if (_untouched.contains(field) &&
-                        ProxyDefinition(proxy).valueOf(field) == null)
+                        !_hasValue(ProxyDefinition(proxy), field))
                       field.name,
                 },
               );
@@ -500,8 +731,14 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
   );
 
   Future<void> _selectType() async {
+    final capabilities = await ref
+        .read(coreHandlerProvider)
+        .proxyCapabilities();
+    if (!mounted) return;
     final type = await _choose(context.appLocalizations.proxyType, {
-      ...customProxyTypes,
+      for (final type in customProxyTypes)
+        if (capabilities == null || capabilities.proxyTypes.contains(type))
+          type,
       if (_definition.type.isNotEmpty) _definition.type,
     }, _definition.type);
     if (type == null || !mounted) return;
@@ -550,6 +787,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
       hintText: hintText,
       obscureText: secret && !revealed,
       autocorrect: false,
+      enableIMEPersonalizedLearning: false,
       enableSuggestions: false,
       keyboardType: number ? TextInputType.number : TextInputType.text,
       inputFormatters: number
@@ -590,6 +828,29 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
     final title = field.label(context.appLocalizations);
     final key = field.path.join('.');
     switch (field.kind) {
+      case ProxyFieldKind.certificate:
+      case ProxyFieldKind.privateKey:
+        final l = context.appLocalizations;
+        return _choiceRow(
+          title,
+          value == null || value.toString().trim().isEmpty
+              ? (_definition.requiredKeys.contains(key)
+                    ? l.required
+                    : l.optional)
+              : '••••••',
+          () async {
+            final result = await showFormSheet<String>(
+              context: context,
+              builder: (_) => _ProxyPemForm(
+                title: title,
+                value: value?.toString() ?? '',
+                field: field,
+              ),
+            );
+            if (mounted && result != null) _updateField(field, result);
+          },
+          leading: leading,
+        );
       case ProxyFieldKind.toggle:
         return FormRow(
           key: ValueKey('proxy-row-$key'),
@@ -605,8 +866,13 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
           title,
           value?.toString() ?? context.appLocalizations.optional,
           () async {
+            final capabilities =
+                field == ProxyField.network || field == ProxyField.plugin
+                ? await ref.read(coreHandlerProvider).proxyCapabilities()
+                : null;
+            if (!mounted) return;
             final selected = await _choose(title, {
-              ..._definition.choicesOf(field),
+              ..._definition.supportedChoices(field, capabilities),
               if (value != null) value.toString(),
             }, value?.toString());
             if (selected != null && mounted) _updateField(field, selected);
@@ -705,23 +971,36 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
               SelectionSection(
                 label: section.label(context.appLocalizations),
                 items: remaining
-                    .where((field) => field.section == section)
+                    .where((field) => field._section == section)
                     .toList(),
               ),
           ],
           labelBuilder: (field) => field.label(context.appLocalizations),
           selectedOf: (_) => null,
           removeOnSelect: true,
-          onSelected: (field) {
+          onSelected: (field) async {
             if (!mounted) return;
+            final capabilities =
+                field == ProxyField.network || field == ProxyField.plugin
+                ? await ref.read(coreHandlerProvider).proxyCapabilities()
+                : null;
+            if (!mounted) return;
+            final definition = _definition;
             final value = switch (field.kind) {
               ProxyFieldKind.toggle => true,
-              ProxyFieldKind.choice => _definition.choicesOf(field).firstOrNull,
+              ProxyFieldKind.choice =>
+                definition.supportedChoices(field, capabilities).firstOrNull,
               _ => null,
             };
-            _shown.add(field);
-            if (value == null) _untouched.add(field);
-            _updateField(field, value);
+            setState(() {
+              _shown.add(field);
+              if (!_hasValue(definition, field) && value == null) {
+                _untouched.add(field);
+              }
+            });
+            if (!_hasValue(definition, field) && value != null) {
+              _updateField(field, value);
+            }
           },
         ),
       ),
@@ -845,7 +1124,15 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
                   onPressed: () {
                     _shown.remove(field);
                     _untouched.remove(field);
-                    _updateField(field, null);
+                    _revealed.remove(field.path.join('.'));
+                    _updateField(
+                      field,
+                      field.kind == ProxyFieldKind.map
+                          ? _definition
+                                .withEntries(field, const {})
+                                .valueOf(field)
+                          : null,
+                    );
                   },
                 ),
               ),
@@ -898,6 +1185,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
                     minLines: 4,
                     maxLines: 8,
                     autocorrect: false,
+                    enableIMEPersonalizedLearning: false,
                     inputFormatters: TextInputLimits.limit(
                       TextInputLimits.profileLink,
                     ),
@@ -915,6 +1203,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
                     minLines: 10,
                     maxLines: 25,
                     autocorrect: false,
+                    enableIMEPersonalizedLearning: false,
                     inputFormatters: TextInputLimits.limit(
                       TextInputLimits.batchLinks,
                     ),
@@ -942,6 +1231,73 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
       ),
     );
   }
+}
+
+class _ProxyPemForm extends StatefulWidget {
+  const _ProxyPemForm({
+    required this.title,
+    required this.value,
+    required this.field,
+  });
+  final ProxyField field;
+  final String title;
+  final String value;
+
+  @override
+  State<_ProxyPemForm> createState() => _ProxyPemFormState();
+}
+
+class _ProxyPemFormState extends State<_ProxyPemForm> {
+  late final _controller = TextEditingController(
+    text: widget.value.trim().isEmpty ? '' : widget.value,
+  );
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData('text/plain'))?.text;
+    if (!mounted || text == null || text.isEmpty) return;
+    _controller.text = text.characters.take(widget.field.maxLength).toString();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FormPage(
+    sectioned: false,
+    title: widget.title,
+    actions: [
+      IconButtonData(
+        glyph: AppGlyphs.paste,
+        tooltip: context.appLocalizations.paste,
+        onPressed: _paste,
+      ),
+      IconButtonData(
+        glyph: AppGlyphs.clearAll,
+        tooltip: context.appLocalizations.clearText,
+        onPressed: _controller.clear,
+      ),
+    ],
+    onSave: () {
+      final text = _controller.text;
+      final trimmed = text.trim();
+      Navigator.of(context).pop(trimmed.contains('\n') ? text : trimmed);
+    },
+    children: [
+      TextField(
+        controller: _controller,
+        minLines: 6,
+        maxLines: null,
+        keyboardType: TextInputType.multiline,
+        autocorrect: false,
+        enableIMEPersonalizedLearning: false,
+        enableSuggestions: widget.field.kind != ProxyFieldKind.privateKey,
+        inputFormatters: TextInputLimits.limit(widget.field.maxLength),
+      ),
+    ],
+  );
 }
 
 class _ProxyListForm extends StatefulWidget {
@@ -991,6 +1347,7 @@ class _ProxyListFormState extends State<_ProxyListForm> {
         maxLines: null,
         inputFormatters: TextInputLimits.limit(TextInputLimits.batchLinks),
         autocorrect: false,
+        enableIMEPersonalizedLearning: false,
       ),
     ],
   );
@@ -1053,6 +1410,7 @@ class _ProxyMapFormState extends State<_ProxyMapForm> {
         maxLines: null,
         inputFormatters: TextInputLimits.limit(TextInputLimits.batchLinks),
         autocorrect: false,
+        enableIMEPersonalizedLearning: false,
       ),
     ],
   );

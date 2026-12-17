@@ -56,6 +56,16 @@ add_subdirectory("runner")
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+if(MSVC)
+  foreach(plugin IN ITEMS dynamic_color_plugin proxy_plugin)
+    if(TARGET ${plugin})
+      target_compile_options(${plugin} PRIVATE
+        "$<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CXX>>:/GS;/guard:cf>")
+      target_link_options(${plugin} PRIVATE
+        "$<$<CONFIG:Release>:/DYNAMICBASE;/NXCOMPAT;/HIGHENTROPYVA;/GUARD:CF>")
+    endif()
+  endforeach()
+endif()
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

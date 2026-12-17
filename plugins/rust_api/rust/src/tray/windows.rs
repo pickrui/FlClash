@@ -81,7 +81,7 @@ static WINDOW: OnceLock<Option<usize>> = OnceLock::new();
 static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
 static FLUSH_MENUS: OnceLock<Option<unsafe extern "system" fn()>> = OnceLock::new();
 
-pub fn show(content: TrayContent) -> Result<(), String> {
+pub fn show(content: TrayContent) -> Result<Option<String>, String> {
     let window = window().ok_or("the tray window was not created")?;
     let icon = load_icon(&content.image.path)
         .ok_or_else(|| format!("no icon loaded from {}", content.image.path))?;
@@ -97,7 +97,7 @@ pub fn show(content: TrayContent) -> Result<(), String> {
     } else {
         unsafe { PostMessageW(window, WM_RETRY, 0, 0) };
     }
-    Ok(())
+    Ok(None)
 }
 
 pub fn set_title(_title: String) -> bool {

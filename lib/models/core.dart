@@ -16,6 +16,79 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'generated/core.freezed.dart';
 part 'generated/core.g.dart';
 
+class ProxyCapabilities {
+  const ProxyCapabilities({
+    required this.proxyTypes,
+    required this.transports,
+    required this.ssPlugins,
+    required this.congestionControllers,
+  });
+
+  factory ProxyCapabilities.fromJson(Map<dynamic, dynamic> data) {
+    Set<String> names(String key) => (data[key] as List).cast<String>().toSet();
+    return ProxyCapabilities(
+      proxyTypes: names('proxyTypes'),
+      transports: names('transports'),
+      ssPlugins: names('ssPlugins'),
+      congestionControllers: names('congestionControllers'),
+    );
+  }
+
+  final Set<String> proxyTypes;
+  final Set<String> transports;
+  final Set<String> ssPlugins;
+  final Set<String> congestionControllers;
+
+  bool supportsNetwork(String name) =>
+      name == 'tcp' || transports.contains(name);
+}
+
+typedef ServiceFault = ({String service, String reason});
+
+typedef ConfigWarning = ({String code, String path, String key});
+
+class CoreIssues {
+  const CoreIssues({
+    this.warnings = 0,
+    this.details = const [],
+    this.skipped = 0,
+    this.faults = const {},
+  });
+
+  factory CoreIssues.fromListener(Map data) => CoreIssues(
+    warnings: data['warnings'] as int? ?? 0,
+    details: [
+      for (final warning in data['warningDetails'] as List? ?? const [])
+        if (warning case {'code': final String code, 'path': final String path})
+          (code: code, path: path, key: warning['key'] as String? ?? ''),
+    ],
+    skipped: data['skipped'] as int? ?? 0,
+    faults: {
+      for (final fault in data['faults'] as List? ?? const [])
+        if (fault case {
+          'service': final String service,
+          'reason': final String reason,
+        })
+          (service: service, reason: reason),
+    },
+  );
+
+  final int warnings;
+  final List<ConfigWarning> details;
+
+  List<List<ConfigWarning>> get grouped {
+    final groups = <(String, String, String), List<ConfigWarning>>{};
+    for (final item in details) {
+      final section = item.path.split('[').first;
+      (groups[(item.code, item.key, section)] ??= []).add(item);
+    }
+    return groups.values.toList();
+  }
+
+  final int skipped;
+  final Set<ServiceFault> faults;
+}
+
 @freezed
 abstract class SetupParams with _$SetupParams {
   const factory SetupParams({
@@ -337,6 +410,9 @@ abstract class UpdateParams with _$UpdateParams {
     @JsonKey(name: 'log-level') required LogLevel logLevel,
     required bool? ipv6,
     @JsonKey(name: 'tcp-concurrent') required bool? tcpConcurrent,
+    @Default(false)
+    @JsonKey(name: 'external-controller-cors')
+    bool externalControllerCors,
     @JsonKey(name: 'external-controller') required String externalController,
     required String secret,
     @JsonKey(name: 'unified-delay') required bool? unifiedDelay,
@@ -352,6 +428,14 @@ abstract class UpdateParams with _$UpdateParams {
       _$UpdateParamsFromJson(json);
 }
 
+Object? _readVpnRoutes(Map<dynamic, dynamic> json, String key) {
+  if (json.containsKey(key)) return json[key];
+  final legacy = json['routeAddress'];
+  return legacy is List && legacy.isNotEmpty
+      ? legacy
+      : const ['0.0.0.0/0', '::/0'];
+}
+
 @freezed
 abstract class VpnOptions with _$VpnOptions {
   const factory VpnOptions({
@@ -364,7 +448,9 @@ abstract class VpnOptions with _$VpnOptions {
     required bool systemProxy,
     required List<String> bypassDomain,
     required String stack,
-    @Default([]) List<String> routeAddress,
+    @JsonKey(name: 'routes', readValue: _readVpnRoutes)
+    @Default([])
+    List<String> routeAddress,
     @Default([]) List<String> excludeSSIDs,
     @Default([]) List<String> excludeNetworks,
     @Default(defaultTunMtu) @JsonKey(fromJson: normalizeTunMtu) int mtu,
@@ -398,9 +484,7 @@ extension VpnOptionsExt on VpnOptions {
       bypassDomain: systemProxy ? bypassDomain : const [],
       excludeSSIDs: const [],
       excludeNetworks: const [],
-      congestionController: stack == TunStack.mips.name
-          ? congestionController
-          : '',
+      stack: '',
       accessControlProps: access.enable
           ? AccessControlProps(
               enable: true,
@@ -546,6 +630,7 @@ abstract class CoreMemoryStats with _$CoreMemoryStats {
     @Default(0) @JsonKey(name: 'heap-idle') int heapIdle,
     @Default(0) @JsonKey(name: 'stack-inuse') int stackInuse,
     @Default(0) @JsonKey(name: 'runtime-other') int runtimeOther,
+    @Default({}) Map<String, int> concord,
   }) = _CoreMemoryStats;
 
   factory CoreMemoryStats.fromJson(Map<String, Object?> json) =>

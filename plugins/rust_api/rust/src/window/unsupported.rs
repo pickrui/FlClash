@@ -101,6 +101,10 @@ pub fn set_title_bar_style(_style: TitleBarStyle) -> Result<(), String> {
     unsupported()
 }
 
+pub fn set_caption_buttons_width(_width: f64) -> Result<(), String> {
+    unsupported()
+}
+
 pub fn set_skip_taskbar(_value: bool) -> Result<(), String> {
     unsupported()
 }

@@ -17,6 +17,74 @@ import '../helpers/wifi_ssid_host.dart';
 import 'package:flutter/services.dart';
 
 void main() {
+  testWidgets(
+    'a new Android path refreshes probes even on the same transport',
+    (tester) async {
+      final paths = StreamController<void>.broadcast();
+      addTearDown(paths.close);
+      final changes = <List<ConnectivityResult>>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          child: ConnectivityManager(
+            networkChanges: paths.stream,
+            connectivityStream: const Stream.empty(),
+            checkConnectivity: () async => [ConnectivityResult.wifi],
+            onConnectivityChanged: changes.add,
+            child: const SizedBox(),
+          ),
+        ),
+      );
+      await tester.pump();
+      paths.add(null);
+      await tester.pump();
+      expect(changes, [
+        [ConnectivityResult.wifi],
+      ]);
+      await tester.pumpWidget(const SizedBox());
+      expect(paths.hasListener, isFalse);
+    },
+  );
+
+  testWidgets('a later refresh consumes a pending path change exactly once', (
+    tester,
+  ) async {
+    final paths = StreamController<void>.broadcast();
+    final delayed = Completer<List<ConnectivityResult>>();
+    final container = ProviderContainer();
+    addTearDown(paths.close);
+    addTearDown(container.dispose);
+    var lookups = 0;
+    var changes = 0;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: ConnectivityManager(
+          networkChanges: paths.stream,
+          connectivityStream: const Stream.empty(),
+          checkConnectivity: () async {
+            if (++lookups == 2) return delayed.future;
+            return [ConnectivityResult.wifi];
+          },
+          onConnectivityChanged: (_) => changes++,
+          child: const SizedBox(),
+        ),
+      ),
+    );
+    await tester.pump();
+    paths.add(null);
+    await tester.pump();
+    expect(lookups, 2);
+    container.read(ssidRefreshProvider.notifier).update((value) => value + 1);
+    await tester.pump();
+    expect(changes, 1);
+    delayed.complete([ConnectivityResult.wifi]);
+    await tester.pump();
+    container.read(ssidRefreshProvider.notifier).update((value) => value + 1);
+    await tester.pump();
+    expect(changes, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('VPN alone does not imply a mobile transport', () {
     expect(networkTransportOf({ConnectivityResult.vpn}), '');
     expect(

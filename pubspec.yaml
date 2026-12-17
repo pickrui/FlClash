@@ -1,7 +1,7 @@
 name: fl_clash
-description: A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free.
+description: A cross-platform proxy client powered by Concord.
 publish_to: 'none'
-version: 0.9.5+2026120808
+version: 0.9.6+2026120808
 environment:
   sdk: '>=3.13.7 <4.0.0'
   flutter: '>=3.50.1'
@@ -79,8 +79,10 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    - path: assets/update/
-      platforms: [windows, macos, linux]
+    - path: assets/update/apply_windows.ps1
+      platforms: [windows]
+    - path: assets/update/apply_unix.sh
+      platforms: [macos, linux]
     - assets/data/
     - assets/fonts/
     - assets/images/

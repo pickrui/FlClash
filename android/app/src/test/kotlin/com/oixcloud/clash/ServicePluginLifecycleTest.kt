@@ -316,6 +316,7 @@ class ServicePluginLifecycleTest {
             notificationTitles.add(checkNotNull(params).title)
         }
         override fun startService(options: VpnOptions, runTime: Long, result: IResultInterface) {}
+        override fun stopForRestart(runId: String, result: IResultInterface) = result.onResult(-1L)
         override fun stopService(result: IResultInterface) {}
         override fun getRunTime() = 0L
         override fun updateExcludeSSIDs(ssids: Array<out String>?, networks: Array<out String>?) { beforeRules() }

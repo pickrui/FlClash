@@ -20,8 +20,32 @@ import (
 
 func handleDecodeShareLinks(lines []string) [][]map[string]any {
 	results := make([][]map[string]any, len(lines))
-	for i, line := range lines {
-		results[i] = decodeShareLinkRows(strings.TrimSpace(line))
+	var batch []string
+	var positions []int
+	for i, raw := range lines {
+		line := strings.TrimSpace(raw)
+		results[i] = []map[string]any{}
+		if len(line) > 256*1024 || strings.ContainsAny(line, "\r\n") {
+			continue
+		}
+		scheme, rest, _ := strings.Cut(line, "://")
+		if concord != nil && (strings.EqualFold(scheme, "naive+https") || strings.EqualFold(scheme, "naive+quic")) {
+			batch = append(batch, strings.ToLower(scheme)+"://"+rest)
+			positions = append(positions, i)
+			continue
+		}
+		results[i] = decodeShareLinkRows(line)
+	}
+	if len(batch) > 0 {
+		var out struct{ Results [][]map[string]any }
+		if err := concord.call("convert.decodeLinks", map[string]any{"lines": batch}, &out); err != nil || len(out.Results) != len(batch) {
+			return nil
+		}
+		for i, rows := range out.Results {
+			if rows != nil {
+				results[positions[i]] = rows
+			}
+		}
 	}
 	return results
 }
@@ -365,8 +389,12 @@ func decodeShareSubscription(data []byte) ([]map[string]any, error) {
 	data = convert.DecodeBase64(data)
 	var proxies []map[string]any
 	names := map[string]bool{}
-	for _, line := range strings.Split(string(data), "\n") {
-		for _, p := range decodeShareLinkRows(strings.TrimSpace(line)) {
+	rows := handleDecodeShareLinks(strings.Split(string(data), "\n"))
+	if rows == nil {
+		return nil, fmt.Errorf("share link conversion unavailable")
+	}
+	for _, row := range rows {
+		for _, p := range row {
 			base := fmt.Sprint(p["name"])
 			name := base
 			for suffix := 2; names[name]; suffix++ {

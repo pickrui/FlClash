@@ -204,6 +204,7 @@ class _MapEntryFormState extends State<MapEntryForm> {
                   hintText: l.required,
                   textInputAction: TextInputAction.next,
                   autocorrect: false,
+                  enableIMEPersonalizedLearning: false,
                   inputFormatters: widget.keyMaxLength == null
                       ? null
                       : TextInputLimits.limit(widget.keyMaxLength!),
@@ -220,6 +221,7 @@ class _MapEntryFormState extends State<MapEntryForm> {
                   hintText: l.required,
                   textInputAction: TextInputAction.done,
                   autocorrect: false,
+                  enableIMEPersonalizedLearning: false,
                   inputFormatters: widget.valueMaxLength == null
                       ? null
                       : TextInputLimits.limit(widget.valueMaxLength!),

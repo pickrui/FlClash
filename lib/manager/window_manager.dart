@@ -13,6 +13,7 @@ import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_api/window.dart';
@@ -517,6 +518,7 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
       height: kHeaderHeight,
       backdropOpacity: backdropOpacity,
       onDragStart: desktopWindow.startDragging,
+      onActionsWidthChanged: desktopWindow.setCaptionButtonsWidth,
       // rust_api answers title-bar double clicks on macOS by the system setting.
       onDoubleTap: system.isMacOS ? null : caption.toggleMaximized,
       title: system.isMacOS ? const Text(appName) : null,
@@ -540,6 +542,7 @@ class WindowHeaderBar extends StatelessWidget {
     super.key,
     required this.height,
     required this.onDragStart,
+    this.onActionsWidthChanged,
     this.onDoubleTap,
     this.backdropOpacity,
     this.title,
@@ -548,6 +551,7 @@ class WindowHeaderBar extends StatelessWidget {
 
   final double height;
   final VoidCallback onDragStart;
+  final ValueChanged<double>? onActionsWidthChanged;
   final VoidCallback? onDoubleTap;
   final double? backdropOpacity;
   final Widget? title;
@@ -600,37 +604,78 @@ class WindowHeaderBar extends StatelessWidget {
                 top: 0,
                 bottom: 0,
                 right: 0,
-                child: ButtonTheme(
-                  data: ButtonThemeData(
-                    icon: ButtonStyle(
-                      tapTargetSize: TapTargetSize.shrinkWrap,
-                      minimumSize: getCaptionButtonSize(height),
-                      maximumSize: getCaptionButtonSize(height),
-                      padding: EdgeInsets.zero,
-                      shape: AppShape.none,
-                      foregroundColor: WidgetStatePropertyAll(
-                        context.colorScheme.onSurface,
+                child: _WidthListener(
+                  onChanged: onActionsWidthChanged,
+                  child: ButtonTheme(
+                    data: ButtonThemeData(
+                      icon: ButtonStyle(
+                        tapTargetSize: TapTargetSize.shrinkWrap,
+                        minimumSize: getCaptionButtonSize(height),
+                        maximumSize: getCaptionButtonSize(height),
+                        padding: EdgeInsets.zero,
+                        shape: AppShape.none,
+                        foregroundColor: WidgetStatePropertyAll(
+                          context.colorScheme.onSurface,
+                        ),
+                        overlayColor: WidgetStateProperty.fromMap({
+                          WidgetState.pressed:
+                              context.colorScheme.onSurfaceVariant.opacity10,
+                          WidgetState.hovered: context
+                              .colorScheme
+                              .onSurfaceVariant
+                              .withValues(alpha: 0.08),
+                          WidgetState.focused:
+                              context.colorScheme.onSurfaceVariant.opacity10,
+                        }),
+                        pressLook: PressLook.none,
                       ),
-                      overlayColor: WidgetStateProperty.fromMap({
-                        WidgetState.pressed:
-                            context.colorScheme.onSurfaceVariant.opacity10,
-                        WidgetState.hovered: context
-                            .colorScheme
-                            .onSurfaceVariant
-                            .withValues(alpha: 0.08),
-                        WidgetState.focused:
-                            context.colorScheme.onSurfaceVariant.opacity10,
-                      }),
-                      pressLook: PressLook.none,
                     ),
+                    child: actions!,
                   ),
-                  child: actions!,
                 ),
               ),
           ],
         ),
       ),
     );
+  }
+}
+
+class _WidthListener extends SingleChildRenderObjectWidget {
+  const _WidthListener({required this.onChanged, required super.child});
+
+  final ValueChanged<double>? onChanged;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderWidthListener(onChanged);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderWidthListener renderObject,
+  ) {
+    renderObject.onChanged = onChanged;
+  }
+}
+
+class _RenderWidthListener extends RenderProxyBox {
+  _RenderWidthListener(this.onChanged);
+
+  ValueChanged<double>? onChanged;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final width = size.width;
+    final onChanged = this.onChanged;
+    if (onChanged == null || width == _reported) {
+      return;
+    }
+    _reported = width;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChanged(width));
   }
 }
 

@@ -269,7 +269,6 @@ class _ConfigStats extends ConsumerWidget {
     final label = DashboardText.label(context);
     Widget item(int? value, String name) => Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           value == null ? '—' : dashboardCount(value),
@@ -280,20 +279,29 @@ class _ConfigStats extends ConsumerWidget {
       ],
     );
     return LayoutBuilder(
-      // The minimum width lets spaceBetween spread the row inside FittedBox.
       builder: (context, constraints) => FittedBox(
         fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: constraints.maxWidth),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            spacing: 16,
-            children: [
-              item(stats?.groups, appLocalizations.proxyGroup),
-              item(stats?.proxies, appLocalizations.proxyNode),
-              item(stats?.rules, appLocalizations.rules),
-            ],
+          child: IntrinsicWidth(
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: item(stats?.groups, appLocalizations.proxyGroup),
+                  ),
+                ),
+                item(stats?.proxies, appLocalizations.proxyNode),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: item(stats?.rules, appLocalizations.rules),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

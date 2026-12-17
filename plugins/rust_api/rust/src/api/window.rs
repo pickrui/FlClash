@@ -176,6 +176,12 @@ pub fn window_set_title_bar_style(style: TitleBarStyle) -> Result<(), String> {
     window::set_title_bar_style(style)
 }
 
+/// The logical width the caption buttons take at the right end of a hidden
+/// title bar, which Windows keeps out of the top resize band.
+pub fn window_set_caption_buttons_width(width: f64) -> Result<(), String> {
+    window::set_caption_buttons_width(width)
+}
+
 pub fn window_set_skip_taskbar(value: bool) -> Result<(), String> {
     window::set_skip_taskbar(value)
 }

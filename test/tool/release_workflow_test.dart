@@ -17,64 +17,73 @@ void main() {
             as YamlMap;
   });
 
-  test(
-    'the shared release dependency is loaded before use on every platform',
-    () {
-      final versionJob = jobs['version'] as YamlMap;
-      final steps = (versionJob['steps'] as YamlList).cast<YamlMap>();
-      final privateSources = steps.indexWhere(
-        (step) => step['uses'] == './.github/actions/private-source',
+  test('native attestation and a fresh Windows install precede signing', () {
+    final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
+    final sign = steps.indexWhere((s) => s['name'] == 'Sign desktop updates');
+    expect(sign, greaterThan(0));
+    for (final os in ['windows', 'linux']) {
+      final gate = steps.indexWhere(
+        (s) =>
+            s['if'] == "matrix.platform == '$os'" &&
+            s['run'].toString().contains('--helper-binding $os'),
       );
-      final resolver = steps.indexWhere((step) => step['id'] == 'build_tool');
-      expect(privateSources, greaterThan(0));
-      expect(resolver, greaterThan(privateSources));
-      expect(steps[resolver]['run'], contains('resolve_build_tool_version.sh'));
+      expect(gate, inInclusiveRange(1, sign - 1));
+      expect(steps[gate]['continue-on-error'], isNull);
+    }
+    final gate = steps.indexWhere(
+      (s) => s['run'].toString().contains('tool/check_windows_installer.ps1'),
+    );
+    expect(gate, inInclusiveRange(1, sign - 1));
+    expect(steps[gate]['if'], "matrix.platform == 'windows'");
+    expect(steps[gate]['continue-on-error'], isNull);
+    final commands = steps.take(sign).map((s) => s['run']).join('\n');
+    expect(commands, contains(r'build/windows/$flutterArch/runner/Release'));
+    expect(commands, isNot(contains('build/package/exe/')));
+    final check = File('tool/check_windows_installer.ps1').readAsStringSync();
+    for (final term in [
+      'RUNNER_ENVIRONMENT',
+      'github-hosted',
+      '-setup.exe',
+      '/NORESTART',
+      '--windows-installed',
+      'unins000.exe',
+    ]) {
+      expect(check, contains(term));
+    }
+  });
 
-      final build = jobs['build'] as YamlMap;
-      expect(
-        build['env']['BUILD_TOOL_VERSION'],
-        r'${{ needs.version.outputs.build_tool_version }}',
+  test('verify each platform before uploading packages', () {
+    final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
+    final packages = steps.indexWhere(
+      (step) => '${step['with']?['name']}'.startsWith('artifact-'),
+    );
+    for (final platform in ['windows', 'linux', 'android', 'macos']) {
+      final gate = steps.indexWhere(
+        (step) =>
+            step['if'] == "matrix.platform == '$platform'" &&
+            '${step['run']}'.contains(
+              platform == 'macos'
+                  ? 'tool/test_macos_helper.sh'
+                  : 'tool/check_compile_protections.py',
+            ),
       );
+      expect(gate, greaterThan(0), reason: platform);
+      expect(gate, lessThan(packages), reason: platform);
+      expect(steps[gate]['continue-on-error'], isNull);
+    }
+    for (final path in [
+      'android/core/build.gradle.kts.private',
+      'tool/test_macos_helper.sh.private',
+      'tool/collect_build_records.py.private',
+      'test/ci/test_build_records.py.private',
+    ]) {
       expect(
-        (build['steps'] as YamlList).cast<YamlMap>().where(
-          (step) => '${step['run']}'.contains('resolve_build_tool_version.sh'),
-        ),
-        hasLength(1),
+        File(path).readAsStringSync(),
+        startsWith('private-source-v1 sha256:'),
+        reason: path,
       );
-      final setup = File('setup.dart').readAsStringSync();
-      expect(setup, contains("'BUILD_TOOL_VERSION': buildToolVersion!"));
-      expect(setup, contains('buildToolVersion: buildToolVersion'));
-      for (final path in [
-        'android/core/build.gradle.kts.private',
-        'plugins/setup/setup_hooks/lib/src/hardening.dart.private',
-        'plugins/setup/setup_hooks/test/hardening_test.dart.private',
-        'tool/harden_macos_app.dart.private',
-        'tool/resolve_build_tool_version.sh.private',
-        'tool/test_macos_helper.sh.private',
-        'tool/collect_build_records.py.private',
-        'test/ci/test_build_records.py.private',
-      ]) {
-        final reference = File(path).readAsStringSync();
-        expect(
-          reference,
-          startsWith('private-source-v1 sha256:'),
-          reason: path,
-        );
-      }
-      for (final path in [
-        'plugins/setup/setup_hooks/lib/src/go_builder.dart',
-        'plugins/setup/setup_hooks/lib/src/rust_builder.dart',
-      ]) {
-        final builder = File(path).readAsStringSync();
-        expect(builder, contains("'build_tool_version', buildToolVersion"));
-        expect(builder, contains('nativeToolLock(rootDir)'));
-      }
-      expect(
-        File('macos/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
-        contains('BUILD_TOOL_VERSION'),
-      );
-    },
-  );
+    }
+  });
 
   test('native build records stay outside public release attachments', () {
     final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
@@ -109,9 +118,30 @@ void main() {
     final symbols = steps.indexWhere(
       (step) => '${step['with']?['name']}'.startsWith('debug-symbols-'),
     );
+    final commands = steps.map((step) => step['run']).join('\n');
+    for (final check in [
+      'dist/*.rpm',
+      'dist/*.AppImage',
+      'dist/*.dmg',
+      '--installer-input',
+      'outputs/mapping/release/mapping.txt',
+    ]) {
+      expect(commands, contains(check));
+    }
     expect(seal, greaterThan(0));
     expect(symbols, greaterThan(seal));
-    expect(steps[symbols]['with']['path'], 'build/debug-symbols-sealed');
+    expect(
+      steps[symbols]['with']['path'],
+      'build/debug-symbols-sealed/**/*.age',
+    );
+    final privacy = steps.indexWhere(
+      (step) =>
+          step['run'] ==
+          'python3 tool/check_compile_protections.py --distribution dist',
+    );
+    expect(privacy, greaterThan(0));
+    expect(privacy, lessThan(packages));
+    expect(steps[privacy]['continue-on-error'], isNull);
     final download = (jobs['upload']['steps'] as YamlList)
         .cast<YamlMap>()
         .singleWhere(

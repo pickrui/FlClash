@@ -94,6 +94,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resourcesDesc => '外部资源相关信息';
 
   @override
+  String get usageRecording => '记录本机流量';
+
+  @override
   String get trafficUsage => '流量统计';
 
   @override
@@ -374,7 +377,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabAnimation => '选项卡动画';
 
   @override
-  String get desc => '基于ClashMeta的多平台代理客户端，简单易用，开源无广告';
+  String get desc => '基于 Concord 的多平台代理客户端，简单易用，开源无广告';
 
   @override
   String get startVpn => '正在启动VPN...';
@@ -1337,6 +1340,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveStatusTest => '实时状态卡片测试';
 
   @override
+  String get serviceFaults => '未能启动的服务';
+
+  @override
+  String get faultAddressInUse => '地址已被占用';
+
+  @override
+  String get faultAddressNotAvailable => '本机没有这个地址';
+
+  @override
+  String get faultPermissionDenied => '没有权限';
+
+  @override
+  String get faultListener => '监听服务';
+
+  @override
+  String configSkippedProxies(int skipped, int count) {
+    return '共 $count 条提醒，已跳过 $skipped 个无法使用的节点';
+  }
+
+  @override
+  String get configWarnings => '配置兼容性提醒';
+
+  @override
+  String configWarningsCount(int count) {
+    return 'Concord 返回了 $count 条提醒，部分配置可能未生效，请检查当前配置';
+  }
+
+  @override
   String get coreStopped => '内核已停止';
 
   @override
@@ -1557,6 +1588,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proxyGroupMembersEmpty => '请添加代理、代理集或启用全部包含选项';
+
+  @override
+  String get policyPriority => '节点权重';
 
   @override
   String get tolerance => '容差';
@@ -2463,6 +2497,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupTypeSelect => '手动选择';
 
   @override
+  String get groupTypeSmart => '智能选择';
+
+  @override
   String get groupTypeUrlTest => '自动选择';
 
   @override
@@ -2473,6 +2510,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get groupTypeSelectHint => '在代理页面手动切换使用的成员';
+
+  @override
+  String get groupTypeSmartHint => '根据目标地址、近期连接表现和节点权重自动选择节点';
 
   @override
   String get groupTypeUrlTestHint => '定期测速，自动选择延迟较低的节点';
@@ -3320,6 +3360,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleAddNetwork => '添加网络';
 
   @override
+  String get tailscaleDialerProxy => 'Tailscale 上游代理';
+
+  @override
   String get tailscaleNetworks => '网络';
 
   @override
@@ -3470,8 +3513,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String tailscaleNetworkInSettings(Object name, Object setting) {
+    return '全局 $setting 设置仍在使用 $name';
+  }
+
+  @override
   String tailscaleNetworkInUse(Object name, Object profile) {
-    return '$name 仍被配置「$profile」中的规则或策略组使用';
+    return '配置「$profile」仍在使用 $name';
   }
 
   @override
@@ -3685,13 +3733,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get floatingNavigationBar => '悬浮导航';
 
   @override
-  String get localNetworkTip => '未获准访问局域网，本次连接改用 gVisor；局域网代理和服务仍可能不可用';
+  String get localNetworkTip => '未获准访问局域网，局域网代理和服务可能不可用';
 
   @override
   String get sidebar => '侧边栏';
 
   @override
   String get backgroundBlur => '背景模糊';
+
+  @override
+  String get listIcons => '列表图标';
+
+  @override
+  String get filledIcons => '填充图标';
+
+  @override
+  String get certFingerprint => '证书指纹';
+
+  @override
+  String get certVerifyName => '证书校验名称';
+
+  @override
+  String get insecureConcurrency => '不安全并发数';
+
+  @override
+  String get streamReceiveWindow => '流接收窗口';
+
+  @override
+  String get connectionReceiveWindow => '连接接收窗口';
 
   @override
   String get sidebarBlurDesc => '背景模糊会让侧边栏透出窗口后方的桌面';
@@ -3775,6 +3844,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryCoreRuntime => '运行时开销';
+
+  @override
+  String get memoryTrend => '内存趋势';
+
+  @override
+  String get memoryEstimates => 'Concord 组件估算';
+
+  @override
+  String get memorySharedBuffers => '空闲共享缓冲区';
 
   @override
   String get memoryCoreNotRunning => '内核未运行';
@@ -4442,7 +4520,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get congestionController => 'TCP 拥塞控制';
 
   @override
-  String get congestionControllerDesc => 'TCP 拥塞控制仅在 mips 栈生效';
+  String get congestionControllerDesc =>
+      '选择 TUN 处理 TCP 连接时使用的拥塞控制算法，默认使用 cubic';
 
   @override
   String get strictRoute => '严格路由';
@@ -4457,7 +4536,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get udpTimeout => 'UDP 超时';
 
   @override
-  String get udpTimeoutDesc => 'UDP 超时以秒为单位，仅在 gvisor、system 和 mixed 栈生效';
+  String get udpTimeoutDesc => 'UDP 超时以秒为单位';
 
   @override
   String get dnsHijackDesc => '未添加时劫持所有发往 53 端口的 DNS 请求（any:53）';
@@ -4632,6 +4711,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String customImportDroppedSubRules(num count) {
     return '自定义配置不支持子规则，已丢弃 $count 条 SUB-RULE 规则';
+  }
+
+  @override
+  String customImportUnsupportedProxies(Object count) {
+    return '已跳过 $count 个内核不支持的节点';
   }
 
   @override
@@ -6282,7 +6366,25 @@ class AppLocalizationsZh extends AppLocalizations {
       '开启后，仅在本机保存上传和下载总量：按小时保留 7 天，按日保留 90 天，按月保留 12 个月。日、月按 UTC 统计，不保存域名或应用名';
 
   @override
-  String get usageScope => '包含直连和代理流量。网络类型表示当前网络环境，不代表出口网卡。详情仅列出近期连接';
+  String get usageScope => '本机统计，包含直连和代理流量。网络类型指当前网络环境，详情仅含近期连接';
+
+  @override
+  String get usageProxyOnlyScope => '本机仅显示代理流量。历史中未区分出口的旧记录不计入';
+
+  @override
+  String get usageServiceRaw => '已识别的服务节点 · 原始流量';
+
+  @override
+  String get usageAccountToday => '账号今日用量';
+
+  @override
+  String get usageSeatToday => '席位今日用量';
+
+  @override
+  String get usageAccountHint => '北京时间 00:00 起 · 最近同步的用量，已计入节点倍率';
+
+  @override
+  String get usageLocalInterval => '本机记录时段';
 
   @override
   String get usageDisableHint => '停止记录并删除所有已保存的历史流量总量？';
@@ -6697,10 +6799,488 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageDaily => '按日（90 天，UTC）';
 
   @override
+  String get usageWeekly => '按周（周一开始，UTC）';
+
+  @override
+  String get usageProxyShare => '代理流量占比';
+
+  @override
   String get usageMonthly => '按月（12 个月，UTC）';
 
   @override
   String groupInUseBy(Object name, Object feature) {
     return '$feature 仍在使用「$name」';
   }
+
+  @override
+  String get trustSubscription => '信任此订阅';
+
+  @override
+  String get trustSubscriptionDesc =>
+      '信任后保留订阅里的入站，它们可能对局域网开放且没有认证。仅建议信任自己的配置或可信的订阅';
+
+  @override
+  String ignoredInbounds(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已忽略此订阅的 $count 个入站，可在订阅设置中信任',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get caCertificate => 'CA 证书';
+
+  @override
+  String get clientCertificate => '客户端证书';
+
+  @override
+  String get clientPrivateKey => '客户端私钥';
+
+  @override
+  String get keyDirection => '密钥方向';
+
+  @override
+  String get dataCiphers => '数据加密算法';
+
+  @override
+  String get fallbackDataCipher => '备用数据加密算法';
+
+  @override
+  String get pingInterval => 'Ping 间隔（秒）';
+
+  @override
+  String get pingRestartTimeout => 'Ping 超时重启（秒）';
+
+  @override
+  String get transitionWindow => '密钥过渡时间（秒）';
+
+  @override
+  String get handshakeTimeout => '握手超时（秒）';
+
+  @override
+  String get peerInfo => '对端信息';
+
+  @override
+  String get openVpnCredentialsRequired => '请填写 CA 证书，并提供用户名或配套的客户端证书和私钥';
+
+  @override
+  String get totalTraffic => '总流量';
+
+  @override
+  String get captureHosts => '热点主机';
+
+  @override
+  String get captureByCount => '按连接';
+
+  @override
+  String get captureByTraffic => '按流量';
+
+  @override
+  String get captureCount => '连接';
+
+  @override
+  String get captureMixed => '多个出口';
+
+  @override
+  String get captureOverview => '抓包概览';
+
+  @override
+  String get captureLive => '活跃连接';
+
+  @override
+  String get captureFailures => '失败连接';
+
+  @override
+  String get captureRetained => '保留记录内';
+
+  @override
+  String get captureThroughput => '实时吞吐';
+
+  @override
+  String get captureBlocked => '拦截';
+
+  @override
+  String get captureQuality => '分流与质量';
+
+  @override
+  String captureRecent(Object count) {
+    return '最近 $count 条连接';
+  }
+
+  @override
+  String get captureDnsMean => 'DNS 均时';
+
+  @override
+  String get captureHitRate => '缓存命中';
+
+  @override
+  String serviceFaultsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '有 $count 个服务未能启动',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String configWarningNodes(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个节点',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String configWarningPlaces(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 处',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tailnetSignInTitle => '需要登录 Tailscale';
+
+  @override
+  String get tailnetApprovalTitle => '等待管理员批准';
+
+  @override
+  String get tailnetConnectedTitle => 'Tailscale 已连接';
+
+  @override
+  String get tailnetConnectingTitle => '正在连接 Tailscale';
+
+  @override
+  String get tailnetFailedTitle => 'Tailscale 连接失败';
+
+  @override
+  String get tailnetViewStatus => '查看 Tailscale 状态';
+
+  @override
+  String thisDeviceAddress(Object address) {
+    return '本机 $address';
+  }
+
+  @override
+  String onlineOfTotal(Object online, Object total) {
+    return '$online/$total 在线';
+  }
+
+  @override
+  String get notSignedIn => '尚未登录';
+
+  @override
+  String get controlServer => '控制服务器';
+
+  @override
+  String get signIn => '登录';
+
+  @override
+  String get warningNodeSkipped => '节点已跳过';
+
+  @override
+  String get warningGroupChanged => '分组成员或选择已调整';
+
+  @override
+  String get warningProviderEmpty => '提供者没有可用节点';
+
+  @override
+  String get warningScriptMissing => '脚本不可用';
+
+  @override
+  String get warningDnsSystem => 'DHCP 已改用系统 DNS';
+
+  @override
+  String get warningOptionIgnored => '设置未生效';
+
+  @override
+  String get warningListenerSkipped => '监听已跳过';
+
+  @override
+  String get warningPortInvalid => '端口超出范围';
+
+  @override
+  String get tailscaleDialerUnavailable => 'Tailscale 无法连接所选上游代理，请检查代理或重新选择';
+
+  @override
+  String usageAllDay(Object period) {
+    return '$period全天';
+  }
+
+  @override
+  String get usageDay => '日';
+
+  @override
+  String get usageWeek => '周';
+
+  @override
+  String get usageMonth => '月';
+
+  @override
+  String get usageAllApps => '全部应用';
+
+  @override
+  String get usageAllDomains => '全部域名';
+
+  @override
+  String get usageAllNodes => '全部节点';
+
+  @override
+  String usageLargestShown(Object count) {
+    return '仅显示用量最大的 $count 项';
+  }
+
+  @override
+  String get usageApps => '应用';
+
+  @override
+  String get usageDomains => '域名';
+
+  @override
+  String get usageHosts => '主机名';
+
+  @override
+  String get usageNodes => '节点';
+
+  @override
+  String get usageAppDetail => '应用详情';
+
+  @override
+  String get usageDomainDetail => '域名详情';
+
+  @override
+  String get usageNodeDetail => '节点详情';
+
+  @override
+  String usageShare(Object percent) {
+    return '占 $percent%';
+  }
+
+  @override
+  String get usageToday => '今天';
+
+  @override
+  String get usageYesterday => '昨天';
+
+  @override
+  String get usageThisWeek => '本周';
+
+  @override
+  String get usageLastWeek => '上周';
+
+  @override
+  String get usageThisMonth => '本月';
+
+  @override
+  String get usageLastMonth => '上月';
+
+  @override
+  String weeksAgo(num count) {
+    return '$count 周前';
+  }
+
+  @override
+  String get usageProxy => '代理';
+
+  @override
+  String get usageNext => '下一段';
+
+  @override
+  String get usageNoTraffic => '暂无流量';
+
+  @override
+  String get usageTodayNarrow => '今';
+
+  @override
+  String get usagePreviousPeriod => '上一段';
+
+  @override
+  String usageProxyPercent(Object percent) {
+    return '代理占 $percent%';
+  }
+
+  @override
+  String get usageByDate => '按日期查看流量';
+
+  @override
+  String get usageStoreRanks => '在本机保存排行';
+
+  @override
+  String get usageRanksLocal => '排行按本地日期统计，仅保留到内核退出';
+
+  @override
+  String get usageRanksHint =>
+      '从现在开始重新统计排行，并在本机加密保存应用名、域名、主机名、节点名和流量，最长保留 90 天？';
+
+  @override
+  String get usageRanksSaved => '按本地日期统计，在本机加密保存最多 90 天，较早的明细可能归入其他';
+
+  @override
+  String get usageForgetRanks => '停止保存并删除本机所有排行记录？';
+
+  @override
+  String get usageClearRanks => '清空所有按日期统计的排行记录？单独保存的流量总量会保留';
+
+  @override
+  String get clientMetadata => '客户端元数据';
+
+  @override
+  String get connectionReuse => '连接复用';
+
+  @override
+  String get disableMtuDiscovery => '禁用 MTU 探测';
+
+  @override
+  String get disableReuse => '禁用连接复用';
+
+  @override
+  String get disableSni => '禁用 SNI';
+
+  @override
+  String get encryption => '加密';
+
+  @override
+  String get forwarding => '转发';
+
+  @override
+  String get handshakeMode => '握手模式';
+
+  @override
+  String get heartbeatInterval => '心跳间隔（毫秒）';
+
+  @override
+  String get hostKey => '主机密钥';
+
+  @override
+  String get hostKeyAlgorithms => '主机密钥算法';
+
+  @override
+  String get idleSessionCheckInterval => '空闲会话检查间隔（秒）';
+
+  @override
+  String get idleSessionTimeout => '空闲会话超时（秒）';
+
+  @override
+  String get initialConnectionReceiveWindow => '连接初始接收窗口';
+
+  @override
+  String get initialStreamReceiveWindow => '流初始接收窗口';
+
+  @override
+  String get keepAliveInterval => '保活间隔（毫秒）';
+
+  @override
+  String get maxBytesPerPost => '单次 POST 最大字节数';
+
+  @override
+  String get maxConnectionReceiveWindow => '连接最大接收窗口';
+
+  @override
+  String get maxConnections => '最大连接数';
+
+  @override
+  String get maxDatagramFrameSize => '数据报帧大小上限';
+
+  @override
+  String get maxOpenStreams => '最大并发流数';
+
+  @override
+  String get maxPacketSize => '最大数据包大小';
+
+  @override
+  String get maxStreamReceiveWindow => '流最大接收窗口';
+
+  @override
+  String get maxStreams => '最大流数';
+
+  @override
+  String get maxUdpPacketSize => 'UDP 中继数据包上限';
+
+  @override
+  String get minIdleSessions => '最少空闲会话数';
+
+  @override
+  String get minPacketSize => '最小数据包大小';
+
+  @override
+  String get minPostInterval => 'POST 最小间隔（毫秒）';
+
+  @override
+  String get minStreams => '最少流数';
+
+  @override
+  String get multiplexing => '多路复用';
+
+  @override
+  String get packetEncoding => '数据包编码';
+
+  @override
+  String get padding => '填充';
+
+  @override
+  String get persistentKeepalive => '持久保活（秒）';
+
+  @override
+  String get portRange => '端口范围';
+
+  @override
+  String get quicVersions => 'QUIC 版本';
+
+  @override
+  String get rematchName => '重匹配名称';
+
+  @override
+  String get requestTimeout => '请求超时（毫秒）';
+
+  @override
+  String get serverIp => '服务器 IP';
+
+  @override
+  String get serverIpRefreshInterval => '服务器 IP 刷新间隔（秒）';
+
+  @override
+  String get statistics => '统计';
+
+  @override
+  String get tcpOnly => '仅 TCP';
+
+  @override
+  String get token => '令牌';
+
+  @override
+  String get trafficPattern => '流量模式';
+
+  @override
+  String get userKey => '用户密钥';
+
+  @override
+  String get clearText => '清空';
+
+  @override
+  String get profileSourceAndFileChanged => '请分开保存订阅来源和配置文件的修改';
+
+  @override
+  String get externalControllerCors => '允许跨域访问';
+
+  @override
+  String get externalControllerCorsDesc => '允许网页面板从其他网址连接';
+
+  @override
+  String get usageOff => '流量统计已关闭';
+
+  @override
+  String get usageOffNotice => '之后的流量不会记录';
+
+  @override
+  String get usageOffDesc => '开启后记录应用、域名和节点的用量，数据只保存在本机';
+
+  @override
+  String get usageNotRecording => '不记录新流量';
 }

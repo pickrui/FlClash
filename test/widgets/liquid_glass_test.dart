@@ -176,6 +176,9 @@ void main() {
         ),
       ),
     );
+    if (ui.ImageFilter.isShaderFilterSupported) {
+      await tester.pump();
+    }
     final images = [
       for (final key in keys)
         (key.currentContext!.findRenderObject()! as RenderRepaintBoundary)
@@ -259,6 +262,9 @@ void main() {
         ),
       ),
     );
+    if (ui.ImageFilter.isShaderFilterSupported) {
+      await tester.pump();
+    }
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = boundary.toImageSync();
@@ -294,6 +300,9 @@ void main() {
         ),
       ),
     );
+    if (ui.ImageFilter.isShaderFilterSupported) {
+      await tester.pump();
+    }
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final bare = LiquidGlass.withoutPanes(boundary.toImageSync);

@@ -375,6 +375,8 @@ func TestServeCleansUpOnDisconnect(t *testing.T) {
 }
 
 func TestOversizedResponseAnswersWithAnError(t *testing.T) {
+	previous := spillEnabled.Swap(false)
+	t.Cleanup(func() { spillEnabled.Store(previous) })
 	var written recordingConn
 	useTestConnection(t, &written)
 
@@ -386,7 +388,7 @@ func TestOversizedResponseAnswersWithAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	if decoded.ID != "9" || decoded.Error == nil || decoded.Error.Code != "response_too_large" {
-		t.Fatalf("got %s", frame)
+		t.Fatalf("id %q error %v (frame length %d)", decoded.ID, decoded.Error, len(frame))
 	}
 }
 

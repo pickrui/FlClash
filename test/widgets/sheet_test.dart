@@ -68,12 +68,7 @@ ThemeData _theme(Brightness brightness) {
     seedColor: material.Colors.blue,
     brightness: brightness,
   );
-  return ThemeData(
-    colorScheme: colorScheme,
-    elevatedColorScheme: brightness == Brightness.dark
-        ? colorScheme.elevated
-        : null,
-  );
+  return ThemeData(colorScheme: colorScheme);
 }
 
 Future<ValueNotifier<ThemeMode>> _openFromPage(
@@ -155,7 +150,7 @@ void main() {
   });
 
   final dark = _theme(Brightness.dark);
-  final darkColor = SurfaceLevel.page.colorOf(dark.elevatedColorScheme!);
+  final darkColor = SurfaceLevel.page.colorOf(dark.elevated.colorScheme);
   for (final (kind, size, open) in [
     (
       'bottom sheet',

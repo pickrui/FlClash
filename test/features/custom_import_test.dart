@@ -129,7 +129,9 @@ hosts:
 ''';
 
 const CustomImportContext _context = (
-  proxyLabels: {'Nodes Sub'},
+  capabilities: null,
+  proxyLabels: {'Nodes Sub', 'Reserved'},
+  providerNames: {'Nodes Sub'},
   proxySources: {'https://provider.example/nodes.yaml': 'Nodes Sub'},
   ruleLabels: {'known'},
   ruleSources: {'https://rules.example/ads.mrs': 'known'},
@@ -144,6 +146,193 @@ CustomProfileImport _read(String config) => readCustomProfileImport((
 class _ShareCore extends Mock implements CoreController {}
 
 void main() {
+  group('Concord custom import', () {
+    CustomProfileImport read(String body) => readCustomProfileImport((
+      bytes: Uint8List.fromList(utf8.encode(body)),
+      context: customImportContext(
+        profiles: const [],
+        providers: const [],
+        cloudHosts: const [],
+        capabilities: const ProxyCapabilities(
+          proxyTypes: {'naive', 'ss', 'vmess', 'rematch'},
+          transports: {'ws'},
+          ssPlugins: {'obfs'},
+          congestionControllers: {'cubic'},
+        ),
+      ),
+    ));
+    const nodes = '''
+proxies:
+  - {name: old, type: easytier}
+  - {name: plug, type: ss, plugin: restls}
+  - {name: net, type: vmess, network: mkcp}
+  - {name: new, type: naive, server: proxy.example, port: 443, quic: true}
+''';
+    test('counts unsupported entries without changing a supported node', () {
+      final result = read(nodes);
+      expect(result.proxies.single['name'], 'new');
+      expect(result.proxies.single['quic'], isTrue);
+      expect(result.report.unsupported, 3);
+      expect(result.report.proxies, 0);
+      expect(result.report.withProviders(['extra']).unsupported, 3);
+      expect(result.report.isEmpty, isFalse);
+      expect(_read(nodes).proxies, hasLength(4));
+    });
+    test(
+      'inline nodes use the same parser and leave rule payloads untouched',
+      () {
+        final result = read('''
+proxy-providers:
+  source:
+    type: inline
+    payload:
+      - {name: new, type: naive, server: proxy.example, port: 443}
+      - {name: gone, type: ss, plugin: restls}
+  removed:
+    type: inline
+    payload: [{name: old, type: easytier}]
+rule-providers:
+  policy: {type: inline, behavior: domain, payload: ["example.invalid"]}
+''');
+        expect(result.report.unsupported, 2);
+        expect(result.report.providers, ['removed']);
+        expect(result.providers.map((item) => item.label), [
+          'source',
+          'policy',
+        ]);
+        final proxy =
+            loadYaml(utf8.decode(result.providers.first.content))['proxies']
+                as List;
+        expect(proxy.single['name'], 'new');
+        expect(
+          loadYaml(utf8.decode(result.providers.last.content))['payload'],
+          ['example.invalid'],
+        );
+        expect(
+          () => read('''
+proxy-providers:
+  source: {type: inline, payload: [{name: gone, type: easytier}]}
+proxy-groups:
+  - {name: Pick, type: select, use: [source]}
+'''),
+          throwsA(
+            isA<CustomImportException>().having(
+              (e) => e.provider,
+              'provider',
+              'source',
+            ),
+          ),
+        );
+      },
+    );
+    test('rematch cannot target a sub-rule discarded by custom import', () {
+      const rematch = '''
+proxies:
+  - {name: old, type: rematch, target-sub-rule: child}
+  - {name: kept, type: rematch}
+sub-rules:
+  child: ["MATCH,DIRECT"]
+''';
+      final result = read(rematch);
+      expect(result.proxies.single['name'], 'kept');
+      expect(result.report.unsupported, 1);
+      expect(
+        () => read('${rematch}rules: ["MATCH,old"]'),
+        throwsA(
+          isA<CustomImportException>().having(
+            (e) => e.outbound,
+            'outbound',
+            'old',
+          ),
+        ),
+      );
+    });
+    test('renamed proxy references in DNS and NTP follow the final name', () {
+      final imported = read('''
+proxies: [{name: DIRECT, type: naive, server: proxy.invalid, port: 443}]
+dns:
+  nameserver: ["https://resolver.invalid/dns-query#DIRECT"]
+ntp:
+  dialer-proxy: DIRECT
+''');
+      expect(imported.proxies.single['name'], 'DIRECT 2');
+      expect(imported.overrides.dnsProxies, {'DIRECT 2'});
+      expect(imported.overrides.ntpProxy, 'DIRECT 2');
+    });
+    test('an unnamed node does not claim an empty NTP outbound', () {
+      for (final ntp in ['', 'ntp: {enable: true, dialer-proxy: ""}']) {
+        final imported = read('''
+proxies: [{type: naive, server: proxy.invalid, port: 443}]
+$ntp
+''');
+        expect(imported.proxies.single['name'], 'proxy.invalid');
+        expect(imported.overrides.ntp.dialerProxy, isEmpty);
+        expect(imported.overrides.ntpProxy, isNull);
+      }
+    });
+    test('skipped nodes cannot silently change a group, rule or dialer', () {
+      for (final ref in [
+        'proxy-groups: [{name: pick, type: select, proxies: [old]}]',
+        'proxy-groups: [{name: pick, type: select, proxies: [new], empty-fallback: old}]',
+        'rules: ["MATCH,old"]',
+        'dns: {nameserver: ["https://resolver.invalid/dns-query#old"]}',
+        'ntp: {dialer-proxy: old}',
+        '  - {name: dependent, type: ss, dialer-proxy: old}',
+      ]) {
+        expect(
+          () => read(nodes + ref),
+          throwsA(
+            isA<CustomImportException>().having(
+              (e) => e.outbound,
+              'outbound',
+              'old',
+            ),
+          ),
+          reason: ref,
+        );
+      }
+      final imported = read(
+        '$nodes  - {name: old, type: naive}\nrules: ["MATCH,old"]',
+      );
+      expect(imported.rules.single, 'MATCH,old');
+    });
+  });
+
+  for (final label in ['Nodes Sub', 'Nodes Sub 2']) {
+    test('a skipped provider cannot silently use $label', () {
+      expect(
+        () => _read('''
+proxy-providers:
+  ${label == 'Nodes Sub' ? 'Other' : 'Nodes Sub'}: {type: inline, payload: []}
+  $label: {type: file, path: nodes.yaml}
+proxy-groups:
+  - {name: Pick, type: select, use: ['$label']}
+'''),
+        throwsA(
+          isA<CustomImportException>().having(
+            (e) => e.provider,
+            'provider',
+            label,
+          ),
+        ),
+      );
+    });
+  }
+
+  test(
+    'unused and unavailable provider names do not shadow a usable source',
+    () {
+      final imported = _read('''
+proxy-providers:
+  Nodes Sub: {type: file, path: nodes.yaml}
+  Reserved: {type: file, path: other.yaml}
+proxy-groups:
+  - {name: Pick, type: select, use: [Reserved, Missing]}
+''');
+      expect(imported.report.providers, containsAll(['Nodes Sub', 'Reserved']));
+    },
+  );
+
   test('a config maps onto a custom profile and reports what it drops', () {
     final config = _read(_config);
 

@@ -23,9 +23,9 @@ class _LoggingTrayHost extends FakeTrayHost {
   String? get lastTitle => log.lastWhere((call) => call.$1 != 'hide').$2;
 
   @override
-  void show(native.TrayContent content) {
+  String? show(native.TrayContent content) {
     log.add(('show', content.title));
-    super.show(content);
+    return super.show(content);
   }
 
   @override

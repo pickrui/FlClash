@@ -12,7 +12,6 @@ import 'build_cache.dart';
 import 'secrets.dart';
 import 'fingerprint.dart';
 import 'go_builder.dart';
-import 'hardening.dart';
 import 'options.dart';
 import 'rust_builder.dart';
 import 'target.dart';
@@ -27,14 +26,10 @@ class BuildRequest {
     this.harnessDir,
     this.includeHelper = true,
     this.requireSecrets = false,
-    this.protectBinaries = true,
-    this.buildToolVersion,
   });
 
   final bool includeHelper;
   final bool requireSecrets;
-  final bool protectBinaries;
-  final String? buildToolVersion;
   final String rootDir;
   final Target target;
 
@@ -70,16 +65,6 @@ Future<BuildReport> buildPlatform(BuildRequest request) {
       p.join(outDir, '${config.coreName}${target.executableExtension}'),
       p.join(outDir, '${config.helperName}${target.executableExtension}'),
       p.join(outDir, coreManifestName),
-      if (request.protectBinaries) ...[
-        p.join(
-          outDir,
-          '${config.coreName}${target.executableExtension}.protection.json',
-        ),
-        p.join(
-          outDir,
-          '${config.helperName}${target.executableExtension}.protection.json',
-        ),
-      ],
     ],
     build: () => _buildPlatform(request),
   );
@@ -96,9 +81,6 @@ Future<BuildReport> _buildPlatform(BuildRequest request) async {
   final config = BuildConfig.release.withCoreSecrets(secrets.ldflags);
   final cache = BuildCache(rootDir: rootDir);
   final notice = BuildNotice();
-  final buildToolVersion = request.protectBinaries
-      ? request.buildToolVersion ?? resolveBuildToolVersion(rootDir)
-      : null;
   final harnessInputs = <String>[
     secrets.path,
     p.join(rootDir, 'pubspec.yaml'),
@@ -114,7 +96,6 @@ Future<BuildReport> _buildPlatform(BuildRequest request) async {
     cache: cache,
     notice: notice,
     harnessInputs: harnessInputs,
-    buildToolVersion: buildToolVersion,
   ).build(target);
   final coreSha256 = await calcSha256(core.primaryOutput);
   final helper = !request.includeHelper
@@ -125,7 +106,6 @@ Future<BuildReport> _buildPlatform(BuildRequest request) async {
           cache: cache,
           notice: notice,
           harnessInputs: harnessInputs,
-          buildToolVersion: buildToolVersion,
         ).build(target, coreSha256);
   final manifestPath = p.join(
     rootDir,

@@ -232,6 +232,9 @@ func (s *sceneState) apply() bool {
 	for group := range s.applied {
 		if selector := sceneSelector(group); selector != nil && wanted[group] == "" {
 			before := selector.Now()
+			if concord != nil && concord.selectProxy(group, selector.BaseNow()).Message != "" {
+				continue
+			}
 			selector.UseScene("")
 			choices.observe(proxySnapshot[group], before, selector.Now(), "scene", time.Now())
 			changed = true
@@ -240,6 +243,9 @@ func (s *sceneState) apply() bool {
 	for group, target := range wanted {
 		if selector := sceneSelector(group); selector != nil && selector.Scene() != target {
 			before := selector.Now()
+			if concord != nil && concord.selectProxy(group, target).Message != "" {
+				continue
+			}
 			selector.UseScene(target)
 			choices.observe(proxySnapshot[group], before, selector.Now(), "scene", time.Now())
 			changed = true

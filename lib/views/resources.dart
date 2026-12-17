@@ -192,7 +192,7 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
     final (:iconSets, :ruleProviders, :scripts, :modules) =
         resources ?? _noResources;
     final resourceKeys = [
-      for (final geoResource in GeoResource.values) geoResource.updatingKey,
+      for (final geoResource in activeGeoResources) geoResource.updatingKey,
       for (final iconSet in iconSets) iconSet.updatingKey,
       for (final provider in ruleProviders) provider.updatingKey,
       for (final script in scripts) script.updatingKey,
@@ -261,7 +261,7 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
                           child: generateSection(
                             title: appLocalizations.geoResources,
                             items: [
-                              for (final geoResource in GeoResource.values)
+                              for (final geoResource in activeGeoResources)
                                 GeoDataListItem(
                                   geoItem: GeoItem(type: geoResource),
                                   preloaded: _fileInfos,

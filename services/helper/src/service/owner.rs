@@ -10,7 +10,6 @@ use std::path::PathBuf;
 
 const OWNER_SID_FLAG: &str = "--owner-sid";
 const OWNER_PID_FLAG: &str = "--owner-pid";
-const MAX_SID_SUBAUTHORITIES: usize = 15;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum InstallOwner {
@@ -73,6 +72,7 @@ pub struct ServiceInvocation {
     pub command: ServiceCommand,
     pub install_lock: Option<InstallLockSource>,
     pub executable: Option<PathBuf>,
+    pub keep_portable: bool,
 }
 
 pub fn service_invocation(args: impl IntoIterator<Item = OsString>) -> Result<ServiceInvocation> {
@@ -102,7 +102,14 @@ pub fn service_invocation(args: impl IntoIterator<Item = OsString>) -> Result<Se
     } else {
         None
     };
+    let keep_portable = args.last().is_some_and(|arg| arg == "--keep-portable");
+    if keep_portable {
+        args.pop();
+    }
     let command = service_command(args)?;
+    if keep_portable && (install_lock.is_none() || !matches!(command, ServiceCommand::Uninstall)) {
+        bail!("only the installer can preserve the portable copy during removal");
+    }
     if (install_lock.is_some() && matches!(command, ServiceCommand::Run { .. }))
         || (executable.is_some() && !matches!(command, ServiceCommand::Install { .. }))
     {
@@ -112,32 +119,56 @@ pub fn service_invocation(args: impl IntoIterator<Item = OsString>) -> Result<Se
         command,
         install_lock,
         executable,
+        keep_portable,
     })
 }
 
 fn owner_sid(value: &OsStr) -> Result<String> {
     value
         .to_str()
-        .filter(|sid| is_sid_string(sid))
+        .filter(|sid| is_valid_owner_sid(sid))
         .map(str::to_string)
-        .ok_or_else(|| anyhow!("{OWNER_SID_FLAG} is not a SID"))
+        .ok_or_else(|| anyhow!("{OWNER_SID_FLAG} is not a user SID"))
 }
 
 pub fn owner_sid_arguments(owner_sid: &str) -> Vec<OsString> {
     vec![OsString::from(OWNER_SID_FLAG), OsString::from(owner_sid)]
 }
 
-fn is_sid_string(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix("S-1-") else {
-        return false;
-    };
-    let parts: Vec<&str> = rest.split('-').collect();
-    parts.len() <= MAX_SID_SUBAUTHORITIES + 1
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+fn is_u32_subauthority(part: &str) -> bool {
+    !part.is_empty()
+        && part.bytes().all(|byte| byte.is_ascii_digit())
+        && part.parse::<u32>().is_ok()
 }
 
+/// Interactive user SIDs only: local/domain/MSA (`S-1-5-21-<d1>-<d2>-<d3>-<rid>`)
+/// and Entra ID (`S-1-12-1-<a1>-<a2>-<a3>-<a4>`).
+pub fn is_valid_owner_sid(value: &str) -> bool {
+    let Some(rest) = value
+        .strip_prefix("S-1-")
+        .or_else(|| value.strip_prefix("s-1-"))
+    else {
+        return false;
+    };
+    let mut parts = rest.split('-');
+    let (Some(authority), Some(first_sub)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    if !matches!((authority, first_sub), ("5", "21") | ("12", "1")) {
+        return false;
+    }
+    let mut count = 0usize;
+    for part in parts {
+        if !is_u32_subauthority(part) {
+            return false;
+        }
+        count += 1;
+        if count > 4 {
+            return false;
+        }
+    }
+    count == 4
+}
 pub fn same_sid(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
@@ -202,6 +233,37 @@ mod tests {
         assert_eq!(
             service_command(os(&["uninstall"])).unwrap(),
             ServiceCommand::Uninstall
+        );
+    }
+
+    #[test]
+    fn preserving_a_copy_is_only_allowed_while_replacing_the_service() {
+        assert!(service_invocation(os(&["uninstall", "--keep-portable"])).is_err());
+        assert!(service_invocation(os(&[
+            "install",
+            "--owner-sid",
+            SID,
+            "--keep-portable",
+            "--install-lock",
+            "42",
+            "256"
+        ]))
+        .is_err());
+        assert!(
+            service_invocation(os(&[
+                "uninstall",
+                "--keep-portable",
+                "--install-lock",
+                "42",
+                "256"
+            ]))
+            .unwrap()
+            .keep_portable
+        );
+        assert!(
+            !service_invocation(os(&["uninstall", "--install-lock", "42", "256"]))
+                .unwrap()
+                .keep_portable
         );
     }
 
@@ -295,6 +357,10 @@ mod tests {
             "S-1-5-x",
             "S-2-5-18",
             "S-1-5-18 ",
+            "S-1-5-18",
+            "S-1-5-32-544",
+            "S-1-5-21-4294967296-1-2-1001",
+            "S-1-5-21-1-2-3",
         ] {
             assert!(
                 service_command(os(&["--owner-sid", value])).is_err(),
@@ -338,6 +404,12 @@ mod tests {
                 owner_sid: SID.to_string()
             }
         );
+    }
+
+    #[test]
+    fn accepts_local_domain_and_entra_users() {
+        assert!(is_valid_owner_sid(SID));
+        assert!(is_valid_owner_sid("S-1-12-1-123-456-0-4294967295"));
     }
 
     #[test]

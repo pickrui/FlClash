@@ -28,6 +28,9 @@ func updateListeners() error {
 	if currentConfig == nil {
 		return nil
 	}
+	if concord != nil {
+		return concord.startLocked()
+	}
 	listeners := currentConfig.Listeners
 	general := currentConfig.General
 	listener.PatchInboundListeners(listeners, tunnel.Tunnel, true)
@@ -73,11 +76,11 @@ func handleSetNetworkExcluded(excluded, requireMixed bool) bool {
 	defer runLock.Unlock()
 	setExclusionLocked(excluded)
 	if excluded {
-		listener.StopListener()
+		stopProxyListeners()
 	} else if err := updateListeners(); requireMixed && isRunning && currentConfig != nil &&
-		currentConfig.General.MixedPort > 0 && (err != nil || listener.GetPorts().MixedPort != currentConfig.General.MixedPort) {
+		currentConfig.General.MixedPort > 0 && (err != nil || boundMixedPort() != currentConfig.General.MixedPort) {
 		setExclusionLocked(true)
-		listener.StopListener()
+		stopProxyListeners()
 	}
 	resetDNSConnections()
 	prewarmManagedDNS()
@@ -86,8 +89,12 @@ func handleSetNetworkExcluded(excluded, requireMixed bool) bool {
 }
 
 type listenerState struct {
-	Available bool   `json:"available"`
-	Ended     string `json:"ended"`
+	Details   []concordWarning `json:"warningDetails,omitempty"`
+	Faults    []serviceFault   `json:"faults,omitempty"`
+	Skipped   int              `json:"skipped"`
+	Available bool             `json:"available"`
+	Ended     string           `json:"ended"`
+	Warnings  int              `json:"warnings"`
 }
 
 // runLock serializes producers. Fold availability updates, not session endings,
@@ -106,7 +113,18 @@ func notifyListenerLocked(ended string) {
 		}
 	default:
 	}
-	listenerUpdates <- append(pending, listenerState{Available: isRunning && !networkExcluded, Ended: ended})
+	state := listenerState{Available: isRunning && !networkExcluded, Ended: ended}
+	if concord != nil && concord.profile != nil {
+		state.Warnings = concord.profile.warnings
+		state.Skipped = concord.profile.skipped
+		if !concord.sensitive.Load() && !concord.profile.managed {
+			state.Details = concord.profile.details
+		}
+		if streams := concord.streams.Load(); streams != nil && state.Available {
+			state.Faults = streams.serviceFaults()
+		}
+	}
+	listenerUpdates <- append(pending, state)
 }
 
 func endListenerSessionLocked() {
@@ -136,6 +154,16 @@ func startListener() *MethodError {
 	return startListenerForPort(0)
 }
 
+func retryTrafficResetLocked() *trafficReset {
+	if b := activeUsage.Load(); !isRunning && b != nil {
+		if r := b.resetPending.Swap(nil); r != nil && resetTrafficLocked() != nil {
+			log.Warnln("Could not reset traffic before restart")
+			return r
+		}
+	}
+	return nil
+}
+
 func startListenerForPort(requiredPort int) *MethodError {
 	runLock.Lock()
 	defer runLock.Unlock()
@@ -149,22 +177,24 @@ func startListenerForPort(requiredPort int) *MethodError {
 	case (!features.Android || requiredPort > 0) && currentConfig == nil:
 		failure.Message = "no configuration has been applied"
 	default:
+		retry := retryTrafficResetLocked()
 		if !isRunning {
 			choices.reset(true)
 		}
 		isRunning = true
 		bindErr := updateListeners()
 		resetDNSConnections()
-		bound := mixedPortBoundLocked()
+		bound := bindErr == nil && mixedPortBoundLocked()
 		if requiredPort > 0 {
-			bound = !networkExcluded && bindErr == nil && listener.GetPorts().MixedPort == requiredPort
+			bound = !networkExcluded && bindErr == nil && boundMixedPort() == requiredPort
 		}
 		if bound {
 			probeRouteRevision.Add(1)
 			notifyListenerLocked("")
 			return nil
 		}
-		if requiredPort == 0 {
+		retry.restore()
+		if requiredPort == 0 && currentConfig != nil {
 			requiredPort = currentConfig.General.MixedPort
 		}
 		failure.Message = fmt.Sprintf("mixed port %d is not listening", requiredPort)
@@ -177,7 +207,7 @@ func startListenerForPort(requiredPort int) *MethodError {
 		}
 	}
 	endListenerSessionLocked()
-	listener.StopListener()
+	stopProxyListeners()
 	failure.Message = "Core listener could not start: " + failure.Message
 	log.Warnln("%s", failure.Message)
 	return &failure
@@ -188,7 +218,7 @@ func mixedPortBoundLocked() bool {
 		return true
 	}
 	mixedPort := currentConfig.General.MixedPort
-	return mixedPort <= 0 || listener.GetPorts().MixedPort == mixedPort
+	return mixedPort <= 0 || boundMixedPort() == mixedPort
 }
 
 func temporarySessionID() string {
@@ -204,7 +234,49 @@ func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	endListenerSessionLocked()
-	listener.StopListener()
+	stopProxyListeners()
 	resetDNSConnections()
 	return true
+}
+
+func boundMixedPort() int {
+	if concord != nil {
+		return int(concord.activePort.Load())
+	}
+	return listener.GetPorts().MixedPort
+}
+
+func stopProxyListeners() {
+	if concord != nil {
+		_ = concord.call("engine.stop", nil, nil)
+		concord.activePort.Store(0)
+		return
+	}
+	listener.StopListener()
+}
+
+func (c *concordRuntime) startLocked() error {
+	reconcileIdleSuspendLocked()
+	if err := c.call("engine.start", nil, nil); err != nil {
+		return err
+	}
+	return c.checkPorts()
+}
+
+func (c *concordRuntime) checkPorts() error {
+	c.activePort.Store(0)
+	switch c.checkListener() {
+	case 0:
+		return errors.New("engine is not running")
+	case 2:
+		return syscall.EADDRINUSE
+	case 3:
+		return errors.New("mixed listener could not bind")
+	case 4:
+		return errors.New("TUN could not start")
+	}
+	if currentConfig != nil {
+		c.activePort.Store(int64(currentConfig.General.MixedPort))
+	}
+	return nil
 }

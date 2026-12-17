@@ -50,6 +50,10 @@ jobs:
           CGO_ENABLED: '0'
         run: go test -count=1 -timeout=120s github.com/metacubex/tfo-go github.com/metacubex/mihomo/component/dialer
 
+      - name: Check Windows configuration paths
+        working-directory: core
+        run: go test -count=1 -timeout=120s -v config_validation_open_windows.go config_validation_open_windows_test.go
+
       - name: Compile Windows installer code
         run: python -m unittest discover -s test/ci -p test_windows_installer.py -v
 
@@ -86,6 +90,7 @@ jobs:
             test/common/request_read_race_test.dart \
             test/common/single_instance_wakeup_test.dart \
             test/common/window_test.dart \
+            test/manager/window_manager_test.dart \
             test/common/window_visibility_test.dart \
             test/common/launch_test.dart \
             test/common/file_secure_storage_test.dart \

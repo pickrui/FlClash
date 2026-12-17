@@ -35,6 +35,9 @@ internal object ChinaPackageMatcher {
         "com.microsoft",
         "com.apple",
         "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.ss.android.ugc.tiktok.lite",
+        "com.tiktok.lite.go",
         // Caught by the loose "com.mx" prefix, which targets Maxthon's
         // com.mx.browser. MX Player is unrelated.
         "com.mxtech",

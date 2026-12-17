@@ -11,7 +11,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Stream<TraySignal> traySignals() =>
     RustLib.instance.api.crateApiTrayTraySignals();
 
-void showTray({required TrayContent content}) =>
+/// `Err` when nothing was shown; `Ok(Some(reason))` when the tray was shown
+/// without its icon image, which Linux can still name.
+String? showTray({required TrayContent content}) =>
     RustLib.instance.api.crateApiTrayShowTray(content: content);
 
 bool setTrayTitle({required String title}) =>

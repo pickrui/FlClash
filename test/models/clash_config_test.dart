@@ -10,6 +10,33 @@ import 'package:fl_clash/models/models.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('old TUN options load with a supported congestion controller', () {
+    final tun = Tun.fromJson({
+      'stack': 'mips',
+      'congestion-controller': 'bbr3',
+    });
+    expect(tun.stack, TunStack.mips);
+    expect(tun.congestionController, defaultCongestionController);
+    expect(normalizeCongestionController('bbr'), 'bbr');
+  });
+
+  test('Smart groups retain the selection options across edits', () {
+    final group = ProxyGroup.fromJson({
+      'name': 'Auto',
+      'type': 'smart',
+      'policy-priority': 'Tokyo:1.5;Osaka:0.5',
+      'tolerance': 45,
+      'proxies': ['Tokyo', 'Osaka'],
+    });
+    final stored = jsonDecode(jsonEncode(group)) as Map<String, dynamic>;
+    expect(stored['type'], 'smart');
+    expect(stored['policy-priority'], 'Tokyo:1.5;Osaka:0.5');
+    expect(stored['tolerance'], 45);
+    final restored = ProxyGroup.fromJson(stored);
+    expect(restored.type, GroupType.Smart);
+    expect(restored, group);
+  });
+
   test('empty fallback survives JSON persistence', () {
     final source = {
       'name': 'Group',

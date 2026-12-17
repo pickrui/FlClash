@@ -5,18 +5,19 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 package com.oixcloud.clash.models
 
+import com.google.gson.annotations.SerializedName
 import com.oixcloud.clash.service.models.VpnOptions
 import com.google.gson.JsonObject
 
 data class SharedState(
-    val startTip: String = "Starting VPN...",
-    val localNetworkTip: String? = null,
-    val stopTip: String = "Stopping VPN...",
-    val currentProfileName: String = "FlClash",
-    val stopText: String = "Stop",
-    val onlyStatisticsProxy: Boolean = false,
-    val showNotificationStopAction: Boolean = true,
-    val mitm: Boolean = false,
-    val vpnOptions: VpnOptions? = null,
-    val setupParams: JsonObject? = null,
+    @field:SerializedName("startTip") val startTip: String = "Starting VPN...",
+    @field:SerializedName("localNetworkTip") val localNetworkTip: String? = null,
+    @field:SerializedName("stopTip") val stopTip: String = "Stopping VPN...",
+    @field:SerializedName("currentProfileName") val currentProfileName: String = "FlClash",
+    @field:SerializedName("stopText") val stopText: String = "Stop",
+    @field:SerializedName("onlyStatisticsProxy") val onlyStatisticsProxy: Boolean = false,
+    @field:SerializedName("showNotificationStopAction") val showNotificationStopAction: Boolean = true,
+    @field:SerializedName("mitm") val mitm: Boolean = false,
+    @field:SerializedName("vpnOptions") val vpnOptions: VpnOptions? = null,
+    @field:SerializedName("setupParams") val setupParams: JsonObject? = null,
 )

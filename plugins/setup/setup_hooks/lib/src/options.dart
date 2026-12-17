@@ -39,7 +39,7 @@ class BuildConfig {
   /// The only build configuration: packaging paths are fixed in CMake, Gradle
   /// and Xcode, and test/lint/go_build_tags_test.dart pins [tags].
   static const release = BuildConfig(
-    tags: 'with_gvisor,with_mips_low_memory',
+    tags: 'with_gvisor,with_mips_low_memory,concord,concord_dist',
     goLdflags: '-w -s -buildid=',
     coreDir: 'core',
     coreName: 'FlClashCore',

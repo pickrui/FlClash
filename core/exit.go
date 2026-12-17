@@ -28,7 +28,13 @@ var (
 	exitCleanup        = func() { handleShutdown() }
 	// handleShutdown waits for runLock, which an apply downloading providers
 	// can hold past that deadline, so the TUN and its routes close first.
-	exitStopTun = func() { listener.ReCreateTun(LC.Tun{}, tunnel.Tunnel) }
+	exitStopTun = func() {
+		if concord != nil {
+			concord.shutdown()
+			return
+		}
+		listener.ReCreateTun(LC.Tun{}, tunnel.Tunnel)
+	}
 	exitProcess = os.Exit
 	exitGuard   = &exitCleanupGuard{done: make(chan struct{})}
 )

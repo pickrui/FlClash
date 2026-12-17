@@ -88,8 +88,12 @@ void main() {
   testWidgets(
     'usage cards coalesce, ignore other and do not poll while hidden or editing',
     (tester) async {
+      c
+          .read(appSettingProvider.notifier)
+          .update((s) => s.copyWith(onlyStatisticsProxy: true));
       final replies = <Completer<Map<String, dynamic>>>[];
-      when(() => core.usage(any())).thenAnswer((_) {
+      when(() => core.usage(any())).thenAnswer((call) {
+        expect((call.positionalArguments.first as Map)['onlyProxy'], isTrue);
         final future = Completer<Map<String, dynamic>>();
         replies.add(future);
         return future.future;
@@ -124,7 +128,12 @@ void main() {
       expect(find.text('Rest'), findsNothing);
       expect(find.text('Editor'), findsOneWidget);
       verify(
-        () => core.usage({'dimension': 'app', 'order': 'total', 'limit': 4}),
+        () => core.usage({
+          'dimension': 'app',
+          'onlyProxy': true,
+          'order': 'total',
+          'limit': 4,
+        }),
       ).called(1);
       expect(find.text(70.traffic.show), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
@@ -147,7 +156,11 @@ void main() {
       c.read(runTimeProvider.notifier).value = null;
       await tester.pump();
       expect(replies, hasLength(4));
-      replies.last.complete(data);
+      replies.last.complete({
+        ...data,
+        'started': 42,
+        'total': {'up': 0, 'down': 0},
+      });
       await tester.pumpAndSettle();
       expect(find.text('Browser'), findsNothing);
       expect(find.text(70.traffic.show), findsNothing);

@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form_row.dart';
 import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/views/tailscale/peer.dart';
@@ -704,6 +705,26 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Home is still referenced'), findsOneWidget);
+    expect(container.read(tailscaleNetworksProvider), const [_home]);
+    expect(backend.forgotten, isEmpty);
+    await _unmount(tester);
+  });
+
+  testWidgets('the network stays and names the global setting using it', (
+    tester,
+  ) async {
+    final (backend, container) = await _openNetwork(tester);
+    final config = container.listen(patchClashConfigProvider, (_, _) {});
+    addTearDown(config.close);
+    container.read(patchClashConfigProvider.notifier).value = const ClashConfig(
+      dns: Dns(nameserver: ['ts://Home']),
+      dnsOverrideKeys: {DnsOverrideKey.nameserver},
+    );
+    await _confirmRemoval(tester);
+    expect(
+      find.textContaining('Home is still used by global DNS settings'),
+      findsOneWidget,
+    );
     expect(container.read(tailscaleNetworksProvider), const [_home]);
     expect(backend.forgotten, isEmpty);
     await _unmount(tester);

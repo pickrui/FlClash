@@ -59,6 +59,8 @@ func findTailscale(name string) (*outbound.Tailscale, error) {
 	return tailscale, nil
 }
 
+var tailnetDialerFailed func(string, string) bool
+
 // An Absent status tells the app the network is not in the running config;
 // a missing answer means the Core did not respond.
 func handleGetTailscaleStatus(name string) (*outbound.TailscaleStatus, error) {
@@ -68,7 +70,11 @@ func handleGetTailscaleStatus(name string) (*outbound.TailscaleStatus, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), tailscaleStatusTimeout)
 	defer cancel()
-	return tailscale.Status(ctx)
+	status, err := tailscale.Status(ctx)
+	if status != nil && status.Error == "" && tailnetDialerFailed != nil && tailnetDialerFailed(name, tailscale.ProxyInfo().DialerProxy) {
+		status.Error = "dialer_unavailable"
+	}
+	return status, err
 }
 
 type tailscalePingRequest struct {

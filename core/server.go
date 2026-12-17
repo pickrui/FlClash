@@ -223,6 +223,6 @@ func serve(dialed ipcConn) {
 			log.Printf("server unmarshal error: %v", err)
 			continue
 		}
-		go handleMethodCall(call, MethodResponse{ID: call.ID})
+		call.dispatch(MethodResponse{ID: call.ID})
 	}
 }

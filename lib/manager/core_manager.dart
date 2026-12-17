@@ -85,10 +85,12 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       }
       appController.applyProfileDebounce(silence: true);
     });
-    ref.listenManual(updateParamsProvider, (prev, next) {
-      if (prev != next) {
-        appController.updateConfigDebounce();
-      }
+    _watchEdits();
+    ref.listenManual(initProvider, (_, ready) {
+      if (ready) unawaited(_refreshControllerSettings());
+    }, fireImmediately: true);
+    ref.listenManual(pushedConfigRevisionProvider, (_, _) {
+      unawaited(_refreshControllerSettings());
     });
     if (!safeModeBuild && mitmFeature) {
       ref.listenManual(
@@ -104,7 +106,11 @@ class _CoreManagerState extends ConsumerState<CoreManager>
     }
     ref.listenManual(coreStatusProvider, (prev, next) {
       if (prev == CoreStatus.connected && next != CoreStatus.connected) {
+        _controllerRead++;
+        _lastControllerWrite = null;
         ref.read(requestsProvider.notifier).closeAll();
+      } else if (next == CoreStatus.connected) {
+        unawaited(_refreshControllerSettings());
       }
     });
     ref.listenManual(appSettingProvider.select((state) => state.openLogs), (
@@ -193,9 +199,12 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   }
 
   @override
-  void onRequestsClosed(Set<String> ids) {
-    ref.read(requestsProvider.notifier).close(ids);
-    super.onRequestsClosed(ids);
+  void onRequestsClosed(
+    Set<String> ids, {
+    Map<String, ConnectionEnd> ends = const {},
+  }) {
+    ref.read(requestsProvider.notifier).close(ids, ends: ends);
+    super.onRequestsClosed(ids, ends: ends);
   }
 
   @override
@@ -206,10 +215,159 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   }
 
   @override
+  void onCoreIssues(CoreIssues issues) {
+    if (mounted) ref.read(coreIssuesProvider.notifier).value = issues;
+  }
+
+  @override
   void onListenerState(bool available, String ended) {
     if (!mounted) return;
     ref.read(listenerAvailableProvider.notifier).value = available;
     if (ended.isNotEmpty) ref.read(sessionRulesProvider.notifier).end(ended);
+    unawaited(_refreshControllerSettings());
+  }
+
+  ProviderSubscription<UpdateParams>? _edits;
+  int _controllerRead = 0;
+  (int, int, int)? _lastControllerWrite;
+
+  void _watchEdits() {
+    _edits = ref.listenManual(updateParamsProvider, (prev, next) {
+      if (prev != next) {
+        _controllerRead++;
+        ref
+            .read(actionControllerProvider)
+            .updateConfigDebounce(
+              onApplied: () {
+                if (mounted) unawaited(_refreshControllerSettings());
+              },
+            );
+      }
+    });
+  }
+
+  Future<void> _refreshControllerSettings() async {
+    if (!mounted ||
+        safeModeBuild ||
+        !ref.read(initProvider) ||
+        ref.read(coreStatusProvider) != CoreStatus.connected ||
+        ref.read(updateParamsProvider).externalController.isEmpty) {
+      return;
+    }
+    final id = ++_controllerRead;
+    try {
+      await ref.read(actionControllerProvider).waitForProfileApply();
+      if (!mounted || id != _controllerRead) return;
+      final profile = ref.read(currentProfileProvider);
+      final revision = ref
+          .read(actionControllerProvider)
+          .controllerSettingsRevision;
+      if (profile == null || profile.isoixCloudProfile || revision == null) {
+        return;
+      }
+      final core = ref.read(coreHandlerProvider);
+      final session = core.session;
+      final data = await core.getControllerSettings();
+      if (!mounted ||
+          data == null ||
+          id != _controllerRead ||
+          core.session != session ||
+          ref.read(coreStatusProvider) != CoreStatus.connected ||
+          !ref.read(initProvider) ||
+          data['profileKey'] != profile.id.toString()) {
+        return;
+      }
+      final current = ref.read(currentProfileProvider);
+      if (current == null ||
+          current.isoixCloudProfile ||
+          current.id != profile.id ||
+          current.type != profile.type ||
+          current.url != profile.url ||
+          current.lastUpdateDate != profile.lastUpdateDate) {
+        return;
+      }
+      ref.read(updateParamsProvider);
+      if (id != _controllerRead ||
+          revision !=
+              ref.read(actionControllerProvider).controllerSettingsRevision) {
+        return;
+      }
+      final seq = data['seq'];
+      if (seq is! int || seq <= 0) return;
+      if (_lastControllerWrite
+          case (final previousSession, final previousProfile, final previousSeq)
+          when session == previousSession &&
+              previousProfile == profile.id &&
+              previousSeq >= seq) {
+        return;
+      }
+      _edits?.close();
+      try {
+        _adoptSettings(data);
+        _lastControllerWrite = (session, profile.id, seq);
+      } finally {
+        if (mounted) _watchEdits();
+      }
+    } catch (error) {
+      commonPrint.log(
+        'Unable to refresh controller settings',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
+  }
+
+  void _adoptSettings(Map<String, dynamic> data) {
+    final current = ref.read(patchClashConfigProvider);
+    final mode = Mode.values.asNameMap()[data['mode']];
+    if (mode != null && mode != current.mode) {
+      ref.read(setupActionProvider.notifier).changeMode(mode);
+    }
+    final port = data['mixedPort'] as int;
+    final refused = !isUsableMixedPort(port);
+    final forced = ref.read(appliedProcessLookupRequiredProvider);
+    final lookup = FindProcessMode.values.asNameMap()[data['findProcessMode']];
+    ref.read(patchClashConfigProvider.notifier).update((state) {
+      final overrides = state.generalOverrideKeys;
+      return state.copyWith(
+        logLevel:
+            LogLevel.values.asNameMap()[data['logLevel']] ?? state.logLevel,
+        allowLan: system.isDocker ? state.allowLan : data['allowLan'] as bool,
+        mixedPort: refused ? state.mixedPort : port,
+        findProcessMode:
+            forced &&
+                (state.findProcessMode == FindProcessMode.off ||
+                    lookup == FindProcessMode.off)
+            ? state.findProcessMode
+            : lookup ?? state.findProcessMode,
+        ipv6: overrides.contains(GeneralOverrideKey.ipv6)
+            ? data['ipv6'] as bool
+            : state.ipv6,
+        tcpConcurrent: overrides.contains(GeneralOverrideKey.tcpConcurrent)
+            ? data['tcpConcurrent'] as bool
+            : state.tcpConcurrent,
+      );
+    });
+    if (refused) {
+      globalState.showNotifier(
+        appLocalizations.mixedPortReset(port, current.mixedPort),
+        level: MessageLevel.warning,
+      );
+    }
+    if (refused ||
+        forced && lookup == FindProcessMode.off ||
+        system.isDocker && data['allowLan'] != true) {
+      ref.read(actionControllerProvider).updateConfigDebounce();
+    }
+  }
+
+  @override
+  void onRouteChanged(Map<String, dynamic> route) {
+    if (mounted &&
+        !safeModeBuild &&
+        ref.read(coreStatusProvider) == CoreStatus.connected &&
+        ref.read(networkDetectionProvider.exists)) {
+      ref.read(networkDetectionProvider.notifier).updateRoute(route);
+    }
   }
 
   @override

@@ -5,6 +5,8 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -18,6 +20,8 @@ import '../helpers/test_app.dart';
 
 const _original = ClashConfig(
   mixedPort: 1089,
+  externalController: ExternalControllerStatus.open,
+  externalControllerCors: true,
   externalControllerAddress: '127.0.0.1:9280',
   secret: 'fixture-reset',
 );
@@ -48,6 +52,56 @@ Future<ProviderContainer> _openSettings(
 }
 
 void main() {
+  testWidgets(
+    'a managed profile withdraws controller actions from an open editor',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const ordinary = Profile(id: 42, autoUpdateDuration: Duration(hours: 1));
+      final managed = ordinary.copyWith(url: 'oixcloud://managed');
+      var selected = managed;
+      await tester.pumpWidget(
+        TestApp(
+          overrides: [
+            viewSizeProvider.overrideWithBuild((_, _) => const Size(800, 1200)),
+            patchClashConfigProvider.overrideWithBuild((_, _) => _original),
+            currentProfileProvider.overrideWith((_) => selected),
+          ],
+          child: const GeneralView(section: GeneralSection.inbound),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(GeneralView)),
+      );
+      void expectHidden() {
+        expect(find.text('External controller'), findsNothing);
+        expect(find.byType(ExternalControllerConfigItem), findsNothing);
+        expect(find.byTooltip('Open dashboard'), findsNothing);
+        expect(scope.read(updateParamsProvider).externalController, isEmpty);
+        expect(
+          scope.read(updateParamsProvider).externalControllerCors,
+          isFalse,
+        );
+      }
+
+      expectHidden();
+      selected = ordinary;
+      scope.invalidate(currentProfileProvider);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Open dashboard'), findsOneWidget);
+      await tester.tap(find.byType(ExternalControllerConfigItem));
+      await tester.pumpAndSettle();
+      expect(find.byType(FormPage), findsOneWidget);
+      selected = managed;
+      scope.invalidate(currentProfileProvider);
+      await tester.pumpAndSettle();
+      expectHidden();
+      expect(find.byType(FormPage), findsNothing);
+      expect(scope.read(patchClashConfigProvider), _original);
+    },
+  );
+
   for (final external in [false, true]) {
     for (final disposed in [false, true]) {
       testWidgets(

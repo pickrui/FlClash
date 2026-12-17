@@ -226,6 +226,27 @@ void main() {
     },
   );
 
+  test('a spilled response must match its envelope and be final', () async {
+    const call = CoreMethodCall(id: '1', method: CoreMethod.getConfig);
+    for (final inner in [
+      {'id': '2', 'result': 'other'},
+      {'result': 'missing id'},
+      {'id': '1', 'file': 'nested'},
+      {'id': '1', 'key': 'nested'},
+    ]) {
+      final (file, key) = await seal(inner);
+      messenger.setMockMethodCallHandler(
+        coreChannel,
+        (_) async => envelope(file, key),
+      );
+      final reply = await service.invokeMethod(call);
+      expect(reply!.id, call.id);
+      expect(reply.error?.code, 'spill_error');
+      expect(reply.result, isNull);
+      expect(file.existsSync(), isFalse);
+    }
+  });
+
   test('a reply outside the spill files is refused and left alone', () async {
     final outside = File(p.join(home.path, '${'ab' * 16}.spill'))
       ..writeAsStringSync('kept');

@@ -1,1 +1,3 @@
 lib/**/generated/*.freezed.dart -whitespace
+tool/concord/* text eol=lf
+tool/concord.py text eol=lf

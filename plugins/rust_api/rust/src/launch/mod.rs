@@ -64,3 +64,10 @@ pub fn read_local_machine_dword(key: &str, value: &str) -> Option<u32> {
         None
     }
 }
+
+pub fn program_files_dir() -> Option<String> {
+    #[cfg(windows)]
+    return windows::program_files_dir();
+    #[cfg(not(windows))]
+    None
+}

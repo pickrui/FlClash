@@ -62,11 +62,18 @@ class RealTunEnable extends _$RealTunEnable with NotifierMixin<bool> {
   }
 }
 
+typedef RunningVpnStatus = ({
+  VpnOptions options,
+  bool localNetworkAccess,
+  String runId,
+  bool paused,
+});
+
 @Riverpod(keepAlive: true)
 class RunningVpnOptions extends _$RunningVpnOptions
-    with NotifierMixin<({VpnOptions options, bool localNetworkAccess})?> {
+    with NotifierMixin<RunningVpnStatus?> {
   @override
-  ({VpnOptions options, bool localNetworkAccess})? build() => null;
+  RunningVpnStatus? build() => null;
 }
 
 @Riverpod(keepAlive: true)
@@ -687,6 +694,20 @@ class NetworkDetection extends _$NetworkDetection
 
   @override
   NetworkDetectionState build() {
+    ref.listen(coreStatusProvider, (previous, next) {
+      if (previous == CoreStatus.connected && next != CoreStatus.connected) {
+        _route = null;
+        ++_generation;
+        _checkTimer?.cancel();
+        _throttleTimer?.cancel();
+        _cancelToken?.cancel();
+        _pendingCheck = true;
+        _pendingAutomatic = false;
+        state = const NetworkDetectionState(isLoading: true, ipInfo: null);
+      } else if (next == CoreStatus.connected && _pendingCheck) {
+        _scheduleCheck();
+      }
+    });
     if (system.isAndroid) {
       ref.listen(listenerAvailableProvider, (previous, next) {
         if (previous != next && ref.read(isStartProvider)) startCheck();
@@ -769,6 +790,11 @@ class NetworkDetection extends _$NetworkDetection
     final next = _readRoute(route);
     if (next == null) return;
     final previous = _route;
+    if (previous != null &&
+        (next.$1 < previous.$1 ||
+            next.$1 == previous.$1 && next.$2 < previous.$2)) {
+      return;
+    }
     final matches = _matches(next);
     _route = next;
     if (previous != null && !matches) {

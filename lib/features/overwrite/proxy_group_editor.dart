@@ -32,6 +32,7 @@ import '../form/quick_edit.dart';
 String customProxyGroupTypeLabel(GroupType type) => switch (type) {
   GroupType.Selector => appLocalizations.groupTypeSelect,
   GroupType.URLTest => appLocalizations.groupTypeUrlTest,
+  GroupType.Smart => appLocalizations.groupTypeSmart,
   GroupType.Fallback => appLocalizations.groupTypeFallback,
   GroupType.LoadBalance => appLocalizations.groupTypeLoadBalance,
   GroupType.Relay => 'Relay',
@@ -40,6 +41,7 @@ String customProxyGroupTypeLabel(GroupType type) => switch (type) {
 String _groupTypeHint(GroupType type) => switch (type) {
   GroupType.Selector => appLocalizations.groupTypeSelectHint,
   GroupType.URLTest => appLocalizations.groupTypeUrlTestHint,
+  GroupType.Smart => appLocalizations.groupTypeSmartHint,
   GroupType.Fallback => appLocalizations.groupTypeFallbackHint,
   GroupType.LoadBalance => appLocalizations.groupTypeLoadBalanceHint,
   GroupType.Relay => appLocalizations.relayGroupUnsupported,
@@ -69,6 +71,7 @@ enum _GroupOption {
   maxFailedTimes,
   lazy,
   expectedStatus,
+  policyPriority,
   tolerance,
   defaultSelected,
   strategy,
@@ -84,6 +87,7 @@ enum _GroupOption {
     maxFailedTimes => appLocalizations.maxFailedTimes,
     lazy => appLocalizations.testWhenUsed,
     expectedStatus => appLocalizations.expectedStatus,
+    policyPriority => appLocalizations.policyPriority,
     tolerance => appLocalizations.tolerance,
     defaultSelected => appLocalizations.defaultSelected,
     strategy => appLocalizations.strategy,
@@ -104,7 +108,8 @@ enum _GroupOption {
   };
 
   bool appliesTo(GroupType type, String strategy) => switch (this) {
-    tolerance => type == GroupType.URLTest,
+    tolerance => type == GroupType.URLTest || type == GroupType.Smart,
+    policyPriority => type == GroupType.Smart,
     defaultSelected => type == GroupType.Selector,
     _GroupOption.strategy => type == GroupType.LoadBalance,
     hashKey => type == GroupType.LoadBalance && strategy != _roundRobin,
@@ -120,6 +125,7 @@ enum _GroupOption {
     maxFailedTimes => group.maxFailedTimes != null,
     lazy => group.lazy == false,
     expectedStatus => '${group.expectedStatus ?? ''}'.isNotEmpty,
+    policyPriority => group.policyPriority?.isNotEmpty ?? false,
     tolerance => group.tolerance != null,
     defaultSelected => group.defaultSelected != null,
     _GroupOption.strategy => group.strategy != null,
@@ -199,6 +205,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     _excludeFilterController.text,
     _excludeTypeController.text,
     _expectedStatusController.text,
+    _policyPriorityController.text,
     _icon,
     _type,
     _strategy,
@@ -223,6 +230,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
   late final TextEditingController _excludeFilterController;
   late final TextEditingController _excludeTypeController;
   late final TextEditingController _expectedStatusController;
+  late final TextEditingController _policyPriorityController;
   late List<String> _proxies;
   late List<String> _providers;
   Map<String, int> _usePositions = {};
@@ -264,6 +272,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     _excludeFilterController = TextEditingController();
     _excludeTypeController = TextEditingController();
     _expectedStatusController = TextEditingController();
+    _policyPriorityController = TextEditingController();
     _load(group);
     _origin = _snapshot;
     _nameController.addListener(_handleChanged);
@@ -291,6 +300,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     _excludeFilterController.text = group?.excludeFilter ?? '';
     _excludeTypeController.text = group?.excludeType ?? '';
     _expectedStatusController.text = group?.expectedStatus?.toString() ?? '';
+    _policyPriorityController.text = group?.policyPriority ?? '';
     _icon = group?.icon ?? '';
     _type = group?.type ?? GroupType.Selector;
     _strategy = group?.strategy ?? _strategies.first;
@@ -455,6 +465,9 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
           : null,
       expectedStatus: _isShown(_GroupOption.expectedStatus)
           ? _textOrNull(_expectedStatusController)
+          : null,
+      policyPriority: _isShown(_GroupOption.policyPriority)
+          ? _textOrNull(_policyPriorityController)
           : null,
       icon: _icon.trim().isEmpty ? null : _icon.trim(),
       strategy: _isShown(_GroupOption.strategy) ? _strategy : null,
@@ -675,7 +688,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     setState(() {
       _type = value;
       if (widget.group == null &&
-          value == GroupType.URLTest &&
+          (value == GroupType.URLTest || value == GroupType.Smart) &&
           !_shown.contains(_GroupOption.tolerance) &&
           _toleranceController.text.isEmpty) {
         _toleranceController.text = '50';
@@ -818,6 +831,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
         case _GroupOption.disableUDP:
           _disableUdp = false;
         case _GroupOption.expectedStatus:
+        case _GroupOption.policyPriority:
         case _GroupOption.excludeType:
           break;
       }
@@ -844,6 +858,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
     _excludeFilterController.dispose();
     _excludeTypeController.dispose();
     _expectedStatusController.dispose();
+    _policyPriorityController.dispose();
     super.dispose();
   }
 
@@ -963,6 +978,11 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
       _GroupOption.expectedStatus => _textItem(
         title: option.label,
         controller: _expectedStatusController,
+        leading: leading,
+      ),
+      _GroupOption.policyPriority => _textItem(
+        title: option.label,
+        controller: _policyPriorityController,
         leading: leading,
       ),
       _GroupOption.tolerance => _textItem(

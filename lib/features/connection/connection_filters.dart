@@ -84,6 +84,42 @@ class ConditionFilterController<T extends Object, S extends Enum>
   Iterable<String> suggestedValuesOf(RecordField<T> field, T item) =>
       _suggestedValuesOf?.call(field, item) ?? field.valuesOf(item);
 
+  RecordFilterProps get props => RecordFilterProps(
+    status: _status.name,
+    conditions: [
+      for (final condition in _conditions)
+        ConditionProps(
+          field: condition.field.name,
+          value: condition.value,
+          excludes: condition.excludes,
+          match: condition.match,
+        ),
+    ],
+    facets: [
+      for (final filter in filters)
+        FacetProps(kind: filter.kind, value: filter.value),
+    ],
+  );
+
+  void restore(RecordFilterProps props) {
+    _status = statuses.asNameMap()[props.status] ?? statuses.first;
+    final fieldNamed = fields.asNameMap();
+    _conditions = [
+      for (final saved in props.conditions)
+        if (fieldNamed[saved.field] case final field?)
+          RecordCondition(
+            field,
+            saved.value,
+            excludes: saved.excludes,
+            match: saved.match,
+          ),
+    ];
+    setFilters([
+      for (final saved in props.facets)
+        if (facetOf(saved.kind) != null) RecordFilter(saved.kind, saved.value),
+    ]);
+  }
+
   S get status => _status;
 
   set status(S status) {
@@ -309,8 +345,18 @@ class ConditionFilterController<T extends Object, S extends Enum>
 
 ConnectionFilterController connectionFilters() => ConnectionFilterController();
 
+extension ConnectionOrderExt on ConnectionOrder {
+  String label(AppLocalizations appLocalizations) => switch (this) {
+    ConnectionOrder.time => appLocalizations.time,
+    ConnectionOrder.total => appLocalizations.totalTraffic,
+    ConnectionOrder.speed => appLocalizations.speed,
+  };
+}
+
 class ConnectionFilterController
     extends ConditionFilterController<TrackerInfo, ConnectionStatus> {
+  var _order = ConnectionOrder.time;
+
   ConnectionFilterController()
     : super(
         facets: trackerInfoFacets,
@@ -339,7 +385,40 @@ class ConnectionFilterController
         },
       );
 
+  @override
+  RecordFilterProps get props => super.props.copyWith(order: _order);
+
+  @override
+  void restore(RecordFilterProps props) {
+    _order = props.order;
+    _query = '';
+    _searched = null;
+    _inverted = false;
+    super.restore(props);
+  }
+
   bool get mergesRepeats => status == ConnectionStatus.failed;
+
+  /// Failed rows carry no traffic, so they keep to time.
+  List<ConnectionOrder> get orders => switch (status) {
+    ConnectionStatus.all => const [ConnectionOrder.time, ConnectionOrder.total],
+    ConnectionStatus.active => ConnectionOrder.values,
+    ConnectionStatus.failed => const [],
+  };
+
+  set order(ConnectionOrder order) {
+    if (order == _order) {
+      return;
+    }
+    _order = order;
+    notifyListeners();
+  }
+
+  ConnectionOrder get shownOrder => switch ((status, _order)) {
+    (ConnectionStatus.failed, _) => ConnectionOrder.time,
+    (ConnectionStatus.all, ConnectionOrder.speed) => ConnectionOrder.total,
+    (_, final order) => order,
+  };
 
   String _query = '';
   bool Function(TrackerInfo)? _searched;

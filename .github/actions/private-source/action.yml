@@ -37,9 +37,11 @@ runs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: ${{ inputs.source-repository }}
-        ref: 2562af7f65c01616dd4882718b2365f75c907f4a
+        ref: 599624365065b3b72786ea2ed397405d59876646
         path: .private-build
         ssh-key: ${{ inputs.source-key }}
         persist-credentials: false
     - shell: bash
-      run: python .private-build/prepare.py .
+      run: |
+        python .private-build/prepare.py .
+        python tool/concord.py prepare

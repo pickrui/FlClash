@@ -35,16 +35,21 @@ List<Group> _collidingSummary(String selected) => _decodeGroups([
   },
 ]);
 
-ProviderContainer _navigationContainer(List<Group> groups, double width) {
+ProviderContainer _navigationContainer(
+  List<Group> groups,
+  double width, {
+  bool ready = true,
+  Mode mode = Mode.rule,
+}) {
   return ProviderContainer(
     overrides: [
-      initProvider.overrideWithBuild((_, _) => true),
+      initProvider.overrideWithBuild((_, _) => ready),
       groupsProvider.overrideWithBuild((_, _) => groups),
       profilesProvider.overrideWithBuild(
         (_, _) => const [Profile(id: 1, autoUpdateDuration: Duration(days: 1))],
       ),
       patchClashConfigProvider.overrideWithBuild(
-        (_, _) => const ClashConfig(mode: Mode.rule),
+        (_, _) => ClashConfig(mode: mode),
       ),
       appSettingProvider.overrideWithBuild((_, _) => const AppSettingProps()),
       viewWidthProvider.overrideWithValue(width),
@@ -68,6 +73,18 @@ void _expectProxiesPage(ProviderContainer container, String groupName) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final mode in [Mode.direct, Mode.rule]) {
+    test('cold start shows proxies only for a routing mode ($mode)', () {
+      final container = _navigationContainer([], 400, ready: false, mode: mode);
+      addTearDown(container.dispose);
+      final pages = container.read(currentNavigationItemsStateProvider).value;
+      expect(
+        pages.any((item) => item.label == PageLabel.proxies),
+        mode != Mode.direct,
+      );
+    });
+  }
 
   for (final (layout, width) in [('mobile', 400.0), ('desktop', 1200.0)]) {
     group('$layout proxy navigation', () {

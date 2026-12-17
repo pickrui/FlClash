@@ -235,6 +235,19 @@ define_class!(
             STYLE.with(|style| self.draw(style));
         }
 
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        // Makes the menu window key, as ClashX.Meta and HeliPort do for their menu rows.
+        #[unsafe(method(viewDidMoveToWindow))]
+        fn view_did_move_to_window(&self) {
+            if let Some(window) = self.window().filter(|window| !window.isKeyWindow()) {
+                window.becomeKeyWindow();
+            }
+        }
+
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, _event: &NSEvent) {
             self.press();

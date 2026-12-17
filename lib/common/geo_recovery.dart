@@ -6,6 +6,12 @@
 import 'package:fl_clash/common/constant.dart' show ASN, GEOIP, GEOSITE, MMDB;
 import 'package:fl_clash/enum/enum.dart';
 
+const activeGeoResources = [
+  GeoResource.MMDB,
+  GeoResource.ASN,
+  GeoResource.GEOSITE,
+];
+
 String geoFileName(GeoResource resource) => switch (resource) {
   GeoResource.MMDB => MMDB,
   GeoResource.ASN => ASN,

@@ -6,7 +6,7 @@
 part of '../code_area.dart';
 
 extension _EditorStateKeyboard on _CodeForgeState {
-  bool get _readOnly => widget.readOnly;
+  bool get _readOnly => _controller.readOnly;
 
   // A word still composing is shown over the document, not held in it, and
   // the state sent once focus returns would leave the platform without it.
@@ -53,6 +53,7 @@ extension _EditorStateKeyboard on _CodeForgeState {
         inputType: TextInputType.multiline,
         inputAction: TextInputAction.newline,
         autocorrect: false,
+        enableIMEPersonalizedLearning: false,
         viewId: View.of(context).viewId,
       ),
     );

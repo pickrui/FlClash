@@ -15,6 +15,7 @@ ProfilesState profilesState(Ref ref) {
 @riverpod
 Profile? currentProfile(Ref ref) {
   final profileId = ref.watch(currentProfileIdProvider);
+  if (profileId == null) return null;
   return ref.watch(
     profilesProvider.select((state) => state.getProfile(profileId)),
   );
@@ -28,6 +29,7 @@ SetupState? currentSetupState(Ref ref) {
 
 @riverpod
 Profile? profile(Ref ref, int? profileId) {
+  if (profileId == null) return null;
   return ref.watch(
     profilesProvider.select((state) => state.getProfile(profileId)),
   );
@@ -80,6 +82,21 @@ ProfileOverrides profileOverrides(Ref ref, int? profileId) {
           );
     }),
   );
+}
+
+final coreIssuesProvider = NotifierProvider<CoreIssuesState, CoreIssues>(
+  CoreIssuesState.new,
+);
+
+class CoreIssuesState extends Notifier<CoreIssues>
+    with NotifierMixin<CoreIssues> {
+  @override
+  CoreIssues build() {
+    ref.listen(coreStatusProvider, (_, next) {
+      if (next != CoreStatus.connected) state = const CoreIssues();
+    });
+    return const CoreIssues();
+  }
 }
 
 final listenerAvailableProvider = NotifierProvider<ListenerAvailable, bool>(
@@ -214,6 +231,10 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     profileId: profileId,
     profileLastUpdateDate: profileLastUpdateDate,
     profileType: profileType,
+    trustInbounds:
+        profileType == ProfileType.url &&
+        !profile!.isoixCloudProfile &&
+        profile.overrides.trustInbounds,
     overwriteType: overwriteType,
     temporaryRules: profileId == null
         ? const []
@@ -236,9 +257,13 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
               ?.millisecondsSinceEpoch,
         ),
     },
-    overrides: profileType == ProfileType.custom
-        ? profile!.overrides
-        : const ProfileOverrides(),
+    overrides: profile == null || profile.isoixCloudProfile
+        ? const ProfileOverrides()
+        : profileType == ProfileType.custom
+        ? profile.overrides
+        : ProfileOverrides(
+            tailscaleDialers: profile.overrides.tailscaleDialers,
+          ),
     exitTargets: profile?.exitTargets ?? const {},
     script: script,
     scriptOptions: script == null

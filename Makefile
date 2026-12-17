@@ -24,7 +24,7 @@ package_platform = $(if $(filter 1,$(DRY)),dart tool/package.dart $(1) --dry-run
 .PHONY: help setup submodules pub-get doctor hooks \
 	gen gen-watch l10n status-icons frb \
 	analyze format format-check lint notices plugins-check setup-hooks-test ci-test coverage check \
-	test test-safe test-macos-isolated test-go vet-go android-core-check test-tailscale test-rust rust-check test-all \
+	test test-safe test-macos-isolated test-go test-concord vet-go android-core-check test-tailscale test-rust rust-check test-all \
 	package-android package-linux package-macos package-windows \
 	clean clean-core
 
@@ -118,6 +118,16 @@ test-go: ## Go core tests
 vet-go: ## go vet the core with the release build tags, as CI does
 	cd core && GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=0 go vet -tags $(GO_TAGS) ./...
 
+test-concord: ## Build the pinned native engine and run the linked host integration suite
+	set -e; \
+	case "$$(go env GOOS)/$$(go env GOARCH)" in \
+		windows/amd64) host=x86_64-pc-windows-gnullvm; export CC=x86_64-w64-mingw32-clang ;; \
+		windows/arm64) host=aarch64-pc-windows-gnullvm; export CC=aarch64-w64-mingw32-clang ;; \
+		*) host=$$(rustup run 1.100.0 rustc --print host-tuple) ;; \
+	esac; \
+	python3 tool/concord.py build --release --target "$$host"; \
+	cd core && GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=1 go test -count=1 -timeout 300s -tags $(GO_TAGS) ./...
+
 android-core-check: ## Vet and bind the arm64 Android core, check its secret symbol and alignment
 	bash tool/check_android_core.sh arm64
 
@@ -134,7 +144,7 @@ rust-check: ## Format check and test both Rust crates, as CI does
 	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
 	$(CARGO) test --manifest-path services/helper/Cargo.toml
 
-test-all: test test-go test-rust ## test, test-go and test-rust
+test-all: test test-go test-concord test-rust ## Flutter, Go adapter, native routing and Rust tests
 
 ##@ Package
 

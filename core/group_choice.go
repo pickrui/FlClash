@@ -141,6 +141,19 @@ func (s dialSummary) ranksBefore(other dialSummary) bool {
 	return a < b || a == b && s.Median < other.Median
 }
 
+func choiceProxy(member C.Proxy) *adapter.Proxy {
+	for {
+		switch p := member.(type) {
+		case *concordMember:
+			member = p.Proxy
+		case *adapter.Proxy:
+			return p
+		default:
+			return nil
+		}
+	}
+}
+
 func compareChoices(group *nodeGroup, name string, selection outboundgroup.Choice) (*memberOutcome, *memberOutcome) {
 	var target *adapter.Proxy
 	duplicates := make(map[string]bool, len(group.members))
@@ -149,27 +162,45 @@ func compareChoices(group *nodeGroup, name string, selection outboundgroup.Choic
 		_, seen := duplicates[key]
 		duplicates[key] = seen
 		if key == name {
-			target, _ = member.(*adapter.Proxy)
+			target = choiceProxy(member)
 		}
 	}
 	if target == nil || duplicates[name] {
 		return nil, nil
 	}
-	samples := choices.recent(group.proxy, time.Now())
-	avoided := outboundgroup.Avoided(group.proxy.Adapter())
+	var samples map[*adapter.Proxy]dialSummary
+	var avoided map[string]int64
+	if concord != nil {
+		samples = choices.nativeDials(group)
+		avoided, _ = group.data["avoided"].(map[string]int64)
+	} else {
+		samples = choices.recent(group.proxy, time.Now())
+		avoided = outboundgroup.Avoided(group.proxy.Adapter())
+	}
 	baseline := &memberOutcome{name, avoided[name] != 0, samples[target]}
 	if baseline.Total < 5 || target.Type() < C.Shadowsocks {
 		return baseline, nil
 	}
 	var suggestion *memberOutcome
+	var states map[string]bool
 	for _, member := range group.members {
-		p, ok := member.(*adapter.Proxy)
-		if !ok || p == target || p.Type() < C.Shadowsocks || len(p.Name()) > 4096 ||
+		p := choiceProxy(member)
+		if p == nil || p == target || p.Type() < C.Shadowsocks || len(p.Name()) > 4096 ||
 			duplicates[p.Name()] || avoided[p.Name()] != 0 {
 			continue
 		}
 		data := samples[p]
-		if !data.betterThan(baseline.dialSummary) || !p.AliveForTestUrl(selection.TestURL) {
+		if !data.betterThan(baseline.dialSummary) {
+			continue
+		}
+		if concord != nil {
+			if states == nil {
+				states = concord.memberHealth(samples, selection.TestURL)
+			}
+			if !states[p.Name()] {
+				continue
+			}
+		} else if !p.AliveForTestUrl(selection.TestURL) {
 			continue
 		}
 		if suggestion == nil || data.ranksBefore(suggestion.dialSummary) {
@@ -180,6 +211,9 @@ func compareChoices(group *nodeGroup, name string, selection outboundgroup.Choic
 }
 
 func readChoice(group *nodeGroup) (choiceStep, outboundgroup.Choice, bool) {
+	if concord != nil {
+		return concord.readChoice(group)
+	}
 	choice, ok := outboundgroup.InspectChoice(group.proxy.Adapter(), group.load())
 	if !ok {
 		return choiceStep{}, choice, false
@@ -220,28 +254,47 @@ func handleExplainGroup(q groupChoiceRequest) (map[string]any, error) {
 	if !profileTableCurrentLocked() || q.Profile == "" || q.Profile != activeProfileKey || q.Name == "" || len(q.Name) > 4096 || len(q.Group) > 4096 {
 		return nil, errChoice
 	}
-	root, ok := proxySnapshot[q.Group].(*adapter.Proxy)
-	if !ok {
+	var live map[string]*nodeGroup
+	if concord != nil {
+		_, live = concord.groupsLocked()
+		if live == nil {
+			return nil, errChoice
+		}
+	}
+	lookup := func(name string) *nodeGroup {
+		if live != nil {
+			return live[name]
+		}
+		p := proxySnapshot[name]
+		if p == nil {
+			return nil
+		}
+		holder, ok := p.Adapter().(outboundgroup.ProxyGroup)
+		if !ok {
+			return nil
+		}
+		return &nodeGroup{proxy: p, holder: holder}
+	}
+	group := lookup(q.Group)
+	if group == nil {
+		return nil, errChoice
+	}
+	root := choiceProxy(group.proxy)
+	if root == nil {
 		return nil, errChoice
 	}
 	var steps []choiceStep
 	var member, suggestion *memberOutcome
-	p := C.Proxy(root)
 	for range maxChainLength {
-		holder, ok := p.Adapter().(outboundgroup.ProxyGroup)
-		if !ok {
-			break
-		}
-		group := nodeGroup{proxy: p, holder: holder}
 		if len(steps) == 0 && group.revision(nodePageRequest{}, nil) != q.Revision {
 			return nil, errChoice
 		}
-		step, choice, ok := readChoice(&group)
+		step, choice, ok := readChoice(group)
 		if !ok {
 			return nil, errChoice
 		}
 		if len(steps) == 0 {
-			member, suggestion = compareChoices(&group, q.Name, choice)
+			member, suggestion = compareChoices(group, q.Name, choice)
 			if member == nil {
 				return nil, errChoice
 			}
@@ -250,7 +303,16 @@ func handleExplainGroup(q groupChoiceRequest) (map[string]any, error) {
 		if choice.Selected == nil {
 			break
 		}
-		p = choice.Selected
+		if live != nil {
+			group = live[choice.Selected.Name()]
+		} else if holder, ok := choice.Selected.Adapter().(outboundgroup.ProxyGroup); ok {
+			group = &nodeGroup{proxy: choice.Selected, holder: holder}
+		} else {
+			break
+		}
+		if group == nil {
+			break
+		}
 	}
 	if member == nil {
 		return nil, errChoice

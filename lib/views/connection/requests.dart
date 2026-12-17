@@ -21,10 +21,13 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'capture_hosts.dart';
+import 'capture_overview.dart';
 import 'connection_poller.dart';
 import 'http_capture.dart';
 import 'requests_detail_pane.dart';
 import 'request_shelf.dart';
+import 'requests_memory.dart';
 
 export 'requests_detail_pane.dart' show RequestsSegment;
 
@@ -34,8 +37,8 @@ export 'requests_detail_pane.dart' show RequestsSegment;
 /// settles what the events missed.
 class RequestsView extends ConsumerStatefulWidget {
   final ScrollController? scrollController;
-  final RequestsSegment segment;
-  final ConnectionStatus status;
+  final RequestsSegment? segment;
+  final ConnectionStatus? status;
   final RecordFilter? initialFilter;
   final ConnectionCondition? initialCondition;
   final Future<List<TrackerInfo>> Function()? connectionsReader;
@@ -44,8 +47,8 @@ class RequestsView extends ConsumerStatefulWidget {
   const RequestsView({
     super.key,
     this.scrollController,
-    this.segment = RequestsSegment.connections,
-    this.status = ConnectionStatus.all,
+    this.segment,
+    this.status,
     this.initialFilter,
     this.initialCondition,
     @visibleForTesting this.connectionsReader,
@@ -68,7 +71,16 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   int _presetRevision = 0;
   final _filters = connectionFilters();
   final _selected = ValueNotifier<String?>(null);
-  late var _segment = widget.segment;
+  bool get _hasConnectionEntry =>
+      widget.status != null ||
+      widget.initialFilter != null ||
+      widget.initialCondition != null;
+  late final _initialSegment =
+      widget.segment ??
+      (_hasConnectionEntry
+          ? RequestsSegment.connections
+          : savedRequestsView(ref).segment);
+  late var _segment = _initialSegment;
 
   /// Each segment shown so far, kept as it was left while another shows.
   final _bodies = <RequestsSegment, Widget>{};
@@ -118,10 +130,38 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     if (widget.initialCondition case final condition?) {
       _filters.addCondition(condition);
     }
-    _filters
-      ..status = widget.status
-      ..addListener(_showWhere);
-    if (_filters.isFiltering) _showWhere();
+    if (widget.status case final status?) _filters.status = status;
+    rememberFilters(
+      ref,
+      RequestsSegment.connections,
+      _filters,
+      initial:
+          _hasConnectionEntry || widget.segment == RequestsSegment.connections
+          ? _filters.props
+          : null,
+    );
+    rememberFilters(
+      ref,
+      RequestsSegment.dns,
+      _dnsFilters,
+      initial: widget.segment == RequestsSegment.dns
+          ? const RecordFilterProps()
+          : null,
+    );
+    if (mitmFeature) {
+      rememberFilters(
+        ref,
+        RequestsSegment.http,
+        _httpFilters,
+        initial: widget.segment == RequestsSegment.http
+            ? const RecordFilterProps()
+            : null,
+      );
+    }
+    _filters.addListener(_showWhere);
+    if (_filters.isFiltering || _filters.shownOrder != ConnectionOrder.time) {
+      _showWhere();
+    }
     if (_segment == RequestsSegment.http &&
         !_showsHttp(ref.read(patchClashConfigProvider))) {
       _segment = RequestsSegment.connections;
@@ -132,11 +172,19 @@ class _RequestsViewState extends ConsumerState<RequestsView>
       }
     });
     ref.listenManual(nodeProfileIdProvider, (_, id) {
-      if (_presetOwner == null || id == _presetOwner) return;
+      if (widget.segment == null && !_hasConnectionEntry) {
+        final segment = savedRequestsView(ref).segment;
+        _setSegment(
+          segment == RequestsSegment.http &&
+                  !_showsHttp(ref.read(patchClashConfigProvider))
+              ? RequestsSegment.connections
+              : segment,
+        );
+      }
+      if (_presetOwner == null && _query.isEmpty && _presetQuery == null) {
+        return;
+      }
       _presetOwner = null;
-      _filters.applyPreset(
-        RequestPreset(name: '', status: ConnectionStatus.all.name),
-      );
       _search('');
       setState(() {
         _presetQuery = null;
@@ -176,6 +224,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
         }
         updateWhenRouteSettled(
           () => _setDnsQueries(ref.read(dnsQueriesProvider).list),
+          key: RequestsSegment.dns,
         );
       }, duration: renderThrottleDuration);
     });
@@ -214,6 +263,13 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     }
     _httpOffered = shown;
     _httpFilters.offer(shown);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = canPoll;
+    super.didChangeAppLifecycleState(state);
+    if (active != canPoll) setState(() {});
   }
 
   @override
@@ -300,7 +356,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
           return;
         }
         _rows.update(ref.read(requestsProvider));
-      });
+      }, key: RequestsSegment.connections);
     }, duration: renderThrottleDuration);
   }
 
@@ -313,6 +369,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     _rows.showWhere(
       _filters.shows,
       repeatKeyOf: _filters.mergesRepeats ? trackerRepeatKeyOf : null,
+      order: _filters.shownOrder,
     );
   }
 
@@ -721,7 +778,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
 
   Widget _buildSegment(RequestsSegment segment) {
     final scrollController = _scrollControllers[segment] =
-        segment == widget.segment
+        segment == _initialSegment
         ? widget.scrollController ?? sheetScrollController(context)
         : sheetScrollController(context);
     return switch (segment) {
@@ -830,6 +887,23 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                 httpSelected: _httpSelected,
                 detailTitle: _detailTitle,
                 top: _headerTop,
+                overview: !canPoll
+                    ? null
+                    : switch (_segment) {
+                        RequestsSegment.connections => CaptureOverview(
+                          filter: HostFilter<TrackerInfo>(
+                            _filters,
+                            ConnectionField.host,
+                          ),
+                        ),
+                        RequestsSegment.dns => CaptureOverview(
+                          filter: HostFilter<DnsQuery>(
+                            _dnsFilters,
+                            DnsField.domain,
+                          ),
+                        ),
+                        RequestsSegment.http => null,
+                      },
                 onOpenConnection: _openConnection,
               ),
             ),
@@ -850,7 +924,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
             padding: EdgeInsets.symmetric(
               horizontal: context.listInsets.margin,
             ),
-            child: ConnectedButtonBar<RequestsSegment>(
+            child: SegmentedControl<RequestsSegment>(
               segments: [
                 (
                   RequestsSegment.connections,
@@ -860,12 +934,19 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                 (RequestsSegment.dns, 'DNS'),
               ],
               value: _segment,
-              onChanged: _setSegment,
+              onChanged: (segment) {
+                _setSegment(segment);
+                rememberRequestsView(
+                  ref,
+                  (view) => view.copyWith(segment: segment),
+                );
+              },
             ),
           ),
           switch (_segment) {
             RequestsSegment.connections => ConditionFilterRow(
               controller: _filters,
+              order: (context) => connectionOrderButton(context, _filters),
               actions: () => [
                 if (_filters.narrowsPastStatus)
                   IconButtonData(
@@ -931,11 +1012,19 @@ class _RequestsViewState extends ConsumerState<RequestsView>
           illustration: NullStatusIllustration.connections,
         ),
         controller: scrollController,
-        timeAt: (fraction) => _rows.atFraction(fraction)?.start,
+        hintAt: (fraction) => switch (_rows.atFraction(fraction)) {
+          null => '',
+          final item => switch (_filters.shownOrder) {
+            ConnectionOrder.time => item.start.showFull,
+            ConnectionOrder.total => trackerTotalText(item),
+            ConnectionOrder.speed => trackerSpeedText(item),
+          },
+        },
         following: _rows.following,
-        onStopFollowing: () => _rows.following = false,
+        onStopFollowing: _rows.stopFollowing,
         onFollow: _follow,
         onHover: (hovered) => _rows.hovered = hovered,
+        onPress: (pressed) => _rows.pressed = pressed,
         itemBuilder: trackerInfoRows(
           _rows,
           detailTitle: _detailTitleOf(context),

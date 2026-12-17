@@ -5,10 +5,13 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/string.dart';
+import 'package:fl_clash/enum/enum.dart' show ConditionMatch;
 import 'package:flutter/foundation.dart';
 
 import 'common.dart';
 import 'core.dart';
+
+export 'package:fl_clash/enum/enum.dart' show ConditionMatch;
 
 /// A field of a record that a condition is set on, named in a query by its
 /// `name`, as in `host:github.com`.
@@ -132,9 +135,6 @@ enum HttpField implements RecordField<MitmExchangeSummary> {
     ],
   };
 }
-
-/// How a condition's value meets a field's: inside it, or as all of it.
-enum ConditionMatch { contains, equals }
 
 typedef ConnectionCondition = RecordCondition<TrackerInfo>;
 

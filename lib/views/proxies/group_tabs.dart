@@ -135,18 +135,6 @@ class _GroupTabsState extends State<GroupTabs> {
     return false;
   }
 
-  Shader _buildEdgeFade(Rect bounds, double fade) {
-    return LinearGradient(
-      begin: AlignmentDirectional.centerStart,
-      end: AlignmentDirectional.centerEnd,
-      colors: [
-        Colors.black,
-        Colors.black.withValues(alpha: 1 - fade),
-      ],
-      stops: [max(0.0, 1 - _fadeExtent / bounds.width), 1],
-    ).createShader(bounds, textDirection: Directionality.of(context));
-  }
-
   Widget _buildMoreButton() {
     return TonalButtonTheme(
       size: TonalButtonSize.section,
@@ -222,13 +210,13 @@ class _GroupTabsState extends State<GroupTabs> {
                   child: NotificationListener<ScrollUpdateNotification>(
                     onNotification: (notification) =>
                         _handleMetrics(notification.metrics),
-                    child: ValueListenableBuilder(
-                      valueListenable: _fade,
-                      builder: (_, fade, child) => ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) =>
-                            _buildEdgeFade(bounds, fade),
-                        child: child,
+                    child: CustomPaint(
+                      foregroundPainter: _EdgeFadePainter(
+                        // Overlays tabs, so it must match the backdrop behind.
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        fade: _fade,
+                        extent: _fadeExtent,
+                        textDirection: Directionality.of(context),
                       ),
                       child: _buildTabs(extents, hasMore),
                     ),
@@ -247,6 +235,49 @@ class _GroupTabsState extends State<GroupTabs> {
       ),
     );
   }
+}
+
+class _EdgeFadePainter extends CustomPainter {
+  const _EdgeFadePainter({
+    required this.color,
+    required this.fade,
+    required this.extent,
+    required this.textDirection,
+  }) : super(repaint: fade);
+
+  final Color color;
+  final ValueListenable<double> fade;
+  final double extent;
+  final TextDirection textDirection;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = fade.value;
+    if (opacity <= 0 || size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    final width = min(extent, size.width);
+    final isLtr = textDirection == TextDirection.ltr;
+    final rect = isLtr
+        ? Rect.fromLTWH(size.width - width, 0, width, size.height)
+        : Rect.fromLTWH(0, 0, width, size.height);
+    final shader = LinearGradient(
+      begin: isLtr ? Alignment.centerLeft : Alignment.centerRight,
+      end: isLtr ? Alignment.centerRight : Alignment.centerLeft,
+      colors: [
+        color.withValues(alpha: 0),
+        color.withValues(alpha: opacity),
+      ],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(_EdgeFadePainter oldDelegate) =>
+      oldDelegate.color != color ||
+      !identical(oldDelegate.fade, fade) ||
+      oldDelegate.extent != extent ||
+      oldDelegate.textDirection != textDirection;
 }
 
 /// The width each chip lays its label and lock out at, worked out the way the
@@ -278,11 +309,8 @@ class _TabExtents {
     _TabExtents? previous,
   ) {
     final style = _labelStyleOf(context);
-    final minWidth = Card.minimumOf(context).minWidth;
-    final padding = Card.paddingOf(
-      context,
-      const EdgeInsets.symmetric(horizontal: _tabPadding),
-    ).horizontal;
+    final minWidth = Card.minimumSize.width;
+    const padding = 2 * _tabPadding;
     final textScaler = MediaQuery.textScalerOf(context);
     final lock = textScaler.scale(_lockSize) + _lockGap;
     final labels = [

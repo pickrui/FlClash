@@ -8,12 +8,14 @@ import 'dart:io';
 
 import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/secrets.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/core_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +24,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_app.dart';
+
+class _ControllerCore implements CoreController {
+  @override
+  int session = 1;
+  final reads = <Completer<Map<String, dynamic>?>>[];
+  @override
+  Future<Map<String, dynamic>?> getControllerSettings() {
+    final read = Completer<Map<String, dynamic>?>();
+    reads.add(read);
+    return read.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _ProxiesAction extends ProxiesAction {
   int snapshots = 0;
@@ -75,6 +92,130 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 11));
     return tester.state(find.byType(CoreManager)) as CoreEventListener;
+  }
+
+  for (final override in [false, true]) {
+    testWidgets(
+      'external settings follow the current session and override policy ($override)',
+      (tester) async {
+        final core = _ControllerCore();
+        var profile = const Profile(
+          id: 42,
+          autoUpdateDuration: Duration(days: 1),
+        );
+        final initial = ClashConfig(
+          externalController: ExternalControllerStatus.open,
+          secret: 'test-only',
+          mixedPort: 7000,
+          generalOverrideKeys: override
+              ? {GeneralOverrideKey.ipv6, GeneralOverrideKey.tcpConcurrent}
+              : {},
+        );
+        late final AppController controller;
+        final scope = ProviderContainer(
+          overrides: [
+            actionControllerProvider.overrideWith((_) => controller),
+            currentSetupStateProvider.overrideWith((_) => null),
+            currentProfileProvider.overrideWith((_) => profile),
+            patchClashConfigProvider.overrideWithBuild((_, _) => initial),
+            initProvider.overrideWithBuild((_, _) => true),
+            coreStatusProvider.overrideWithBuild(
+              (_, _) => CoreStatus.connected,
+            ),
+            coreHandlerProvider.overrideWithValue(core),
+          ],
+        );
+        addTearDown(scope.dispose);
+        addTearDown(() => debouncer.cancel(FunctionTag.updateConfig));
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: TestApp(
+              child: Consumer(
+                builder: (context, ref, child) {
+                  controller = AppController.forTesting(context, ref);
+                  return const CoreManager(child: SizedBox());
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final listener =
+            tester.state(find.byType(CoreManager)) as CoreEventListener;
+        Map<String, dynamic> snapshot(
+          int seq,
+          int port, {
+          String profileKey = '42',
+        }) => {
+          'seq': seq,
+          'profileKey': profileKey,
+          'mode': 'rule',
+          'mixedPort': port,
+          'logLevel': 'info',
+          'ipv6': true,
+          'tcpConcurrent': false,
+          'findProcessMode': 'always',
+          'allowLan': true,
+        };
+        await tester.pump(const Duration(seconds: 11));
+        expect(core.reads, hasLength(1));
+        listener.onListenerState(true, '');
+        await tester.pump();
+        profile = profile.copyWith(currentGroupName: 'Next');
+        scope.invalidate(currentProfileProvider);
+        core.reads.last.complete(snapshot(5, 7005));
+        await tester.pump();
+        final saved = scope.read(patchClashConfigProvider);
+        expect(controller.controllerSettingsRevision, isNotNull);
+        expect(saved.mixedPort, 7005);
+        expect(saved.logLevel, LogLevel.info);
+        expect(saved.ipv6, override);
+        expect(saved.tcpConcurrent, !override);
+        expect(saved.allowLan, isTrue);
+        expect(saved.findProcessMode, FindProcessMode.always);
+        expect(saved.secret, initial.secret);
+        core.reads.first.complete(snapshot(4, 7004));
+        await tester.pump();
+        for (final payload in [
+          snapshot(3, 7003),
+          snapshot(6, 7006, profileKey: '43'),
+        ]) {
+          listener.onListenerState(true, '');
+          await tester.pump();
+          core.reads.last.complete(payload);
+          await tester.pump();
+          expect(scope.read(patchClashConfigProvider), saved);
+        }
+        listener.onListenerState(true, '');
+        await tester.pump();
+        final previous = profile;
+        profile = profile.copyWith(url: 'https://new.invalid/sub');
+        scope.invalidate(currentProfileProvider);
+        core.reads.last.complete(snapshot(8, 7008));
+        await tester.pump();
+        expect(scope.read(patchClashConfigProvider), saved);
+        profile = previous;
+        scope.invalidate(currentProfileProvider);
+        listener.onListenerState(true, '');
+        await tester.pump();
+        core.session++;
+        core.reads.last.complete(snapshot(9, 7009));
+        await tester.pump();
+        expect(scope.read(patchClashConfigProvider), saved);
+        listener.onListenerState(true, '');
+        await tester.pump();
+        scope.read(patchClashConfigProvider.notifier).value = saved.copyWith(
+          mixedPort: 7010,
+        );
+        core.reads.last.complete(snapshot(10, 7008));
+        await tester.pump();
+        expect(scope.read(patchClashConfigProvider).mixedPort, 7010);
+        expect(controller.controllerSettingsRevision, isNull);
+        debouncer.cancel(FunctionTag.updateConfig);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   }
 
   testWidgets('loaded events coalesce into a complete typed snapshot', (

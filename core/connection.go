@@ -8,6 +8,7 @@ package core
 
 import (
 	"slices"
+	"strconv"
 
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
@@ -16,20 +17,25 @@ import (
 )
 
 func handleGetTraffic(onlyStatisticsProxy bool) Traffic {
+	if concord != nil {
+		return concord.traffic(onlyStatisticsProxy, false)
+	}
 	up, down := statistic.DefaultManager.NowTraffic(onlyStatisticsProxy)
 	return Traffic{Up: up, Down: down}
 }
 
 func handleGetTotalTraffic(onlyStatisticsProxy bool) Traffic {
+	if concord != nil {
+		return concord.traffic(onlyStatisticsProxy, true)
+	}
 	up, down := statistic.DefaultManager.TotalTraffic(onlyStatisticsProxy)
 	return Traffic{Up: up, Down: down}
 }
 
-func handleResetTraffic() {
-	resetUsage()
-}
-
 func handleGetConnectionCount() int {
+	if concord != nil {
+		return len(concord.connectionIDs(""))
+	}
 	count := 0
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
 		if !shouldSuppressCloudTracker(c.Info()) {
@@ -41,6 +47,9 @@ func handleGetConnectionCount() int {
 }
 
 func handleCloseConnections(groupName string) bool {
+	if concord != nil {
+		return concord.closeConnections(groupName)
+	}
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
 		if groupName == "" || slices.Contains(c.Info().Chain, groupName) {
 			_ = c.Close()
@@ -51,21 +60,40 @@ func handleCloseConnections(groupName string) bool {
 }
 
 func handleResetConnections() bool {
+	ok := concord == nil || concord.call("network.reset", nil, nil) == nil
 	resetDNSConnections()
 	if runLock.TryLock() {
 		prewarmManagedDNS()
 		runLock.Unlock()
 	}
-	return true
+	return ok
 }
 
 func handleClearDnsState() bool {
+	return clearDnsState(false)
+}
+
+func (c *concordRuntime) clearDNS(networkChange bool) bool {
+	cacheErr := c.call("dns.clearCache", nil, nil)
+	resetErr := c.call("network.reset", nil, nil)
+	ok := cacheErr == nil && resetErr == nil
+	if !networkChange {
+		ok = c.call("dns.flushFakeIp", nil, nil) == nil && ok
+	}
+	return ok
+}
+
+func clearDnsState(networkChange bool) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
+	ok := true
+	if concord != nil {
+		ok = concord.clearDNS(networkChange)
+	}
 	dns.ClearAll()
 	clearDNSAuthAnswers()
 	prewarmManagedDNS()
-	return true
+	return ok
 }
 
 // A connection that went out over a network the device has left hangs until
@@ -76,6 +104,16 @@ func handleClearDnsState() bool {
 // An apply can hold runLock for a provider download stuck on one of these very
 // connections, so closing them does not wait for it.
 func handleResetNetwork() bool {
+	if concord != nil {
+		updateErr := concord.call("network.update", map[string]bool{"interfaceChanged": true}, nil)
+		clearDNSAuthAnswers()
+		if runLock.TryLock() {
+			prewarmManagedDNS()
+			runLock.Unlock()
+		}
+		probeRouteRevision.Add(1)
+		return updateErr == nil
+	}
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
 		_ = c.Close()
 		return true
@@ -114,6 +152,10 @@ func resetOutbounds() {
 }
 
 func handleCloseConnection(connectionId string) bool {
+	if concord != nil {
+		id, err := strconv.ParseUint(connectionId, 10, 64)
+		return err == nil && concord.call("connection.close", map[string]any{"ids": []uint64{id}}, nil) == nil
+	}
 	c := statistic.DefaultManager.Get(connectionId)
 	if c == nil {
 		return false

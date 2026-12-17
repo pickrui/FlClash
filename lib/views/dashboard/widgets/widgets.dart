@@ -15,3 +15,4 @@ export 'outbound_mode.dart';
 export 'profiles.dart';
 export 'proxy_groups.dart';
 export 'traffic.dart';
+export 'usage_today.dart';

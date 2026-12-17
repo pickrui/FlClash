@@ -7,6 +7,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -46,6 +47,21 @@ func collectProviderNodes(params *filterPreviewParams) bool {
 	defer runLock.Unlock()
 	if managedLookupRefused() {
 		return false
+	}
+	if concord != nil {
+		if concord.providerMembers == nil || concord.profile == nil || concord.profile.managed || concord.sensitive.Load() || len(params.Nodes) >= 50000 {
+			return false
+		}
+		input, _ := json.Marshal(params.Providers)
+		var live struct {
+			Nodes    []previewNode
+			Complete bool
+		}
+		if json.Unmarshal(concord.providerMembers(input, 50000-len(params.Nodes)), &live) != nil {
+			return false
+		}
+		params.Nodes = append(params.Nodes, live.Nodes...)
+		return live.Complete
 	}
 	providers := tunnel.ProvidersSnapshot()
 	complete := true

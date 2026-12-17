@@ -53,6 +53,9 @@ func handleInitClash(params *InitParams) bool {
 	if err := os.MkdirAll(params.HomeDir, 0o700); err != nil {
 		return false
 	}
+	if concord != nil && concord.initialize(params.HomeDir, params.Version) != nil {
+		return false
+	}
 	version = params.Version
 	warnBuildGaps()
 	constant.SetHomeDir(params.HomeDir)
@@ -69,6 +72,11 @@ func handleInitClash(params *InitParams) bool {
 	}
 	restoreManagedDeviceDNS()
 	resetGeoLifecycle()
+	if concord != nil && params.ValidationSourceHome == "" {
+		if err := concord.startStreams(); err != nil {
+			return false
+		}
+	}
 	startUsage(params)
 	isInit.Store(true)
 	return true
@@ -94,27 +102,30 @@ func handleShutdown() bool {
 	stopGeoScheduler()
 	handleStopLog()
 	endListenerSessionLocked()
+	stopUsage()
+	stopped := true
+	if concord != nil {
+		stopped = concord.stop()
+		setDNSAuth(nil)
+		concord.profile = nil
+	}
 	listener.StopListener()
 	// Port forwards outlive a stop, as upstream, but not an in-process reinit.
 	listener.PatchTunnel(nil, nil)
 	closeCurrentProviders()
 	executor.Shutdown()
-	stopUsage()
 	clearScenes()
 	currentConfig = nil
 	runningConfigInMemory = false
 	flushReclaimOwnership()
 	handleForceGC()
-	return true
-}
-
-func handleCrash() {
-	panic("handle invoke crash")
+	return stopped
 }
 
 var quickSetupConfig = setupWithScenes
 
 func runQuickSetup(initParamsString, setupParamsString string, answer func(string)) {
+	var retry *trafficReset
 	answered := false
 	reply := func(message string) {
 		answered = true
@@ -123,6 +134,7 @@ func runQuickSetup(initParamsString, setupParamsString string, answer func(strin
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			logPanic("quickSetup", recovered)
+			retry.restore()
 			handleStopListener()
 			if !answered {
 				answer(fmt.Sprintf("internal panic: %v", recovered))
@@ -143,13 +155,18 @@ func runQuickSetup(initParamsString, setupParamsString string, answer func(strin
 		reply("init failed")
 		return
 	}
-	runLock.Lock()
-	isRunning = true
-	runLock.Unlock()
+	func() {
+		runLock.Lock()
+		defer runLock.Unlock()
+		retry = retryTrafficResetLocked()
+		isRunning = true
+	}()
 	message := quickSetupConfig(setupParams)
 	if message != "" {
+		retry.restore()
 		handleStopListener()
 	} else {
+		retry = nil
 		runLock.Lock()
 		notifyListenerLocked("")
 		runLock.Unlock()

@@ -63,7 +63,6 @@ void main() {
       config: config,
       cache: BuildCache(rootDir: root.path),
       notice: BuildNotice(),
-      buildToolVersion: null,
       cargo: cargo('helper'),
       environment: {'CARGO_TARGET_DIR': inherited},
     ).build(target, 'core-sha256');

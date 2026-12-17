@@ -30,6 +30,8 @@ Future<void> _pumpCard(
   WidgetTester tester,
   ValueNotifier<CloudProfile> profile, {
   CloudTeam? team,
+  bool showToday = true,
+  bool showMonth = true,
 }) async {
   await tester.pumpWidget(
     TestApp(
@@ -38,8 +40,12 @@ Future<void> _pumpCard(
         body: SingleChildScrollView(
           child: ValueListenableBuilder<CloudProfile>(
             valueListenable: profile,
-            builder: (_, profile, _) =>
-                CloudProfileCard(profile: profile, team: team),
+            builder: (_, profile, _) => CloudProfileCard(
+              profile: profile,
+              team: team,
+              showToday: showToday,
+              showMonth: showMonth,
+            ),
           ),
         ),
       ),
@@ -72,6 +78,8 @@ void main() {
       _cloudProfile(planRank: 80).copyWith(
         isTeamToken: true,
         memberUsed: '2 GB',
+        memberMonthUsed: '125 MiB',
+        todayUsed: '16 MiB',
         totalUsed: '13 GB',
         totalTraffic: '50 GB',
       ),
@@ -81,6 +89,12 @@ void main() {
     expect(find.textContaining('Team member'), findsOneWidget);
     expect(find.text('My usage this cycle · 2 GB'), findsOneWidget);
     expect(find.text('Shared traffic 13 GB / 50 GB'), findsOneWidget);
+    expect(find.textContaining('125 MiB'), findsOneWidget);
+    expect(find.text('16 MiB'), findsOneWidget);
+    await _pumpCard(tester, profile, showToday: false, showMonth: false);
+    expect(find.textContaining('125 MiB'), findsNothing);
+    expect(find.text('16 MiB'), findsNothing);
+    expect(find.text('My usage this cycle · 2 GB'), findsOneWidget);
   });
 
   _cardTest('separates member usage from the shared team pool', (tester) async {

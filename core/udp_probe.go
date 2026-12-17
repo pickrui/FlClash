@@ -88,31 +88,37 @@ func handleUDPDiagnostics() map[string]any {
 	runLock.Lock()
 	snapshot := currentConfig
 	running := isRunning && !networkExcluded
-	r := resolver.DefaultResolver.Load()
+	var probe func(context.Context, string) diagnosticUDPProbe
+	if concord != nil {
+		probe = concord.probeUDP
+	} else {
+		dialer := tunnel.NewDNSDialer(resolver.DefaultResolver.Load(), nil, tunnel.DnsRespectRules)
+		probe = func(ctx context.Context, server string) diagnosticUDPProbe {
+			return probeDiagnosticUDP(ctx, server, func(ctx context.Context, server string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "udp", server)
+			})
+		}
+	}
 	selectionLock.Lock()
-	epoch, picks := routeStampLocked()
+	epoch, picks := concord.routeStampLocked()
 	selectionLock.Unlock()
 	runLock.Unlock()
-	if snapshot == nil || !running {
+	if snapshot == nil || !running || probe == nil {
 		return map[string]any{"unavailable": true}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	dialer := tunnel.NewDNSDialer(r, nil, tunnel.DnsRespectRules)
-	dial := func(ctx context.Context, server string) (net.Conn, error) {
-		return dialer.DialContext(ctx, "udp", server)
-	}
 	servers := []string{"stun.cloudflare.com:3478", "stun.l.google.com:19302"}
 	samples := make([]diagnosticUDPProbe, len(servers))
 	var wg sync.WaitGroup
 	for i, server := range servers {
 		wg.Add(1)
-		go func(i int, server string) { defer wg.Done(); samples[i] = probeDiagnosticUDP(ctx, server, dial) }(i, server)
+		go func(i int, server string) { defer wg.Done(); samples[i] = probe(ctx, server) }(i, server)
 	}
 	wg.Wait()
 	runLock.Lock()
 	selectionLock.Lock()
-	currentEpoch, currentPicks := routeStampLocked()
+	currentEpoch, currentPicks := concord.routeStampLocked()
 	selectionLock.Unlock()
 	stale := currentConfig != snapshot || running != (isRunning && !networkExcluded) || epoch != currentEpoch || picks != currentPicks
 	runLock.Unlock()

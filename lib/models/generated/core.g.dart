@@ -497,6 +497,8 @@ _UpdateParams _$UpdateParamsFromJson(Map<String, dynamic> json) =>
       logLevel: $enumDecode(_$LogLevelEnumMap, json['log-level']),
       ipv6: json['ipv6'] as bool?,
       tcpConcurrent: json['tcp-concurrent'] as bool?,
+      externalControllerCors:
+          json['external-controller-cors'] as bool? ?? false,
       externalController: json['external-controller'] as String,
       secret: json['secret'] as String,
       unifiedDelay: json['unified-delay'] as bool?,
@@ -528,6 +530,7 @@ Map<String, dynamic> _$UpdateParamsToJson(_UpdateParams instance) =>
       'log-level': _$LogLevelEnumMap[instance.logLevel]!,
       'ipv6': instance.ipv6,
       'tcp-concurrent': instance.tcpConcurrent,
+      'external-controller-cors': instance.externalControllerCors,
       'external-controller': instance.externalController,
       'secret': instance.secret,
       'unified-delay': instance.unifiedDelay,
@@ -574,7 +577,7 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
       .toList(),
   stack: json['stack'] as String,
   routeAddress:
-      (json['routeAddress'] as List<dynamic>?)
+      (_readVpnRoutes(json, 'routes') as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
@@ -605,7 +608,7 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
       'stack': instance.stack,
-      'routeAddress': instance.routeAddress,
+      'routes': instance.routeAddress,
       'excludeSSIDs': instance.excludeSSIDs,
       'excludeNetworks': instance.excludeNetworks,
       'mtu': instance.mtu,
@@ -691,6 +694,7 @@ const _$CoreEventTypeEnumMap = {
   CoreEventType.mode: 'mode',
   CoreEventType.dialerLoop: 'dialerLoop',
   CoreEventType.sceneChanged: 'sceneChanged',
+  CoreEventType.routeChanged: 'routeChanged',
   CoreEventType.listenerState: 'listenerState',
   CoreEventType.chainsOff: 'chainsOff',
 };
@@ -770,6 +774,11 @@ _CoreMemoryStats _$CoreMemoryStatsFromJson(Map<String, dynamic> json) =>
       heapIdle: (json['heap-idle'] as num?)?.toInt() ?? 0,
       stackInuse: (json['stack-inuse'] as num?)?.toInt() ?? 0,
       runtimeOther: (json['runtime-other'] as num?)?.toInt() ?? 0,
+      concord:
+          (json['concord'] as Map<String, dynamic>?)?.map(
+            (k, e) => MapEntry(k, (e as num).toInt()),
+          ) ??
+          const {},
     );
 
 Map<String, dynamic> _$CoreMemoryStatsToJson(_CoreMemoryStats instance) =>
@@ -779,4 +788,5 @@ Map<String, dynamic> _$CoreMemoryStatsToJson(_CoreMemoryStats instance) =>
       'heap-idle': instance.heapIdle,
       'stack-inuse': instance.stackInuse,
       'runtime-other': instance.runtimeOther,
+      'concord': instance.concord,
     };

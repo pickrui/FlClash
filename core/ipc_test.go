@@ -59,38 +59,6 @@ func (c *scriptedIPC) SetWriteDeadline(time.Time) error {
 }
 func (c *scriptedIPC) Close() error { c.closed = true; return nil }
 
-func TestDetachedGroupsRPC(t *testing.T) {
-	oldActive, oldPending := activeProfileKey, pendingProfileKey
-	t.Cleanup(func() { activeProfileKey, pendingProfileKey = oldActive, oldPending })
-	pendingProfileKey = "1"
-	sceneFixture(t)
-	installNodeConfig(t, "proxy-groups:\n  - {name: Paged, type: select, proxies: [DIRECT]}\nrules: ['MATCH,Paged']\n")
-	oldGroup, oldTarget := "Paged", "Node-004"
-	if handleChangeProxy(&ChangeProxyParams{GroupName: &oldGroup, ProxyName: &oldTarget}).Message == "" {
-		t.Error("accepted a stale pick before refresh")
-	}
-	var written recordingConn
-	useTestConnection(t, &written)
-	handleMethodCall(&MethodCall{Method: getProxyGroupsMethod}, MethodResponse{ID: "groups"})
-	var response MethodResponse
-	if err := json.Unmarshal(written.responseFrame(t, "groups"), &response); err != nil {
-		t.Fatal(err)
-	}
-	if response.Result != nil || response.Error == nil || response.Error.Code != "profile_detached" {
-		t.Fatal("published replacement groups for original profile")
-	}
-	if page := handleGetProxyPage(nodePageRequest{Group: "Paged", Limit: 4}); !page.Stale || len(page.Items) != 0 {
-		t.Fatal("published a detached page")
-	}
-	if len(handleGetProxyGroupCounts(nodePageRequest{})) != 0 {
-		t.Fatal("published detached counts")
-	}
-	name, target := "Paged", "DIRECT"
-	if handleChangeProxy(&ChangeProxyParams{GroupName: &name, ProxyName: &target}).Message == "" {
-		t.Fatal("accepted a stale pick")
-	}
-}
-
 func TestProviderProxyRPCRefusesManagedConfiguration(t *testing.T) {
 	previousAuth := currentDNSAuth()
 	t.Cleanup(func() { setDNSAuth(previousAuth) })
@@ -182,6 +150,58 @@ func TestIPCConcurrentRepliesStayFramed(t *testing.T) {
 	}
 }
 
+func TestUsageIPCRegisteredBeforeGoroutine(t *testing.T) {
+	for _, swap := range []bool{false, true} {
+		name := "restart"
+		if swap {
+			name = "new-ledger"
+		}
+		t.Run(name, func(t *testing.T) {
+			b := usageTestLedger(t)
+			b.bind(nil, false).Count(true, 17)
+			local, remote := net.Pipe()
+			useTestConnection(t, local)
+			t.Cleanup(func() { local.Close(); remote.Close() })
+			call := MethodCall{ID: "old", Method: resetTrafficMethod}
+			func() {
+				runLock.Lock()
+				defer runLock.Unlock()
+				call.dispatch(MethodResponse{ID: call.ID})
+				if b.resetPending.Load() == nil {
+					t.Fatal("not registered before dispatch")
+				}
+				if swap {
+					b = usageTestArchive(t)
+					activeUsage.Store(b)
+				} else if retryTrafficResetLocked() != nil || b.last.Up != 17 || b.total.Up != 0 {
+					t.Fatal("reset not consumed before startup", b.last, b.total)
+				}
+				b.bind(nil, false).Count(true, 23)
+			}()
+			_ = remote.SetReadDeadline(time.Now().Add(3 * time.Second))
+			for {
+				frame, err := readFrame(remote)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var reply MethodResponse
+				if err := json.Unmarshal(frame, &reply); err != nil {
+					t.Fatal(err)
+				}
+				if reply.ID == call.ID {
+					if reply.Error != nil {
+						t.Fatal(reply.Error)
+					}
+					break
+				}
+			}
+			if got := b.snapshot(usageQuery{Dimension: "domain"}, time.Now); got.Total.Up != 23 {
+				t.Fatal("late IPC reset changed new usage", got.Total)
+			}
+		})
+	}
+}
+
 func TestIPCDisconnectInterruptsBlockedWriter(t *testing.T) {
 	local, remote := net.Pipe()
 	useTestConnection(t, local)
@@ -239,6 +259,7 @@ func TestCoreMethodNamesAndObjectArguments(t *testing.T) {
 		{request: `{"method":"config.read","arguments":"config.yaml"}`, failure: "invalid_arguments"},
 		{request: `{"method":"network.setExcluded","arguments":true}`, failure: "invalid_arguments"},
 		{request: `{"method":"getTraffic","arguments":true}`, failure: "not_implemented"},
+		{request: `{"method":"core.crash"}`, failure: "not_implemented"},
 	} {
 		t.Run(tc.request, func(t *testing.T) {
 			var call MethodCall

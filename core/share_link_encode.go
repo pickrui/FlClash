@@ -460,8 +460,26 @@ func encodeMieru(f proxyFields) string {
 
 func handleEncodeShareLinks(mappings []map[string]any) []string {
 	links := make([]string, len(mappings))
+	var batch []map[string]any
+	var positions []int
 	for i, mapping := range mappings {
+		if concord != nil && mapping["type"] == "naive" {
+			batch = append(batch, mapping)
+			positions = append(positions, i)
+			continue
+		}
 		links[i] = encodeShareLink(proxyFields(mapping))
+	}
+	if len(batch) > 0 {
+		var out struct{ Links []string }
+		if err := concord.call("convert.encodeLinks", map[string]any{"proxies": batch}, &out); err != nil || len(out.Links) != len(batch) {
+			return nil
+		}
+		for i, link := range out.Links {
+			if len(link) <= 256*1024 && !strings.ContainsAny(link, "\r\n") {
+				links[positions[i]] = link
+			}
+		}
 	}
 	return links
 }

@@ -344,6 +344,58 @@ void main() {
       },
     );
 
+    test(
+      'only active global DNS and NTP references keep the network',
+      () async {
+        await action.saveNetwork(home);
+        container.listen(patchClashConfigProvider, (_, _) {});
+        const overrides = ClashConfig(
+          dns: Dns(
+            nameserver: ['ts://Home'],
+            nameserverPolicy: {
+              '+.internal.test': 'ts://Office, tailscale://Home',
+            },
+            proxyServerNameserverPolicy: {
+              '+.test': 'https://dns.test/dns-query#Home',
+            },
+          ),
+          ntp: Ntp(dialerProxy: 'Home'),
+        );
+        for (final config in [
+          overrides.copyWith(dnsOverrideKeys: {DnsOverrideKey.nameserver}),
+          overrides.copyWith(
+            dnsOverrideKeys: {DnsOverrideKey.nameserverPolicy},
+          ),
+          overrides.copyWith(
+            dnsOverrideKeys: {DnsOverrideKey.proxyServerNameserverPolicy},
+          ),
+          overrides.copyWith(ntpOverrideKeys: {NtpOverrideKey.dialerProxy}),
+        ]) {
+          container.read(patchClashConfigProvider.notifier).value = config;
+          final blocked = throwsA(
+            isA<TailscaleNetworkInUseException>().having(
+              (e) => e.name,
+              'network',
+              'Home',
+            ),
+          );
+          await expectLater(action.removeNetwork(home), blocked);
+          await expectLater(
+            action.saveNetwork(home.copyWith(name: 'New')),
+            blocked,
+          );
+          expect(backend.forgotten, isEmpty);
+          expect(networks(), [home]);
+        }
+        container.read(patchClashConfigProvider.notifier).value = overrides;
+        await action.saveNetwork(home.copyWith(name: 'New'));
+        expect(networks().single.name, 'New');
+        await action.saveNetwork(home);
+        await action.removeNetwork(home);
+        expect(networks(), isEmpty);
+      },
+    );
+
     test('a rule target blocks a rename and a removal', () async {
       await action.saveNetwork(home);
       backend.ruleTargets['Home'] = null;

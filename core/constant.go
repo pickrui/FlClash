@@ -41,25 +41,26 @@ type CoreOptions struct {
 }
 
 type UpdateParams struct {
-	Authentication     *[]string          `json:"authentication"`
-	Tun                *tunSchema         `json:"tun"`
-	AllowLan           *bool              `json:"allow-lan"`
-	MixedPort          *int               `json:"mixed-port"`
-	FindProcessMode    *P.FindProcessMode `json:"find-process-mode"`
-	Mode               *tunnel.TunnelMode `json:"mode"`
-	LogLevel           *log.LogLevel      `json:"log-level"`
-	IPv6               *bool              `json:"ipv6"`
-	Sniffing           *bool              `json:"sniffing"`
-	TCPConcurrent      *bool              `json:"tcp-concurrent"`
-	ExternalController *string            `json:"external-controller"`
-	Secret             *string            `json:"secret"`
-	Interface          *string            `json:"interface-name"`
-	UnifiedDelay       *bool              `json:"unified-delay"`
-	GeoAutoUpdate      *bool              `json:"geo-auto-update"`
-	GeoUpdateInterval  *int               `json:"geo-update-interval"`
-	GeoXUrl            map[string]string  `json:"geox-url"`
-	SuspendOnIdle      *bool              `json:"suspend-on-idle"`
-	Options            *CoreOptions       `json:"options"`
+	Authentication         *[]string          `json:"authentication"`
+	Tun                    *tunSchema         `json:"tun"`
+	AllowLan               *bool              `json:"allow-lan"`
+	MixedPort              *int               `json:"mixed-port"`
+	FindProcessMode        *P.FindProcessMode `json:"find-process-mode"`
+	Mode                   *tunnel.TunnelMode `json:"mode"`
+	LogLevel               *log.LogLevel      `json:"log-level"`
+	IPv6                   *bool              `json:"ipv6"`
+	Sniffing               *bool              `json:"sniffing"`
+	TCPConcurrent          *bool              `json:"tcp-concurrent"`
+	ExternalControllerCors *bool              `json:"external-controller-cors"`
+	ExternalController     *string            `json:"external-controller"`
+	Secret                 *string            `json:"secret"`
+	Interface              *string            `json:"interface-name"`
+	UnifiedDelay           *bool              `json:"unified-delay"`
+	GeoAutoUpdate          *bool              `json:"geo-auto-update"`
+	GeoUpdateInterval      *int               `json:"geo-update-interval"`
+	GeoXUrl                map[string]string  `json:"geox-url"`
+	SuspendOnIdle          *bool              `json:"suspend-on-idle"`
+	Options                *CoreOptions       `json:"options"`
 }
 
 // Only the TUN keys the app owns on every profile; the rest come from the
@@ -145,6 +146,8 @@ const (
 	sealRuntimeConfigMethod        CoreMethod = "config.sealRuntime"
 	managedServersMethod           CoreMethod = "proxy.managedServers"
 	validateConfigMethod           CoreMethod = "config.validate"
+	controllerSettingsMethod       CoreMethod = "config.controllerSettings"
+	capabilitiesMethod             CoreMethod = "core.capabilities"
 	validateProxiesMethod          CoreMethod = "proxy.validate"
 	validateFiltersMethod          CoreMethod = "filter.validate"
 	usageMethod                    CoreMethod = "usage.get"
@@ -195,7 +198,6 @@ const (
 	startListenerMethod            CoreMethod = "listener.start"
 	stopListenerMethod             CoreMethod = "listener.stop"
 	setNetworkExcludedMethod       CoreMethod = "network.setExcluded"
-	crashMethod                    CoreMethod = "core.crash"
 	setupConfigMethod              CoreMethod = "config.setup"
 	getConfigMethod                CoreMethod = "config.read"
 	deleteFileMethod               CoreMethod = "file.delete"
@@ -274,6 +276,7 @@ const (
 	DnsMessage           MessageType = "dns"
 	LoadedMessage        MessageType = "loaded"
 	GeoUpdateMessage     MessageType = "geoUpdate"
+	RouteMessage         MessageType = "routeChanged"
 	SceneMessage         MessageType = "sceneChanged"
 	ListenerStateMessage MessageType = "listenerState"
 	ModeMessage          MessageType = "mode"
@@ -282,9 +285,10 @@ const (
 )
 
 type MemoryStats struct {
-	Rss          uint64 `json:"rss"`
-	HeapInuse    uint64 `json:"heap-inuse"`
-	HeapIdle     uint64 `json:"heap-idle"`
-	StackInuse   uint64 `json:"stack-inuse"`
-	RuntimeOther uint64 `json:"runtime-other"`
+	Rss          uint64            `json:"rss"`
+	HeapInuse    uint64            `json:"heap-inuse"`
+	HeapIdle     uint64            `json:"heap-idle"`
+	StackInuse   uint64            `json:"stack-inuse"`
+	RuntimeOther uint64            `json:"runtime-other"`
+	Concord      map[string]uint64 `json:"concord,omitempty"`
 }

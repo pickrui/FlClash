@@ -818,6 +818,10 @@ pub fn set_title_bar_style(style: TitleBarStyle) -> Result<(), String> {
     })
 }
 
+pub fn set_caption_buttons_width(_width: f64) -> Result<(), String> {
+    Ok(())
+}
+
 pub fn set_skip_taskbar(value: bool) -> Result<(), String> {
     on_main(move |_, mtm| {
         let policy = if value {

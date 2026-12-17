@@ -69,7 +69,6 @@ void main() {
           final reason = '$seed $style $brightness';
           final gray = style != ColorStyle.tinted;
           final surfaces = [
-            (scheme.surfaceDim, material.surfaceDim, null),
             (
               scheme.surfaceContainerLowest,
               material.surfaceContainerLowest,
@@ -259,7 +258,7 @@ void main() {
       );
       final result = dark.toPureBlack(true);
       expect(result.surface, material.Colors.black);
-      expect(result.surfaceDim, material.Colors.black);
+      expect(result.elevated.surface, result.surfaceContainer);
       final levels = [
         result.surfaceContainerLowest,
         result.surfaceContainerLow,

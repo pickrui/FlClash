@@ -74,6 +74,12 @@ set_target_properties(${BINARY_NAME}
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+if(TARGET dynamic_color_plugin)
+  target_compile_options(dynamic_color_plugin PRIVATE
+    "$<$<CONFIG:Release>:-fstack-protector-strong>")
+  target_link_options(dynamic_color_plugin PRIVATE
+    "$<$<CONFIG:Release>:-Wl,-z,relro,-z,now,-z,noexecstack>")
+endif()
 
 
 # === Installation ===

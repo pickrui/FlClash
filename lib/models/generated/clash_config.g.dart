@@ -17,6 +17,7 @@ _ProxyGroup _$ProxyGroupFromJson(Map<String, dynamic> json) => _ProxyGroup(
   usePosition: usePositionOf(json['use-position']),
   interval: _parseInt(json['interval']),
   tolerance: _parseInt(json['tolerance']),
+  policyPriority: json['policy-priority'] as String?,
   lazy: _parseBool(json['lazy']),
   disableUdp: _parseBool(json['disable-udp']),
   url: json['url'] as String?,
@@ -46,6 +47,7 @@ Map<String, dynamic> _$ProxyGroupToJson(_ProxyGroup instance) =>
       'use-position': instance.usePosition,
       'interval': instance.interval,
       'tolerance': instance.tolerance,
+      'policy-priority': instance.policyPriority,
       'lazy': instance.lazy,
       'disable-udp': instance.disableUdp,
       'url': instance.url,
@@ -71,6 +73,7 @@ const _$GroupTypeEnumMap = {
   GroupType.URLTest: 'url-test',
   GroupType.Fallback: 'fallback',
   GroupType.LoadBalance: 'load-balance',
+  GroupType.Smart: 'smart',
   GroupType.Relay: 'relay',
 };
 
@@ -576,6 +579,7 @@ _ClashConfig _$ClashConfigFromJson(Map<String, dynamic> json) => _ClashConfig(
   externalControllerAddress:
       json['external-controller-address'] as String? ??
       defaultExternalControllerAddress,
+  externalControllerCors: json['external-controller-cors'] as bool? ?? false,
   secret: json['secret'] as String? ?? '',
   hosts:
       (json['hosts'] as Map<String, dynamic>?)?.map(
@@ -634,6 +638,7 @@ Map<String, dynamic> _$ClashConfigToJson(_ClashConfig instance) =>
       'external-controller':
           _$ExternalControllerStatusEnumMap[instance.externalController]!,
       'external-controller-address': instance.externalControllerAddress,
+      'external-controller-cors': instance.externalControllerCors,
       'secret': instance.secret,
       'hosts': instance.hosts,
       'geo-auto-update': instance.geoAutoUpdate,

@@ -9,6 +9,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/enum/enum.dart' show CoreStatus;
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/widgets/memory_info.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -21,6 +23,106 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  test(
+    'memory trends follow the Core and listener sessions, not clock ticks',
+    () {
+      final scope = ProviderContainer();
+      addTearDown(scope.dispose);
+      final state = scope.read(coreStatusProvider.notifier);
+      state.value = CoreStatus.connected;
+      final time = scope.read(runTimeProvider.notifier);
+      time.value = 1;
+      final old = scope.read(memoryHistoryProvider)..add(DateTime.now(), 1024);
+      time.value = 2;
+      expect(scope.read(memoryHistoryProvider), same(old));
+      time.value = null;
+      time.value = 1;
+      final fresh = scope.read(memoryHistoryProvider);
+      expect(fresh.points, isEmpty);
+      fresh.add(DateTime.now(), 2048);
+      state.value = CoreStatus.disconnected;
+      state.value = CoreStatus.connected;
+      expect(scope.read(memoryHistoryProvider).points, isEmpty);
+    },
+  );
+
+  testWidgets('release and reads cannot cross a Core restart', (tester) async {
+    final pending = Completer<void>();
+    final old = Completer<MemorySnapshot>();
+    var count = 0;
+    var next = false;
+    await tester.pumpWidget(
+      _TestApp(
+        child: MemoryDetailSheet(
+          initial: const MemorySnapshot(app: 3000),
+          memoryReader: () async {
+            if (++count == 1) return old.future;
+            return MemorySnapshot(app: next ? 128 : 4096);
+          },
+          collectGarbage: () => pending.future,
+        ),
+      ),
+    );
+    await tester.pump();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MemoryDetailSheet)),
+      listen: false,
+    );
+    await tester.tap(find.byTooltip('Release memory'));
+    await tester.pump();
+    next = true;
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+    await tester.pump();
+    old.complete(const MemorySnapshot(app: 3000));
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(memoryHistoryProvider).points, [128]);
+    expect(
+      find.text(currentAppLocalizations.memoryReleasedSize(3968.traffic.show)),
+      findsNothing,
+    );
+    expect(find.text(currentAppLocalizations.memoryReleased), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('the one-hour trend caps chart points and retains peaks', () {
+    final history = MemoryHistory();
+    final start = DateTime.utc(2026, 1, 2);
+    history.add(start, 100);
+    history.add(start.add(const Duration(seconds: 1)), 150);
+    expect(history.points, [150]);
+    for (var i = 1; i < 720; i++) {
+      history.add(start.add(Duration(seconds: 5 * i)), i == 243 ? 999 : 200);
+    }
+    expect(history.points, hasLength(40));
+    expect(history.points, contains(999));
+    history.add(start.add(const Duration(hours: 2)), 450);
+    expect(history.points, [450]);
+  });
+
+  test(
+    'expiring an old peak refreshes a full chart even within one sample',
+    () {
+      final history = MemoryHistory();
+      final start = DateTime.utc(2026, 1, 2);
+      history.add(start, 999);
+      for (var i = 1; i <= 45; i++) {
+        history.add(start.add(Duration(seconds: i * 80 - 1)), 200);
+      }
+      expect(history.points, hasLength(40));
+      expect(history.points.first, 999);
+      final revision = history.revision;
+      history.add(start.add(const Duration(hours: 1)), 100);
+      expect(history.revision, greaterThan(revision));
+      expect(history.points, hasLength(40));
+      expect(history.points, everyElement(200));
+      final after = history.revision;
+      history.add(start.add(const Duration(hours: 1, seconds: 1)), 100);
+      expect(history.revision, after);
+    },
+  );
+
   test('Android shares process RSS and never counts Core twice', () {
     const core = CoreMemoryStats(
       rss: 1000,

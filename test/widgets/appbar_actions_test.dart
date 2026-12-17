@@ -10,8 +10,7 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart'
-    hide IconButton, Scaffold, Theme, ThemeData;
+import 'package:material_ui/material_ui.dart' hide IconButton, Scaffold;
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
@@ -32,7 +31,6 @@ Future<void> _pumpBar(
   WidgetTester tester, {
   required Widget child,
   required Size view,
-  required TargetPlatform platform,
 }) async {
   tester.view.physicalSize = view;
   tester.view.devicePixelRatio = 1;
@@ -47,10 +45,7 @@ Future<void> _pumpBar(
           MaterialPageRoute<void>(builder: (_) => page),
         ],
       ),
-      child: Theme(
-        data: ThemeData(platform: platform),
-        child: child,
-      ),
+      child: child,
     ),
   );
   await tester.pumpAndSettle();
@@ -68,7 +63,6 @@ void main() {
       await _pumpBar(
         tester,
         view: view,
-        platform: TargetPlatform.android,
         child: Scaffold(
           title: title,
           actions: const [
@@ -85,7 +79,7 @@ void main() {
 
       expect(rect.left, greaterThanOrEqualTo(back.right));
       expect(rect.right, lessThanOrEqualTo(action.left));
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
 
   testWidgets('a page over the root route keeps its back button clear of '

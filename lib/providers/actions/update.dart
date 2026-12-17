@@ -148,7 +148,10 @@ Future<void> runBootAttempt(
     await recovery.markRunning(attempt);
   } catch (error) {
     await recovery.markFailed(attempt);
-    commonPrint.log('core startup failed: $error', logLevel: LogLevel.error);
+    commonPrint.log(
+      'core startup failed: ${errorLabel(error)}',
+      logLevel: LogLevel.error,
+    );
     if (recovery.isCurrent(attempt)) onInitialized();
   }
 }
@@ -179,7 +182,7 @@ extension InitControllerExt on AppController {
     FlutterError.onError = (details) {
       Future.microtask(() {
         commonPrint.log(
-          'exception: ${details.exception} stack: ${details.stack}',
+          'exception: ${errorLabel(details.exception)}',
           logLevel: LogLevel.warning,
         );
         if (details.library == 'database') {
@@ -193,9 +196,9 @@ extension InitControllerExt on AppController {
         }
       });
     };
-    WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    WidgetsBinding.instance.platformDispatcher.onError = (error, _) {
       commonPrint.log(
-        'platform exception: $error stack: $stack',
+        'platform exception: ${errorLabel(error)}',
         logLevel: LogLevel.error,
       );
       return false;

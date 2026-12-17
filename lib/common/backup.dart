@@ -862,7 +862,9 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
     final mitm = patch['mitm'];
     if (mitm is Map<String, dynamic>) mitm['trusted-fingerprint'] = null;
   }
-  final version = restoreConfigMap['version'] ?? 0;
+  final version = restoreConfigMap.containsKey('version')
+      ? restoreConfigMap['version']
+      : 0;
   if (version is! int || version < 0) {
     throw const BackupException(BackupFailure.invalid);
   }

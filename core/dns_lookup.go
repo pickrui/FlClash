@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/netip"
@@ -140,6 +141,77 @@ type lookupResolver interface {
 	ExchangeContext(context.Context, *D.Msg) (*D.Msg, error)
 }
 
+type concordLookup struct {
+	runtime *concordRuntime
+	session uint64
+}
+
+func (s concordLookup) ExchangeContext(ctx context.Context, query *D.Msg) (*D.Msg, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	q := query.Question[0]
+	timeout := 5 * time.Second
+	if due, ok := ctx.Deadline(); ok {
+		timeout = min(timeout, time.Until(due))
+	}
+	if s.runtime.session.Load() != s.session {
+		return nil, errConcordClosed
+	}
+	started := time.Now()
+	raw := s.runtime.lookup(strings.TrimSuffix(q.Name, "."), q.Qtype, timeout)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if s.runtime.session.Load() != s.session {
+		return nil, errConcordClosed
+	}
+	var reply struct {
+		Rcode     int
+		Truncated bool
+		Cached    *bool
+		Upstream  string
+		Answers   []struct {
+			Rtype uint16
+			TTL   uint32
+			Data  string
+		}
+	}
+	if json.Unmarshal(raw, &reply) != nil {
+		if time.Since(started) >= timeout-time.Millisecond {
+			return nil, context.DeadlineExceeded
+		}
+		return nil, errors.New("DNS lookup failed")
+	}
+	msg := new(D.Msg).SetReply(query)
+	msg.Rcode = reply.Rcode
+	msg.Truncated = reply.Truncated
+	for _, rr := range reply.Answers {
+		h := D.RR_Header{Name: q.Name, Rrtype: rr.Rtype, Class: D.ClassINET, Ttl: rr.TTL}
+		switch rr.Rtype {
+		case D.TypeA, D.TypeAAAA:
+			ip, err := netip.ParseAddr(rr.Data)
+			if err != nil || ip.Zone() != "" || ip.Is4() != (rr.Rtype == D.TypeA) {
+				return nil, errors.New("invalid DNS record")
+			}
+			if rr.Rtype == D.TypeA {
+				msg.Answer = append(msg.Answer, &D.A{Hdr: h, A: ip.AsSlice()})
+			} else {
+				msg.Answer = append(msg.Answer, &D.AAAA{Hdr: h, AAAA: ip.AsSlice()})
+			}
+		case D.TypeCNAME:
+			msg.Answer = append(msg.Answer, &D.CNAME{Hdr: h, Target: rr.Data})
+		}
+	}
+	if reply.Cached != nil {
+		if s.runtime.sensitive.Load() {
+			reply.Upstream = ""
+		}
+		captureLookup(dns.QueryRecord{Initiator: resolver.InitiatorFrom(ctx), Question: q, Cached: *reply.Cached, Upstream: reply.Upstream})
+	}
+	return msg, nil
+}
+
 type lookupSource struct {
 	name string
 	r    lookupResolver
@@ -245,7 +317,14 @@ func lookupSnapshot() (lookupResolver, uint64, uint64, bool) {
 	defer systemDnsUpdates.mu.Unlock()
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
-	epoch, picks := routeStampLocked()
+	epoch, picks := concord.routeStampLocked()
+	if concord != nil && concord.profile != nil {
+		session := concord.session.Load()
+		if session == 0 || concord.lookup == nil {
+			return nil, epoch, picks, false
+		}
+		return concordLookup{concord, session}, epoch, picks, true
+	}
 	r := resolver.DefaultResolver.Load()
 	if r != nil && !r.Invalid() {
 		r = nil

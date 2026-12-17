@@ -14,10 +14,13 @@ import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/ui/progress_ring.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'usage/recording.dart';
+import 'usage/usage.dart' show showUsageSheet;
 import 'connection/recent_failures.dart';
 import 'connection/requests.dart';
 
@@ -81,11 +84,13 @@ enum UsageDimension {
 enum _Period {
   hour,
   day,
+  week,
   month;
 
   String label(AppLocalizations l) => switch (this) {
     hour => l.usageHourly,
     day => l.usageDaily,
+    week => l.usageWeekly,
     month => l.usageMonthly,
   };
   String display(int millis) {
@@ -93,7 +98,10 @@ enum _Period {
       return DateTime.fromMillisecondsSinceEpoch(millis).showFull;
     }
     final utc = DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
-    return utc.toIso8601String().substring(0, this == month ? 7 : 10);
+    final date = utc.toIso8601String().substring(0, this == month ? 7 : 10);
+    if (this != week) return date;
+    final end = utc.add(const Duration(days: 6));
+    return '$date – ${end.toIso8601String().substring(0, 10)}';
   }
 }
 
@@ -122,11 +130,48 @@ typedef UsageEntry = ({String name, bool other, int hour, Traffic traffic});
 
 class UsageReport {
   final Traffic total, last;
-  final bool enabled, unavailable, failed;
+  final Traffic? proxy, service;
+  final int started, ended;
+
+  Traffic? get direct {
+    final part = proxy;
+    if (part == null ||
+        part.up > total.up ||
+        part.down > total.down ||
+        part.up < 0 ||
+        part.down < 0) {
+      return null;
+    }
+    return Traffic(up: total.up - part.up, down: total.down - part.down);
+  }
+
+  String? get interval {
+    if (started <= 0 || ended < started) return null;
+    final first = DateTime.fromMillisecondsSinceEpoch(started);
+    final last = DateTime.fromMillisecondsSinceEpoch(ended);
+    return '${first.showFull} – ${first.show == last.show ? last.showTime : last.showFull}';
+  }
+
+  double? get proxyShare {
+    final bytes = proxy?.speed;
+    if (bytes == null || total.speed <= 0 || bytes < 0 || bytes > total.speed) {
+      return null;
+    }
+    return bytes / total.speed;
+  }
+
+  final bool enabled, unavailable, failed, paused;
   final List<UsageEntry> rows;
   UsageReport(Map<String, dynamic> data)
-    : total = _traffic(data['total'] as Map),
+    : started = data['started'] as int? ?? 0,
+      ended = data['ended'] as int? ?? 0,
+      service = data['service'] is Map
+          ? _traffic(data['service'] as Map)
+          : null,
+      proxy = data['proxy'] is Map ? _traffic(data['proxy'] as Map) : null,
+      total = _traffic(data['total'] as Map),
       last = _traffic(data['last'] as Map),
+      paused = data['paused'] == true,
       enabled = data['enabled'] == true,
       unavailable = data['unavailable'] == true,
       failed = data['failed'] == true,
@@ -160,12 +205,17 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
   bool _busy = false;
   bool _failed = false;
   UsageReport? _report;
+  int _shownDay = CloudAccountNotifier.billingDay(DateTime.now());
 
   @override
   Duration get pollInterval => const Duration(seconds: 5);
 
   @override
   Future<void> poll(PollGuard isCurrent) async {
+    final now = DateTime.now();
+    final day = CloudAccountNotifier.billingDay(now);
+    if (_shownDay != day) setState(() => _shownDay = day);
+    unawaited(ref.read(cloudAccountProvider.notifier).refreshVisibleUsage(now));
     if (!_busy) await _refresh(guard: isCurrent);
   }
 
@@ -176,6 +226,7 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
     try {
       final data = await ref.read(coreCommandsProvider).usage({
         'dimension': _dimension.name,
+        if (ref.read(appSettingProvider).onlyStatisticsProxy) 'onlyProxy': true,
         if (_dimension == UsageDimension.history) 'period': _period.name,
         'order': _order.name,
         'action': ?action,
@@ -240,6 +291,28 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final connected = ref.watch(coreStatusProvider) == CoreStatus.connected;
+    final proxySetting = appSettingProvider.select(
+      (s) => s.onlyStatisticsProxy,
+    );
+    final onlyProxy = ref.watch(proxySetting);
+    ref.listen(proxySetting, (_, _) {
+      _report = null;
+      unawaited(_refresh());
+    });
+    final state = ref.watch(cloudAccountProvider);
+    final notifier = ref.read(cloudAccountProvider.notifier);
+    final plan = state.effectivePlan;
+    final account =
+        state.isLoggedIn &&
+            plan != null &&
+            plan.todayUsed.isNotEmpty &&
+            plan.todayUsed != '—' &&
+            notifier.hasCurrentUsage(DateTime.now())
+        ? (
+            usage: plan.todayUsed,
+            seat: state.selectedMemberId != null || plan.isTeamToken,
+          )
+        : null;
     ref.listen(coreStatusProvider, (_, next) {
       ++_version;
       _report = null;
@@ -253,6 +326,11 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
       isLoading: connected && !_failed && report == null,
       iconActions: [
         IconButtonData(
+          glyph: AppGlyphs.dataUsage,
+          tooltip: l.usageByDate,
+          onPressed: () => showUsageSheet(context),
+        ),
+        IconButtonData(
           glyph: AppGlyphs.warning,
           tooltip: l.recentFailures,
           onPressed: () => showRecentFailures(context),
@@ -260,7 +338,18 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
         IconButtonData(
           glyph: AppGlyphs.sync,
           tooltip: l.refresh,
-          onPressed: _busy || !connected ? null : () => _refresh(),
+          onPressed: _busy || (!connected && !state.isLoggedIn)
+              ? null
+              : () {
+                  if (connected) unawaited(_refresh());
+                  if (state.isLoggedIn) {
+                    unawaited(
+                      ref
+                          .read(cloudAccountProvider.notifier)
+                          .refreshProfile(force: true),
+                    );
+                  }
+                },
         ),
       ],
       body: PrismListView(
@@ -279,19 +368,69 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (report?.paused == true) ...[
+                UsagePausedNotice(onResumed: () => unawaited(_refresh())),
+                const ListSectionGap(),
+              ],
+              if (account != null) ...[
+                generateSection(
+                  title: account.seat ? l.usageSeatToday : l.usageAccountToday,
+                  footer: l.usageAccountHint,
+                  items: [ListItem(title: Text(account.usage))],
+                ),
+                const ListSectionGap(),
+              ],
               generateSection(
                 title: _dimension == UsageDimension.history
                     ? l.usageHistory
                     : l.usageSinceReset,
-                footer: l.usageScope,
+                footer: onlyProxy ? l.usageProxyOnlyScope : l.usageScope,
                 items: [
                   if (report != null) ...[
+                    if (report.interval case final String interval
+                        when !_dimension.byTime)
+                      ListItem(
+                        title: Text(l.usageLocalInterval),
+                        subtitle: Text(interval),
+                      ),
                     ListItem(
                       title: Text(
                         '${l.total} · ${report.total.speed.traffic.show}',
                       ),
                       subtitle: Text(report.total.desc),
                     ),
+                    if (report.proxyShare case final double share
+                        when !_dimension.byTime && !onlyProxy)
+                      ListItem(
+                        leading: SizedBox.square(
+                          dimension: 32,
+                          child: ProgressRing(
+                            value: share,
+                            color: context.colorScheme.primary,
+                          ),
+                        ),
+                        title: Text(
+                          '${l.usageProxy} · ${report.proxy!.speed.traffic.show}',
+                        ),
+                        subtitle: Text(report.proxy!.desc),
+                        trailing: Text('${(share * 100).toStringAsFixed(1)}%'),
+                      ),
+                    if (report.direct case final Traffic direct
+                        when !_dimension.byTime && !onlyProxy)
+                      ListItem(
+                        title: Text(
+                          '${l.direct} · ${direct.speed.traffic.show}',
+                        ),
+                        subtitle: Text(direct.desc),
+                      ),
+                    if (report.service case final Traffic service
+                        when !_dimension.byTime)
+                      ListItem(
+                        title: Text(
+                          '${l.usageServiceRaw} · ${service.speed.traffic.show}',
+                        ),
+                        subtitle: Text(service.desc),
+                      ),
                     if (report.last.speed > 0 &&
                         _dimension != UsageDimension.history)
                       ListItem(

@@ -182,6 +182,7 @@ Widget _choiceRow(Map step, AppLocalizations l) {
     'scene' => l.networkScenes,
     'select' => l.groupTypeSelect,
     'url-test' => step['pinned'] == true ? l.preferred : l.choiceAuto,
+    'smart' => l.groupTypeSmart,
     'fallback' => l.groupTypeFallback,
     'balance' => l.groupTypeLoadBalance,
     _ => l.noData,

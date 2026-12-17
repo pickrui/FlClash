@@ -396,6 +396,11 @@ object Service {
             awaitIResultInterface { callback -> it.setTimedPause(runId, minutes, callback) } == 1L
         }.getOrThrow()
 
+    suspend fun stopForRestart(runId: String): Long =
+        delegate.useService(timeoutMillis = SERVICE_LIFECYCLE_TIMEOUT_MILLIS) {
+            awaitIResultInterface { callback -> it.stopForRestart(runId, callback) }
+        }.getOrThrow()
+
     suspend fun stopService(): Long {
         return delegate.useService(timeoutMillis = SERVICE_LIFECYCLE_TIMEOUT_MILLIS) {
             awaitIResultInterface { callback ->

@@ -29,6 +29,8 @@ mixin CoreInterface {
 
   Future<String> validateConfig(String path);
 
+  Future<ProxyCapabilities> proxyCapabilities();
+
   Future<Map<int, String>> validateProxies(List<Map<String, Object?>> proxies);
 
   Future<Map<int, String>> validateFilters(List<String> filters);
@@ -124,7 +126,7 @@ mixin CoreInterface {
 
   FutureOr<Traffic> getTotalTraffic(bool onlyStatisticsProxy);
 
-  Future<CoreMemoryStats> getMemoryStats();
+  Future<CoreMemoryStats> getMemoryStats({bool detail = false});
 
   Future<MitmCertificate?> getMitmCertificate();
   Future<MitmCertificate> generateMitmCertificate();
@@ -150,8 +152,6 @@ mixin CoreInterface {
 
   FutureOr<void> stopLog();
 
-  Future<bool> crash();
-
   FutureOr<bool> closeConnection(String id);
 
   FutureOr<String> deleteFile(String path);
@@ -160,7 +160,7 @@ mixin CoreInterface {
 
   FutureOr<bool> resetConnections();
 
-  Future<bool> clearDnsState();
+  Future<bool> clearDnsState({bool networkChange = false});
 }
 
 const _noShutdownResponse = CoreMethodException(
@@ -275,6 +275,12 @@ abstract class CoreHandlerInterface with CoreInterface {
     await _command(CoreMethod.forceGc);
     return true;
   }
+
+  @override
+  Future<ProxyCapabilities> proxyCapabilities() async =>
+      ProxyCapabilities.fromJson(
+        await _invokeRequiredMethod<Map>(method: CoreMethod.capabilities),
+      );
 
   @override
   Future<Map<int, String>> validateProxies(
@@ -664,11 +670,6 @@ abstract class CoreHandlerInterface with CoreInterface {
   }
 
   @override
-  Future<bool> crash() async {
-    return await _invokeMethod<bool>(method: CoreMethod.crash) ?? false;
-  }
-
-  @override
   Future<ChangeProxyResult> changeProxy(
     ChangeProxyParams changeProxyParams,
   ) async {
@@ -827,8 +828,11 @@ abstract class CoreHandlerInterface with CoreInterface {
   }
 
   @override
-  Future<bool> clearDnsState() async {
-    await _command(CoreMethod.clearDnsState);
+  Future<bool> clearDnsState({bool networkChange = false}) async {
+    await _command(
+      CoreMethod.clearDnsState,
+      arguments: networkChange ? {'networkChange': true} : null,
+    );
     return true;
   }
 
@@ -949,9 +953,11 @@ abstract class CoreHandlerInterface with CoreInterface {
   );
 
   @override
-  Future<CoreMemoryStats> getMemoryStats() async => CoreMemoryStats.fromJson(
-    await _invokeRequiredMethod<Map<String, dynamic>>(
-      method: CoreMethod.getMemoryStats,
-    ),
-  );
+  Future<CoreMemoryStats> getMemoryStats({bool detail = false}) async =>
+      CoreMemoryStats.fromJson(
+        await _invokeRequiredMethod<Map<String, dynamic>>(
+          method: CoreMethod.getMemoryStats,
+          arguments: detail ? {'detail': true} : null,
+        ),
+      );
 }

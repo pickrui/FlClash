@@ -29,6 +29,9 @@ enum ServiceCommand {
 }
 
 pub fn main() -> Result<()> {
+    if super::report_digest()? {
+        return Ok(());
+    }
     match service_command(std::env::args_os().skip(1))? {
         ServiceCommand::Run => unix::run_service(Path::new(SOCKET_PATH)),
         ServiceCommand::Install => install_service(),

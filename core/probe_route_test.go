@@ -8,12 +8,15 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"weak"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -300,58 +303,98 @@ func TestGeoUpdatesInvalidateProbeRoutesOnlyAfterPublication(t *testing.T) {
 	}
 }
 
-func TestProbeRouteInvalidatesOnListenerRestart(t *testing.T) {
-	probeRouteFixture(t, "  - MATCH,DIRECT\n", "select")
-	previousInit, previousExiting := isInit.Load(), exiting.Load()
-	previousRunning, previousExcluded := isRunning, networkExcluded
-	t.Cleanup(func() {
-		handleStopListener()
-		isInit.Store(previousInit)
-		exiting.Store(previousExiting)
-		isRunning, networkExcluded = previousRunning, previousExcluded
-	})
-	isInit.Store(true)
-	exiting.Store(false)
-	networkExcluded = false
-	if currentConfig.General.Tun.Enable || currentConfig.General.MixedPort != 0 || len(currentConfig.Listeners) != 0 {
-		t.Fatal("listener fixture must not open host networking")
-	}
-	if !handleStartListener() {
-		t.Fatal("initial fixture start failed")
-	}
-	hosts := []string{"one.example"}
-	before := probeRouteStatus(hosts)
-	for _, stopFirst := range []bool{false, true} {
-		if stopFirst {
-			handleStopListener()
-		}
-		if !handleStartListener() {
-			t.Fatal("fixture restart failed")
-		}
-		after := probeRouteStatus(hosts)
-		if after["core-epoch"] == before["core-epoch"] {
-			t.Fatalf("listener restart left a pre-start probe valid: stopFirst=%v", stopFirst)
-		}
-		if after["route-fingerprint"] != before["route-fingerprint"] {
-			t.Fatal("listener restart changed the direct route")
-		}
-		before = after
-	}
-	handleStopListener()
-	isInit.Store(false)
-	before = probeRouteStatus(hosts)
-	if handleStartListener() {
-		t.Fatal("uninitialized core started")
-	}
-	if probeRouteStatus(hosts)["core-epoch"] != before["core-epoch"] {
-		t.Fatal("a rejected start invalidated the stopped route")
-	}
-}
-
 func routeStamp() (uint64, uint64) {
 	runLock.Lock()
 	defer runLock.Unlock()
 	selectionLock.Lock()
 	defer selectionLock.Unlock()
-	return routeStampLocked()
+	return concord.routeStampLocked()
+}
+
+func TestConcordRouteStampFollowsLivePicks(t *testing.T) {
+	var liveRead atomic.Bool
+	c := &concordRuntime{profile: &concordProfile{}, readRoute: func() (concordRoute, bool) {
+		return concordRoute{Epoch: 1, Version: 6, Running: true}, liveRead.Load()
+	}}
+	s := &concordStreams{generation: 1}
+	c.streams.Store(s)
+	runLock.Lock()
+	defer runLock.Unlock()
+	defer c.streams.Store(nil)
+	stamp := func() (uint64, uint64) {
+		selectionLock.Lock()
+		defer selectionLock.Unlock()
+		return c.routeStampLocked()
+	}
+	observe := func(data string) (uint64, uint64) {
+		c.observeRoute(s, []byte(data))
+		return stamp()
+	}
+	epoch, first := observe(`{"epoch":1,"version":3,"running":true}`)
+	next, second := observe(`{"epoch":1,"version":5,"running":true}`)
+	if epoch != next || second <= first {
+		t.Fatalf("lost automatic pick: %d/%d -> %d/%d", epoch, first, next, second)
+	}
+	if e, v := observe(`{"epoch":1,"version":4,"running":true}`); e != next || v != second {
+		t.Fatal("late event rewound route")
+	}
+	if f := c.probeRouteStatusLocked([]string{"probe.invalid"})["route-fingerprint"]; f != nil {
+		t.Fatal("stale host fingerprint survived")
+	}
+	liveRead.Store(true)
+	_, live := stamp()
+	if live <= second {
+		t.Fatal("a missed event hid a live automatic pick")
+	}
+	liveRead.Store(false)
+	if _, pick := observe(`{"epoch":1,"version":5,"running":true}`); pick != live {
+		t.Fatal("late batch rewound a live read")
+	}
+	reset, _ := observe(`{"epoch":2,"version":7}`)
+	if reset <= epoch {
+		t.Fatal("missed route reset")
+	}
+	s = &concordStreams{generation: 2}
+	c.streams.Store(s)
+	if e, _ := observe(`{"epoch":2,"version":6}`); e <= reset {
+		t.Fatal("missed replacement session")
+	}
+}
+
+func TestConcordRouteWatchRecoversAfterDroppedBatch(t *testing.T) {
+	c := &concordRuntime{}
+	c.session.Store(3)
+	s := &concordStreams{queue: make(chan concordBatch, 1), byID: map[uint64]concordSubscription{1: {id: 1, sub: 1, topic: "route.watch"}}, done: make(chan struct{}), finished: make(chan struct{})}
+	c.streams.Store(s)
+	var attempts atomic.Int32
+	c.send = func(_ uint64, b []byte) bool {
+		var req struct {
+			ID     uint64
+			Method string
+		}
+		if json.Unmarshal(b, &req) != nil {
+			return false
+		}
+		if req.Method != "route.watch" {
+			return true
+		}
+		if attempts.Add(1) == 1 {
+			return false
+		}
+		return c.receive([]byte(fmt.Sprintf(`{"id":%d,"result":{"sub":2,"snapshot":{"epoch":1,"version":11,"running":true}}}`, req.ID)))
+	}
+	go c.pump(s)
+	defer c.stopStreams()
+	s.queue <- concordBatch{Sub: 1, Dropped: 1}
+	for end := time.Now().Add(4 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if r := s.route.Load(); r != nil && r.Version == 11 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("route not restored after %d subscription attempts", attempts.Load())
+		}
+	}
+	if attempts.Load() != 2 {
+		t.Fatal("duplicate subscription")
+	}
 }

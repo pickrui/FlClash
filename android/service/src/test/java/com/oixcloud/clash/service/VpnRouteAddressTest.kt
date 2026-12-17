@@ -8,9 +8,12 @@ package com.oixcloud.clash.service
 import com.oixcloud.clash.common.AccessControlMode
 import com.oixcloud.clash.service.models.AccessControlProps
 import com.oixcloud.clash.service.models.VpnOptions
+import com.google.gson.Gson
+import java.io.File
+import com.oixcloud.clash.service.models.CIDR
+import com.oixcloud.clash.service.models.addRoutes
+import com.oixcloud.clash.service.models.toCIDR
 import com.google.gson.JsonParser
-import com.oixcloud.clash.service.models.getIpv4RouteAddress
-import com.oixcloud.clash.service.models.getIpv6RouteAddress
 import com.oixcloud.clash.service.models.tunOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -32,15 +35,68 @@ class VpnRouteAddressTest {
         routeAddress = routes.toList(),
     )
 
+    private fun VpnOptions.installed() = buildList<CIDR> {
+        addRoutes { address, prefix -> add(CIDR(address, prefix)) }
+    }
+
+    @Test
+    fun `installs exactly the routes Flutter syncs`() {
+        val sent = JsonParser.parseString(File("../../test/fixtures/vpn_routes.json").readText()).asJsonObject
+        fun routes(name: String) = Gson().fromJson(sent[name], VpnOptions::class.java).installed()
+
+        val v4 = "0.0.0.0/0".toCIDR()
+        val v6 = "::/0".toCIDR()
+        assertEquals(listOf(v4, v6), routes("all"))
+        assertEquals(listOf(v4), routes("ipv4"))
+        assertEquals(listOf(v6), routes("ipv6"))
+        assertEquals(emptyList<CIDR>(), routes("excluded"))
+        assertEquals(emptyList<CIDR>(), routes("private"))
+    }
+
+    @Test
+    fun `preserves order within each enabled family`() {
+        val options = options("192.168.1.0/24", "fd00::/8", "10.0.0.0/8", "2000::/3")
+        val expected = listOf("192.168.1.0/24", "10.0.0.0/8", "fd00::/8", "2000::/3").map(String::toCIDR)
+        assertEquals(expected, options.installed())
+        assertEquals(expected.take(2), options.copy(ipv6 = false).installed())
+    }
+
+    @Test
+    fun `a malformed entry falls back for every enabled family`() {
+        val options = options("192.168.1.0/24", "not-a-cidr")
+        assertEquals(listOf("0.0.0.0/0".toCIDR(), "::/0".toCIDR()), options.installed())
+        assertEquals(listOf("0.0.0.0/0".toCIDR()), options.copy(ipv6 = false).installed())
+    }
+
+    @Test
+    fun `a rejected prefix falls back only for its own family`() {
+        val options = options("10.0.0.0/8", "2000::/3")
+        val added = mutableListOf<CIDR>()
+        options.addRoutes { address, prefix ->
+            require(prefix != 8)
+            added.add(CIDR(address, prefix))
+        }
+        assertEquals(listOf("0.0.0.0/0".toCIDR(), "2000::/3".toCIDR()), added)
+    }
+
+    @Test fun savedRoutesKeepTheirLegacyDefault() {
+        fun installed(json: String) = Gson().fromJson(json, VpnOptions::class.java).installed()
+        val all = listOf("0.0.0.0/0".toCIDR(), "::/0".toCIDR())
+        assertEquals(all, installed("""{"ipv6":true}"""))
+        assertEquals(all, installed("""{"ipv6":true,"routeAddress":[]}"""))
+        assertEquals(all.take(1), installed("""{"ipv6":true,"routeAddress":["0.0.0.0/0"]}"""))
+        assertEquals(emptyList<CIDR>(), installed("""{"ipv6":true,"routes":[],"routeAddress":["::/0"]}"""))
+    }
+
     @Test fun splitsRoutesByAddressFamily() {
         val routes = options("10.0.0.0/8", "fd00::/8", "192.168.1.0/24")
         assertEquals(
             listOf("10.0.0.0/8", "192.168.1.0/24"),
-            routes.getIpv4RouteAddress().map { "${it.address.hostAddress}/${it.prefixLength}" },
+            routes.installed().filter { it.address.address.size == 4 }.map { "${it.address.hostAddress}/${it.prefixLength}" },
         )
         assertEquals(
             listOf(8),
-            routes.getIpv6RouteAddress().map { it.prefixLength },
+            routes.installed().filter { it.address.address.size == 16 }.map { it.prefixLength },
         )
     }
 
@@ -64,7 +120,7 @@ class VpnRouteAddressTest {
     @Test fun rejectsEntriesThatAreNotIpLiterals() {
         listOf("10.0.0.1", "corp.example/24", "300.0.0.0/8", "fd00::zz/8", "10.0.0.0/33").forEach {
             assertThrows(IllegalArgumentException::class.java) {
-                options(it).getIpv4RouteAddress()
+                it.toCIDR()
             }
         }
     }

@@ -25,6 +25,7 @@ import 'widgets/widgets.dart';
 
 const _maxColumnWidth = 440.0;
 const _summaries = [
+  DashboardWidget.usageToday,
   DashboardWidget.trafficRanking,
   DashboardWidget.nodeQuality,
   DashboardWidget.previousRun,

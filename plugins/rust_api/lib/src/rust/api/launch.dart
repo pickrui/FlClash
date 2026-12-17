@@ -41,3 +41,6 @@ int? readLocalMachineDword({required String key, required String value}) =>
       key: key,
       value: value,
     );
+
+String? programFilesDir() =>
+    RustLib.instance.api.crateApiLaunchProgramFilesDir();

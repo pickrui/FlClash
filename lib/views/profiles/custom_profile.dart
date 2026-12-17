@@ -24,6 +24,7 @@ import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/tailscale/dialers.dart';
 import 'package:fl_clash/views/config/dns.dart';
 import 'package:fl_clash/views/config/custom_resources.dart';
 import 'package:fl_clash/views/config/sniffer.dart';
@@ -111,6 +112,8 @@ List<String> customImportReportLines(
       appLocalizations.customImportDroppedSubRules(report.subRules),
     if (report.proxies > 0)
       appLocalizations.customImportUnnamedProxies(report.proxies),
+    if (report.unsupported > 0)
+      appLocalizations.customImportUnsupportedProxies(report.unsupported),
     if (report.providers.isNotEmpty)
       item(appLocalizations.providers, report.providers),
     if (report.groups.isNotEmpty)
@@ -232,17 +235,28 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
       if (!mounted) return;
       final providers = await ref.read(clashProvidersProvider.future);
       if (!mounted) return;
+      final capabilities = await ref
+          .read(coreHandlerProvider)
+          .proxyCapabilities();
+      if (!mounted) return;
       final CustomProfileImport config;
       try {
         config = await compute(readCustomProfileImport, (
           bytes: bytes,
           context: customImportContext(
+            capabilities: capabilities,
             providers: providers,
             profiles: ref.read(profilesProvider),
           ),
         ));
-      } on CustomImportException {
+      } on CustomImportException catch (error) {
         if (!mounted) return;
+        if (error.outbound case final target?) {
+          throw appLocalizations.invalidPolicy(target);
+        }
+        if (error.provider case final name?) {
+          throw appLocalizations.invalidProxyProvider(name);
+        }
         if (!await _addShareLinks(utf8.decode(bytes, allowMalformed: true))) {
           throw appLocalizations.importConfigInvalid;
         }
@@ -251,6 +265,16 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
       if (!mounted) return;
       final profile = ref.read(profileProvider(widget.profileId));
       if (profile == null) return;
+      if (config.report.unsupported > 0 &&
+          config.proxies.isEmpty &&
+          config.proxyGroups.isEmpty &&
+          config.providers.isEmpty &&
+          config.rules.isEmpty &&
+          config.overrides == const ProfileOverrides()) {
+        throw appLocalizations.customImportUnsupportedProxies(
+          config.report.unsupported,
+        );
+      }
       if (_hasCustomSettings(profile)) {
         final replace = await globalState.showMessage(
           message: TextSpan(text: appLocalizations.importConfigReplaceTip),
@@ -685,6 +709,7 @@ class _MoreSectionsView extends ConsumerWidget {
                 ),
             ],
           ),
+          TailnetDialers(profileId),
         ],
       ),
     );

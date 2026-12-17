@@ -20,12 +20,14 @@ import (
 )
 
 const (
-	usageFile   = "traffic-hours.age"
-	usageDays   = 90
-	usageMonths = 12
+	usagePauseFile = "traffic.paused"
+	usageFile      = "traffic-hours.age"
+	usageDays      = 90
+	usageMonths    = 12
 )
 
 type usageTotals struct {
+	Proxy  *usageTotals      `json:"proxy,omitempty"`
 	Hours  map[int64]Traffic `json:"hours"`
 	Days   map[int64]Traffic `json:"days"`
 	Months map[int64]Traffic `json:"months"`
@@ -42,6 +44,14 @@ func (s *usageTotals) entries(period string) map[int64]Traffic {
 	switch period {
 	case "day":
 		return s.Days
+	case "week":
+		weeks := make(map[int64]Traffic)
+		for day, t := range s.Days {
+			weekday := time.Unix(day*3600, 0).UTC().Weekday()
+			monday := day - 24*int64((weekday+6)%7)
+			weeks[monday] = weeks[monday].plus(t)
+		}
+		return weeks
 	case "month":
 		return s.Months
 	default:
@@ -68,10 +78,14 @@ func (s *usageTotals) prune(hour int64) bool {
 	hours := pruneHours(s.Hours, hour)
 	days := pruneUsage(s.Days, day-(usageDays-1)*24, day)
 	months := pruneUsage(s.Months, month.AddDate(0, 1-usageMonths, 0).Unix()/3600, month.Unix()/3600)
-	return hours || days || months
+	proxy := s.Proxy != nil && s.Proxy.prune(hour)
+	return hours || days || months || proxy
 }
 
 func (s *usageTotals) valid() bool {
+	if s.Proxy != nil && (s.Proxy.Proxy != nil || !s.Proxy.valid()) {
+		return false
+	}
 	if s.Hours == nil || s.Days == nil || s.Months == nil || len(s.Hours) > usageHours || len(s.Days) > usageDays || len(s.Months) > usageMonths {
 		return false
 	}
@@ -101,16 +115,36 @@ type usageArchive struct {
 
 func newUsage(home string, key *ecdh.PrivateKey) *usageLedger {
 	b := &usageLedger{
+		calendar:     newCalendar(),
 		slots:        make(map[usageKey]*usageMeter),
 		other:        &usageMeter{},
-		table:        make(map[string]map[string]Traffic),
+		table:        make(map[string]map[string]usageSplit),
+		otherDirect:  &usageMeter{direct: true},
+		proxyHours:   make(map[int64]Traffic),
 		hours:        make(map[int64]Traffic),
 		usageArchive: usageArchive{home: home, key: key},
 	}
-	b.hour.Store(time.Now().Unix() / 3600)
+	b.other.other, b.otherDirect.other = b.other, b.other
+	now := time.Now()
+	b.sessionStart = now.UnixMilli()
+	b.hour.Store(now.Unix() / 3600)
 	if home != "" {
+		root, err := openUsageHome(home)
+		if err == nil {
+			_, err = root.Lstat(usagePauseFile)
+			root.Close()
+		}
+		b.paused = !errors.Is(err, os.ErrNotExist)
 		if err := b.load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 			b.failed = true
+		}
+		var calendar usageCalendar
+		if err := b.readArchive(usageCalendarFile, usageCalendarMax, &calendar); err == nil && calendar.valid() {
+			b.calendar = &calendar
+			b.keepRanks = true
+			b.ranksDirty = calendar.prune(time.Now())
+		} else if !errors.Is(err, os.ErrNotExist) {
+			b.ranksFailed = true
 		}
 	}
 	return b
@@ -127,6 +161,10 @@ func startUsage(params *InitParams) {
 	}
 	stopUsage()
 	b := newUsage(params.HomeDir, key)
+	b.engine = concord
+	if b.engine != nil {
+		_ = b.engine.call("usage.take", nil, nil)
+	}
 	statistic.DefaultManager.ResetWithUsage(func() {
 		b.mu.Lock()
 		activeUsage.Store(b)
@@ -139,6 +177,12 @@ func startUsage(params *InitParams) {
 }
 
 func stopUsage() {
+	if current := activeUsage.Load(); current != nil && current.engine != nil {
+		current.mu.Lock()
+		current.drainConcord(time.Now(), 16)
+		_ = current.engine.call("usage.stop", nil, nil)
+		current.mu.Unlock()
+	}
 	var b *usageLedger
 	statistic.DefaultManager.ResetWithUsage(func() { b = activeUsage.Swap(nil) })
 	if b != nil {
@@ -157,7 +201,7 @@ func (b *usageLedger) schedule() {
 		b.timer.Stop()
 		b.timer = nil
 	}
-	if b.saved == nil || b.closed {
+	if b.saved == nil && !b.keepRanks || b.closed {
 		return
 	}
 	now := time.Now()
@@ -174,33 +218,11 @@ func (b *usageLedger) schedule() {
 }
 
 func (b *usageLedger) load() error {
-	root, err := openUsageHome(b.home)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	info, err := root.Lstat(usageFile)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 65536 || b.key == nil {
-		return errUsage
-	}
-	file, err := root.Open(usageFile)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	encrypted, err := io.ReadAll(io.LimitReader(file, 65537))
-	if err != nil || len(encrypted) > 65536 || !isAgeArmored(encrypted) {
-		return errUsage
-	}
-	data, err := ageOpen(encrypted, b.key)
-	if err != nil {
-		return errUsage
-	}
 	var saved usageTotals
-	if json.Unmarshal(data, &saved) != nil || !saved.valid() {
+	if err := b.readArchive(usageFile, 65536, &saved); err != nil {
+		return err
+	}
+	if !saved.valid() {
 		return errUsage
 	}
 	b.saved = &saved
@@ -208,18 +230,53 @@ func (b *usageLedger) load() error {
 	return nil
 }
 
-func (b *usageLedger) write(saved *usageTotals) error {
+func (b *usageLedger) readArchive(name string, limit int64, dest any) error {
 	root, err := openUsageHome(b.home)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	const tmp = usageFile + ".tmp"
+	info, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit || b.key == nil {
+		return errUsage
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	encrypted, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || int64(len(encrypted)) > limit || !isAgeArmored(encrypted) {
+		return errUsage
+	}
+	data, err := ageOpen(encrypted, b.key)
+	if err != nil {
+		return errUsage
+	}
+	return json.Unmarshal(data, dest)
+}
+
+func (b *usageLedger) write(saved *usageTotals) error {
+	if saved == nil {
+		return b.writeArchive(usageFile, 65536, nil)
+	}
+	return b.writeArchive(usageFile, 65536, saved)
+}
+func (b *usageLedger) writeArchive(name string, limit int, saved any) error {
+	root, err := openUsageHome(b.home)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	tmp := name + ".tmp"
 	if err = root.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if saved == nil {
-		if err = root.Remove(usageFile); errors.Is(err, os.ErrNotExist) {
+		if err = root.Remove(name); errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return err
@@ -234,6 +291,9 @@ func (b *usageLedger) write(saved *usageTotals) error {
 	encrypted, err := ageSeal(data, b.key)
 	if err != nil {
 		return err
+	}
+	if len(encrypted) > limit {
+		return errUsage
 	}
 	file, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -251,7 +311,7 @@ func (b *usageLedger) write(saved *usageTotals) error {
 	if err != nil {
 		return err
 	}
-	return root.Rename(tmp, usageFile)
+	return root.Rename(tmp, name)
 }
 
 func (b *usageLedger) flush() {
@@ -262,23 +322,142 @@ func (b *usageLedger) flush() {
 	}
 }
 
+func (s *usageTotals) clone() *usageTotals {
+	if s == nil {
+		return nil
+	}
+	return &usageTotals{Hours: maps.Clone(s.Hours), Days: maps.Clone(s.Days), Months: maps.Clone(s.Months), Proxy: s.Proxy.clone()}
+}
+
 func (b *usageLedger) flushLocked() {
 	b.mu.Lock()
 	b.collect(time.Now())
-	if !b.dirty || b.saved == nil {
+	var totals *usageTotals
+	if b.dirty && b.saved != nil {
+		totals = b.saved.clone()
+		b.dirty = false
+	}
+	var calendar *usageCalendar
+	if b.keepRanks && b.ranksDirty {
+		calendar = b.calendar.clone()
+		b.ranksDirty = false
+	}
+	b.mu.Unlock()
+	if totals != nil {
+		err := b.write(totals)
+		b.mu.Lock()
+		b.failed = err != nil
+		b.dirty = b.dirty || b.failed
 		b.mu.Unlock()
-		return
 	}
-	saved := &usageTotals{Hours: maps.Clone(b.saved.Hours), Days: maps.Clone(b.saved.Days), Months: maps.Clone(b.saved.Months)}
-	b.dirty = false
-	b.mu.Unlock()
-	err := b.write(saved)
+	if calendar != nil {
+		err := b.writeArchive(usageCalendarFile, usageCalendarMax, calendar)
+		b.mu.Lock()
+		b.ranksFailed = err != nil
+		b.ranksDirty = b.ranksDirty || b.ranksFailed
+		b.mu.Unlock()
+	}
+}
+
+// The app and Android's unattended service share the marker even without an archive key.
+func (b *usageLedger) setPaused(paused bool) error {
+	b.ioMu.Lock()
+	defer b.ioMu.Unlock()
+	if b.closed {
+		return errUsage
+	}
 	b.mu.Lock()
-	b.failed = err != nil
-	if b.failed {
-		b.dirty = true
+	defer b.mu.Unlock()
+	if b.paused == paused {
+		return nil
+	}
+	root, err := openUsageHome(b.home)
+	if err != nil {
+		return errUsage
+	}
+	defer root.Close()
+	if paused {
+		file, err := root.OpenFile(usagePauseFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return errUsage
+		}
+		err = ownUsageFile(file)
+		if err == nil {
+			err = file.Sync()
+		}
+		if end := file.Close(); end != nil || err != nil {
+			_ = root.Remove(usagePauseFile)
+			return errUsage
+		}
+	} else {
+		info, err := root.Lstat(usagePauseFile)
+		if err != nil || !info.Mode().IsRegular() || info.Size() != 0 || root.Remove(usagePauseFile) != nil {
+			return errUsage
+		}
+	}
+	boundary := b.usageBoundary(b.native.received)
+	if !paused {
+		// A retry may still carry bytes from the paused interval.
+		b.native.recording = boundary
+	}
+	b.paused = paused
+	return nil
+}
+
+func (b *usageLedger) changeRanks(action string) error {
+	b.ioMu.Lock()
+	defer b.ioMu.Unlock()
+	if b.closed {
+		return errUsage
+	}
+	b.mu.Lock()
+	keep := b.keepRanks
+	switch action {
+	case "remember":
+		if b.ranksFailed || b.key == nil {
+			b.mu.Unlock()
+			return errUsage
+		}
+		if keep {
+			b.mu.Unlock()
+			return nil
+		}
+		keep = true
+	case "forget":
+		keep = false
+	case "clearRanks":
+		if b.ranksFailed && !keep {
+			b.mu.Unlock()
+			return errUsage
+		}
+	default:
+		b.mu.Unlock()
+		return errUsage
+	}
+	before := b.native.received
+	if !b.usageReady(time.Now()) && action != "forget" {
+		b.mu.Unlock()
+		return errUsage
 	}
 	b.mu.Unlock()
+	var saved any
+	if keep {
+		saved = newCalendar()
+	}
+	if keep || action == "forget" {
+		if b.writeArchive(usageCalendarFile, usageCalendarMax, saved) != nil {
+			return errUsage
+		}
+	}
+	b.mu.Lock()
+	b.native.ranks = b.usageBoundary(before)
+	b.calendar = newCalendar()
+	b.keepRanks = keep
+	b.ranksDirty = false
+	b.ranksFailed = false
+	b.mu.Unlock()
+	b.schedule()
+	return nil
 }
 
 func (b *usageLedger) change(action string) error {
@@ -288,7 +467,6 @@ func (b *usageLedger) change(action string) error {
 		return errUsage
 	}
 	b.mu.Lock()
-	b.collect(time.Now())
 	var saved *usageTotals
 	switch action {
 	case "enable":
@@ -310,12 +488,17 @@ func (b *usageLedger) change(action string) error {
 		b.mu.Unlock()
 		return errUsage
 	}
+	before := b.native.received
+	if !b.usageReady(time.Now()) && action != "disable" {
+		b.mu.Unlock()
+		return errUsage
+	}
 	b.mu.Unlock()
 	if b.write(saved) != nil {
 		return errUsage
 	}
 	b.mu.Lock()
-	b.collect(time.Now())
+	b.native.history = b.usageBoundary(before)
 	b.saved = saved
 	b.failed = false
 	b.dirty = false

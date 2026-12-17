@@ -249,7 +249,6 @@
 				F51BB7C92EF0265000E05D67 /* Copy Core */,
 				F51BB7D22EF0269000E05D67 /* Copy Core Manifest */,
 				F51BB7D32EF0269000E05D67 /* Pin Core Hash */,
-				F51BB7D42EF0269000E05D67 /* Harden First-Party Mach-O */,
 				F51BB7CD2EF0268000E05D67 /* Verify macOS Compatibility */,
 			);
 			buildRules = (
@@ -417,25 +416,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# Copying signs the Core again, so the Helper and the app must pin the Core they ship with.\nmacos=\"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"\nhelper=\"$macos/FlClashHelperService\"\nmanifest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/manifest.json\"\napp=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/App.framework\"\npython3 \"$SRCROOT/../tool/pin_core_hash.py\" \"$macos/FlClashCore\" \"$helper\" \"$manifest\" \"$app/App\" \"$BUILT_PRODUCTS_DIR/manifest.json\" || exit 1\nif [ \"${CODE_SIGNING_ALLOWED:-YES}\" = YES ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashHelperService \"$helper\"\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none $OTHER_CODE_SIGN_FLAGS \"$app\"\nfi\n";
-		};
-		F51BB7D42EF0269000E05D67 /* Harden First-Party Mach-O */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Harden First-Party Mach-O";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "if [ -z \"${BUILD_TOOL_VERSION:-}\" ]; then\n  exit 0\nfi\nexport FLCLASH_PRIVATE_BUILD_LOG_DIR=\"$SRCROOT/../build/protection-logs/macos\"\nframeworks=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\ndart \"$SRCROOT/../tool/harden_macos_app.dart\" \\\n  \"$frameworks/App.framework\" \\\n  \"$frameworks/rust_api.framework\" \\\n  \"$SRCROOT/../build/metadata/macos\"\n";
 		};
 		F51BB7CD2EF0268000E05D67 /* Verify macOS Compatibility */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -754,6 +734,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
 				CODE_SIGN_IDENTITY = "Developer ID Application";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_STYLE = Manual;
@@ -767,6 +748,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_REFLECTION_METADATA_LEVEL = "without-names";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;

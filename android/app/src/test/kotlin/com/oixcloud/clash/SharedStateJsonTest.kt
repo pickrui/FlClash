@@ -6,6 +6,9 @@
 package com.oixcloud.clash
 
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.oixcloud.clash.models.Package
+import com.oixcloud.clash.service.models.ServiceRunState
 import com.google.gson.JsonParser
 import com.oixcloud.clash.models.SharedState
 import com.oixcloud.clash.common.AccessControlMode
@@ -17,6 +20,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SharedStateJsonTest {
+    @Test
+    fun wireNamesAreIndependentOfRuntimeFieldNames() {
+        val alternate = GsonBuilder().serializeNulls()
+            .setFieldNamingStrategy { "renamed_" + it.name }
+            .disableJdkUnsafe().create()
+        val wire = GsonBuilder().serializeNulls().create()
+        val options = VpnOptions(port = 9999, accessControlProps = AccessControlProps(
+            enable = true, acceptList = listOf("fixture.app")
+        ))
+        val shared = SharedState(
+            vpnOptions = options,
+            setupParams = JsonParser.parseString("""{"options":{"mode":"fixture"}}""").asJsonObject,
+        )
+        val running = ServiceRunState(runTime = 11, vpnOptions = options, networkExcluded = true)
+        val traffic = Traffic(1L shl 34, 1L shl 35)
+        val app = Package("fixture.app", "Fixture", false, true, 7L)
+        for (value in listOf(shared, running, traffic, app)) {
+            assertEquals(wire.toJsonTree(value), alternate.toJsonTree(value))
+        }
+        assertEquals(shared, alternate.fromJson(wire.toJson(shared), SharedState::class.java))
+        assertEquals(running, alternate.fromJson(wire.toJson(running), ServiceRunState::class.java))
+        assertEquals(traffic, alternate.fromJson(wire.toJson(traffic), Traffic::class.java))
+        assertEquals(Traffic(7, 0), alternate.fromJson("""{"up":7}""", Traffic::class.java))
+    }
+
     @Test
     fun setupParametersPassThroughWithoutDroppingCoreOptionsOrLocalFields() {
         val gson = Gson()
@@ -76,7 +104,7 @@ class SharedStateJsonTest {
               "accessControlProps":{"enable":false,"mode":"rejectSelected"}}}""",
             SharedState::class.java,
         ).vpnOptions!!
-        assertEquals(emptyList<String>(), older.routeAddress)
+        assertEquals(listOf("0.0.0.0/0", "::/0"), older.effectiveRoutes)
         assertEquals(emptyList<String>(), older.excludeSSIDs)
         assertEquals(emptyList<String>(), older.excludeNetworks)
         assertEquals(DEFAULT_TUN_MTU, older.mtu)

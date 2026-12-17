@@ -21,7 +21,7 @@ import 'package:fl_clash/views/profiles/edit.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart'
-    hide AlertDialog, Scaffold, TextButton, TextFormField;
+    hide AlertDialog, Scaffold, Switch, TextButton, TextFormField;
 import 'package:material_ui/material_ui.dart' as material show Scaffold;
 import 'package:material_ui/material_ui.dart' as material show AlertDialog;
 import 'package:mocktail/mocktail.dart';
@@ -94,6 +94,7 @@ void main() {
     WidgetTester tester, {
     Future<String> Function()? validate,
     bool editFile = true,
+    Profile profile = _profile,
   }) async {
     await mockPreferences();
     await tester.binding.setSurfaceSize(const Size(800, 1200));
@@ -114,9 +115,8 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => const material.Scaffold(
-                  body: EditProfileView(profile: _profile),
-                ),
+                builder: (_) =>
+                    material.Scaffold(body: EditProfileView(profile: profile)),
               ),
             ),
             child: const Text('Open profile'),
@@ -140,6 +140,87 @@ void main() {
     await settle(tester, 2);
     return profiles;
   }
+
+  testWidgets('trust follows the exact subscription the user approved', (
+    tester,
+  ) async {
+    const original = 'https://one.invalid/sub';
+    final profiles = await openEditor(
+      tester,
+      editFile: false,
+      profile: _profile.copyWith(url: original),
+    );
+    final url = find.descendant(
+      of: find.widgetWithText(FormRow, currentAppLocalizations.url),
+      matching: find.byType(TextFormField),
+    );
+    final trust = find.descendant(
+      of: find.widgetWithText(
+        FormRow,
+        currentAppLocalizations.trustSubscription,
+      ),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(trust).value, isFalse);
+    await tester.enterText(url, 'https://two.invalid/sub');
+    await tester.tap(find.text(currentAppLocalizations.trustSubscription));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(trust).value, isTrue);
+    await tester.enterText(url, original);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(trust).value, isFalse);
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(profiles.metadata.single.url, original);
+    expect(profiles.metadata.single.overrides.trustInbounds, isFalse);
+  });
+
+  testWidgets('an edited snapshot cannot take a different subscription grant', (
+    tester,
+  ) async {
+    const original = 'https://one.invalid/sub';
+    final profiles = await openEditor(
+      tester,
+      profile: _profile.copyWith(url: original, autoUpdate: false),
+    );
+    await tester.tap(find.byTooltip('Save'));
+    await settle(tester, 12);
+    final url = find.descendant(
+      of: find.widgetWithText(FormRow, currentAppLocalizations.url),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(url, 'https://two.invalid/sub');
+    await tester.tap(find.text(currentAppLocalizations.trustSubscription));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(currentAppLocalizations.profileSourceAndFileChanged),
+      findsOneWidget,
+    );
+    expect(profiles.saved, isEmpty);
+    expect(profiles.metadata, isEmpty);
+    expect(find.byType(EditProfileView), findsOneWidget);
+    await tester.enterText(url, original);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(profiles.saved, ['mode: direct']);
+  });
+
+  testWidgets('unchanged subscription keeps its saved trust', (tester) async {
+    final profiles = await openEditor(
+      tester,
+      editFile: false,
+      profile: _profile.copyWith(
+        url: 'https://one.invalid/sub',
+        overrides: _profile.overrides.copyWith(trustInbounds: true),
+      ),
+    );
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(profiles.metadata.single.overrides.trustInbounds, isTrue);
+  });
 
   testWidgets('profile names reject blanks and trim a successful edit', (
     tester,

@@ -77,9 +77,23 @@ Future<String> keygen(File file) async {
 /// without its obfuscation map fails here instead of uploading nothing useful.
 Future<void> seal(Directory source, Directory sealed, String recipient) async {
   final publicKey = _bech32Decode('age', recipient);
+  if (Link(sealed.path).existsSync() ||
+      (sealed.existsSync() && sealed.listSync().isNotEmpty)) {
+    throw StateError('Expected an empty symbol output directory');
+  }
   final files = _files(source);
-  if (!files.any((file) => p.basename(file.path) == mapName)) {
-    throw StateError('No $mapName under ${source.path}');
+  final maps = files.where((file) => p.basename(file.path) == mapName);
+  if (maps.isEmpty) throw StateError('No $mapName under ${source.path}');
+  for (final map in maps) {
+    if (map.lengthSync() == 0 ||
+        !files.any(
+          (file) =>
+              p.dirname(file.path) == p.dirname(map.path) &&
+              const {'.symbols', '.pdb'}.contains(p.extension(file.path)) &&
+              file.lengthSync() > 0,
+        )) {
+      throw StateError('Missing symbol data for ${map.path}');
+    }
   }
   for (final file in files) {
     final target = File(
@@ -122,9 +136,22 @@ Map<String, String> lookup(String map, Iterable<String> names) {
   };
 }
 
-List<File> _files(Directory directory) =>
-    directory.listSync(recursive: true).whereType<File>().toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
+List<File> _files(Directory directory) {
+  if (Link(directory.path).existsSync()) {
+    throw StateError('Unexpected link to symbol directory');
+  }
+  return directory
+      .listSync(recursive: true, followLinks: false)
+      .map((entry) {
+        if (entry is Link) {
+          throw StateError('Unexpected link in symbol files');
+        }
+        return entry;
+      })
+      .whereType<File>()
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+}
 
 String _bech32Encode(String hrp, List<int> bytes) {
   final data = _convertBits(bytes, 8, 5, pad: true);
