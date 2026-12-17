@@ -23,6 +23,10 @@ type pipeTracker interface {
 
 func newPipeTracker(t *testing.T) pipeTracker {
 	t.Helper()
+	// The fixture drives its own watch and must not leave a process-wide poller behind.
+	notify := statistic.DefaultRequestNotify
+	statistic.DefaultRequestNotify = nil
+	defer func() { statistic.DefaultRequestNotify = notify }()
 	local, remote := net.Pipe()
 	go func() { _, _ = io.Copy(io.Discard, remote) }()
 	direct := outbound.NewDirectWithOption(outbound.DirectOption{Name: "DIRECT"})

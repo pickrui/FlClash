@@ -940,6 +940,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Пожалуйста, введите пароль администратора';
 
   @override
+  String get tunStoppedUnexpectedly =>
+      'TUN неожиданно остановился. Проверьте разрешения и повторите попытку.';
+
+  @override
   String get tunAuthorizationFailed =>
       'Не удалось включить TUN: запрос прав администратора отклонён. Разрешите системный запрос прав и повторите попытку.';
 
@@ -6143,6 +6147,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return 'Файл $fileName сохранён в «Загрузки». Установите его в настройках: Безопасность › Шифрование и учётные данные › Установка сертификата › Сертификат ЦС.';
   }
+
+  @override
+  String get updateInstallPermissionRequired => 'Требуется разрешение';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'У FlClash ещё нет разрешения на установку приложений, поэтому Android заблокирует это обновление. Включите «Установка неизвестных приложений» для FlClash в настройках системы, затем вернитесь и установите обновление.';
 
   @override
   String get openSettings => 'Открыть настройки';

@@ -4,4 +4,5 @@
     <string name="quick_running">En ejecución</string>
     <string name="quick_paused">En pausa</string>
     <string name="quick_stopped">Detenido</string>
+    <string name="vpn_unexpected_stop">La VPN se desconectó inesperadamente</string>
 </resources>

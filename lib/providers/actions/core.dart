@@ -251,7 +251,9 @@ extension CoreControllerExt on AppController {
     }
     // Under the core lifecycle lock, a question nobody can see would hold it.
     return _runWithCertificateRetry(
-      profile.prepareMissingSnapshot,
+      () => profile.prepareMissingSnapshot(
+        checkScript: (bytes) => _validateScriptedSubscription(profile, bytes),
+      ),
       handleCloudUnauthorized: profile.isoixCloudProfile,
       prompt: () => globalState.isUiVisible,
     );
@@ -268,42 +270,132 @@ extension CoreControllerExt on AppController {
       _ref.read(realTunEnableProvider.notifier).value = false;
       return AuthorizeCode.none;
     }
-    final realTunEnable = _ref.read(realTunEnableProvider);
-    if (enableTun != realTunEnable && realTunEnable == false) {
-      final code = await system.authorizeCore(
-        whilePrompting: whileAwaitingUser,
-      );
-      if (!shouldContinue()) return AuthorizeCode.none;
-      switch (code) {
-        case AuthorizeCode.success:
-          _ref.read(realTunEnableProvider.notifier).value = enableTun;
-          if (restartOnGrant) {
-            try {
-              await restartCore();
-            } catch (_) {
-              _ref.read(realTunEnableProvider.notifier).value = false;
-              rethrow;
-            }
-          }
-          return code;
-        case AuthorizeCode.none:
-          break;
-        case AuthorizeCode.error:
-          _setPatchTunEnable(false);
-          throw appLocalizations.tunAuthorizationFailed;
-        case AuthorizeCode.helperInstallFailed:
-          _setPatchTunEnable(false);
-          throw appLocalizations.tunHelperInstallFailed;
-        case AuthorizeCode.helperCorrupt:
-          _setPatchTunEnable(false);
-          throw appLocalizations.helperCorruptTip;
-        case AuthorizeCode.adminAccountRequired:
-          _setPatchTunEnable(false);
-          throw appLocalizations.tunAdminAccountRequired;
+    if (!enableTun || _ref.read(realTunEnableProvider)) {
+      return AuthorizeCode.none;
+    }
+    final revision = _configUpdateGeneration;
+    bool current() =>
+        shouldContinue() &&
+        revision == _configUpdateGeneration &&
+        _ref.read(patchClashConfigProvider).tun.enable;
+    while (_tunAuthorization != null) {
+      final pending = _tunAuthorization!;
+      try {
+        await pending;
+      } catch (_) {
+        // The request that opened the prompt handles its own failure.
+      }
+      if (!current() || _ref.read(realTunEnableProvider)) {
+        return AuthorizeCode.none;
       }
     }
-    _ref.read(realTunEnableProvider.notifier).value = enableTun;
-    return AuthorizeCode.none;
+    final request = _tunAuthorization = system.authorizeCore(
+      whilePrompting: whileAwaitingUser,
+    );
+    final AuthorizeCode code;
+    try {
+      code = await request;
+    } catch (_) {
+      if (!current()) return AuthorizeCode.none;
+      _setPatchTunEnable(false);
+      rethrow;
+    } finally {
+      if (identical(_tunAuthorization, request)) _tunAuthorization = null;
+    }
+    if (!current()) return AuthorizeCode.none;
+    switch (code) {
+      case AuthorizeCode.success:
+      case AuthorizeCode.none:
+        final needsHelper =
+            system.usesPrivilegedHelper && coreService?.directSession == true;
+        if (!restartOnGrant || (code == AuthorizeCode.none && !needsHelper)) {
+          return code;
+        }
+        if (_restartingForTun) {
+          if (!needsHelper) return AuthorizeCode.none;
+          _setPatchTunEnable(false);
+          throw appLocalizations.tunAuthorizationFailed;
+        }
+        _restartingForTun = true;
+        try {
+          await restartCore();
+        } catch (_) {
+          if (current()) _setPatchTunEnable(_ref.read(realTunEnableProvider));
+          rethrow;
+        } finally {
+          _restartingForTun = false;
+        }
+        return AuthorizeCode.success;
+      case AuthorizeCode.error:
+        _setPatchTunEnable(false);
+        throw appLocalizations.tunAuthorizationFailed;
+      case AuthorizeCode.helperInstallFailed:
+        _setPatchTunEnable(false);
+        throw appLocalizations.tunHelperInstallFailed;
+      case AuthorizeCode.helperCorrupt:
+        _setPatchTunEnable(false);
+        throw appLocalizations.helperCorruptTip;
+      case AuthorizeCode.adminAccountRequired:
+        _setPatchTunEnable(false);
+        throw appLocalizations.tunAdminAccountRequired;
+    }
+  }
+
+  void handleRuntimeTunFault() {
+    if (!system.isDesktop ||
+        safeModeBuild ||
+        !globalState.isStart ||
+        _ref.read(suspendProvider) ||
+        !_ref.read(patchClashConfigProvider).tun.enable) {
+      return;
+    }
+    _ref.read(realTunEnableProvider.notifier).value = false;
+    _setPatchTunEnable(false);
+    globalState.showNotifier(
+      appLocalizations.tunStoppedUnexpectedly,
+      level: MessageLevel.warning,
+    );
+  }
+
+  Future<void> syncNetworkSuspension() async {
+    final revision = ++_networkSuspensionRevision;
+    final intent = _runIntentRevision;
+    final started = globalState.startTime;
+    final resuming = started != null && !_ref.read(suspendProvider);
+    try {
+      await globalState.syncNetworkSuspension();
+    } catch (error) {
+      if (!system.isDesktop ||
+          safeModeBuild ||
+          !_context.mounted ||
+          !resuming ||
+          revision != _networkSuspensionRevision ||
+          intent != _runIntentRevision ||
+          globalState.startTime != started ||
+          _ref.read(suspendProvider)) {
+        rethrow;
+      }
+      final tunFailed =
+          error is CoreMethodException && error.code == 'tun_start_failed';
+      if (tunFailed) _restoreTunAfterFailure(error, true);
+      globalState.showNotifier(
+        tunFailed
+            ? appLocalizations.tunStoppedUnexpectedly
+            : appLocalizations.diagListenerFailed,
+        level: MessageLevel.warning,
+      );
+      await updateStatus(false);
+    }
+  }
+
+  void _restoreTunAfterFailure(Object error, bool target) {
+    if (!system.isDesktop || safeModeBuild) return;
+    if (error is CoreMethodException && error.code == 'tun_start_failed') {
+      _ref.read(realTunEnableProvider.notifier).value = false;
+    }
+    if (_ref.read(patchClashConfigProvider).tun.enable == target) {
+      _setPatchTunEnable(_ref.read(realTunEnableProvider));
+    }
   }
 
   void _setPatchTunEnable(bool enable) {
@@ -354,7 +446,7 @@ extension CoreControllerExt on AppController {
             await _initCore();
           } catch (error) {
             if (authorizedNow) {
-              _ref.read(realTunEnableProvider.notifier).value = false;
+              _setPatchTunEnable(_ref.read(realTunEnableProvider));
             }
             _recordCoreStopReason(error);
             rethrow;
@@ -380,6 +472,7 @@ extension CoreControllerExt on AppController {
   /// Core restart resumes it unless a start or stop is asked for first;
   /// Android reconnects its Core whenever the app comes to the front.
   void endRunAfterCoreLoss() {
+    _ref.read(realTunEnableProvider.notifier).value = false;
     if (system.isDesktop && globalState.isStart) {
       _resumeRunOnCoreRestart = true;
     }

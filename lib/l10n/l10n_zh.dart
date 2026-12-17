@@ -900,6 +900,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pleaseInputAdminPassword => '请输入管理员密码';
 
   @override
+  String get tunStoppedUnexpectedly => 'TUN 意外停止，请检查权限后重试';
+
+  @override
   String get tunAuthorizationFailed => '无法启用 TUN：管理员授权被拒绝，请允许系统权限请求后重试';
 
   @override
@@ -5694,6 +5697,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return '已将 $fileName 保存到“下载”。请在系统设置的“安全 › 加密与凭据 › 安装证书 › CA 证书”中安装';
   }
+
+  @override
+  String get updateInstallPermissionRequired => '需要授权';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      '请在系统设置中允许 FlClash 安装未知应用，然后返回并再次点击安装更新';
 
   @override
   String get openSettings => '打开设置';

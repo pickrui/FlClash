@@ -285,15 +285,13 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   Future<void> _handleSaveEdit(BuildContext context, Uint8List data) async {
     final commonAction = context.commonAction;
     final coreAction = context.coreAction;
+    final profileAction = context.profileAction;
 
     final message = await commonAction.safeRun<String>(() async {
       if (!await coreAction.ensureCoreReady()) {
         return coreAction.coreDisconnectedMessage;
       }
-      final message = await ref
-          .read(coreHandlerProvider)
-          .validateConfigWithData(data);
-      return message;
+      return profileAction.validateProfileEdit(widget.profile, data);
     }, silence: false);
     if (message == null || !context.mounted) return;
     if (message.isNotEmpty) {

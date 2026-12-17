@@ -60,9 +60,10 @@ class FindController extends ChangeNotifier {
   void _onFindInputChanged() {
     // Caret, selection and composing changes notify too; only a new query
     // searches the document again.
-    if (findInputController.text == _lastQuery) return;
+    final query = findInputController.text;
+    if (query == _lastQuery) return;
     _emptyMatchReplacedAt = null;
-    find(findInputController.text);
+    find(query);
   }
 
   @override
@@ -254,15 +255,35 @@ class FindController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void show({bool replace = false}) {
+  void show({bool replace = false, String? query}) {
+    if (query != null) {
+      if (_isRegex) query = RegExp.escape(query);
+      if (query != _lastQuery) {
+        _emptyMatchReplacedAt = null;
+        if (_isActive) {
+          find(query, scrollToMatch: false);
+        } else {
+          _lastQuery = query;
+        }
+      }
+      findInputController.text = query;
+    }
+    if (query != null || !_isActive) {
+      findInputController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: findInputController.text.length,
+      );
+    }
     if (_isActive) findInputFocusNode.requestFocus();
     isActive = true;
     isReplaceMode = replace;
   }
 
+  /// Closes the panel and gives the keyboard back to the text.
   void hide() {
     isReplaceMode = false;
     isActive = false;
+    _codeController.focusNode?.requestFocus();
   }
 
   void toggleReplaceMode() {

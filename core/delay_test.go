@@ -39,6 +39,26 @@ func (p *delayProbeProxy) URLTest(ctx context.Context, url string, _ utils.IntRa
 	return p.onTest(ctx, url)
 }
 
+func TestManualProbeDiscardsReplyFromPreviousNetwork(t *testing.T) {
+	previous, providers := tunnel.Proxies(), tunnel.Providers()
+	t.Cleanup(func() { tunnel.UpdateProxies(previous, providers) })
+	proxy := &delayProbeProxy{onTest: func(context.Context, string) (uint16, error) {
+		delayNetworkRevision.Add(1)
+		return 21, nil
+	}}
+	tunnel.UpdateProxies(map[string]constant.Proxy{"node": proxy}, nil)
+	result := make(chan *Delay, 1)
+	handleAsyncTestDelay(&TestDelayParams{ProxyName: "node", Timeout: 1000}, func(delay *Delay) { result <- delay })
+	select {
+	case got := <-result:
+		if got.Failure != "canceled" || got.Value != -1 {
+			t.Fatalf("stale result: %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no reply for stale result")
+	}
+}
+
 func TestHandleAsyncTestDelayReturnsScopedResultWithoutDuplicateEvent(t *testing.T) {
 	previousProxies, previousProviders := tunnel.Proxies(), tunnel.Providers()
 	t.Cleanup(func() { tunnel.UpdateProxies(previousProxies, previousProviders) })

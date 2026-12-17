@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'l10n_en.dart';
@@ -83,8 +83,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -92,9 +91,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1853,6 +1850,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Please enter the admin password'**
   String get pleaseInputAdminPassword;
+
+  /// No description provided for @tunStoppedUnexpectedly.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN stopped unexpectedly. Check permissions and try again.'**
+  String get tunStoppedUnexpectedly;
 
   /// No description provided for @tunAuthorizationFailed.
   ///
@@ -10727,6 +10730,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved {fileName} to Downloads. Install it in Settings under Security › Encryption & credentials › Install a certificate › CA certificate.'**
   String mitmCertificateSavedTip(Object fileName);
+
+  /// No description provided for @updateInstallPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission needed'**
+  String get updateInstallPermissionRequired;
+
+  /// No description provided for @updateInstallPermissionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'FlClash is not allowed to install apps yet, so Android would block this update. Turn on \"Install unknown apps\" for FlClash in system settings, then come back and install the update.'**
+  String get updateInstallPermissionDesc;
 
   /// No description provided for @openSettings.
   ///

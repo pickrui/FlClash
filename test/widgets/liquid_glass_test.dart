@@ -210,12 +210,11 @@ void main() {
               backgroundColor: const WidgetStatePropertyAll(
                 material.Colors.transparent,
               ),
-              backgroundBuilder: LiquidGlass.buttonBackground(
-                (states) => LiquidGlassStyle(
-                  tint: states.contains(WidgetState.pressed)
-                      ? material.Colors.red
-                      : material.Colors.blue,
-                ),
+              backgroundLayer: LiquidGlass.buttonBackground(
+                ColorScheme.fromSeed(seedColor: material.Colors.blue),
+                (states) => states.contains(WidgetState.pressed)
+                    ? material.Colors.red
+                    : material.Colors.blue,
               ),
             ),
             onPressed: () {},
@@ -232,13 +231,13 @@ void main() {
     );
 
     expect(glass().pressed, isFalse);
-    expect(glass().style.tint, material.Colors.blue);
+    expect(glass().style.tint, material.Colors.blue.withValues(alpha: 0.82));
     final gesture = await tester.startGesture(
       tester.getCenter(find.text('Go')),
     );
     await tester.pump(const Duration(milliseconds: 60));
     expect(glass().pressed, isTrue);
-    expect(glass().style.tint, material.Colors.red);
+    expect(glass().style.tint, material.Colors.red.withValues(alpha: 0.82));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(glass().pressed, isFalse);

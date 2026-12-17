@@ -74,16 +74,21 @@ func handleClearDnsState() bool {
 }
 
 func (c *concordRuntime) clearDNS(networkChange bool) bool {
+	if networkChange {
+		return c.call("network.update", map[string]bool{"interfaceChanged": false}, nil) == nil
+	}
 	cacheErr := c.call("dns.clearCache", nil, nil)
 	resetErr := c.call("network.reset", nil, nil)
-	ok := cacheErr == nil && resetErr == nil
-	if !networkChange {
-		ok = c.call("dns.flushFakeIp", nil, nil) == nil && ok
-	}
-	return ok
+	flushErr := c.call("dns.flushFakeIp", nil, nil)
+	return cacheErr == nil && resetErr == nil && flushErr == nil
 }
 
 func clearDnsState(networkChange bool) bool {
+	if networkChange {
+		delayNetworkRevision.Add(1)
+		defer delayNetworkRevision.Add(1)
+		defer probeRouteRevision.Add(1)
+	}
 	runLock.Lock()
 	defer runLock.Unlock()
 	ok := true
@@ -104,6 +109,8 @@ func clearDnsState(networkChange bool) bool {
 // An apply can hold runLock for a provider download stuck on one of these very
 // connections, so closing them does not wait for it.
 func handleResetNetwork() bool {
+	delayNetworkRevision.Add(1)
+	defer delayNetworkRevision.Add(1)
 	if concord != nil {
 		updateErr := concord.call("network.update", map[string]bool{"interfaceChanged": true}, nil)
 		clearDNSAuthAnswers()

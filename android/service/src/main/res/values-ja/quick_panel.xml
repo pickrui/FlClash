@@ -4,4 +4,5 @@
     <string name="quick_running">実行中</string>
     <string name="quick_paused">一時停止中</string>
     <string name="quick_stopped">停止中</string>
+    <string name="vpn_unexpected_stop">VPN が予期せず切断されました</string>
 </resources>

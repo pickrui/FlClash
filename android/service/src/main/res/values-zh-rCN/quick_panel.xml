@@ -4,4 +4,5 @@
     <string name="quick_running">运行中</string>
     <string name="quick_paused">已暂停</string>
     <string name="quick_stopped">未运行</string>
+    <string name="vpn_unexpected_stop">VPN 意外断开</string>
 </resources>

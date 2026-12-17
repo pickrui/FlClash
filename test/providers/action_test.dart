@@ -678,14 +678,15 @@ void main() {
     );
   }
 
-  for (final (groupType, duringRefresh) in [
-    (GroupType.Selector, false),
-    (GroupType.Selector, true),
-    (GroupType.Fallback, false),
-    (GroupType.URLTest, false),
+  for (final (groupType, duringRefresh, switchMode) in [
+    (GroupType.Selector, false, false),
+    (GroupType.Selector, false, true),
+    (GroupType.Selector, true, false),
+    (GroupType.Fallback, false, false),
+    (GroupType.URLTest, false, false),
   ]) {
     testWidgets(
-      'real profile apply preserves an intervening ${groupType.name} selection (during refresh: $duringRefresh)',
+      'real profile apply preserves an intervening ${groupType.name} selection (during refresh: $duringRefresh, mode change: $switchMode)',
       (tester) async {
         late ProviderContainer container;
         late BuildContext controllerContext;
@@ -872,6 +873,13 @@ void main() {
               ),
               isTrue,
             );
+            if (switchMode) {
+              container
+                  .read(patchClashConfigProvider.notifier)
+                  .update((state) => state.copyWith(mode: Mode.direct));
+              await controller.updateConfigDebounce();
+              debouncer.cancel(FunctionTag.updateConfig);
+            }
             (duringRefresh ? releaseGroups : releaseValidation).complete();
             expect(await apply, isTrue);
             await controller.serializeCoreLifecycleForTesting(() async {});
@@ -881,7 +889,8 @@ void main() {
               ),
               isEmpty,
             );
-            expect(appliedSelections, ['Old']);
+            final initial = switchMode ? desired : 'Old';
+            expect(appliedSelections, [initial]);
             expect(coreSelection, desired);
             await controller.updateGroups();
             expect(
@@ -893,7 +902,7 @@ void main() {
               await controller.applyProfile(force: true, silence: true),
               isTrue,
             );
-            expect(appliedSelections, ['Old', desired]);
+            expect(appliedSelections, [initial, desired]);
             expect(coreSelection, desired);
             expect(
               container.read(currentProfileProvider)?.selectedMap['First'],
@@ -1063,6 +1072,7 @@ void main() {
 
       expect(calls, ['prompt', 'shutdown']);
       expect(container.read(realTunEnableProvider), isFalse);
+      expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
     },
     skip: !Platform.isMacOS || safeModeBuild,
   );
@@ -1118,14 +1128,75 @@ void main() {
     addTearDown(() => globalState.startTime = null);
     globalState.startTime = DateTime(2026);
     container.read(runTimeProvider.notifier).value = 1;
+    container.listen(realTunEnableProvider, (_, _) {});
+    container.read(realTunEnableProvider.notifier).value = true;
 
     controller.endRunAfterCoreLoss();
 
+    expect(container.read(realTunEnableProvider), isFalse);
     expect(container.read(isStartProvider), isFalse);
     expect(controller.resumesRunOnCoreRestart, isTrue);
     controller.endRunAfterCoreLoss();
     expect(controller.resumesRunOnCoreRestart, isTrue);
   });
+
+  testWidgets('desktop TUN failures affect only the active run', (
+    tester,
+  ) async {
+    loadAppLocalizations(const Locale('en'));
+    late ProviderContainer container;
+    final controller = await pumpController(
+      tester,
+      Future.value(appliedState),
+      onCreated: (value) => container = value,
+    );
+    globalState.container = container;
+    final previous = globalState.setListenersRunning;
+    addTearDown(() {
+      globalState.startTime = null;
+      globalState.setListenersRunning = previous;
+      debouncer.cancel(FunctionTag.updateConfig);
+    });
+    for (final failure in ['late', 'resume', 'runtime']) {
+      globalState.startTime = DateTime(2026);
+      container.read(runTimeProvider.notifier).value = 1;
+      container.listen(patchClashConfigProvider, (_, _) {});
+      container.listen(realTunEnableProvider, (_, _) {});
+      container.read(realTunEnableProvider.notifier).value = true;
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((s) => s.copyWith.tun(enable: true));
+      if (failure == 'runtime') {
+        controller.handleRuntimeTunFault();
+        controller.handleRuntimeTunFault();
+      } else {
+        final gate = Completer<void>();
+        globalState.setListenersRunning = (running) async {
+          if (!running) return;
+          await gate.future;
+          throw const CoreMethodException(
+            code: 'tun_start_failed',
+            message: 'TUN',
+          );
+        };
+        final sync = controller.syncNetworkSuspension();
+        await tester.pump();
+        if (failure == 'late') globalState.startTime = DateTime(2027);
+        gate.complete();
+        if (failure == 'late') {
+          await expectLater(sync, throwsA(isA<CoreMethodException>()));
+        } else {
+          await sync;
+        }
+      }
+      expect(container.read(isStartProvider), failure != 'resume');
+      expect(container.read(realTunEnableProvider), failure == 'late');
+      expect(
+        container.read(patchClashConfigProvider).tun.enable,
+        failure == 'late',
+      );
+    }
+  }, skip: !system.isDesktop || safeModeBuild);
 
   testWidgets('a source edit during apply settles on the current source', (
     tester,
@@ -1212,6 +1283,38 @@ void main() {
     );
     return probe;
   }
+
+  testWidgets(
+    'a canceled network probe clears pending tests without recording a failure',
+    (tester) async {
+      final handler = _CoreHandler();
+      final probe = stubDelayProbes(handler);
+      when(probe).thenAnswer(
+        (call) async => Delay(
+          name: call.positionalArguments[1] as String,
+          url: call.positionalArguments[0] as String,
+          value: -1,
+          failure: DelayFailure.canceled,
+        ),
+      );
+      late ProviderContainer container;
+      final controller = await pumpController(
+        tester,
+        Future.value(appliedState),
+        handler: handler,
+        onCreated: (value) => container = value,
+      );
+      controller.setDelay(const Delay(name: 'done', url: 'saved', value: 10));
+      await controller.delayTest([
+        const Proxy(name: 'Node', type: 'Shadowsocks'),
+      ]);
+      verify(probe).called(1);
+      expect(container.read(delayDataSourceProvider), {
+        'saved': {'done': 10},
+      });
+      expect(container.read(pendingDelayTestsProvider), isEmpty);
+    },
+  );
 
   testWidgets('delay probes wait for an apply, not for a prompt outside it', (
     tester,

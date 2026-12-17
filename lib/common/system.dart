@@ -101,6 +101,11 @@ class System {
     group,
   ];
 
+  bool get usesPrivilegedHelper =>
+      isMacOS ||
+      isWindows ||
+      (isLinux && !isLinuxRoot && LinuxHelperInstaller().available);
+
   Future<bool> checkIsAdmin() async {
     if (safeModeBuild) return false;
     if (isLinuxRoot) return true;
@@ -110,7 +115,7 @@ class System {
     } else if (system.isMacOS) {
       return await macOSHelperReadiness(null, false) == HelperReadiness.ready;
     } else if (Platform.isLinux) {
-      if (LinuxHelperInstaller().available) {
+      if (usesPrivilegedHelper) {
         return await unixHelperClient.readiness(logFailure: false) ==
             HelperReadiness.ready;
       }

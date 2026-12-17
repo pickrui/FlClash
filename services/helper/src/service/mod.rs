@@ -5,6 +5,8 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 #[cfg(any(all(feature = "windows-service", target_os = "windows"), test))]
 mod acl;
+#[cfg(any(all(feature = "windows-service", target_os = "windows"), test))]
+mod firewall;
 pub mod hub;
 #[cfg(any(all(feature = "windows-service", target_os = "windows"), test))]
 mod install_copy;

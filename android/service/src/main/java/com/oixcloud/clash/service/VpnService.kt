@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
@@ -38,6 +39,11 @@ import android.net.VpnService as SystemVpnService
 class VpnService : SystemVpnService(), IBaseService {
 
     private val lifecycleLock = Any()
+    private var activeTunnel: Any? = null
+    private val destroySent = java.util.concurrent.atomic.AtomicBoolean()
+    private fun publishDestroy() {
+        if (destroySent.compareAndSet(false, true)) handleDestroy()
+    }
     private var tunStarted = false
     private var started = false
     private val startupHandler = Handler(Looper.getMainLooper())
@@ -86,7 +92,7 @@ class VpnService : SystemVpnService(), IBaseService {
         runCatching { stop() }.onFailure {
             GlobalState.log("VPN service cleanup failed: $it")
         }
-        handleDestroy()
+        publishDestroy()
         super.onDestroy()
     }
 
@@ -218,6 +224,7 @@ class VpnService : SystemVpnService(), IBaseService {
             establish()?.detachFd()
                 ?: throw NullPointerException("Establish VPN rejected by system")
         }
+        val token = Any()
         check(Core.startTun(
             fd,
             protect = this::protect,
@@ -229,7 +236,9 @@ class VpnService : SystemVpnService(), IBaseService {
             // A cold start overlaps setupConfig, but a resumed tunnel must
             // not publish an HTTP proxy unless the Core owns its port.
             options.tunOptions(resuming = started),
+            onTunFailed = { startupHandler.post { endTunnel(token) } },
         )) { "Core TUN initialization failed" }
+        activeTunnel = token
     }
 
     private fun addSelectedApplication(name: String, add: (String) -> Unit) {
@@ -255,6 +264,7 @@ class VpnService : SystemVpnService(), IBaseService {
     override fun setNetworkExcluded(excluded: Boolean): Unit = synchronized(lifecycleLock) {
         if (!started) return
         if (excluded && tunStarted) {
+            activeTunnel = null
             Core.stopTun()
             tunStarted = false
         } else if (!excluded && !tunStarted) {
@@ -272,6 +282,7 @@ class VpnService : SystemVpnService(), IBaseService {
     override fun stop(): Unit = synchronized(lifecycleLock) {
         startupHandler.removeCallbacks(startupTimeout)
         started = false
+        activeTunnel = null
         try {
             loader.cancel()
         } finally {
@@ -288,11 +299,24 @@ class VpnService : SystemVpnService(), IBaseService {
         }
     }
 
-    override fun onRevoke() {
+    override fun onRevoke() = endTunnel(null)
+
+    internal fun isCurrentTunnel(token: Any): Boolean = synchronized(lifecycleLock) {
+        started && tunStarted && activeTunnel === token
+    }
+
+    private fun endTunnel(token: Any?) {
         GlobalState.launch {
             State.runLock.withLock {
-                runCatching { stop() }.onFailure {
-                    GlobalState.log("Revoked VPN cleanup failed: $it")
+                synchronized(lifecycleLock) {
+                    if (token != null) {
+                        if (!isCurrentTunnel(token)) return@withLock
+                        GlobalState.log("VPN tunnel stopped unexpectedly")
+                        startupHandler.post {
+                            Toast.makeText(applicationContext, R.string.vpn_unexpected_stop, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    runCatching { stop() }.onFailure { GlobalState.log("VPN cleanup failed") }
                 }
                 // stopSelf does not destroy a service while RemoteService is
                 // still bound, so release that binding and publish STOP here.
@@ -302,7 +326,7 @@ class VpnService : SystemVpnService(), IBaseService {
                     State.intent = null
                     NetworkPolicyController.finishRun()
                     currentDelegate.unbind()
-                    handleDestroy()
+                    publishDestroy()
                 }
             }
         }

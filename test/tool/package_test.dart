@@ -75,7 +75,7 @@ void main() {
       'Depends: libgtk-3-0, libsecret-1-0\n',
     );
     expect(
-      files['usr/share/applications/flclash-oixcloud.desktop'],
+      files['usr/share/applications/com.oixcloud.clash.desktop'],
       '[Desktop Entry]\n'
       'Type=Application\n'
       'Version=1.0\n'
@@ -143,7 +143,7 @@ void main() {
       'mkdir -p %{buildroot}%{_datadir}/pixmaps\n'
       'cp -r %{name}/* %{buildroot}%{_datadir}/%{name}\n'
       'ln -s %{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}\n'
-      'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications\n'
+      'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications/com.oixcloud.clash.desktop\n'
       'cp -r %{name}.png %{buildroot}%{_datadir}/pixmaps\n'
       'update-mime-database %{_datadir}/mime &> /dev/null || :\n'
       '\n'
@@ -157,7 +157,7 @@ void main() {
       '%files\n'
       '%{_bindir}/%{name}\n'
       '%{_datadir}/%{name}\n'
-      '%{_datadir}/applications/%{name}.desktop\n'
+      '%{_datadir}/applications/com.oixcloud.clash.desktop\n'
       '\n'
       '\n'
       '%defattr(-,root,root)\n'

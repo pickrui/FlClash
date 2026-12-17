@@ -194,9 +194,7 @@ class Database extends _$Database {
           WHERE rule_id NOT IN (SELECT id FROM rules)
              OR (profile_id IS NOT NULL AND profile_id NOT IN (SELECT id FROM profiles))
         ''');
-        await customStatement(
-          'DELETE FROM rules WHERE id NOT IN (SELECT rule_id FROM profile_rule_mapping)',
-        );
+        await _deleteUnreferencedRules();
         await rulesDao.repairOrders();
         // createTable skips declared indexes, so tables the v4 upgrade added
         // have none; those databases never run that upgrade step again.
@@ -498,6 +496,10 @@ class Database extends _$Database {
     );
   }
 
+  Future<void> _deleteUnreferencedRules() => customStatement(
+    'DELETE FROM rules WHERE id NOT IN (SELECT rule_id FROM profile_rule_mapping)',
+  );
+
   Future<void> createSnapshot(String path, {bool portable = false}) async {
     final file = File(path);
     await file.safeDelete();
@@ -524,6 +526,7 @@ class Database extends _$Database {
             ),
           );
         }
+        await snapshot._deleteUnreferencedRules();
         await snapshot.customStatement('VACUUM');
       } finally {
         await snapshot.close();

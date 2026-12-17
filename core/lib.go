@@ -9,6 +9,7 @@
 package core
 
 import (
+	"context"
 	"core/platform"
 	t "core/tun"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/process"
@@ -30,6 +32,7 @@ import (
 )
 
 type TunCallbacks interface {
+	TunFailed()
 	Protect(fd int) bool
 	ResolveUid(protocol int, source, target string) int
 	ResolvePackage(uid int) string
@@ -41,6 +44,7 @@ var (
 )
 
 type TunHandler struct {
+	failed    bool
 	listener  *sing_tun.Listener
 	callbacks TunCallbacks
 
@@ -205,26 +209,45 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 	return true
 }
 
-func handleUpdateDns(value string) {
-	var addresses []string
-	if value != "" {
-		addresses = strings.Split(value, ",")
-	}
-	systemDnsUpdates.run("updateDns", func() {
-		log.Infoln("[DNS] updateDns %s", value)
-		dns.UpdateSystemDNS(addresses)
-		if concord != nil && concord.connect() == nil {
-			if addresses == nil {
-				addresses = []string{}
-			}
-			if err := concord.call("network.update", map[string]any{"dnsServers": addresses}, nil); err != nil {
-				log.Warnln("[DNS] system DNS update failed")
-			}
-			clearDNSAuthAnswers()
+// The Android observer serializes settled selections on a dedicated handler.
+func UpdateNetwork(value string, dnsChanged, moved bool) bool {
+	defer recoverExport("updateNetwork")
+	systemDnsUpdates.mu.Lock()
+	defer systemDnsUpdates.mu.Unlock()
+	delayNetworkRevision.Add(1)
+	defer delayNetworkRevision.Add(1)
+	params := map[string]any{"interfaceChanged": moved}
+	if dnsChanged {
+		addresses := []string{}
+		if value != "" {
+			addresses = strings.Split(value, ",")
 		}
+		dns.UpdateSystemDNS(addresses)
 		dns.FlushCacheWithDefaultResolver()
+		params["dnsServers"] = addresses
+	}
+	if concord == nil {
+		if moved {
+			return handleResetNetwork()
+		}
 		probeRouteRevision.Add(1)
-	})
+		return true
+	}
+	if concord.connect() != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if concord.request(ctx, "network.update", params, nil) != nil {
+		return false
+	}
+	clearDNSAuthAnswers()
+	if moved && runLock.TryLock() {
+		prewarmManagedDNS()
+		runLock.Unlock()
+	}
+	probeRouteRevision.Add(1)
+	return true
 }
 
 func (response MethodResponse) send() {
@@ -340,9 +363,4 @@ func SetMitmPressure(level int32) {
 	safeGo("memory pressure", func() {
 		_ = concord.call("core.setPressure", map[string]int32{"level": level}, nil)
 	})
-}
-
-func UpdateDns(value string) {
-	defer recoverExport("updateDns")
-	handleUpdateDns(value)
 }

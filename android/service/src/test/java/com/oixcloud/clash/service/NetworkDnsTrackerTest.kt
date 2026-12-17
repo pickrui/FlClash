@@ -23,6 +23,8 @@ class NetworkDnsTrackerTest {
         val updates = mutableListOf<List<String>>()
         val transports = mutableListOf<Int?>()
         var resets = 0
+        var failNext = false
+        var publications = 0
         val tracker = NetworkDnsTracker<String>(
             now = { time },
             schedule = { delay, action ->
@@ -31,8 +33,17 @@ class NetworkDnsTrackerTest {
                 val cancel: () -> Unit = { task.cancelled = true }
                 cancel
             },
-            publish = { updates.add(it) },
-            reset = { resets++ },
+            publish = { dns, moved ->
+                if (failNext) {
+                    failNext = false
+                    false
+                } else {
+                    publications++
+                    if (dns != null) updates.add(dns)
+                    if (moved) resets++
+                    true
+                }
+            },
             onTransport = { kind, done ->
                 transports.add(kind)
                 if (autoComplete) done() else replies.add(done)
@@ -55,6 +66,42 @@ class NetworkDnsTrackerTest {
             }
             time = target
         }
+    }
+
+    @Test
+    fun systemSelectionSupersedesOldWifiAndRetriesOneCombinedUpdate() {
+        val f = Fixture()
+        f.tracker.selected("wifi")
+        f.tracker.seed("wifi", 0, listOf("old"))
+        f.advance(200)
+        f.tracker.selected("cell")
+        f.tracker.seed("cell", 4, listOf("new"))
+        f.tracker.linkPropertiesChanged("wifi", listOf("stale"))
+        f.tracker.lost("wifi")
+        f.failNext = true
+        f.advance(200)
+        assertEquals(0, f.resets)
+        f.advance(200)
+        assertEquals(2, f.publications)
+        assertEquals(1, f.resets)
+        assertEquals(listOf(listOf("old"), listOf("new")), f.updates)
+    }
+
+    @Test
+    fun bestNetworkSwitchWithIdenticalDnsStillInvalidatesOldConnections() {
+        val f = Fixture()
+        f.tracker.selected("wifi-a")
+        f.tracker.seed("wifi-a", 0, listOf("shared"))
+        f.advance(200)
+        f.tracker.losing("wifi-a", 1000)
+        f.advance(200)
+        assertEquals(0, f.resets)
+        f.tracker.selected("wifi-b")
+        f.tracker.seed("wifi-b", 0, listOf("shared"))
+        f.advance(1200)
+        assertEquals(1, f.resets)
+        assertEquals(2, f.publications)
+        assertEquals(listOf(listOf("shared")), f.updates)
     }
 
     @Test

@@ -16,7 +16,7 @@ on:
       flutter-version:
         description: Flutter SDK version
         required: true
-        default: '3.50.1'
+        default: '3.50.3'
         type: string
 
 env:

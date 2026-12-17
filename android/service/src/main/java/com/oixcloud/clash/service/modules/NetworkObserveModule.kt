@@ -16,6 +16,7 @@ import android.net.NetworkCapabilities.TRANSPORT_USB
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.getSystemService
@@ -29,18 +30,14 @@ import java.net.InetAddress
 // Process-wide: a stopped Core still resolves `system` DNS for delays and providers.
 object NetworkObserver {
     private val lock = Any()
-    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val handler by lazy {
+        Handler(HandlerThread("NetworkObserve").apply { start() }.looper)
+    }
     private var callback: ConnectivityManager.NetworkCallback? = null
-
-    @Volatile
-    var resetsConnections = false
 
     private val request = NetworkRequest.Builder().apply {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
-        }
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
     }.build()
 
@@ -55,7 +52,7 @@ object NetworkObserver {
                 val cancel: () -> Unit = { handler.removeCallbacks(runnable) }
                 cancel
             },
-            publish = { Core.updateDNS(it.joinToString(",")) },
+            publish = Core::updateNetwork,
             onTransport = { priority, done ->
                 val kind = when (priority) {
                     0 -> "wifi"
@@ -72,13 +69,14 @@ object NetworkObserver {
                     ) { done() }
                 }.onFailure { done() }
             },
-            reset = {
-                if (resetsConnections) Core.invokeMethod("{\"method\":\"network.changed\"}") {}
-            },
         )
         val listener = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                session.available(network, priority = 100)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    session.selected(network)
+                } else {
+                    session.available(network, 100)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return
                 // Android 7 does not guarantee initial capabilities or link callbacks.
                 Handler(Looper.myLooper() ?: Looper.getMainLooper()).post {
@@ -103,7 +101,17 @@ object NetworkObserver {
                     network, properties.dnsServers.map { it.asSocketAddressText(53) },
                 )
         }
-        runCatching { connectivity.registerNetworkCallback(request, listener) }
+        runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    connectivity.registerBestMatchingNetworkCallback(request, listener, handler)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
+                    connectivity.requestNetwork(request, listener, handler)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                    connectivity.registerNetworkCallback(request, listener, handler)
+                else -> connectivity.registerNetworkCallback(request, listener)
+            }
+        }
             .onSuccess { callback = listener }
             .onFailure { GlobalState.log("Unable to observe networks: $it") }
     }
@@ -125,12 +133,9 @@ object NetworkObserver {
 class NetworkObserveModule(private val service: Service) : Module() {
     override fun onInstall() {
         NetworkObserver.start(service)
-        NetworkObserver.resetsConnections = true
     }
 
-    override fun onUninstall() {
-        NetworkObserver.resetsConnections = false
-    }
+    override fun onUninstall() = Unit
 }
 
 fun InetAddress.asSocketAddressText(port: Int): String {

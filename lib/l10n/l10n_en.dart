@@ -933,6 +933,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pleaseInputAdminPassword => 'Please enter the admin password';
 
   @override
+  String get tunStoppedUnexpectedly =>
+      'TUN stopped unexpectedly. Check permissions and try again.';
+
+  @override
   String get tunAuthorizationFailed =>
       'TUN could not be enabled because administrator authorization was denied. Allow the system permission prompt and try again.';
 
@@ -6142,6 +6146,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return 'Saved $fileName to Downloads. Install it in Settings under Security › Encryption & credentials › Install a certificate › CA certificate.';
   }
+
+  @override
+  String get updateInstallPermissionRequired => 'Permission needed';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash is not allowed to install apps yet, so Android would block this update. Turn on \"Install unknown apps\" for FlClash in system settings, then come back and install the update.';
 
   @override
   String get openSettings => 'Open settings';

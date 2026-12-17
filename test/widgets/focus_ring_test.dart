@@ -102,8 +102,8 @@ BorderSide _ringSide(WidgetTester tester, Key key) {
   return ((box.decoration as ShapeDecoration).shape as OutlinedBorder).side;
 }
 
-Matcher _ring({required bool standsOff}) => isA<BorderSide>()
-    .having((side) => side.color, 'color', _primary)
+Matcher _ring({required bool standsOff, Color? color}) => isA<BorderSide>()
+    .having((side) => side.color, 'color', color ?? _primary)
     .having((side) => side.width, 'width', 2)
     .having(
       (side) => side.strokeAlign,
@@ -150,7 +150,10 @@ void main() {
     expect(_buttonSide(tester, text), _ring(standsOff: false));
     expect(_buttonSide(tester, icon).style, BorderStyle.none);
     await _focusButton(tester, filled);
-    expect(_buttonSide(tester, filled), _ring(standsOff: true));
+    expect(
+      _buttonSide(tester, filled),
+      _ring(standsOff: true, color: _theme.colorScheme.onSurface),
+    );
     await _focusButton(tester, outlined);
     expect(_buttonSide(tester, outlined), _ring(standsOff: false));
   });
@@ -181,7 +184,10 @@ void main() {
     await _focusButton(tester, icon);
     expect(_buttonSide(tester, icon), _ring(standsOff: false));
     await _focusButton(tester, filled);
-    expect(_buttonSide(tester, filled), _ring(standsOff: true));
+    expect(
+      _buttonSide(tester, filled),
+      _ring(standsOff: true, color: _theme.colorScheme.onSurface),
+    );
   });
 
   testWidgets('a focus ring follows focus into its ink control', (

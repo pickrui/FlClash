@@ -174,7 +174,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     ref.listenManual(suspendProvider, (previous, next) {
       if (previous == next) return;
       unawaited(
-        globalState.syncNetworkSuspension().catchError((Object error) {
+        appController.syncNetworkSuspension().catchError((Object error) {
           commonPrint.log('Network suspension failed: ${errorLabel(error)}');
         }),
       );

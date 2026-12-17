@@ -216,7 +216,13 @@ class _CoreManagerState extends ConsumerState<CoreManager>
 
   @override
   void onCoreIssues(CoreIssues issues) {
-    if (mounted) ref.read(coreIssuesProvider.notifier).value = issues;
+    if (!mounted) return;
+    ref.read(coreIssuesProvider.notifier).value = issues;
+    if (issues.faults.any((fault) => fault.service == 'tun') &&
+        ref.read(listenerAvailableProvider) &&
+        ref.read(coreStatusProvider) == CoreStatus.connected) {
+      ref.read(actionControllerProvider).handleRuntimeTunFault();
+    }
   }
 
   @override

@@ -9,7 +9,7 @@ on:
 
 env:
   IS_STABLE: ${{ !contains(github.ref, '-') }}
-  FLUTTER_VERSION: '3.50.1'
+  FLUTTER_VERSION: '3.50.3'
   GO_VERSION: '1.27.5'
   CONCORD_RUST_VERSION: '1.100.0'
   LLVM_MINGW_VERSION: '20261104'

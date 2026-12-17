@@ -132,8 +132,18 @@ class DefaultNetworkWatcher(
         }
     }
 
+    @Volatile private var selectedPhysical: Network? = null
+    private val bestMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
     private val underlyingCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            if (bestMatch) {
+                selectedPhysical = network
+                physical.keys.removeAll { it != network }
+                links.keys.removeAll { it != network }
+                underlying = links[network]
+                schedule()
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return
             connectivity.getNetworkCapabilities(network)?.let { onCapabilitiesChanged(network, it) }
             connectivity.getLinkProperties(network)?.let { links[network] = linkFrom(network, it) }
@@ -141,6 +151,7 @@ class DefaultNetworkWatcher(
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (bestMatch && network != selectedPhysical) return
             physical.compute(network) { _, previous ->
                 PhysicalPath(
                     NetworkObserver.networkPriority(capabilities),
@@ -152,6 +163,7 @@ class DefaultNetworkWatcher(
         }
 
         override fun onLosing(network: Network, maxMsToLive: Int) {
+            if (bestMatch) return
             val until = SystemClock.uptimeMillis() + maxMsToLive
             physical.computeIfPresent(network) { _, path -> path.copy(losingUntil = until) } ?: return
             schedule()
@@ -159,13 +171,15 @@ class DefaultNetworkWatcher(
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            if (bestMatch && network != selectedPhysical) return
             val link = linkFrom(network, linkProperties)
             links[network] = link
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) underlying = link
+            if (bestMatch) underlying = link
             schedule()
         }
 
         override fun onLost(network: Network) {
+            if (selectedPhysical == network) selectedPhysical = null
             links.remove(network)
             physical.remove(network)
             if (underlying?.network == network.networkHandle) underlying = null
@@ -198,6 +212,7 @@ class DefaultNetworkWatcher(
         if (watchingUnderlying) {
             runCatching { connectivity.unregisterNetworkCallback(underlyingCallback) }
             watchingUnderlying = false
+            selectedPhysical = null
             underlying = null
         }
         runCatching { connectivity.unregisterNetworkCallback(callback) }
@@ -212,11 +227,15 @@ class DefaultNetworkWatcher(
     private fun watchUnderlying() {
         if (watchingUnderlying || !registered) return
         val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 connectivity.registerBestMatchingNetworkCallback(request, underlyingCallback, handler)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                connectivity.requestNetwork(request, underlyingCallback, handler)
             } else {
                 connectivity.registerNetworkCallback(request, underlyingCallback)
             }

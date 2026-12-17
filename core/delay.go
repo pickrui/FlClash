@@ -202,6 +202,7 @@ type delayProbe struct {
 }
 
 var manualDelayProbes delayProbeRegistry
+var delayNetworkRevision atomic.Uint64
 
 func (r *delayProbeRegistry) begin(
 	session string,
@@ -250,6 +251,7 @@ var anyDelayTestStatus utils.IntRanges[uint16]
 const memberProbeMarker = "#flclash-member-"
 
 func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
+	network := delayNetworkRevision.Load()
 	safeGo("asyncTestDelay", func() {
 		testUrl := cmp.Or(params.TestUrl, *probeTestURL.Load())
 		delayData := &Delay{
@@ -259,6 +261,10 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 		}
 		replied := false
 		reply := func() {
+			if network != delayNetworkRevision.Load() {
+				delayData.Value = -1
+				delayData.Failure = "canceled"
+			}
 			replied = true
 			fn(delayData)
 		}
@@ -266,7 +272,7 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 		defer func() {
 			if !replied {
 				delayData.Failure = "other"
-				fn(delayData)
+				reply()
 			}
 		}()
 		timeout := delayTestTimeout(params.Timeout)

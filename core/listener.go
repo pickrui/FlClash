@@ -201,7 +201,9 @@ func startListenerForPort(requiredPort int) *MethodError {
 		if bindErr != nil {
 			failure.Message += ": " + bindErr.Error()
 			const wsaAddrInUse = syscall.Errno(10048)
-			if errors.Is(bindErr, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(bindErr, wsaAddrInUse)) {
+			if errors.Is(bindErr, errTunStart) {
+				failure.Code = "tun_start_failed"
+			} else if errors.Is(bindErr, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(bindErr, wsaAddrInUse)) {
 				failure.Code = "mixed_port_in_use"
 			}
 		}
@@ -263,6 +265,8 @@ func (c *concordRuntime) startLocked() error {
 	return c.checkPorts()
 }
 
+var errTunStart = errors.New("TUN could not start")
+
 func (c *concordRuntime) checkPorts() error {
 	c.activePort.Store(0)
 	switch c.checkListener() {
@@ -273,7 +277,7 @@ func (c *concordRuntime) checkPorts() error {
 	case 3:
 		return errors.New("mixed listener could not bind")
 	case 4:
-		return errors.New("TUN could not start")
+		return errTunStart
 	}
 	if currentConfig != nil {
 		c.activePort.Store(int64(currentConfig.General.MixedPort))

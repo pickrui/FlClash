@@ -60,7 +60,7 @@ Map<String, String> debFiles(
   };
   return {
     'DEBIAN/control': '${_entries(control, ': ')}\n',
-    'usr/share/applications/$binary.desktop': [
+    'usr/share/applications/${config['startup_wm_class']}.desktop': [
       '[Desktop Entry]',
       _entries({
         'Type': 'Application',
@@ -179,7 +179,7 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
       'mkdir -p %{buildroot}%{_datadir}/pixmaps',
       'cp -r %{name}/* %{buildroot}%{_datadir}/%{name}',
       'ln -s %{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}',
-      'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications',
+      'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications/${config['startup_wm_class']}.desktop',
       'cp -r %{name}.png %{buildroot}%{_datadir}/pixmaps',
       'update-mime-database %{_datadir}/mime &> /dev/null || :',
     ].join('\n'),
@@ -191,7 +191,7 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
     '%files': [
       '%{_bindir}/%{name}',
       '%{_datadir}/%{name}',
-      '%{_datadir}/applications/%{name}.desktop',
+      '%{_datadir}/applications/${config['startup_wm_class']}.desktop',
     ].join('\n'),
   };
   final sections = [
@@ -417,7 +417,7 @@ TargetPlan planAppImage(PackageContext context) {
       Task('recreate $stage', () async => recreateDirectory(stage)),
       Command('cp', ['-r', linuxBundlePath(context), appDir]),
       Task('write the desktop entry, AppRun and icons into $appDir', () async {
-        File(p.join(appDir, '$binary.desktop'))
+        File(p.join(appDir, '${config['startup_wm_class']}.desktop'))
             .writeAsStringSync(appImageDesktopEntry(context, config));
         File(p.join(appDir, 'AppRun'))
             .writeAsStringSync(appImageAppRun(binary));

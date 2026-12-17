@@ -21,6 +21,7 @@ type ResultHandler interface {
 }
 
 type TunHandler interface {
+	TunFailed() error
 	Protect(fd int32) (bool, error)
 	ResolveUid(protocol int32, source, target string) (int32, error)
 	ResolvePackage(uid int32) (string, error)
@@ -29,6 +30,8 @@ type TunHandler interface {
 type tunCallbacks struct {
 	handler TunHandler
 }
+
+func (c tunCallbacks) TunFailed() { _ = c.handler.TunFailed() }
 
 func (c tunCallbacks) Protect(fd int) bool {
 	protected, err := c.handler.Protect(int32(fd))
@@ -101,8 +104,8 @@ func SetMitmPressure(level int32) {
 	core.SetMitmPressure(level)
 }
 
-func UpdateDns(value string) {
-	core.UpdateDns(value)
+func UpdateNetwork(dns string, dnsChanged, moved bool) bool {
+	return core.UpdateNetwork(dns, dnsChanged, moved)
 }
 
 func GetTraffic(onlyStatisticsProxy bool) string {

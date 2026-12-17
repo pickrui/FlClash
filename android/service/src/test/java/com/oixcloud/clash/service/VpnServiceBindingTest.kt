@@ -158,6 +158,22 @@ class VpnServiceBindingTest {
     }
 
     @Test
+    fun tunnelFaultBelongsOnlyToTheActiveRunningTunnel() {
+        val service = service()
+        val token = Any()
+        ReflectionHelpers.setField(service, "started", true)
+        ReflectionHelpers.setField(service, "tunStarted", true)
+        ReflectionHelpers.setField(service, "activeTunnel", token)
+        assertTrue(service.isCurrentTunnel(token))
+        assertFalse(service.isCurrentTunnel(Any()))
+        ReflectionHelpers.setField(service, "tunStarted", false)
+        assertFalse(service.isCurrentTunnel(token))
+        ReflectionHelpers.setField(service, "tunStarted", true)
+        ReflectionHelpers.setField(service, "started", false)
+        assertFalse(service.isCurrentTunnel(token))
+    }
+
+    @Test
     fun systemRevocationStopsModulesAndReleasesCurrentBinding() {
         val service = service()
         val delegate = bind(service)

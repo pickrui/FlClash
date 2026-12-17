@@ -44,6 +44,24 @@ class ProfileAction extends _$ProfileAction {
   Future<Profile> saveProfileMetadata(Profile edited) =>
       _controller.saveProfileMetadata(edited);
 
+  Future<String> validateProfileEdit(Profile profile, Uint8List data) async {
+    final core = ref.read(coreHandlerProvider);
+    if (!profile.hasSubscriptionScript) {
+      return core.validateConfigWithData(data);
+    }
+    try {
+      await profile.validateDownloadedConfig(
+        data,
+        core: core,
+        checkScript: (bytes) =>
+            _controller._validateScriptedSubscription(profile, bytes),
+      );
+      return '';
+    } on ConfigValidationException catch (error) {
+      return error.message;
+    }
+  }
+
   Future<Profile> saveProfileFile(Profile profile, Uint8List bytes) =>
       _controller.saveProfileFile(profile, bytes, requireExisting: true);
 
@@ -343,7 +361,10 @@ extension ProfilesControllerExt on AppController {
           revision,
         );
         final current = await _currentSetupState();
-        final saved = await latest.saveFile(bytes.previous);
+        final saved = await latest.saveFile(
+          bytes.previous,
+          checkScript: (bytes) => _validateScriptedSubscription(latest, bytes),
+        );
         if (current != null && current.readsSnapshotOf(id)) {
           await _validateSetupConfig(current);
         }
@@ -472,7 +493,16 @@ extension ProfilesControllerExt on AppController {
             !_sameProfileDownloadSource(previous, profile)) {
           throw appLocalizations.profileSourceAndFileChanged;
         }
-        final updated = await profile.saveFile(bytes);
+        final updated = await profile.saveFile(
+          bytes,
+          checkScript: requireExisting
+              ? (candidate) => _validateScriptedSubscription(
+                  profile,
+                  candidate,
+                  preserveCurrentState: false,
+                )
+              : null,
+        );
         if (_needsTrustApply(previous, updated)) {
           await validateProfileCandidate(
             updated,
@@ -588,7 +618,13 @@ extension ProfilesControllerExt on AppController {
       final source = preserveCurrentState ? current : profile;
       final prepared = await diagnosticTimeline.trace(
         DiagnosticStage.configFetch,
-        source.prepareUpdate,
+        () => source.prepareUpdate(
+          checkScript: (bytes) => _validateScriptedSubscription(
+            source,
+            bytes,
+            preserveCurrentState: preserveCurrentState,
+          ),
+        ),
       );
       return persistProfile(
         profile,
@@ -834,6 +870,7 @@ extension ProfilesControllerExt on AppController {
     final response = await _runWithCertificateRetry(
       () => request.getFileResponseForUrl(
         url,
+        refuseRedirect: refusesCustomImportUrl,
         inflateUnlabeled: true,
         allowCertificateFailover: true,
       ),

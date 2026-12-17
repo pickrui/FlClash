@@ -907,6 +907,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pleaseInputAdminPassword => '管理者パスワードを入力';
 
   @override
+  String get tunStoppedUnexpectedly => 'TUN が予期せず停止しました。権限を確認して再試行してください。';
+
+  @override
   String get tunAuthorizationFailed =>
       '管理者権限が拒否されたため、TUN を有効にできませんでした。システムの権限要求を許可して、もう一度お試しください';
 
@@ -5786,6 +5789,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return '$fileName を「ダウンロード」に保存しました。設定の「セキュリティ › 暗号化と認証情報 › 証明書のインストール › CA 証明書」からインストールしてください。';
   }
+
+  @override
+  String get updateInstallPermissionRequired => '権限が必要です';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash にはまだアプリをインストールする権限がないため、Android はこのアップデートをブロックします。システム設定で FlClash の「不明なアプリのインストール」をオンにしてから、戻ってアップデートをインストールしてください。';
 
   @override
   String get openSettings => '設定を開く';

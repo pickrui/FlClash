@@ -49,6 +49,8 @@ func prepareValidationResources(data []byte) error {
 }
 
 func TestCloseProvider(t *testing.T) {
+	runLock.Lock()
+	defer runLock.Unlock()
 	provider := &testProviderCloser{}
 	closeProvider(provider)
 	if !provider.closed {

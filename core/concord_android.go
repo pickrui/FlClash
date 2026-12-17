@@ -27,6 +27,7 @@ extern int32_t concord_set_platform_host(const ConcordPlatformHost*);
 extern uint64_t concord_adopt_fd(int32_t);
 extern void concord_discard_fd(uint64_t);
 extern bool concord_stop_vpn(void);
+extern bool concord_tun_failed(void);
 static inline bool protect_fd(void* ctx, int32_t fd) { return app_protect((uintptr_t)ctx, fd); }
 static inline int32_t owner_uid(void* ctx,int32_t protocol,const char *src,const char *dst) {
     return app_uid((uintptr_t)ctx,protocol,(char*)src,(char*)dst);
@@ -52,6 +53,21 @@ import (
 )
 
 func init() {
+	onRuntimeTunFault = func(c *concordRuntime, streams *concordStreams) {
+		th := activeTunHandler.Load()
+		if th == nil {
+			return
+		}
+		safeGo("Concord TUN stopped", func() {
+			tunLock.Lock()
+			defer tunLock.Unlock()
+			if tunHandler != th || th.failed || c.streams.Load() != streams || !bool(C.concord_tun_failed()) {
+				return
+			}
+			th.failed = true
+			th.lease.use(func() { th.callbacks.TunFailed() })
+		})
+	}
 	startEmbeddedTun = startConcordTun
 	stopEmbeddedTun = func() {
 		if !bool(C.concord_stop_vpn()) {

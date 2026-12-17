@@ -135,6 +135,12 @@ void main() {
           ageSecretKey: 'managed-fixture-key',
         ),
       );
+      await db.database.customStatement(
+        "INSERT INTO rules (id, value) VALUES (801, 'DOMAIN,managed-only.example,DIRECT'), (802, 'DOMAIN,shared.example,DIRECT')",
+      );
+      await db.database.customStatement(
+        "INSERT INTO profile_rule_mapping (id, profile_id, rule_id, scene) VALUES ('m1', 72, 801, 'added'), ('m2', 72, 802, 'added'), ('g', NULL, 802, 'added')",
+      );
       final path = await controller.backup();
       final archive = ZipDecoder().decodeBytes(await File(path).readAsBytes());
       final restored = await restoreTask(
@@ -155,6 +161,17 @@ void main() {
         isNot(contains('managed-fixture-key')),
       );
 
+      expect(
+        latin1.decode(portableBytes),
+        isNot(contains('managed-only.example')),
+      );
+      expect(latin1.decode(portableBytes), contains('shared.example'));
+      expect(
+        (await db.database
+            .customSelect('SELECT id FROM rules WHERE id = 801')
+            .get()),
+        hasLength(1),
+      );
       final names = archive.files
           .where((file) => file.isFile)
           .map((file) => file.name)

@@ -9,8 +9,7 @@ package com.oixcloud.clash.service.modules
 internal class NetworkDnsTracker<N>(
     private val now: () -> Long,
     private val schedule: (Long, () -> Unit) -> (() -> Unit),
-    private val publish: (List<String>) -> Unit,
-    private val reset: () -> Unit,
+    private val publish: (List<String>?, Boolean) -> Boolean,
     private val onTransport: (Int?, () -> Unit) -> Unit = { _, done -> done() },
 ) {
     private class Info(var priority: Int) {
@@ -45,8 +44,15 @@ internal class NetworkDnsTracker<N>(
         }
     }
     private var pendingNetwork: N? = null
-    private var networkRevision: Any? = null
-    private var cancelNetwork: (() -> Unit)? = null
+
+    @Synchronized
+    fun selected(network: N) {
+        val next = networks[network] ?: Info(100)
+        networks.filterKeys { it != network }.values.forEach { it.cancel?.invoke() }
+        networks.clear()
+        networks[network] = next
+        update()
+    }
 
     @Synchronized
     fun available(network: N, priority: Int) {
@@ -103,64 +109,42 @@ internal class NetworkDnsTracker<N>(
 
     private fun update() {
         val time = now()
-        updateDns(time)
-        updateNetwork(time)
-    }
-
-    private fun updateDns(time: Long) {
+        val network = networks.entries.minByOrNull { it.value.score(time) }?.key
         val dns = networks.values.asSequence()
             .filter { !it.dns.isNullOrEmpty() }
             .minByOrNull { it.score(time) }
             ?.dns ?: emptyList()
-        if (dns == pendingDns) return
+        if (network == null || network == currentNetwork) {
+            updateTransport(network?.let { networks[it]?.priority })
+        }
+        if (network == pendingNetwork && dns == pendingDns) return
         cancelPublish?.invoke()
         cancelPublish = null
-        pendingDns = null
         publishRevision = null
-        if (dns == previousDns) return
-        val snapshot = dns.toList()
+        pendingDns = null
+        pendingNetwork = null
+        if ((network == null || network == currentNetwork) && dns == previousDns) return
         val revision = Any()
-        pendingDns = snapshot
+        pendingNetwork = network
+        pendingDns = dns
         publishRevision = revision
         cancelPublish = schedule(SETTLE_DELAY_MILLIS) {
             synchronized(this) {
-                if (publishRevision === revision) {
-                    cancelPublish = null
-                    pendingDns = null
-                    publishRevision = null
-                    previousDns = snapshot
-                    publish(snapshot)
+                if (publishRevision !== revision) return@synchronized
+                cancelPublish = null
+                pendingNetwork = null
+                pendingDns = null
+                publishRevision = null
+                val moved = network != null && currentNetwork != null && currentNetwork != network
+                val changedDns = dns.takeIf { it != previousDns }
+                if ((moved || changedDns != null) && !publish(changedDns, moved)) {
+                    update()
+                    return@synchronized
                 }
-            }
-        }
-    }
-
-    // Sockets protected onto a network the device left stay bound to it, so a
-    // settled move to another network has the Core close every connection.
-    private fun updateNetwork(time: Long) {
-        val network = networks.entries.minByOrNull { it.value.score(time) }?.key
-        if (network != null && network == pendingNetwork) return
-        cancelNetwork?.invoke()
-        cancelNetwork = null
-        pendingNetwork = null
-        networkRevision = null
-        if (network == null || network == currentNetwork) {
-            updateTransport(network?.let { networks[it]?.priority })
-            return
-        }
-        val revision = Any()
-        pendingNetwork = network
-        networkRevision = revision
-        cancelNetwork = schedule(SETTLE_DELAY_MILLIS) {
-            synchronized(this) {
-                if (networkRevision === revision) {
-                    cancelNetwork = null
-                    pendingNetwork = null
-                    networkRevision = null
-                    val previous = currentNetwork
+                previousDns = dns
+                if (network != null) {
                     currentNetwork = network
                     updateTransport(networks[network]?.priority)
-                    if (previous != null) reset()
                 }
             }
         }

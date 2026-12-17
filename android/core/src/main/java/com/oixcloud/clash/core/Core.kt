@@ -19,9 +19,8 @@ data object Core {
 
     fun setMitmPressure(level: Int) = Mobile.setMitmPressure(level)
 
-    fun updateDNS(
-        dns: String,
-    ) = Mobile.updateDns(dns)
+    fun updateNetwork(dns: List<String>?, moved: Boolean): Boolean =
+        Mobile.updateNetwork(dns?.joinToString(",").orEmpty(), dns != null, moved)
 
     private fun parseInetSocketAddress(address: String): InetSocketAddress {
         val url = URL("https://$address")
@@ -38,10 +37,12 @@ data object Core {
         address: String,
         dns: String,
         options: String,
+        onTunFailed: () -> Unit,
     ): Boolean {
         return Mobile.startTun(
             fd,
             object : TunHandler {
+                override fun tunFailed() = onTunFailed()
                 override fun protect(fd: Int): Boolean = protect(fd)
 
                 override fun resolveUid(

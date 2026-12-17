@@ -87,7 +87,9 @@ func (response MethodResponse) failure(code, message string, details any) {
 }
 
 func (response MethodResponse) commandResult(message string) {
-	if message != "" {
+	if message == errTunStart.Error() {
+		response.failure("tun_start_failed", message, nil)
+	} else if message != "" {
 		response.failure("core_error", message, nil)
 	} else {
 		response.success(nil)

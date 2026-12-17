@@ -97,6 +97,11 @@ class CoreService extends CoreHandlerInterface {
   @override
   bool get isConnected => _lifecycle.state is DesktopCoreRunning;
 
+  bool get directSession => switch (_lifecycle.state) {
+    DesktopCoreRunning(:final session) => session.lease is DirectCoreLease,
+    _ => false,
+  };
+
   @override
   Future<String> preload() async {
     try {

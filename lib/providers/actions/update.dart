@@ -90,6 +90,17 @@ Future<T?> promptForAppUpdate<T>({
   return prompt();
 }
 
+Future<bool> mayInstallAppUpdateApk({
+  required Future<bool> Function() canInstall,
+  required Future<bool?> Function() confirm,
+  required Future<bool> Function() openSettings,
+  required void Function() unavailable,
+}) async {
+  if (await canInstall()) return true;
+  if (await confirm() == true && !await openSettings()) unavailable();
+  return false;
+}
+
 /// Called only after the user explicitly chooses to install a ready update.
 Future<void> openAppUpdateDownload({
   required File file,
@@ -599,6 +610,24 @@ extension InitControllerExt on AppController {
         }
         if (isAppImageInstaller(file)) {
           await _revealAppImageUpdate(file);
+          return;
+        }
+        if (system.isAndroid &&
+            !await mayInstallAppUpdateApk(
+              canInstall: app!.canRequestPackageInstalls,
+              confirm: () => globalState.showMessage(
+                title: appLocalizations.updateInstallPermissionRequired,
+                message: TextSpan(
+                  text: appLocalizations.updateInstallPermissionDesc,
+                ),
+                confirmText: appLocalizations.openSettings,
+              ),
+              openSettings: app!.openInstallPermissionSettings,
+              unavailable: () => globalState.showNotifier(
+                appLocalizations.updateApplyFailed,
+                level: MessageLevel.warning,
+              ),
+            )) {
           return;
         }
         task.reportInstallPhase(AppUpdateInstallPhase.waiting);

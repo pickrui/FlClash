@@ -911,6 +911,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get pleaseInputAdminPassword => '관리자 비밀번호를 입력하세요';
 
   @override
+  String get tunStoppedUnexpectedly =>
+      'TUN이 예기치 않게 중지되었습니다. 권한을 확인한 후 다시 시도하세요.';
+
+  @override
   String get tunAuthorizationFailed =>
       '관리자 권한이 거부되어 TUN을 켤 수 없습니다. 시스템 권한 요청을 승인한 후 다시 시도하세요.';
 
@@ -5903,6 +5907,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return '$fileName을(를) 다운로드에 저장했습니다. 설정의 \'보안 › 암호화 및 사용자 인증 정보 › 인증서 설치 › CA 인증서\'에서 설치하세요.';
   }
+
+  @override
+  String get updateInstallPermissionRequired => '권한이 필요합니다';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash에 아직 앱 설치 권한이 없어 Android가 이 업데이트를 차단합니다. 시스템 설정에서 FlClash의 “출처를 알 수 없는 앱 설치”를 켠 다음 돌아와서 업데이트를 설치하세요.';
 
   @override
   String get openSettings => '설정 열기';

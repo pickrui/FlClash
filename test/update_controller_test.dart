@@ -17,6 +17,38 @@ import 'package:fl_clash/providers/update_download.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'APK installation requires a fresh permission check after settings',
+    () async {
+      var allowed = false,
+          accept = false,
+          available = false,
+          opened = 0,
+          failed = 0;
+      Future<bool> check() => mayInstallAppUpdateApk(
+        canInstall: () async => allowed,
+        confirm: () async => accept,
+        openSettings: () async {
+          opened++;
+          return available;
+        },
+        unavailable: () {
+          failed++;
+        },
+      );
+      expect(await check(), isFalse);
+      expect(opened, 0);
+      accept = true;
+      expect(await check(), isFalse);
+      expect(failed, 1);
+      available = true;
+      expect(await check(), isFalse);
+      expect(opened, 2);
+      allowed = true;
+      expect(await check(), isTrue);
+      expect(opened, 2);
+    },
+  );
   test('desktop fallback stays on the offered release when latest advances', () {
     expect(
       getAppUpdateFallbackDownloadUrl(

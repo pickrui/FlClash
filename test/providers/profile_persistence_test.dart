@@ -66,7 +66,90 @@ class _ReadyCore extends Fake implements CoreController {
   Future<bool> get isInit async => true;
 }
 
+class _IncompleteSubscriptionCore extends Fake implements CoreController {
+  @override
+  Future<String> validateConfigWithBytes(String data) async =>
+      'missing group target';
+  @override
+  Future<Uint8List?> shareLinkConfig(Uint8List bytes) async => null;
+}
+
 void main() {
+  test('only an assigned script can complete an ordinary subscription before acceptance', () async {
+    const profile = Profile(
+      id: 13,
+      autoUpdateDuration: Duration.zero,
+      url: 'https://profile.example/test',
+      overwriteType: OverwriteType.script,
+      scriptId: 3,
+    );
+    final core = _IncompleteSubscriptionCore();
+    final bytes = utf8.encode(
+      'proxy-groups: [{name: group, type: select, proxies: [missing]}]',
+    );
+    var calls = 0;
+    var revision = 1;
+    Future<ScriptRevisionCheck> verify(Uint8List raw) async {
+      expect(raw, bytes);
+      calls++;
+      final validated = revision;
+      return () async {
+        if (validated != revision) {
+          throw const ConfigValidationException('script changed');
+        }
+      };
+    }
+
+    expect(
+      await profile.validateDownloadedConfig(
+        bytes,
+        core: core,
+        checkScript: verify,
+      ),
+      bytes,
+    );
+    for (final other in [
+      profile.copyWith(scriptId: null),
+      profile.copyWith(overwriteType: OverwriteType.standard),
+      profile.copyWith(url: 'oixcloud://managed'),
+      profile.copyWith(url: ''),
+    ]) {
+      await expectLater(
+        other.validateDownloadedConfig(bytes, core: core, checkScript: verify),
+        throwsA(isA<ConfigValidationException>()),
+      );
+    }
+    for (final invalid in ['null', '{}', '- not-a-mapping', '[']) {
+      await expectLater(
+        profile.validateDownloadedConfig(
+          utf8.encode(invalid),
+          core: core,
+          checkScript: verify,
+        ),
+        throwsA(isA<ConfigValidationException>()),
+      );
+    }
+    await expectLater(
+      profile.validateDownloadedConfig(
+        bytes,
+        core: core,
+        checkScript: (_) async => throw const FormatException('script failed'),
+      ),
+      throwsA(isA<ConfigValidationException>()),
+    );
+    expect(calls, 1);
+    late ScriptRevisionCheck beforeWrite;
+    await profile.validateDownloadedConfig(
+      bytes,
+      core: core,
+      checkScript: verify,
+      onScriptValidated: (check) => beforeWrite = check,
+    );
+    await beforeWrite();
+    revision++;
+    await expectLater(beforeWrite(), throwsA(isA<ConfigValidationException>()));
+  });
+
   test(
     'a newer version cannot confirm a restore, including provider references',
     () {

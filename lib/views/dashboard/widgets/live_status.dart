@@ -328,16 +328,15 @@ class _RunningCoreButton extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final fill = colorScheme.successContainer;
     final pane = TonalButtonTheme.glassOf(context)
-        ? LiquidGlassStyle.tinted(colorScheme, fill)
+        ? LiquidGlass.buttonBackground(colorScheme, (_) => fill)
         : null;
     return IconButton.filled(
       tooltip: context.appLocalizations.liveStatus,
       style: ButtonStyle.from(
         backgroundColor: pane == null ? fill : Colors.transparent,
         foregroundColor: colorScheme.onSuccessContainer,
-        backgroundBuilder: pane == null
-            ? null
-            : LiquidGlass.buttonBackground((_) => pane),
+        backgroundLayer: pane,
+        ringStandsOff: pane != null,
         pressLook: PressLook.none,
       ),
       onPressed: onPressed,
@@ -429,14 +428,13 @@ class _LiveStatusPill extends StatelessWidget {
       _ => null,
     };
     final pane = TonalButtonTheme.glassOf(context) && fill != null
-        ? LiquidGlassStyle.tinted(colorScheme, fill)
+        ? LiquidGlass.buttonBackground(colorScheme, (_) => fill)
         : null;
     final style = ButtonStyle.from(
       backgroundColor: pane == null ? fill : Colors.transparent,
       foregroundColor: content,
-      backgroundBuilder: pane == null
-          ? null
-          : LiquidGlass.buttonBackground((_) => pane),
+      backgroundLayer: pane,
+      ringStandsOff: pane != null,
       pressLook: PressLook.none,
     );
     return Semantics(

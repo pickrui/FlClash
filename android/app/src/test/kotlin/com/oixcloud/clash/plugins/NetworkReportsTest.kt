@@ -49,7 +49,7 @@ class NetworkReportsTest {
     }
 
     @Test
-    fun `switches away from a losing link under a VPN and resumes after the penalty expires`() {
+    fun `legacy all-network callbacks switch away from a losing link and resume after the penalty expires`() {
         val candidates = linkedMapOf(1L to PhysicalPath(0, true), 2L to PhysicalPath(0, true))
         val tunnel = wifi.copy(default = 9, vpn = true)
         fun probe(now: Long): Long {

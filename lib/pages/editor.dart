@@ -28,8 +28,8 @@ import 'package:code_forge/code_forge.dart'
         CodeForgeContextMenuRequest,
         CodeForgeCompletionSource,
         CodeForgeController,
+        CodeForgeControllerEditing,
         CodeForgeDocument,
-        CodeForgeKeyboardShortcuts,
         CodeSelectionStyle,
         FindController,
         UndoRedoController;
@@ -165,21 +165,29 @@ class _EditorPageState extends ConsumerState<EditorPage>
 
   EditorViewState? get _editor => _editorKey.currentState;
 
-  CodeForgeKeyboardShortcuts get _shortcuts =>
-      CodeForgeKeyboardShortcuts.forPlatform(defaultTargetPlatform);
-
-  SingleActivator get _saveShortcut => switch (defaultTargetPlatform) {
-    TargetPlatform.macOS || TargetPlatform.iOS => const SingleActivator(
-      LogicalKeyboardKey.keyS,
-      meta: true,
-      includeRepeats: false,
-    ),
-    _ => const SingleActivator(
-      LogicalKeyboardKey.keyS,
-      control: true,
-      includeRepeats: false,
-    ),
-  };
+  Map<ShortcutActivator, VoidCallback> get _shortcuts {
+    final apple = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    SingleActivator primary(LogicalKeyboardKey key, {bool alt = false}) =>
+        SingleActivator(
+          key,
+          control: !apple,
+          meta: apple,
+          alt: alt,
+          includeRepeats: false,
+        );
+    return {
+      primary(LogicalKeyboardKey.keyS): _handleSave,
+      primary(LogicalKeyboardKey.keyF): _searchFromKeys,
+      // `Cmd + H` hides the application on macOS before the page sees it.
+      apple
+          ? primary(LogicalKeyboardKey.keyF, alt: true)
+          : primary(LogicalKeyboardKey.keyH): () =>
+          _searchFromKeys(replace: true),
+    };
+  }
 
   bool get _isDirty {
     final controller = _editor?.controller;
@@ -319,9 +327,40 @@ class _EditorPageState extends ConsumerState<EditorPage>
     super.dispose();
   }
 
-  void _handleSearch({bool replace = false}) {
+  late final _dismiss = _DismissAction(this);
+
+  // A word composing in any field of the page keeps Escape for its input
+  // method.
+  bool get _isComposing {
+    final focus = FocusManager.instance.primaryFocus;
+    final text = _editor?.controller;
+    if (text != null && focus == text.focusNode) return text.isComposingActive;
+    final field = focus?.context?.findAncestorStateOfType<EditableTextState>();
+    return field?.textEditingValue.composing.isValid ?? false;
+  }
+
+  bool get _isOnTop =>
+      routesCarrying(context).every((route) => route.isCurrent);
+
+  void _popAbove() {
+    final below = routesCarrying(context)
+        .lastWhere((route) => !route.isCurrent);
+    unawaited(below.navigator?.maybePop());
+  }
+
+  void _handleSearch() {
+    if (!_busy) _editor?.search();
+  }
+
+  // Only the keys search for what is selected in the text they are typed in.
+  void _searchFromKeys({bool replace = false}) {
     if (_busy) return;
-    _editor?.search(replace: replace);
+    final text = _editor?.controller;
+    final typedInText = text?.focusNode?.hasFocus ?? false;
+    _editor?.search(
+      replace: replace,
+      query: typedInText ? text!.selectedLineText : null,
+    );
   }
 
   Future<void> _handleSave() async {
@@ -385,97 +424,134 @@ class _EditorPageState extends ConsumerState<EditorPage>
     return PopGuard(
       onPop: _handlePop,
       child: CallbackShortcuts(
-        bindings: {
-          _saveShortcut: _handleSave,
-          _shortcuts.showFindBar: _handleSearch,
-          _shortcuts.showFindAndReplaceBar: () => _handleSearch(replace: true),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            titleWidget: _EditorTitleField(
-              controller: _titleController,
-              enabled: widget.titleEditable && !_busy,
-            ),
-            iconActions: [
-              ...widget.extraActions,
-              IconButtonData(
-                glyph: AppGlyphs.search,
-                tooltip: appLocalizations.search,
-                onPressed: isReady && !_busy ? _handleSearch : null,
-              ),
-            ],
-            confirmationAction: widget.onSave == null
-                ? null
-                : IconButtonData(
-                    glyph: AppGlyphs.check,
-                    tooltip: appLocalizations.save,
-                    isLoading: _busy,
-                    onPressed: _barState.isDirty ? _handleSave : null,
+        bindings: _shortcuts,
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.escape): _CloseFindIntent(),
+          },
+          child: Actions(
+            actions: {_CloseFindIntent: _dismiss, DismissIntent: _dismiss},
+            child: FocusScope(
+              autofocus: true,
+              child: Scaffold(
+                titleWidget: _EditorTitleField(
+                  controller: _titleController,
+                  enabled: widget.titleEditable && !_busy,
+                ),
+                iconActions: [
+                  ...widget.extraActions,
+                  IconButtonData(
+                    glyph: AppGlyphs.search,
+                    tooltip: appLocalizations.search,
+                    onPressed: isReady && !_busy ? _handleSearch : null,
                   ),
-            menuItems: [
-              PopupMenuItem(
-                glyph: AppGlyphs.undo,
-                label: appLocalizations.undo,
-                onPressed: _barState.canUndo && !_busy
-                    ? _undoController.undo
-                    : null,
-              ),
-              PopupMenuItem(
-                glyph: AppGlyphs.redo,
-                label: appLocalizations.redo,
-                onPressed: _barState.canRedo && !_busy
-                    ? _undoController.redo
-                    : null,
-              ),
-              PopupMenuItem(
-                glyph: AppGlyphs.textSize,
-                label: appLocalizations.fontSize,
-                subItems: [
-                  for (final size in EditorFontSize.values)
-                    PopupMenuItem(
-                      label: switch (size) {
-                        EditorFontSize.standard => appLocalizations.standard,
-                        EditorFontSize.large => appLocalizations.large,
-                        EditorFontSize.extraLarge =>
-                          appLocalizations.extraLarge,
-                      },
-                      checked: size == fontSize,
-                      onPressed: () => ref
-                          .read(appSettingProvider.notifier)
-                          .update(
-                            (state) => state.copyWith(editorFontSize: size),
-                          ),
-                    ),
                 ],
-              ),
-              PopupMenuItem(
-                glyph: AppGlyphs.wrap,
-                label: appLocalizations.lineWrap,
-                checked: lineWrap,
-                onPressed: () => ref
-                    .read(appSettingProvider.notifier)
-                    .update(
-                      (state) => state.copyWith(editorLineWrap: !lineWrap),
-                    ),
-              ),
-            ],
-            body: AbsorbPointer(
-              absorbing: _busy,
-              child: EditorView(
-                key: _editorKey,
-                document: _document,
-                language: widget.language,
-                schema: widget.schema,
-                readOnly: _readOnly || _saving,
-                undoController: _undoController,
-                onReady: _handleReady,
+                confirmationAction: widget.onSave == null
+                    ? null
+                    : IconButtonData(
+                        glyph: AppGlyphs.check,
+                        tooltip: appLocalizations.save,
+                        isLoading: _busy,
+                        onPressed: _barState.isDirty ? _handleSave : null,
+                      ),
+                menuItems: [
+                  PopupMenuItem(
+                    glyph: AppGlyphs.undo,
+                    label: appLocalizations.undo,
+                    onPressed: _barState.canUndo && !_busy
+                        ? _undoController.undo
+                        : null,
+                  ),
+                  PopupMenuItem(
+                    glyph: AppGlyphs.redo,
+                    label: appLocalizations.redo,
+                    onPressed: _barState.canRedo && !_busy
+                        ? _undoController.redo
+                        : null,
+                  ),
+                  PopupMenuItem(
+                    glyph: AppGlyphs.textSize,
+                    label: appLocalizations.fontSize,
+                    subItems: [
+                      for (final size in EditorFontSize.values)
+                        PopupMenuItem(
+                          label: switch (size) {
+                            EditorFontSize.standard =>
+                              appLocalizations.standard,
+                            EditorFontSize.large => appLocalizations.large,
+                            EditorFontSize.extraLarge =>
+                              appLocalizations.extraLarge,
+                          },
+                          checked: size == fontSize,
+                          onPressed: () => ref
+                              .read(appSettingProvider.notifier)
+                              .update(
+                                (state) => state.copyWith(editorFontSize: size),
+                              ),
+                        ),
+                    ],
+                  ),
+                  PopupMenuItem(
+                    glyph: AppGlyphs.wrap,
+                    label: appLocalizations.lineWrap,
+                    checked: lineWrap,
+                    onPressed: () => ref
+                        .read(appSettingProvider.notifier)
+                        .update(
+                          (state) => state.copyWith(editorLineWrap: !lineWrap),
+                        ),
+                  ),
+                ],
+                body: AbsorbPointer(
+                  absorbing: _busy,
+                  child: EditorView(
+                    key: _editorKey,
+                    document: _document,
+                    language: widget.language,
+                    schema: widget.schema,
+                    readOnly: _readOnly || _saving,
+                    undoController: _undoController,
+                    onReady: _handleReady,
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+// Not a DismissIntent, which a focused text field takes for itself.
+class _CloseFindIntent extends Intent {
+  const _CloseFindIntent();
+}
+
+/// Escape, or the platform's dismiss, closes whatever route is above the page,
+/// such as a menu, and otherwise find for the whole page; the page itself is
+/// left to the app.
+class _DismissAction extends Action<Intent> {
+  _DismissAction(this._page);
+
+  final _EditorPageState _page;
+
+  @override
+  bool isEnabled(Intent intent) =>
+      !_page._isOnTop ||
+      _page._isComposing ||
+      (_page._editor?.isSearching ?? false);
+
+  @override
+  bool consumesKey(Intent intent) => !_page._isOnTop || !_page._isComposing;
+
+  @override
+  void invoke(Intent intent) {
+    if (!_page._isOnTop) {
+      _page._popAbove();
+    } else if (!_page._isComposing) {
+      _page._editor?.closeSearch();
+    }
   }
 }
 
@@ -576,8 +652,10 @@ class EditorViewState extends ConsumerState<EditorView> {
     ..load(document)
     ..selection = const TextSelection.collapsed(offset: 0);
 
-  void search({bool replace = false}) {
-    _findController?.show(replace: replace && !widget.readOnly);
+  bool get isSearching => _findController?.isActive ?? false;
+  void closeSearch() => _findController?.hide();
+  void search({bool replace = false, String? query}) {
+    _findController?.show(replace: replace && !widget.readOnly, query: query);
   }
 
   @override
@@ -1058,28 +1136,20 @@ class FindPanel extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    // On macOS a focused text field hands Escape to the input method, which
-    // comes back as a DismissIntent rather than a key event.
-    return Actions(
-      actions: {
-        DismissIntent: CallbackAction<DismissIntent>(
-          onInvoke: (_) => controller.hide(),
-        ),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, shift: true):
+            controller.previous,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true):
+            controller.previous,
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): controller.hide,
-          const SingleActivator(LogicalKeyboardKey.enter, shift: true):
-              controller.previous,
-        },
-        child: Container(
-          margin: EdgeInsets.only(top: topInset),
-          padding: _findPanelPadding,
-          color: context.surfaceLevel.colorOf(context.colorScheme),
-          child: GooSurface(
-            color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
-            child: LayoutBuilder(builder: _buildRows),
-          ),
+      child: Container(
+        margin: EdgeInsets.only(top: topInset),
+        padding: _findPanelPadding,
+        color: context.surfaceLevel.colorOf(context.colorScheme),
+        child: GooSurface(
+          color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+          child: LayoutBuilder(builder: _buildRows),
         ),
       ),
     );

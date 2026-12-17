@@ -12,6 +12,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/common/render_binding.dart';
 import 'package:fl_clash/pages/error.dart';
+import 'package:fl_clash/manager/held_escape_guard.dart';
 import 'package:fl_clash/pages/config_recovery.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/providers/cloud_account_provider.dart';
@@ -96,9 +97,11 @@ Future<void> main(List<String> arguments) async {
     final firstFrame = Completer<void>();
     WidgetsBinding.instance.addPostFrameCallback((_) => firstFrame.complete());
     runApp(
-      UncontrolledProviderScope(
-        container: container,
-        child: const Application(),
+      HeldEscapeGuard(
+        child: UncontrolledProviderScope(
+          container: container,
+          child: const Application(),
+        ),
       ),
     );
     await startupDiagnostics.run('firstFrame', () => firstFrame.future);
@@ -106,7 +109,7 @@ Future<void> main(List<String> arguments) async {
   } catch (e) {
     startupDiagnostics.record('aborted error=${errorLabel(e)}');
     render?.resume();
-    runApp(initFailureApp(e));
+    runApp(HeldEscapeGuard(child: initFailureApp(e)));
     await window?.showInitFailure(onExit: () => exit(0));
   }
 }
@@ -168,25 +171,28 @@ Future<Map<String, Object?>?> _loadStartupConfig() async {
           } catch (_) {}
         }
         runApp(
-          PrismApp(
-            debugShowCheckedModeBanner: false,
-            localizationsDelegates: const [
-              appLocalizationsDelegate,
-              AppUiLocalizations.delegate,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: ConfigRecoveryScreen(
-              onRetry: retry,
-              initialReason: failure.reason,
-              usesSystemKeyring: usesSystemKeyring,
-              onUseLocalStorage: canUseLocalStorage
-                  ? ConfigKeyStore.useLocalStorage
-                  : null,
-              onReset: Platform.isWindows
-                  ? () async =>
-                        ConfigReset(await appPath.homeDirPath).backupAndReset()
-                  : null,
-              onExit: () => exit(0),
+          HeldEscapeGuard(
+            child: PrismApp(
+              debugShowCheckedModeBanner: false,
+              localizationsDelegates: const [
+                appLocalizationsDelegate,
+                AppUiLocalizations.delegate,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: ConfigRecoveryScreen(
+                onRetry: retry,
+                initialReason: failure.reason,
+                usesSystemKeyring: usesSystemKeyring,
+                onUseLocalStorage: canUseLocalStorage
+                    ? ConfigKeyStore.useLocalStorage
+                    : null,
+                onReset: Platform.isWindows
+                    ? () async =>
+                          ConfigReset(await appPath.homeDirPath)
+                              .backupAndReset()
+                    : null,
+                onExit: () => exit(0),
+              ),
             ),
           ),
         );

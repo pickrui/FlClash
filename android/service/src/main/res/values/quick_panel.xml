@@ -5,4 +5,5 @@
     <string name="quick_running">Running</string>
     <string name="quick_paused">Paused</string>
     <string name="quick_stopped">Stopped</string>
+    <string name="vpn_unexpected_stop">VPN disconnected unexpectedly</string>
 </resources>

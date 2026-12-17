@@ -21,9 +21,11 @@ use std::ffi::c_void;
 use std::io::Error as IoError;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr::null_mut;
-use windows_sys::core::PWSTR;
+use windows_sys::core::{GUID, PWSTR};
 use windows_sys::Win32::Foundation::{
     LocalFree, ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_NO_SECURITY_ON_OBJECT,
     ERROR_SUCCESS,
@@ -35,7 +37,10 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
+};
 
 use anyhow::{bail, Context, Result};
 use once_cell::sync::OnceCell;
@@ -200,18 +205,37 @@ fn run_windows_service() -> Result<()> {
     Ok(())
 }
 
+fn netsh_path() -> Result<PathBuf, IoError> {
+    Ok(known_folder(&FOLDERID_System)?.join("netsh.exe"))
+}
+
+fn netsh_command(arguments: &[OsString]) -> Result<Command, IoError> {
+    let mut command = Command::new(netsh_path()?);
+    command.args(arguments).creation_flags(CREATE_NO_WINDOW);
+    Ok(command)
+}
+
+fn netsh(arguments: &[OsString]) -> std::io::Result<()> {
+    let output = netsh_command(arguments)?.output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(IoError::other(format!(
+        "netsh {arguments:?}: {}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout).trim()
+    )))
+}
+
 fn installed_dir() -> Result<PathBuf, IoError> {
+    Ok(known_folder(&FOLDERID_ProgramFiles)?.join(SERVICE_NAME))
+}
+
+fn known_folder(id: &GUID) -> Result<PathBuf, IoError> {
     let mut raw: PWSTR = null_mut();
     // SAFETY: the folder id is static and `raw` is a valid out-pointer. A string it receives is
     // NUL-terminated, read within its bounds, and freed once, after it is copied into a path.
-    let status = unsafe {
-        SHGetKnownFolderPath(
-            &FOLDERID_ProgramFiles,
-            KF_FLAG_DEFAULT as u32,
-            null_mut(),
-            &mut raw,
-        )
-    };
+    let status = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut raw) };
     let folder = if status >= 0 && !raw.is_null() {
         let wide = unsafe {
             let len = (0..).take_while(|&at| *raw.add(at) != 0).count();
@@ -222,7 +246,7 @@ fn installed_dir() -> Result<PathBuf, IoError> {
         Err(IoError::from_raw_os_error(status))
     };
     unsafe { CoTaskMemFree(raw.cast()) };
-    Ok(folder?.join(SERVICE_NAME))
+    folder
 }
 
 fn verify_path(path: &Path) -> std::io::Result<()> {
@@ -248,11 +272,43 @@ fn verify_installed_files(directory: &Path) -> Result<()> {
     Ok(())
 }
 
+fn allow_installed_core(core: &Path) {
+    let result = core
+        .parent()
+        .ok_or_else(|| IoError::other("missing Core directory"))
+        .and_then(verify_path)
+        .and_then(|_| verify_path(core))
+        .and_then(|_| open_verified_core(core, EXPECTED_CORE_SHA256))
+        .and_then(|_verified| super::firewall::allow_core(core, netsh));
+    if let Err(error) = result {
+        eprintln!("cannot allow the verified Core through Windows Firewall: {error}");
+    }
+}
+
+fn remove_registered_rule(command: &Path) {
+    let Some((exe, sid)) = command
+        .to_str()
+        .and_then(|cmd| cmd.rsplit_once(" --owner-sid "))
+    else {
+        return;
+    };
+    let path = Path::new(exe.trim_matches('"'));
+    if is_valid_owner_sid(sid)
+        && path.is_absolute()
+        && path
+            .file_name()
+            .is_some_and(|f| f.eq_ignore_ascii_case(OsStr::new(HELPER)))
+    {
+        let _ = super::firewall::remove_rule(&path.with_file_name(env!("CORE_NAME")), netsh);
+    }
+}
+
 fn remove_portable_copy() -> Result<()> {
     let directory = installed_dir()?;
     if directory.try_exists()? {
         verify_installed_files(&directory)?;
         remove_install_dir(&directory)?;
+        let _ = super::firewall::remove_rule(&directory.join(env!("CORE_NAME")), netsh);
     }
     Ok(())
 }
@@ -374,6 +430,7 @@ fn install_service(owner: InstallOwner, executable: Option<PathBuf>) -> Result<(
     if uses_copy && !portable {
         verify_installed_files(&directory)?;
     }
+    let core = executable_path.with_file_name(env!("CORE_NAME"));
     let manager = ServiceManager::local_computer(
         None::<&str>,
         ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
@@ -386,7 +443,11 @@ fn install_service(owner: InstallOwner, executable: Option<PathBuf>) -> Result<(
             | ServiceAccess::START
             | ServiceAccess::STOP;
         match manager.open_service(SERVICE_NAME, access) {
-            Ok(service) => return replace_portable(&service, &executable_path, &owner_sid, copy),
+            Ok(service) => {
+                replace_portable(&service, &executable_path, &owner_sid, copy)?;
+                allow_installed_core(&core);
+                return Ok(());
+            }
             Err(error)
                 if has_error_code(&error, ERROR_SERVICE_DOES_NOT_EXIST)
                     || has_error_code(&error, ERROR_SERVICE_MARKED_FOR_DELETE) =>
@@ -431,6 +492,7 @@ fn install_service(owner: InstallOwner, executable: Option<PathBuf>) -> Result<(
         },
         || Ok(()),
     )?;
+    allow_installed_core(&core);
     if installer && !uses_copy {
         remove_portable_copy().context("retire the portable Helper")?;
     }
@@ -488,6 +550,7 @@ fn replace_portable(
             key.clear()
         },
     )?;
+    remove_registered_rule(&config.executable_path);
     key.clear()
 }
 
@@ -584,6 +647,7 @@ fn remove_existing_service(manager: &ServiceManager) -> Result<()> {
         || wait_for_deletion(manager),
         wait_for_service_instance,
     )?;
+    remove_registered_rule(&config.executable_path);
     recovery_key.clear()
 }
 
@@ -755,6 +819,15 @@ mod tests {
     use super::*;
     use crate::service::windows_process::CoreChild;
     use std::cell::Cell;
+
+    #[test]
+    fn netsh_is_the_one_in_the_system_directory() {
+        let command = netsh_command(&[]).unwrap();
+        let program = Path::new(command.get_program());
+        assert!(program.is_absolute());
+        assert_eq!(program, netsh_path().unwrap());
+        assert!(program.is_file());
+    }
 
     fn running_helper() -> CoreChild {
         let executable = std::env::current_exe().unwrap();

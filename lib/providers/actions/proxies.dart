@@ -582,6 +582,10 @@ extension ProxiesControllerExt on AppController {
             ),
         isCurrent: current,
         onResult: (delay) {
+          if (delay.failure == DelayFailure.canceled) {
+            beginDelayTest();
+            return;
+          }
           final key = (delay.name, delay.url);
           completed[key] = delay.value;
           if (delay.value == null || delay.value! < 0) {

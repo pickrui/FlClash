@@ -68,6 +68,16 @@ extension CodeForgeControllerEditing on CodeForgeController {
     }
   }
 
+  /// The selected text when it lies within one line, or null.
+  String? get selectedLineText {
+    final sel = selection;
+    if (sel.isCollapsed ||
+        getLineAtOffset(sel.start) != getLineAtOffset(sel.end)) {
+      return null;
+    }
+    return _documentSubstring(sel.start, sel.end);
+  }
+
   Future<void> copy() async {
     final sel = selection;
     if (sel.isCollapsed) {

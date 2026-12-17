@@ -32,6 +32,35 @@ void main() {
   setUp(() => request = Request(isApiDomain: (_) => false));
   tearDown(() => request.dio.close(force: true));
 
+  test(
+    'a refused custom import redirect never reaches its destination',
+    () async {
+      var calls = 0;
+      final server = await _server((incoming) async {
+        calls++;
+        incoming.response.statusCode = HttpStatus.found;
+        incoming.response.headers.set(
+          HttpHeaders.locationHeader,
+          calls == 1 ? '/second' : '/managed',
+        );
+        await incoming.response.close();
+      });
+      final targets = <String>[];
+      await expectLater(
+        request.getFileResponseForUrl(
+          'http://127.0.0.1:${server.port}/first',
+          refuseRedirect: (url) {
+            final path = Uri.parse(url).path;
+            targets.add(path);
+            return path == '/managed';
+          },
+        ),
+        throwsA(anything),
+      );
+      expect(targets, ['/second', '/managed']);
+      expect(calls, 2);
+    },
+  );
   for (final location in [
     'http://127.0.0.1/private',
     'http://169.254.169.254/',

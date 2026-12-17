@@ -948,6 +948,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Saisissez le mot de passe administrateur';
 
   @override
+  String get tunStoppedUnexpectedly =>
+      'TUN s’est arrêté de façon inattendue. Vérifiez les autorisations et réessayez.';
+
+  @override
   String get tunAuthorizationFailed =>
       'Impossible d’activer TUN : l’autorisation administrateur a été refusée. Acceptez la demande d’autorisation système, puis réessayez.';
 
@@ -6209,6 +6213,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String mitmCertificateSavedTip(Object fileName) {
     return '$fileName est enregistré dans Téléchargements. Installez-le dans Paramètres › Sécurité › Chiffrement et identifiants › Installer un certificat › Certificat CA.';
   }
+
+  @override
+  String get updateInstallPermissionRequired => 'Autorisation requise';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash n’est pas encore autorisé à installer des applications, Android bloquerait donc cette mise à jour. Activez « Installer des applis inconnues » pour FlClash dans les réglages système, puis revenez installer la mise à jour.';
 
   @override
   String get openSettings => 'Ouvrir les paramètres';

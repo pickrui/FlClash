@@ -345,9 +345,13 @@ extension SetupControllerExt on AppController {
         if (updateParams.externalController.isNotEmpty) {
           _ref.read(appliedRulesProvider.notifier).value = null;
         }
-        await coreController.updateConfig(
-          updateParams.copyWith.tun(enable: _ref.read(realTunEnableProvider)),
-        );
+        await _ref
+            .read(coreHandlerProvider)
+            .updateConfig(
+              updateParams.copyWith.tun(
+                enable: _preloadTunTarget ?? _ref.read(realTunEnableProvider),
+              ),
+            );
         await savePreferences();
         return true;
       },
@@ -659,14 +663,25 @@ extension SetupControllerExt on AppController {
         if (generation != _configUpdateGeneration) {
           return;
         }
-        final realTunEnable = _ref.read(realTunEnableProvider);
+        final realTunEnable =
+            system.isDesktop && !safeModeBuild && updateParams.tun.enable;
         if (updateParams.externalController.isNotEmpty) {
           _ref.read(appliedRulesProvider.notifier).value = null;
         }
-        await coreController.updateConfig(
-          updateParams.copyWith.tun(enable: realTunEnable),
-        );
+        try {
+          await _ref
+              .read(coreHandlerProvider)
+              .updateConfig(updateParams.copyWith.tun(enable: realTunEnable));
+        } catch (error) {
+          if (generation == _configUpdateGeneration) {
+            _restoreTunAfterFailure(error, realTunEnable);
+          }
+          rethrow;
+        }
         if (generation == _configUpdateGeneration) {
+          if (_appliedSetupParams != null) {
+            _ref.read(realTunEnableProvider.notifier).value = realTunEnable;
+          }
           _appliedConfigGeneration = generation;
           onApplied?.call();
         }
@@ -877,7 +892,11 @@ extension SetupControllerExt on AppController {
       return _ProfileApplyResult.succeeded;
     }
     final startGeneration = _startIntentGeneration;
+    int? patchGeneration;
+    bool stalePatch() =>
+        patchGeneration != null && patchGeneration != _configUpdateGeneration;
     bool canRecover() =>
+        !stalePatch() &&
         isCurrentApply() &&
         startGeneration == _startIntentGeneration &&
         authorized();
@@ -892,6 +911,8 @@ extension SetupControllerExt on AppController {
             action: () => _setupConfig(
               source,
               preloadInvoke: preloadInvoke,
+              capturePatchGeneration: () =>
+                  patchGeneration = _configUpdateGeneration,
               onPrepared: () =>
                   keepCurrentCore = globalState.lastSetupState != null,
               onApply: () {
@@ -977,8 +998,12 @@ extension SetupControllerExt on AppController {
       silence: true,
       tag: !silence ? LoadingTag.proxies : null,
     );
-    if (!isCurrentApply()) {
-      if (setupAttempted && !coreSetupSucceeded) {
+    if (!isCurrentApply() ||
+        (!coreSetupSucceeded &&
+            stalePatch() &&
+            startGeneration == _startIntentGeneration &&
+            authorized())) {
+      if (!coreSetupSucceeded && (setupAttempted || stalePatch())) {
         _profileApplyIntent.merge(force: true);
       }
       return _ProfileApplyResult.superseded;
@@ -1006,6 +1031,7 @@ extension SetupControllerExt on AppController {
   }
 
   Future<Map<String, dynamic>> getProfile({
+    Map<String, dynamic>? candidate,
     required SetupState setupState,
     required ClashConfig patchConfig,
     bool validateSnapshot = true,
@@ -1028,6 +1054,7 @@ extension SetupControllerExt on AppController {
       return safeModeBuild ? safeModeProfile(inbound) : inbound;
     }
     final prepared = await _prepareProfile(
+      candidate: candidate,
       profileId: profileId,
       setupState: setupState,
       patchConfig: patchConfig,
@@ -1081,6 +1108,7 @@ extension SetupControllerExt on AppController {
     })?
   >
   _prepareProfile({
+    Map<String, dynamic>? candidate,
     required int profileId,
     required SetupState setupState,
     required ClashConfig patchConfig,
@@ -1098,11 +1126,13 @@ extension SetupControllerExt on AppController {
     final appendSystemDns = networkVM2.a;
     final bypassPrivateRoute = networkVM2.b;
     // The config task applies the aliases itself, after any script has run.
-    var configMap = await getRawProfileConfig(
-      profileId,
-      validateSnapshot: validateSnapshot,
-      applyAliases: false,
-    );
+    var configMap =
+        candidate ??
+        await getRawProfileConfig(
+          profileId,
+          validateSnapshot: validateSnapshot,
+          applyAliases: false,
+        );
     var ignoredInbounds = 0;
     if (setupState.profileType == ProfileType.url) {
       (config: configMap, :ignoredInbounds) = sanitizeSubscriptionConfig(
@@ -1118,6 +1148,12 @@ extension SetupControllerExt on AppController {
     // The script runs first; added rules go ahead of the rules it returns.
     if (setupState.overwriteType == OverwriteType.script) {
       scriptContent = await setupState.script?.content;
+    }
+    if (candidate != null &&
+        (setupState.managedProfile ||
+            scriptContent == null ||
+            scriptContent.trim().isEmpty)) {
+      throw ConfigValidationException(appLocalizations.profileParseErrorDesc);
     }
     if (setupState.overwriteType == OverwriteType.custom ||
         setupState.overwriteType == OverwriteType.merge) {
@@ -1274,12 +1310,14 @@ extension SetupControllerExt on AppController {
   Future<({Map<String, dynamic> config, String yaml})> _composedConfig(
     SetupState setupState,
     ClashConfig patchConfig, {
+    Map<String, dynamic>? candidate,
     void Function(RuleLayout layout, bool scripted)? onRuleLayout,
     void Function(int)? onIgnoredInbounds,
   }) async {
     final Map<String, dynamic> config;
     try {
       config = await getProfile(
+        candidate: candidate,
         setupState: setupState,
         patchConfig: patchConfig,
         validateSnapshot: false,
@@ -1336,11 +1374,57 @@ extension SetupControllerExt on AppController {
         () => _validateSetupConfigInner(setupState),
       );
 
-  Future<void> _validateSetupConfigInner(SetupState setupState) async {
+  Future<ScriptRevisionCheck> _validateScriptedSubscription(
+    Profile source,
+    Uint8List bytes, {
+    bool preserveCurrentState = true,
+  }) async {
+    final setup = await _ref.readSetupState(source.id);
+    if (source.isoixCloudProfile ||
+        setup.managedProfile ||
+        setup.profileType != ProfileType.url ||
+        setup.profileId != source.id ||
+        setup.overwriteType != OverwriteType.script ||
+        setup.script == null ||
+        setup.script?.id != source.scriptId) {
+      throw ConfigValidationException(appLocalizations.profileParseErrorDesc);
+    }
+    final temp = File(await appPath.tempFilePath);
+    final Map<String, dynamic> candidate;
+    try {
+      await temp.safeWriteAsBytes(bytes);
+      await refuseEncryptedProfileFile(temp.path);
+      candidate = await _ref.read(coreHandlerProvider).getConfig(temp.path);
+    } finally {
+      await temp.safeDelete();
+    }
+    await _validateSetupConfigInner(
+      preserveCurrentState
+          ? setup
+          : setup.copyWith(trustInbounds: source.overrides.trustInbounds),
+      candidate: candidate,
+    );
+    return () async {
+      final latest = await _ref.readSetupState(source.id);
+      final profile = _ref.read(profilesProvider).getProfile(source.id);
+      if (latest != setup ||
+          profile == null ||
+          !profile.hasSubscriptionScript ||
+          profile.scriptId != source.scriptId) {
+        throw ConfigValidationException(appLocalizations.profileParseErrorDesc);
+      }
+    };
+  }
+
+  Future<void> _validateSetupConfigInner(
+    SetupState setupState, {
+    Map<String, dynamic>? candidate,
+  }) async {
     final patchConfig = _ref.read(patchClashConfigProvider);
     final composed = await _composedConfig(
       setupState,
       patchConfig.copyWith.tun(enable: _ref.read(realTunEnableProvider)),
+      candidate: candidate,
     );
     await _validateConfigYaml(composed.yaml, setupState);
   }
@@ -1348,6 +1432,7 @@ extension SetupControllerExt on AppController {
   Future<bool> _setupConfig(
     Profile? source, {
     FutureOr<void> Function()? preloadInvoke,
+    required int Function() capturePatchGeneration,
     required VoidCallback onPrepared,
     required VoidCallback onApply,
     required bool Function() isCurrentApply,
@@ -1356,7 +1441,6 @@ extension SetupControllerExt on AppController {
     if (!await ensureCoreReady() || !isCurrentApply()) {
       return false;
     }
-    final configGeneration = _configUpdateGeneration;
     final profileId = source?.id;
     if (profileId != _ref.read(currentProfileIdProvider)) return false;
     Profile? currentProfile() =>
@@ -1394,6 +1478,7 @@ extension SetupControllerExt on AppController {
                 .canUseManagedProfile(profile))) {
       return false;
     }
+    final configGeneration = capturePatchGeneration();
     final patchConfig = _ref.read(patchClashConfigProvider);
     final authorization = await _requestAdmin(
       patchConfig.tun.enable,
@@ -1405,7 +1490,8 @@ extension SetupControllerExt on AppController {
     if (!await ensureCoreReady()) {
       return false;
     }
-    final realTunEnable = _ref.read(realTunEnableProvider);
+    final realTunEnable =
+        system.isDesktop && !safeModeBuild && patchConfig.tun.enable;
     final realPatchConfig = patchConfig.copyWith.tun(enable: realTunEnable);
     final setupState = await _ref.readSetupState(profile?.id);
     RuleLayout? appliedLayout;
@@ -1493,6 +1579,7 @@ extension SetupControllerExt on AppController {
           await writeEncryptedProfileSnapshot(configFilePath, bytes);
         } else {
           await durableCreateDirectory(File(configFilePath).parent.path);
+          if (!isCurrentApply()) return false;
           await durableWriteBytes(configFilePath, bytes);
         }
         runtimeConfigDigest = ProviderContentFiles.digest(bytes);
@@ -1505,7 +1592,9 @@ extension SetupControllerExt on AppController {
 
     try {
       Future<void> apply() async {
-        if (!isCurrentApply()) throw const _CoreStartCancelledException();
+        if (!isCurrentApply()) {
+          throw const _CoreStartCancelledException();
+        }
         onApply();
         if (adopted) {
           await preloadInvoke?.call();
@@ -1520,11 +1609,16 @@ extension SetupControllerExt on AppController {
                 params: updatedSetupParams,
                 preloadInvoke: preloadInvoke == null
                     ? null
-                    : () {
+                    : () async {
                         if (!isCurrentApply()) {
                           throw const _CoreStartCancelledException();
                         }
-                        return preloadInvoke();
+                        _preloadTunTarget = realTunEnable;
+                        try {
+                          await preloadInvoke();
+                        } finally {
+                          _preloadTunTarget = null;
+                        }
                       },
               ),
         );
@@ -1534,6 +1628,11 @@ extension SetupControllerExt on AppController {
       await (macOS?.applyCoreConfig(config, apply) ?? apply());
     } on _CoreStartCancelledException {
       return false;
+    } catch (error) {
+      if (isCurrentApply()) {
+        _restoreTunAfterFailure(error, realTunEnable);
+      }
+      rethrow;
     }
     _ref.read(appliedProcessLookupRequiredProvider.notifier).applied(config);
     if (!isCurrentApply()) {
@@ -1542,6 +1641,7 @@ extension SetupControllerExt on AppController {
     _appliedProfileConfig = config;
     _appliedSetupParams = updatedSetupParams;
     if (!adopted && _configUpdateGeneration == configGeneration) {
+      _ref.read(realTunEnableProvider.notifier).value = realTunEnable;
       _appliedConfigGeneration = configGeneration;
     }
     if (system.isAndroid) {

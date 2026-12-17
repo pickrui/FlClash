@@ -50,6 +50,7 @@ class AppController {
   Future<bool>? _listenerStartFuture;
   int _startIntentGeneration = 0;
   int _runIntentRevision = 0;
+  int _networkSuspensionRevision = 0;
   bool _retiredManagedStartup = false;
   final _initialRun = InitialRun();
   bool _resumeRunOnCoreRestart = false;
@@ -59,6 +60,9 @@ class AppController {
   bool _preferencesWriteRequestedWhileSuspended = false;
   int _autoIpv6CheckGeneration = 0;
   int _configUpdateGeneration = 0;
+  Future<AuthorizeCode>? _tunAuthorization;
+  bool _restartingForTun = false;
+  bool? _preloadTunTarget;
   int _appliedConfigGeneration = 0;
   (int, int)? get controllerSettingsRevision =>
       _pendingProfileApplies == 0 &&
@@ -163,6 +167,7 @@ class AppController {
 
   void _setAppliedSetupState(SetupState? value) {
     if (value == null) {
+      _ref.read(realTunEnableProvider.notifier).value = false;
       _ref.read(appliedRulesProvider.notifier).value = null;
       _appliedProfileConfig = null;
       _appliedSetupParams = null;
