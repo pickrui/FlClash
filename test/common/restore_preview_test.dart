@@ -59,6 +59,34 @@ void main() {
     home: '/home',
   );
 
+  for (final option in RestoreOption.values) {
+    for (final strategy in RestoreStrategy.values) {
+      test(
+        'portable $option $strategy never authorizes restored listeners',
+        () async {
+          final local = a.copyWith(url: 'https://current.invalid/');
+          await db.putProfile(local);
+          final previous = a.copyWith(
+            url: 'https://previous.invalid/',
+            overrides: const ProfileOverrides(trustInbounds: true),
+          );
+          final draft = await preview(
+            MigrationData(
+              profiles: [previous],
+              configMap: const {'version': 2},
+            ),
+            option: option,
+            strategy: strategy,
+          );
+          await draft.plan(profileIds: {a.id}).writeTo(db);
+          final restored = (await db.restoreState()).profiles.getProfile(a.id)!;
+          expect(restored.url, previous.url);
+          expect(restored.overrides.trustInbounds, isFalse);
+        },
+      );
+    }
+  }
+
   test(
     'partial plans preserve unrelated rows and disambiguate rule owners',
     () async {

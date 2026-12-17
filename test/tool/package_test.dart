@@ -85,7 +85,7 @@ void main() {
       'Exec=flclash-oixcloud %U\n'
       'MimeType=$_mimeTypes\n'
       'Categories=Network;\n'
-      'Keywords=FlClash;Clash;ClashMeta;Proxy;\n'
+      'Keywords=FlClash;Clash;Concord;Proxy;\n'
       'StartupNotify=true\n'
       'StartupWMClass=com.oixcloud.clash',
     );
@@ -184,7 +184,7 @@ void main() {
       'StartupWMClass=com.oixcloud.clash\n'
       'MimeType=$_mimeTypes\n'
       'Categories=Network\n'
-      'Keywords=FlClash;Clash;ClashMeta;Proxy\n'
+      'Keywords=FlClash;Clash;Concord;Proxy\n'
       '\n',
     );
     expect(

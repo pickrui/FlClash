@@ -126,10 +126,12 @@ extension _LibraryContentActions on AppController {
       }
       var bytes = Uint8List.fromList(utf8.encode(yaml));
       if (isEncryptedProfileBytes(original)) {
-        bytes = await coreController.sealRuntimeConfig(
-          yaml,
-          await appPath.getProfilePath('$profileId'),
-        );
+        final snapshotPath = await appPath.getProfilePath('$profileId');
+        bytes = await coreController.sealRuntimeConfig(yaml, snapshotPath);
+        if (system.isAndroid &&
+            await _snapshotDigest(snapshotPath) != _appliedSnapshotDigest) {
+          throw const ProviderLibraryException('changed');
+        }
       }
       file = ProviderConfigReplacement(path, original, bytes);
     }
@@ -196,6 +198,7 @@ extension _LibraryContentActions on AppController {
                           ?.selectedMap ??
                       nextParams.selectedMap,
                 ),
+                snapshotDigest: _appliedSnapshotDigest,
               ),
             );
             await _androidSetupPersistence.save(

@@ -16,6 +16,7 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/services/age_crypto.dart';
 import 'package:fl_clash/services/cloud_api_service.dart';
+import 'package:fl_clash/utils/safe_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,6 +94,56 @@ void main() {
     return file;
   }
 
+  for (final scenario in ['missing', 'deleted', 'unreadable']) {
+    test('managed startup with a $scenario credential', () async {
+      final ordinary = managed.copyWith(
+        id: 8,
+        url: 'https://example.org/config',
+      );
+      await database.putProfile(ordinary);
+      await mockPreferences({
+        if (scenario == 'deleted') ...{
+          'cloud_token': 'old-session',
+          SafeStorage.deletionMarkerKey('cloud_token'): true,
+        },
+      });
+      final file = await snapshot();
+      final notifier = _MissingAccount(unreadable: scenario == 'unreadable');
+      final container = ProviderContainer(
+        overrides: [
+          cloudAccountProvider.overrideWith(() => notifier),
+          currentProfileIdProvider.overrideWithBuild((_, _) => managed.id),
+        ],
+      );
+      container.listen(currentProfileIdProvider, (_, _) {});
+      container.listen(profilesProvider, (_, _) {});
+      try {
+        container.read(profilesProvider.notifier).replaceFromDatabase([
+          ordinary,
+        ]);
+        await container.read(cloudAccountProvider.notifier).ensureReady();
+        expect(container.read(cloudAccountProvider).isLoggedIn, isFalse);
+        expect(notifier.canUseManagedProfile(managed), isFalse);
+        final keep = scenario == 'unreadable';
+        expect(
+          container.read(cloudAccountProvider).error,
+          keep ? isNotNull : isNull,
+        );
+        expect(await file.exists(), keep);
+        expect(
+          (await database.profilesDao.all().get()).map((p) => p.id),
+          unorderedEquals([if (keep) managed.id, ordinary.id]),
+        );
+        expect(
+          container.read(currentProfileIdProvider),
+          keep ? managed.id : ordinary.id,
+        );
+      } finally {
+        container.dispose();
+      }
+    });
+  }
+
   for (final legacy in [false, true]) {
     for (final importProfile in [false, true]) {
       test(
@@ -132,6 +183,13 @@ void main() {
             try {
               container.read(cloudAccountProvider);
               await notifier.ensureReady();
+              expect(notifier.canUseManagedProfile(managed), isTrue);
+              expect(
+                notifier.canUseManagedProfile(
+                  managed.copyWith(url: '$oixCloudManagedProfileUrl/team/12'),
+                ),
+                isFalse,
+              );
               if (importProfile) {
                 await notifier.importManagedProfile(oixCloudManagedProfileUrl);
               } else {
@@ -190,6 +248,11 @@ void main() {
           await container.read(cloudAccountProvider.notifier).ensureReady();
           expect(container.read(profilesProvider), [managed]);
           expect(managed.needsTeamTokenMigration, isTrue);
+          expect(notifier.canUseManagedProfile(managed), isFalse);
+          expect(
+            notifier.canUseManagedProfile(managed, allowMigration: true),
+            isTrue,
+          );
           registerFetchManagedConfig(
             (_, {required sealer}) async => (bytes, 'expire=4102444800'),
           );
@@ -297,6 +360,7 @@ void main() {
           container.read(cloudAccountProvider);
           await notifier.ensureReady();
           if (signOut) expect(await notifier.signOut(), isTrue);
+          expect(notifier.canUseManagedProfile(managed), isFalse);
           expect(container.read(profilesProvider), isEmpty);
           expect(container.read(currentProfileIdProvider), isNull);
           expect(await database.profilesDao.all().get(), isEmpty);
@@ -316,4 +380,19 @@ class _RestoredAccount extends CloudAccountNotifier {
 
   @override
   Future<CloudUserInfo> Function() get userInfoRequest => fetch;
+}
+
+class _MissingAccount extends CloudAccountNotifier {
+  _MissingAccount({required this.unreadable});
+  final bool unreadable;
+
+  @override
+  Future<String?> readStoredToken() async {
+    if (unreadable) throw StateError('unavailable');
+    return null;
+  }
+
+  @override
+  Future<CloudUserInfo> Function() get userInfoRequest =>
+      () async => throw StateError('no session');
 }

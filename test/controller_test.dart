@@ -1028,7 +1028,20 @@ void main() {
       selectedMap: {'G': 'a'},
       options: CoreOptions(testUrl: 'https://a.test'),
     );
+    final managed = appliedConfigDigest(
+      'mode: rule',
+      params,
+      snapshotDigest: 'first',
+    );
+    expect(managed, matches(RegExp(r'^v2:m:[a-f0-9]{64}$')));
+    expect(
+      managed,
+      isNot(
+        appliedConfigDigest('mode: rule', params, snapshotDigest: 'second'),
+      ),
+    );
     final digest = appliedConfigDigest('mode: rule', params);
+    expect(digest, matches(RegExp(r'^v2:p:[a-f0-9]{64}$')));
     expect(
       appliedConfigDigest('mode: rule', params.copyWith(selectedMap: {})),
       digest,

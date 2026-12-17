@@ -23,11 +23,24 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 )
 
-// This test is driven by makeRealProfileTask output, not a separately maintained
-// Go approximation of the app's merge. Build with CGO_ENABLED=0 go test -c and set
-// FLCLASH_TEST_ROUTING_CHECKER to that executable when running Flutter's native
-// overlay tests. All nodes are synthetic and rejection performs no network I/O.
-func TestPersonalOverlayRuntimeFromGeneratedConfig(t *testing.T) {
+type overlayFixture struct {
+	YAML   string         `json:"yaml"`
+	Config map[string]any `json:"config"`
+	Checks []struct {
+		Host     string `json:"host"`
+		Target   string `json:"target"`
+		Outbound string `json:"outbound"`
+		Reject   bool   `json:"reject"`
+	} `json:"checks"`
+	Selections []struct {
+		Group string `json:"group"`
+		Name  string `json:"name"`
+		Valid bool   `json:"valid"`
+	} `json:"selections"`
+}
+
+func readOverlayFixture(t *testing.T) overlayFixture {
+	t.Helper()
 	path := os.Getenv("FLCLASH_ROUTING_FIXTURE")
 	if path == "" {
 		t.Skip("set FLCLASH_ROUTING_FIXTURE to the Dart-generated runtime fixture")
@@ -36,26 +49,18 @@ func TestPersonalOverlayRuntimeFromGeneratedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fixture struct {
-		Config map[string]any `json:"config"`
-		Checks []struct {
-			Host     string `json:"host"`
-			Target   string `json:"target"`
-			Outbound string `json:"outbound"`
-			Reject   bool   `json:"reject"`
-		} `json:"checks"`
-		Selections []struct {
-			Group string `json:"group"`
-			Name  string `json:"name"`
-			Valid bool   `json:"valid"`
-		} `json:"selections"`
-	}
+	var fixture overlayFixture
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
 	if len(fixture.Checks) == 0 {
 		t.Fatal("fixture must contain actual matching assertions")
 	}
+	return fixture
+}
+
+func TestPersonalOverlayRuntimeFromGeneratedConfig(t *testing.T) {
+	fixture := readOverlayFixture(t)
 	setValidationTestHome(t)
 	previousNames := slices.Clone(config.GetProxyNameList())
 	t.Cleanup(func() { config.SetProxyNameList(previousNames) })

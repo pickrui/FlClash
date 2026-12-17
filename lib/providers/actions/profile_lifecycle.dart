@@ -23,6 +23,11 @@ class AndroidSetupPersistence {
   bool get isPending => _pendingDigest != null;
   bool get needsRuntimeSetup => _needsRuntimeSetup;
 
+  Future<void> beginRestore() async {
+    invalidateRuntime();
+    await saveDigest('pending');
+  }
+
   void invalidateRuntime() {
     _pendingDigest = null;
     _needsRuntimeSetup = true;
@@ -352,9 +357,31 @@ String? memberScopeFor(Profile? profile) =>
 /// What the Android Core runs from config.yaml: the YAML and the setup values
 /// it does not hold. Go keeps the live selections itself.
 @visibleForTesting
-String appliedConfigDigest(String yaml, SetupParams params) =>
-    '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n${params.networkScenes?['revision'] ?? ''}\n${params.profileKey ?? ''}\n${params.memberScope ?? ''}\n$yaml'
-        .toMd5();
+String appliedConfigDigest(
+  String yaml,
+  SetupParams params, {
+  String? snapshotDigest,
+}) {
+  final scope = snapshotDigest == null ? 'p' : 'm';
+  final digest = sha256.convert(
+    utf8.encode(
+      jsonEncode([
+        params.options.testUrl,
+        params.suspendOnIdle,
+        params.options.delayTestTimeout,
+        params.networkScenes?['revision'],
+        params.profileKey,
+        params.memberScope,
+        snapshotDigest,
+        yaml,
+      ]),
+    ),
+  );
+  return 'v2:$scope:$digest';
+}
+
+Future<String> _snapshotDigest(String path) async =>
+    (await sha256.bind(File(path).openRead()).single).toString();
 
 /// A newer download of a profile supersedes an older one, so the automatic
 /// auto refresh skips running updates and backs off failing profiles.

@@ -371,6 +371,7 @@ extension BackupControllerExt on AppController {
               throw StateError('failed to stop core before restore');
             }
           }
+          if (system.isAndroid) await _androidSetupPersistence.beginRestore();
           late Config configToApply;
           int? currentProfileId;
           var durableMutationStarted = false;

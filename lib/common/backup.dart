@@ -447,6 +447,7 @@ MigrationData prepareRestoredScripts(
         : config,
     profiles: data.profiles.map((profile) {
       return profile.copyWith(
+        overrides: profile.overrides.copyWith(trustInbounds: false),
         overwriteType: profile.overwriteType == OverwriteType.script
             ? OverwriteType.standard
             : profile.overwriteType,

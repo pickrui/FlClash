@@ -133,8 +133,7 @@ class Preferences {
   Future<String?> getAppliedConfigMd5() async =>
       (await _loadSharedPreferences())?.getString('applied_config_md5');
 
-  // A missing digest belongs to older installs. Android cold starts only
-  // reject this explicit value while config.yaml is awaiting acceptance.
+  // Only the current format represents a configuration accepted by this version.
   Future<void> markAndroidConfigPending() => saveAppliedConfigMd5('pending');
 
   Future<int?> androidAppliedProfileId() async {

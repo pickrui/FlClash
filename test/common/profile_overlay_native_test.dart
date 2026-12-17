@@ -16,7 +16,7 @@ import 'profile_overlay_test.dart' show overlayState;
 
 // Set FLCLASH_TEST_CORE to a bundled desktop Core executable to run these tests.
 // For actual routing, also set FLCLASH_TEST_ROUTING_CHECKER to the executable
-// produced by CGO_ENABLED=0 go test -c in core/.
+// produced by CGO_ENABLED=1 go test -tags "$GO_TAGS" -c in core/.
 // Every child uses a temporary home, synthetic nodes, and no network providers.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -232,6 +232,7 @@ void main() {
           await fixture.writeAsString(
             jsonEncode({
               'config': config,
+              'yaml': await encodeYamlTask(config),
               'checks': [
                 {
                   'host': 'priority.video.example',
@@ -264,7 +265,7 @@ void main() {
           final process = await Process.start(
             routingChecker!,
             [
-              '-test.run=^TestPersonalOverlayRuntimeFromGeneratedConfig\$',
+              '-test.run=^Test(Concord)?PersonalOverlayRuntimeFromGeneratedConfig\$',
               '-test.v',
             ],
             environment: {'FLCLASH_ROUTING_FIXTURE': fixture.path},
@@ -280,6 +281,13 @@ void main() {
           );
           final stdout = await output;
           expect(exitCode, 0, reason: '$stdout\n${await errors}');
+          expect(
+            stdout,
+            contains(
+              '--- PASS: TestConcordPersonalOverlayRuntimeFromGeneratedConfig',
+            ),
+            reason: 'Run the checker linked with Concord',
+          );
           expect(
             stdout,
             contains('--- PASS: TestPersonalOverlayRuntimeFromGeneratedConfig'),

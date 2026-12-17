@@ -506,11 +506,24 @@ class Database extends _$Database {
     if (portable) {
       final snapshot = Database(NativeDatabase(file));
       try {
-        final managedIds = (await snapshot.profilesDao.all().get())
-            .where((profile) => !profile.includeInPortableBackup)
-            .map((profile) => profile.id)
+        final allowed = (await snapshot.profilesDao.all().get())
+            .where((profile) => profile.includeInPortableBackup)
             .toList();
-        await snapshot.profiles.remove((row) => row.id.isIn(managedIds));
+        await snapshot.profiles.remove(
+          (row) => row.id.isNotIn(allowed.map((p) => p.id)),
+        );
+        for (final profile in allowed) {
+          if (!profile.overrides.trustInbounds) continue;
+          await (snapshot.update(
+            snapshot.profiles,
+          )..where((row) => row.id.equals(profile.id))).write(
+            ProfilesCompanion(
+              overrides: Value(
+                profile.overrides.copyWith(trustInbounds: false),
+              ),
+            ),
+          );
+        }
         await snapshot.customStatement('VACUUM');
       } finally {
         await snapshot.close();

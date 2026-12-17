@@ -17,6 +17,7 @@ class AppController {
   SetupParams? _appliedSetupParams;
   Profile? _appliedAndroidProfile;
   String? _appliedRuntimeConfigDigest;
+  String? _appliedSnapshotDigest;
   late AndroidSetupPersistence _androidSetupPersistence =
       AndroidSetupPersistence(
         readState: () async =>
@@ -167,6 +168,7 @@ class AppController {
       _appliedSetupParams = null;
       _appliedAndroidProfile = null;
       _appliedRuntimeConfigDigest = null;
+      _appliedSnapshotDigest = null;
       _androidSetupPersistence.clear();
     }
     globalState.lastSetupState = value;

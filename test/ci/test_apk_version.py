@@ -11,10 +11,11 @@ import zipfile
 from tool.check_apk_version import verify_metadata, verify_native_abi, verify_page_alignment
 
 
-def elf(alignment, bits=2):
+def elf(alignment, bits=2, machine=183):
     """A 64-bit ELF header with one PT_LOAD segment of the given alignment."""
     header = bytearray(64)
     header[:6] = b"\x7fELF" + bytes([bits, 1])
+    struct.pack_into("<H", header, 18, machine)
     struct.pack_into("<Q", header, 0x20, 64)
     struct.pack_into("<HH", header, 0x36, 56, 1)
     segment = bytearray(56)
@@ -63,13 +64,25 @@ class NativeAbiTest(unittest.TestCase):
     core_digest = hashlib.sha256(elf(0x4000)).hexdigest()
 
     def libraries(self, abi):
-        return {f"lib__{abi}__{name}": elf(0x4000) for name in
+        bits, machine = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}[abi]
+        return {f"lib__{abi}__{name}": elf(0x4000, bits, machine) for name in
                 ("libapp.so", "libflutter.so", "librust_api.so", "libclash.so", "libsqlite3.so")}
 
     def test_accepts_complete_single_abi_apks(self):
         for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
             with self.subTest(abi=abi):
-                verify_native_abi(apk(**self.libraries(abi)), abi, self.core_digest)
+                libs = self.libraries(abi)
+                digest = hashlib.sha256(libs[f"lib__{abi}__libclash.so"]).hexdigest()
+                verify_native_abi(apk(**libs), abi, digest)
+
+    def test_rejects_mislabeled_libraries_even_with_matching_digest(self):
+        for name in ("libclash.so", "libsqlite3.so", "librust_api.so"):
+            for invalid in (b"invalid", elf(0x4000, 1), elf(0x4000, 2, 62)):
+                libs = self.libraries("arm64-v8a")
+                libs[f"lib__arm64-v8a__{name}"] = invalid
+                digest = hashlib.sha256(libs["lib__arm64-v8a__libclash.so"]).hexdigest()
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "architecture"):
+                    verify_native_abi(apk(**libs), "arm64-v8a", digest)
 
     def test_rejects_core_rewritten_after_hardening(self):
         libraries = self.libraries("arm64-v8a")

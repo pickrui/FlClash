@@ -365,11 +365,24 @@ class ProxyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer(
       builder: (_, ref, _) {
-        final inUse = ref.watch(
+        final selectedByName = ref.watch(
           getSelectedProxyNameProvider(groupName)
               .select((name) => name == proxy.name),
         );
+        final inUse =
+            selectedByName &&
+            (proxy.memberIndex == null ||
+                ref.watch(
+                  groupsProvider.select((groups) {
+                    final selected = groups
+                        .getGroup(groupName)
+                        ?.all
+                        .singleOrNull;
+                    return selected?.memberIndex == proxy.memberIndex;
+                  }),
+                ));
         final pinned =
+            (!selectedByName || inUse) &&
             groupType.isComputedSelected &&
             ref.watch(
               getProxyNameProvider(groupName)

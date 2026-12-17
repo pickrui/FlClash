@@ -17,6 +17,7 @@ import 'package:fl_clash/database/database.dart' hide Profiles;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/cloud_account_provider.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/models/models.dart';
@@ -42,6 +43,13 @@ class _Candidate extends Fake implements PreparedProfileUpdate {
 
   @override
   Future<Profile> save() async => profile;
+}
+
+class _TestAccount extends CloudAccountNotifier {
+  @override
+  CloudAccountState build() => const CloudAccountState();
+
+  void signInForTest() => state = const CloudAccountState(isLoggedIn: true);
 }
 
 class _Profiles extends Profiles {
@@ -386,8 +394,10 @@ void main() {
         url: 'oixcloud://managed',
         autoUpdateDuration: Duration(hours: 1),
       );
+      final account = _TestAccount();
       final container = ProviderContainer(
         overrides: [
+          cloudAccountProvider.overrideWith(() => account),
           profilesProvider.overrideWith(_Profiles.new),
           currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
           networkSettingProvider.overrideWithBuild(
@@ -424,6 +434,9 @@ void main() {
           return (bytes, null);
         });
         final controller = AppController.forTesting(appContext, appRef);
+        expect(await controller.applyProfile(silence: true), isFalse);
+        expect(entered.isCompleted, isFalse);
+        account.signInForTest();
         final apply = controller.applyProfile(force: true, silence: true);
         try {
           await entered.future.timeout(const Duration(seconds: 5));

@@ -838,26 +838,49 @@ extension SetupControllerExt on AppController {
     required bool silence,
     FutureOr<void> Function()? preloadInvoke,
   }) async {
+    final managed = source != null && source.isoixCloudProfile;
+    final account = managed ? _ref.read(cloudAccountProvider.notifier) : null;
+    if (account != null) {
+      await account.ensureReady();
+      if (!isCurrentApply()) return _ProfileApplyResult.superseded;
+    }
+    final revision = CloudApiService().sessionRevision;
+    bool authorized() {
+      if (account == null) return true;
+      final current = _ref.read(profilesProvider).getProfile(profileId);
+      return current != null &&
+          account.isCurrentAccountSession(revision) &&
+          account.canUseManagedProfile(current, allowMigration: true);
+    }
+
+    if (!authorized()) return _ProfileApplyResult.failed;
     final requiresSetup =
+        (managed && source.needsTeamTokenMigration) ||
         _profileApplyIntent.requiresForce ||
         _androidSetupPersistence.needsRuntimeSetup ||
         await needSetup();
     if (!isCurrentApply()) return _ProfileApplyResult.superseded;
+    if (!authorized()) return _ProfileApplyResult.failed;
     if (!requiresSetup) {
       if (_androidSetupPersistence.isPending) {
         final saved = await loadingRun<bool>(
-          () => _androidSetupPersistence.save(isCurrent: isCurrentApply),
+          () => _androidSetupPersistence.save(
+            isCurrent: () => isCurrentApply() && authorized(),
+          ),
           silence: true,
           tag: null,
         );
         if (!isCurrentApply()) return _ProfileApplyResult.superseded;
+        if (!authorized()) return _ProfileApplyResult.failed;
         if (saved != true) return _ProfileApplyResult.incomplete;
       }
       return _ProfileApplyResult.succeeded;
     }
     final startGeneration = _startIntentGeneration;
     bool canRecover() =>
-        isCurrentApply() && startGeneration == _startIntentGeneration;
+        isCurrentApply() &&
+        startGeneration == _startIntentGeneration &&
+        authorized();
     final previouslyAppliedState = globalState.lastSetupState;
     var keepCurrentCore = false;
     var setupAttempted = false;
@@ -1338,18 +1361,6 @@ extension SetupControllerExt on AppController {
     if (profileId != _ref.read(currentProfileIdProvider)) return false;
     Profile? currentProfile() =>
         _ref.read(profilesProvider).getProfile(profileId);
-    await waitForCloudBootstrapBeforeUpdate(source);
-    if (!isCurrentApply()) return false;
-    if (source != null && source.isTeamProfile) {
-      final account = _ref.read(cloudAccountProvider);
-      if (!account.isLoggedIn ||
-          account.selectedMemberId != source.teamMemberId ||
-          source.isTeamTokenProfile != (account.profile?.isTeamToken == true) ||
-          source.teamExpired ||
-          currentProfile() == null) {
-        return false;
-      }
-    }
     // Outside storageLock: a 401 awaits account cleanup, which needs that lock.
     final prepared = await _prepareMissingSnapshotWithCertificateRetry(source);
     if (prepared != null) {
@@ -1376,6 +1387,13 @@ extension SetupControllerExt on AppController {
     }
     if (!isCurrentApply()) return false;
     final profile = currentProfile();
+    if (source?.isoixCloudProfile == true &&
+        (profile == null ||
+            !_ref
+                .read(cloudAccountProvider.notifier)
+                .canUseManagedProfile(profile))) {
+      return false;
+    }
     final patchConfig = _ref.read(patchClashConfigProvider);
     final authorization = await _requestAdmin(
       patchConfig.tun.enable,
@@ -1423,8 +1441,15 @@ extension SetupControllerExt on AppController {
     final teamExpiry = latestProfile?.isTeamProfile == true
         ? latestProfile?.subscriptionInfo?.expire
         : null;
+    final snapshotDigest = system.isAndroid && isoixCloud
+        ? await _snapshotDigest(snapshotPath)
+        : null;
     final appliedDigest = system.isAndroid
-        ? appliedConfigDigest(yamlString, updatedSetupParams)
+        ? appliedConfigDigest(
+            yamlString,
+            updatedSetupParams,
+            snapshotDigest: snapshotDigest,
+          )
         : null;
     // An engine attaching to a running service adopts the config it runs:
     // pushing the same one again would reload every group and provider.
@@ -1453,6 +1478,10 @@ extension SetupControllerExt on AppController {
         final bytes = isoixCloud
             ? await coreController.sealRuntimeConfig(yamlString, snapshotPath)
             : utf8.encode(yamlString);
+        if (snapshotDigest != null &&
+            await _snapshotDigest(snapshotPath) != snapshotDigest) {
+          return false;
+        }
         if (!isCurrentApply()) return false;
         if (appliedDigest != null) {
           await preferences.markAndroidConfigPending();
@@ -1515,7 +1544,10 @@ extension SetupControllerExt on AppController {
     if (!adopted && _configUpdateGeneration == configGeneration) {
       _appliedConfigGeneration = configGeneration;
     }
-    if (system.isAndroid) _appliedAndroidProfile = latestProfile;
+    if (system.isAndroid) {
+      _appliedAndroidProfile = latestProfile;
+      _appliedSnapshotDigest = snapshotDigest;
+    }
     _appliedRuntimeConfigDigest = runtimeConfigDigest;
     _setAppliedSetupState(setupState);
     final notice = (profileId, ignoredInbounds);

@@ -6,7 +6,7 @@
 pkgname=@PKGNAME@
 pkgver=@PKGVER@
 pkgrel=@PKGREL@
-pkgdesc="A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free (oixCloud build)"
+pkgdesc="A multi-platform proxy client based on Concord, simple and easy to use, open-source and ad-free (oixCloud build)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/@REPO@"
 license=('GPL-3.0-or-later')

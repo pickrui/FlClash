@@ -132,10 +132,14 @@ void main() {
       return profiles;
     }
     await tester.runAsync(() => tester.tap(find.text('Profile')));
-    await settle(tester, 12);
-    final controller = tester
-        .widget<CodeForge>(find.byType(CodeForge))
-        .controller;
+    final editor = find.byType(CodeForge);
+    final elapsed = Stopwatch()..start();
+    do {
+      await settle(tester, 2);
+    } while (editor.evaluate().isEmpty &&
+        elapsed.elapsed < const Duration(seconds: 5));
+    expect(editor, findsOneWidget);
+    final controller = tester.widget<CodeForge>(editor).controller;
     controller.replaceText('mode: direct');
     await settle(tester, 2);
     return profiles;

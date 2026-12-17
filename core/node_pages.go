@@ -100,6 +100,9 @@ func (group *nodeGroup) revision(request nodePageRequest, groups map[string]*nod
 		hash.WriteByte(0)
 		hash.WriteString(member.Type().String())
 		info := nodeDisplay(member)
+		if info.MemberIndex != nil {
+			fmt.Fprintf(&hash, "/%d/%s", *info.MemberIndex, info.Type)
+		}
 		if info.TrafficRate != nil {
 			hash.WriteString(strconv.FormatFloat(*info.TrafficRate, 'g', -1, 64))
 		}
@@ -430,6 +433,9 @@ func buildNodePage(request nodePageRequest, groups map[string]*nodeGroup) nodePa
 	members := filterNodes(request, group, groups)
 	page.Total = len(members)
 	page.SelectedIndex = slices.IndexFunc(members, func(proxy C.Proxy) bool {
+		if group.selected != nil {
+			return proxy == group.selected
+		}
 		return proxy.Name() == group.now
 	})
 	page.Offset = min(max(request.Offset, 0), page.Total)

@@ -26,6 +26,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
+private val acceptedConfig = Regex("v2:[mp]:[a-f0-9]{64}")
+
 val Application.sharedState: SharedState
     get() {
         try {
@@ -34,7 +36,10 @@ val Application.sharedState: SharedState
             val state = Gson().fromJson(res, SharedState::class.java) ?: SharedState()
             val expires = (stored["flutter.applied_team_expiry"] as? Number)?.toLong()
             val expired = expires != null && expires <= System.currentTimeMillis() / 1000
-            return if (expired || stored["flutter.applied_config_md5"] == "pending") {
+            val digest = stored["flutter.applied_config_md5"] as? String ?: ""
+            val signedOut = digest.startsWith("v2:m:") &&
+                stored["flutter.__safe_storage_deleted_cloud_token"] == true
+            return if (expired || signedOut || state.setupParams == null || !acceptedConfig.matches(digest)) {
                 state.copy(vpnOptions = null)
             } else state
         } catch (_: Exception) {

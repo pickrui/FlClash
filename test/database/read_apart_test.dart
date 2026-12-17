@@ -119,6 +119,60 @@ void main() {
     expect(logs, [contains('Skipped unreadable custom_proxies row')]);
   });
 
+  for (final ordinary in [false, true]) {
+    test(
+      'portable snapshot excludes unreadable rows, ordinary=$ordinary',
+      () async {
+        final db = await _openFile();
+        const row = Profile(
+          id: 7,
+          url: 'oixcloud://managed',
+          autoUpdateDuration: Duration(hours: 1),
+        );
+        await db.putProfile(row);
+        if (ordinary) {
+          await db.putProfile(
+            row.copyWith(
+              id: 8,
+              url: 'https://example.invalid/',
+              overrides: const ProfileOverrides(trustInbounds: true),
+            ),
+          );
+        }
+        await db.customStatement(
+          "UPDATE profiles SET overwrite_type = 'unknown' WHERE id = 7",
+        );
+        final file = await _databaseFile();
+        await db.createSnapshot(file.path, portable: true);
+        final raw = sqlite.sqlite3.open(
+          file.path,
+          mode: sqlite.OpenMode.readOnly,
+        );
+        try {
+          expect(
+            raw.select('SELECT id FROM profiles').map((r) => r['id']),
+            ordinary ? [8] : isEmpty,
+          );
+        } finally {
+          raw.close();
+        }
+        expect(await db.profilesDao.ids().get(), contains(7));
+        if (ordinary) {
+          final copy = Database.onFile(file);
+          addTearDown(copy.close);
+          expect(
+            (await copy.profilesDao.all().get()).single.overrides.trustInbounds,
+            isFalse,
+          );
+          expect(
+            (await db.profilesDao.all().get()).single.overrides.trustInbounds,
+            isTrue,
+          );
+        }
+      },
+    );
+  }
+
   test('a backup snapshot holds rows still in the WAL', () async {
     final db = await _openFile();
     await db.rulesDao.putGlobalRule(_rule(1));

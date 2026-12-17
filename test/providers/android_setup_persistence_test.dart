@@ -220,6 +220,22 @@ void main() {
     });
   }
 
+  test('a stopped restore without a replacement cannot restart the previous configuration', () async {
+    final digests = <String>[];
+    final persistence = AndroidSetupPersistence(
+      readState: () async => shared,
+      saveState: (_) async {},
+      saveDigest: (value) async => digests.add(value),
+    )..stage('previous');
+    await persistence.beginRestore();
+    await persistence.save(isCurrent: () => true);
+    expect(persistence.needsRuntimeSetup, isTrue);
+    expect(digests, ['pending']);
+    persistence.stage('replacement');
+    await persistence.save(isCurrent: () => true);
+    expect(digests, ['pending', 'replacement']);
+  });
+
   test('a later runtime config replaces an older pending digest', () async {
     var fail = true;
     final saved = <String>[];

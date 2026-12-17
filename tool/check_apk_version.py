@@ -15,6 +15,11 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+if __package__:
+    from .native_architecture import verify_elf_architecture
+else:
+    from native_architecture import verify_elf_architecture
+
 LARGE_PAGE_ALIGNMENT = 0x4000
 LARGE_PAGE_ABIS = ("arm64-v8a", "x86_64")
 ABI_BY_ARCH = {"arm": "armeabi-v7a", "arm64": "arm64-v8a", "amd64": "x86_64"}
@@ -60,12 +65,18 @@ def verify_native_abi(apk, abi, core_digest):
         for name in archive.namelist():
             parts = name.split("/")
             if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
-                libraries.setdefault(parts[1], set()).add(parts[2])
+                group = libraries.setdefault(parts[1], set())
+                if parts[2] in group:
+                    raise ValueError(f"Duplicate native library: {name}")
+                group.add(parts[2])
         if set(libraries) != {abi}:
             raise ValueError(f"APK native ABIs are {sorted(libraries)}; expected only {abi}")
         missing = REQUIRED_LIBRARIES - libraries[abi]
         if missing:
             raise ValueError(f"Missing native libraries for {abi}: {', '.join(sorted(missing))}")
+        for library in sorted(libraries[abi]):
+            with archive.open(f"lib/{abi}/{library}") as stream:
+                verify_elf_architecture(stream.read(64), abi, library)
         with archive.open(f"lib/{abi}/libclash.so") as core:
             if hashlib.file_digest(core, "sha256").hexdigest() != core_digest:
                 raise ValueError(f"APK Core for {abi} differs from the recorded release library")

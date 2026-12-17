@@ -55,7 +55,7 @@ class TempActivityTest {
         store.edit().putString("flutter.sharedState", """{"vpnOptions":{"enable":true},"setupParams":{}}""")
             .putString("flutter.applied_config_md5", "pending").commit()
         State.handleBootStart()
-        store.edit().remove("flutter.applied_config_md5")
+        store.edit().putString("flutter.applied_config_md5", "v2:m:" + "a".repeat(64))
             .putLong("flutter.applied_team_expiry", 1L).commit()
         assertEquals(null, app.sharedState.vpnOptions)
         store.edit().remove("flutter.applied_team_expiry").commit()
@@ -92,6 +92,7 @@ class TempActivityTest {
         val saved = """{"vpnOptions":{"enable":true,"port":7899},"setupParams":$setup}"""
         app.getSharedPreferences("FlutterSharedPreferences", Application.MODE_PRIVATE).edit()
             .putString("flutter.sharedState", saved)
+            .putString("flutter.applied_config_md5", "v2:p:" + "1".repeat(64))
             .putString("flutter.config_age_seed", "A".repeat(43) + "=")
             .commit()
         val remote = TestRemote(running)
@@ -121,26 +122,35 @@ class TempActivityTest {
     }
 
     @Test
-    fun coldStartsKeepLegacySettingsAndRejectInterruptedConfigWrites() = runBlocking {
+    fun coldStartsRequireAcceptedCurrentSettings() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         GlobalState.init(app)
         val store = app.getSharedPreferences("FlutterSharedPreferences", Application.MODE_PRIVATE)
         val original = State.sharedState
-        val json = """{"currentProfileName":"accepted","vpnOptions":{"enable":true}}"""
+        val json = """{"currentProfileName":"accepted","vpnOptions":{"enable":true},"setupParams":{}}"""
         try {
-            store.edit().putString("flutter.sharedState", json).commit()
-            assertEquals(true, app.sharedState.vpnOptions?.enable)
+            store.edit().putString("flutter.sharedState", json).remove("flutter.applied_config_md5").commit()
+            assertEquals(null, app.sharedState.vpnOptions)
+            for (legacy in listOf("a".repeat(32), "accepted-hash", "v2:p:short")) {
+                store.edit().putString("flutter.applied_config_md5", legacy).commit()
+                assertEquals(null, app.sharedState.vpnOptions)
+            }
             store.edit().putString("flutter.applied_config_md5", "pending").commit()
             assertEquals("accepted", app.sharedState.currentProfileName)
             assertEquals(null, app.sharedState.vpnOptions)
             assertTrue(runCatching { State.handleStartServiceAction() }.exceptionOrNull() is IllegalStateException)
             assertTrue(runCatching { State.handleSystemVpnStart() }.exceptionOrNull() is IllegalStateException)
             assertEquals(RunState.STOP, State.runStateFlow.value)
-            store.edit().putString("flutter.applied_config_md5", "accepted-hash").commit()
+            store.edit().putString("flutter.applied_config_md5", "v2:m:" + "a".repeat(64)).commit()
+            assertEquals(true, app.sharedState.vpnOptions?.enable)
+            store.edit().putBoolean("flutter.__safe_storage_deleted_cloud_token", true).commit()
+            assertEquals(null, app.sharedState.vpnOptions)
+            store.edit().putString("flutter.applied_config_md5", "v2:p:" + "b".repeat(64)).commit()
             assertEquals(true, app.sharedState.vpnOptions?.enable)
         } finally {
             State.sharedState = original
-            store.edit().remove("flutter.applied_config_md5").remove("flutter.sharedState").commit()
+            store.edit().remove("flutter.applied_config_md5").remove("flutter.sharedState")
+                .remove("flutter.__safe_storage_deleted_cloud_token").commit()
         }
     }
 

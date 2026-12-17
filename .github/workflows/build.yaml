@@ -130,7 +130,7 @@ jobs:
         working-directory: core
         run: |
           CGO_ENABLED=1 go build -tags "$GO_TAGS" -trimpath -o "$RUNNER_TEMP/FlClashCore" ./cmd/core
-          CGO_ENABLED=0 go test -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/flclash-routing-checker" .
+          CGO_ENABLED=1 go test -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/flclash-routing-checker" .
 
       - name: Cache Rust
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

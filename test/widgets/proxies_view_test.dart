@@ -70,6 +70,69 @@ void main() {
       );
     },
   );
+  testWidgets('only the actual same-name member is highlighted', (
+    tester,
+  ) async {
+    final rows = [
+      for (final i in [0, 1])
+        Proxy.fromJson({'name': 'Alpha', 'type': 'ss', 'memberIndex': i}),
+    ];
+    Group summary(int index) => Group(
+      name: 'Auto',
+      type: GroupType.Selector,
+      now: 'Alpha',
+      nodeCount: 2,
+      all: [rows[index]],
+    );
+    final c = ProviderContainer(
+      overrides: [
+        nodeProfileIdProvider.overrideWith((_) => null),
+        currentProfileProvider.overrideWith((_) => null),
+        realSelectedProxyStateProvider('Alpha')
+            .overrideWith((_) => const SelectedProxyState(proxyName: 'Alpha')),
+        groupsProvider.overrideWithBuild((_, _) => [summary(0)]),
+      ],
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: _TestApp(
+          child: Column(
+            children: [
+              for (final proxy in rows)
+                SizedBox(
+                  width: 192,
+                  height: 96,
+                  child: ProxyCard(
+                    groupName: 'Auto',
+                    proxy: proxy,
+                    groupType: GroupType.Selector,
+                    type: ProxyCardType.compact,
+                    testUrl: null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<bool> highlighted() => tester
+        .widgetList<Card>(
+          find.descendant(
+            of: find.byType(ProxyCard),
+            matching: find.byType(Card),
+          ),
+        )
+        .map((card) => card.isSelected)
+        .toList();
+    expect(highlighted(), [true, false]);
+    c.read(groupsProvider.notifier).value = [summary(1)];
+    await tester.pumpAndSettle();
+    expect(highlighted(), [false, true]);
+  });
+
   testWidgets('group choice reads a scoped snapshot, never tests or switches', (
     tester,
   ) async {

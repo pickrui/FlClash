@@ -379,6 +379,7 @@ abstract class Proxy with _$Proxy {
     required String name,
     required String type,
     String? now,
+    @JsonKey(includeIfNull: false) int? memberIndex,
     double? trafficRate,
     @Default(false) bool hollow,
     @Default(false) bool http3,
