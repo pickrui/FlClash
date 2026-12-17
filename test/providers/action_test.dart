@@ -1195,6 +1195,23 @@ void main() {
         container.read(patchClashConfigProvider).tun.enable,
         failure == 'late',
       );
+      final stored = container.read(configProvider);
+      expect(stored.patchClashConfig.tun.enable, isTrue);
+      final reboot = ProviderContainer(overrides: buildConfigOverrides(stored));
+      try {
+        expect(reboot.read(patchClashConfigProvider).tun.enable, isTrue);
+      } finally {
+        reboot.dispose();
+      }
+      if (failure != 'late') {
+        final patch = container.read(patchClashConfigProvider.notifier);
+        patch.update((state) => state.copyWith.tun(enable: true));
+        patch.update((state) => state.copyWith.tun(enable: false));
+        expect(
+          container.read(configProvider).patchClashConfig.tun.enable,
+          isFalse,
+        );
+      }
     }
   }, skip: !system.isDesktop || safeModeBuild);
 

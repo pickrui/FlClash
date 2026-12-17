@@ -57,13 +57,37 @@ void main() {
           .toProxy(defaultHostname: 'flclash');
       expect(custom['hostname'], 'nas-client');
       expect(custom['control-url'], 'https://headscale.example');
-      expect(custom['exit-node'], 'auto:any');
+      expect(custom['exit-node'], 'auto');
       expect(custom['exit-node-allow-lan-access'], isTrue);
 
       final peerExit = network
           .copyWith(exitNode: 'office')
           .toProxy(defaultHostname: 'flclash');
       expect(peerExit['exit-node'], 'office');
+    });
+
+    test('access is never restored from network data', () {
+      final saved = network.toJson();
+      expect(saved.containsKey('access'), isFalse);
+      saved.remove('magicDnsShortName');
+      final legacy = TailscaleNetwork.fromJson({
+        ...saved,
+        'access': {'exit': true},
+      });
+      expect(legacy.magicDnsShortName, isTrue);
+      expect(legacy.toJson().containsKey('access'), isFalse);
+      expect(network.magicDnsShortName, isFalse);
+      final proxy = legacy
+          .copyWith(listenPort: 4567)
+          .toProxy(defaultHostname: 'dev');
+      expect(proxy['magic-dns-short-name'], isTrue);
+      expect(proxy['listen-port'], 4567);
+      expect(proxy.containsKey('access'), isFalse);
+      final relay = network
+          .copyWith(derpOnly: true, listenPort: 4567)
+          .toProxy(defaultHostname: 'dev');
+      expect(relay['derp-only'], isTrue);
+      expect(relay.containsKey('listen-port'), isFalse);
     });
 
     test('uses the public control server by default', () {
@@ -158,11 +182,78 @@ void main() {
       expect(status.isRunning, isTrue);
       expect(status.isSignedIn, isTrue);
       expect(status.awaitsBrowser, isFalse);
-      expect(status.self?.displayName, 'flclash-android');
+      expect(status.deviceName(status.self!), 'flclash-android');
       expect(status.peers.first.direct, isTrue);
-      expect(status.exitNodeOptions.map((peer) => peer.displayName), [
-        'office',
+      expect(status.exitNodeOptions.map(status.deviceName), ['office']);
+    });
+
+    test('shared peers and reserved exit names keep distinct targets', () {
+      const status = TailscaleStatus(
+        self: TailscaleDevice(name: 'mac.local.test.'),
+        peers: [
+          TailscaleDevice(
+            name: 'nas.local.test.',
+            addresses: ['100.64.0.1'],
+            online: true,
+            exitNodeOption: true,
+          ),
+          TailscaleDevice(
+            name: 'nas.shared.test.',
+            addresses: ['100.64.0.2'],
+            online: true,
+            exitNodeOption: true,
+          ),
+          TailscaleDevice(
+            name: 'none.local.test.',
+            addresses: ['100.64.0.3'],
+            online: true,
+            exitNodeOption: true,
+          ),
+          TailscaleDevice(
+            name: 'auto.local.test.',
+            addresses: ['100.64.0.4'],
+            online: true,
+            exitNodeOption: true,
+          ),
+          TailscaleDevice(name: 'auto', online: true, exitNodeOption: true),
+          TailscaleDevice(
+            name: 'offline',
+            addresses: ['100.64.0.5'],
+            exitNodeOption: true,
+          ),
+          TailscaleDevice(
+            name: 'expired',
+            addresses: ['100.64.0.6'],
+            online: true,
+            expired: true,
+            exitNodeOption: true,
+          ),
+        ],
+      );
+      expect(status.exitChoices.map((item) => item.label), [
+        'nas',
+        'nas.shared.test',
+        'none · 100.64.0.3',
+        'auto · 100.64.0.4',
       ]);
+      expect(status.exitChoices.map((item) => item.value), [
+        '100.64.0.1',
+        '100.64.0.2',
+        '100.64.0.3',
+        '100.64.0.4',
+      ]);
+      const device = TailscaleDevice(name: 'host.local.');
+      expect(const TailscaleStatus().deviceName(device), 'host.local');
+      expect(
+        const TailscaleStatus(self: TailscaleDevice(name: 'local.'))
+            .deviceName(device),
+        'host',
+      );
+      expect(
+        const TailscaleStatus(self: TailscaleDevice(name: 'me.LOCAL.'))
+            .deviceName(device),
+        'host.local',
+      );
     });
 
     test('maps every backend state', () {

@@ -3668,6 +3668,60 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => 'Разрешить доступ к локальной сети';
 
   @override
+  String get tailscaleShortNames => 'Короткие имена MagicDNS';
+
+  @override
+  String get tailscaleRelayOnly => 'Только DERP';
+
+  @override
+  String get tailscaleListenPort => 'Порт UDP';
+
+  @override
+  String get tailscaleActualPort => 'Активный порт';
+
+  @override
+  String get tailscaleAccess => 'Доступ на время сеанса';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      'В этой конфигурации нельзя предоставлять DNS другим устройствам. Исключите порт 53. Устройствам, использующим этот выходной узел, нужен отдельный DNS-сервер.';
+
+  @override
+  String get tailscaleAccessHint =>
+      'Доступ прекращается при остановке прокси или повторном применении конфигурации. Введите отдельные IP устройств. Разделяйте значения запятыми. Маршруты также требуют одобрения сервера управления.';
+
+  @override
+  String get tailscaleSources => 'IP устройств-источников';
+
+  @override
+  String get tailscaleSharePorts => 'Разрешить локальные службы TCP и UDP';
+
+  @override
+  String get tailscalePorts => 'Порты служб';
+
+  @override
+  String get tailscaleShareRoutes => 'Объявлять частные подсети';
+
+  @override
+  String get tailscaleRoutes => 'Подсети CIDR';
+
+  @override
+  String get tailscaleShareExit =>
+      'Предложить устройство для выхода в интернет';
+
+  @override
+  String get tailscaleGrant => 'Разрешить доступ';
+
+  @override
+  String get tailscaleRevoke => 'Отозвать весь доступ';
+
+  @override
+  String get tailscalePending => 'Ожидает одобрения';
+
+  @override
+  String get tailscaleApproved => 'Одобрено';
+
+  @override
   String get tailscaleAdvanced => 'Дополнительно';
 
   @override
@@ -3793,7 +3847,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      'Если указан выходной узел, сеть появляется в группах выбора профиля. Трафик идёт через него, только когда вы выберете сеть в группе или направите на неё правило.\nОставьте поле пустым, чтобы не использовать выходной узел. auto выбирает доступный выходной узел, имя или адрес устройства — конкретное устройство.';
+      'Если указан выходной узел, сеть появляется в группах выбора профиля. Трафик идёт через него, только когда вы выберете сеть в группе или направите на неё правило.\nОставьте поле пустым для работы без выходного узла. auto выбирает узел, только если доступен ровно один. Можно указать ID, имя или IP устройства.';
 
   @override
   String get tailscaleGuideSignIn => 'Вход и резервное копирование';
@@ -3807,7 +3861,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      'Проверьте, что прокси запущен, устройство одобрено, а узел в сети. Для подсетей и интернета также проверьте одобрение маршрутов и выходной узел.\n«Не применено» означает, что текущая конфигурация не содержит сеть: выберите профиль и убедитесь, что в нём нет узла с таким же именем.\nПриложение только подключается к вашему tailnet: оно не принимает входящие соединения и не предлагает это устройство как маршрутизатор подсети или выходной узел.';
+      'Проверьте, что прокси запущен, устройство одобрено, а узел в сети. Для подсетей и интернета также проверьте одобрение маршрутов и выходной узел.\n«Не применено» означает, что текущая конфигурация не содержит сеть: выберите профиль и убедитесь, что в нём нет узла с таким же именем.\nВходящий доступ и объявление маршрутов по умолчанию выключены. Разрешайте их отдельно на этом устройстве. На порте 53 доступен только ограниченный DNS. Частные сети и локальные службы исключены из выхода в интернет.';
 
   @override
   String get tailscaleNameInvalid => 'Не более 64 символов, без запятых';

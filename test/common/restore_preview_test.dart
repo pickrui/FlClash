@@ -59,6 +59,34 @@ void main() {
     home: '/home',
   );
 
+  test(
+    'only selected URL snapshots with their own script can await relinking',
+    () async {
+      final remote = a.copyWith(
+        url: 'https://test.invalid/source',
+        scriptId: script.id,
+        overwriteType: OverwriteType.script,
+      );
+      final local = b.copyWith(
+        scriptId: script.id,
+        overwriteType: OverwriteType.script,
+      );
+      final draft = await preview(
+        MigrationData(profiles: [remote, local], scripts: [script]),
+      );
+      expect(draft.plan(profileIds: {b.id}).scriptedSnapshots, isEmpty);
+      final plan = draft.plan(profileIds: {a.id, b.id});
+      expect(plan.scriptedSnapshots, {remote.fileName: a.id});
+      expect(plan.needsScriptLink, isTrue);
+      await plan.writeTo(db);
+      final restored = (await db.restoreState()).profiles.getProfile(a.id)!;
+      expect(restored.scriptId, isNull);
+      expect(restored.overwriteType, OverwriteType.standard);
+      final missing = await preview(MigrationData(profiles: [remote]));
+      expect(missing.plan(profileIds: {a.id}).scriptedSnapshots, isEmpty);
+    },
+  );
+
   for (final option in RestoreOption.values) {
     for (final strategy in RestoreStrategy.values) {
       test(

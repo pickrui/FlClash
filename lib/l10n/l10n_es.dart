@@ -3686,6 +3686,60 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => 'Permitir acceso a la red local';
 
   @override
+  String get tailscaleShortNames => 'Nombres cortos de MagicDNS';
+
+  @override
+  String get tailscaleRelayOnly => 'Solo DERP';
+
+  @override
+  String get tailscaleListenPort => 'Puerto de escucha UDP';
+
+  @override
+  String get tailscaleActualPort => 'Puerto activo';
+
+  @override
+  String get tailscaleAccess => 'Acceso para esta sesión';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      'Esta configuración no ofrece DNS a otros dispositivos. Omite el puerto 53. Los dispositivos que usen este nodo de salida necesitan otro servidor DNS.';
+
+  @override
+  String get tailscaleAccessHint =>
+      'El acceso caduca al detener el proxy o volver a aplicar la configuración. Introduce las IP individuales de los dispositivos. Separa los valores con comas. Las rutas requieren también la aprobación del servidor de control.';
+
+  @override
+  String get tailscaleSources => 'IP de los dispositivos de origen';
+
+  @override
+  String get tailscaleSharePorts => 'Permitir servicios TCP y UDP locales';
+
+  @override
+  String get tailscalePorts => 'Puertos de servicio';
+
+  @override
+  String get tailscaleShareRoutes => 'Anunciar subredes privadas';
+
+  @override
+  String get tailscaleRoutes => 'Subredes CIDR';
+
+  @override
+  String get tailscaleShareExit =>
+      'Ofrecer este dispositivo como salida a Internet';
+
+  @override
+  String get tailscaleGrant => 'Autorizar acceso';
+
+  @override
+  String get tailscaleRevoke => 'Revocar todo el acceso';
+
+  @override
+  String get tailscalePending => 'Pendiente de aprobación';
+
+  @override
+  String get tailscaleApproved => 'Aprobado';
+
+  @override
   String get tailscaleAdvanced => 'Avanzado';
 
   @override
@@ -3811,7 +3865,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      'Con un nodo de salida, la red aparece en los grupos de selección del perfil. El tráfico solo usa el nodo de salida tras seleccionar la red allí o dirigir una regla a ella.\nDeje el campo vacío para no usar nodo de salida. auto elige uno disponible; un nombre o dirección selecciona ese dispositivo.';
+      'Con un nodo de salida, la red aparece en los grupos de selección del perfil. El tráfico solo usa el nodo de salida tras seleccionar la red allí o dirigir una regla a ella.\nDéjalo vacío para no usar una salida. auto requiere una única salida disponible en línea. También puedes indicar un ID, nombre o IP.';
 
   @override
   String get tailscaleGuideSignIn => 'Inicio de sesión y copias';
@@ -3825,7 +3879,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      'Compruebe que el proxy esté activo, este dispositivo esté aprobado y el par esté en línea. Para subredes o Internet, revise también la aprobación de rutas y el nodo de salida.\n«Sin aplicar» indica que la configuración activa no incluye la red: seleccione un perfil y compruebe que ningún nodo tenga el mismo nombre.\nEsta aplicación solo establece conexiones salientes al tailnet. No acepta conexiones entrantes ni ofrece este dispositivo como router de subred o nodo de salida.';
+      'Compruebe que el proxy esté activo, este dispositivo esté aprobado y el par esté en línea. Para subredes o Internet, revise también la aprobación de rutas y el nodo de salida.\n«Sin aplicar» indica que la configuración activa no incluye la red: seleccione un perfil y compruebe que ningún nodo tenga el mismo nombre.\nEl acceso entrante y los anuncios de rutas están desactivados por defecto. Autoriza cada opción en este dispositivo. El puerto 53 usa DNS restringido. La salida excluye redes privadas y servicios locales.';
 
   @override
   String get tailscaleNameInvalid => 'Use hasta 64 caracteres, sin comas';

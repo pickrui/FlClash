@@ -307,11 +307,15 @@ func compareDNS(ctx context.Context, host string, sources []lookupSource) []look
 }
 
 func lookupSnapshot() (lookupResolver, uint64, uint64, bool) {
+	return lookupSnapshotForPeer(false)
+}
+
+func lookupSnapshotForPeer(peer bool) (lookupResolver, uint64, uint64, bool) {
 	if !runLock.TryLock() {
 		return nil, 0, 0, false
 	}
 	defer runLock.Unlock()
-	if !isInit.Load() || currentConfig == nil || exiting.Load() || networkExcluded || !systemDnsUpdates.mu.TryLock() {
+	if peer && (managedLookupRefused() || !isRunning) || !isInit.Load() || currentConfig == nil || exiting.Load() || networkExcluded || !systemDnsUpdates.mu.TryLock() {
 		return nil, 0, 0, false
 	}
 	defer systemDnsUpdates.mu.Unlock()

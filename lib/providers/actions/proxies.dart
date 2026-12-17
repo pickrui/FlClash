@@ -713,7 +713,9 @@ extension ProxiesControllerExt on AppController {
     } else {
       core.resetConnections();
     }
-    addCheckIp();
+    if (!safeModeBuild && _ref.read(checkIpProvider).c) {
+      _ref.read(networkDetectionProvider.notifier).startCheck(automatic: true);
+    }
   }
 
   void _reconcileProxyChange(

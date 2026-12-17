@@ -84,6 +84,9 @@ rules:
 		t.Fatal("Home is not a tailscale outbound")
 	}
 	t.Cleanup(func() { _ = tailscale.Close() })
+	if !tailscale.MatchesNetwork("tailscale-networks/home", "") || tailscale.MatchesNetwork("tailscale-networks/other", "") || tailscale.MatchesNetwork("tailscale-networks/home", "https://other.example") {
+		t.Fatal("local network scope was lost")
+	}
 	if tailscale.HasExitNode() {
 		t.Fatal("no exit node was configured")
 	}

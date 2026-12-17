@@ -6561,6 +6561,108 @@ abstract class AppLocalizations {
   /// **'Allow local network access'**
   String get tailscaleExitNodeAllowLan;
 
+  /// No description provided for @tailscaleShortNames.
+  ///
+  /// In en, this message translates to:
+  /// **'MagicDNS short names'**
+  String get tailscaleShortNames;
+
+  /// No description provided for @tailscaleRelayOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Use DERP only'**
+  String get tailscaleRelayOnly;
+
+  /// No description provided for @tailscaleListenPort.
+  ///
+  /// In en, this message translates to:
+  /// **'UDP listen port'**
+  String get tailscaleListenPort;
+
+  /// No description provided for @tailscaleActualPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Active port'**
+  String get tailscaleActualPort;
+
+  /// No description provided for @tailscaleAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Access for this session'**
+  String get tailscaleAccess;
+
+  /// No description provided for @tailscalePeerDnsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This configuration cannot provide DNS to peers. Omit port 53. Devices using this exit node need a separate DNS server.'**
+  String get tailscalePeerDnsUnavailable;
+
+  /// No description provided for @tailscaleAccessHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Access expires when the proxy stops or the configuration is applied again. Enter individual device IPs. Separate values with commas. Routes also need control server approval.'**
+  String get tailscaleAccessHint;
+
+  /// No description provided for @tailscaleSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Source device IPs'**
+  String get tailscaleSources;
+
+  /// No description provided for @tailscaleSharePorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow local TCP and UDP services'**
+  String get tailscaleSharePorts;
+
+  /// No description provided for @tailscalePorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Service ports'**
+  String get tailscalePorts;
+
+  /// No description provided for @tailscaleShareRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Advertise private subnets'**
+  String get tailscaleShareRoutes;
+
+  /// No description provided for @tailscaleRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Subnet CIDRs'**
+  String get tailscaleRoutes;
+
+  /// No description provided for @tailscaleShareExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer this device as an Internet exit'**
+  String get tailscaleShareExit;
+
+  /// No description provided for @tailscaleGrant.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access'**
+  String get tailscaleGrant;
+
+  /// No description provided for @tailscaleRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke all access'**
+  String get tailscaleRevoke;
+
+  /// No description provided for @tailscalePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending approval'**
+  String get tailscalePending;
+
+  /// No description provided for @tailscaleApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get tailscaleApproved;
+
   /// No description provided for @tailscaleAdvanced.
   ///
   /// In en, this message translates to:
@@ -6780,7 +6882,7 @@ abstract class AppLocalizations {
   /// No description provided for @tailscaleGuideExitNodesBody.
   ///
   /// In en, this message translates to:
-  /// **'With an exit node, the network appears in the profile\'s selector groups. Traffic uses the exit node only after you select the network there or point a rule to it.\nLeave the field empty to use no exit node. auto picks an available exit node; a device name or address picks that device.'**
+  /// **'With an exit node, the network appears in the profile\'s selector groups. Traffic uses the exit node only after you select the network there or point a rule to it.\nLeave blank for no exit. auto requires exactly one available exit online. You can also enter a device ID, name or IP.'**
   String get tailscaleGuideExitNodesBody;
 
   /// No description provided for @tailscaleGuideSignIn.
@@ -6804,7 +6906,7 @@ abstract class AppLocalizations {
   /// No description provided for @tailscaleGuideTroubleshootingBody.
   ///
   /// In en, this message translates to:
-  /// **'Check that the proxy is running, this device is approved and the peer is online. For subnets or the Internet, also check route approval and the exit node.\n\"Not applied\" means the running configuration lacks the network: select a profile and make sure none of its nodes uses the same name.\nThis app only connects out to your tailnet. It accepts no inbound connections and never offers this device as a subnet router or exit node.'**
+  /// **'Check that the proxy is running, this device is approved and the peer is online. For subnets or the Internet, also check route approval and the exit node.\n\"Not applied\" means the running configuration lacks the network: select a profile and make sure none of its nodes uses the same name.\nInbound access and route advertisements are off by default. Approve each on this device. Port 53 uses restricted DNS. Exit access excludes private networks and local services.'**
   String get tailscaleGuideTroubleshootingBody;
 
   /// No description provided for @tailscaleNameInvalid.

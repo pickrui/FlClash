@@ -3695,6 +3695,60 @@ class AppLocalizationsFr extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => 'Autoriser l’accès au réseau local';
 
   @override
+  String get tailscaleShortNames => 'Noms courts MagicDNS';
+
+  @override
+  String get tailscaleRelayOnly => 'DERP uniquement';
+
+  @override
+  String get tailscaleListenPort => 'Port d’écoute UDP';
+
+  @override
+  String get tailscaleActualPort => 'Port actif';
+
+  @override
+  String get tailscaleAccess => 'Accès pour cette session';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      'Cette configuration ne peut pas fournir le DNS aux appareils pairs. Retirez le port 53. Les appareils utilisant ce nœud de sortie doivent utiliser un autre serveur DNS.';
+
+  @override
+  String get tailscaleAccessHint =>
+      'L’accès expire à l’arrêt du proxy ou à la réapplication de la configuration. Saisissez les IP individuelles des appareils. Séparez les valeurs par des virgules. Les routes exigent aussi l’accord du serveur de contrôle.';
+
+  @override
+  String get tailscaleSources => 'IP des appareils sources';
+
+  @override
+  String get tailscaleSharePorts => 'Autoriser les services TCP et UDP locaux';
+
+  @override
+  String get tailscalePorts => 'Ports des services';
+
+  @override
+  String get tailscaleShareRoutes => 'Annoncer des sous-réseaux privés';
+
+  @override
+  String get tailscaleRoutes => 'Sous-réseaux CIDR';
+
+  @override
+  String get tailscaleShareExit =>
+      'Proposer cet appareil comme sortie Internet';
+
+  @override
+  String get tailscaleGrant => 'Autoriser l’accès';
+
+  @override
+  String get tailscaleRevoke => 'Révoquer tout accès';
+
+  @override
+  String get tailscalePending => 'En attente';
+
+  @override
+  String get tailscaleApproved => 'Approuvé';
+
+  @override
   String get tailscaleAdvanced => 'Avancé';
 
   @override
@@ -3820,7 +3874,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      'Avec un nœud de sortie, le réseau apparaît dans les groupes de sélection du profil. Le trafic n’utilise le nœud de sortie qu’après sélection du réseau dans ces groupes ou ajout d’une règle vers lui.\nLaissez le champ vide pour ne pas utiliser de nœud de sortie. auto choisit un nœud disponible ; un nom ou une adresse d’appareil sélectionne cet appareil.';
+      'Avec un nœud de sortie, le réseau apparaît dans les groupes de sélection du profil. Le trafic n’utilise le nœud de sortie qu’après sélection du réseau dans ces groupes ou ajout d’une règle vers lui.\nLaissez vide pour ne pas utiliser de sortie. auto exige une seule sortie disponible en ligne. Vous pouvez aussi indiquer un identifiant, un nom ou une IP.';
 
   @override
   String get tailscaleGuideSignIn => 'Connexion et sauvegarde';
@@ -3834,7 +3888,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      'Vérifiez que le proxy fonctionne, que cet appareil est approuvé et que le pair est en ligne. Pour les sous-réseaux ou Internet, vérifiez aussi l’approbation des routes et le nœud de sortie.\n« Non appliqué » signifie que la configuration active ne contient pas ce réseau : sélectionnez un profil et vérifiez qu’aucun nœud ne porte le même nom.\nCette application établit uniquement des connexions sortantes vers le tailnet. Elle n’accepte aucune connexion entrante et ne propose jamais cet appareil comme routeur de sous-réseau ou nœud de sortie.';
+      'Vérifiez que le proxy fonctionne, que cet appareil est approuvé et que le pair est en ligne. Pour les sous-réseaux ou Internet, vérifiez aussi l’approbation des routes et le nœud de sortie.\n« Non appliqué » signifie que la configuration active ne contient pas ce réseau : sélectionnez un profil et vérifiez qu’aucun nœud ne porte le même nom.\nLes accès entrants et les annonces de routes sont désactivés par défaut. Autorisez-les séparément sur cet appareil. Le port 53 utilise un DNS restreint. La sortie exclut les réseaux privés et les services locaux.';
 
   @override
   String get tailscaleNameInvalid =>

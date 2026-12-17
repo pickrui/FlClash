@@ -296,10 +296,12 @@ extension BackupControllerExt on AppController {
           }
           await ensureCoreReadyOrThrow();
           final profilesPath = await appPath.profilesPath;
-          await validateRestoredProfileFiles(
+          final pendingScripts = await validateRestoredProfileFiles(
             migrationData.fileMigrations,
             profilesPath,
             coreController.validateConfig,
+            scriptedSnapshots: plan.scriptedSnapshots,
+            readConfig: coreController.getConfig,
           );
           final profileRawNames =
               isOverride || migrationData.customProxies.isEmpty
@@ -387,6 +389,7 @@ extension BackupControllerExt on AppController {
                     await plan.writeTo(database, rawNames: profileRawNames);
                     final profileIds = (await database.profilesDao.all().get())
                         .map((profile) => profile.id)
+                        .where((id) => !pendingScripts.contains(id))
                         .toSet();
                     if (runIntent.shouldResume && profileIds.isEmpty) {
                       throw StateError(
@@ -398,6 +401,11 @@ extension BackupControllerExt on AppController {
                         previousConfig.currentProfileId;
                     currentProfileId = profileIds.contains(requestedProfileId)
                         ? requestedProfileId
+                        : pendingScripts.contains(requestedProfileId) &&
+                              profileIds.contains(
+                                previousConfig.currentProfileId,
+                              )
+                        ? previousConfig.currentProfileId
                         : profileIds.firstOrNull;
                     final local = previousConfig.appSettingProps
                         .afterProfileRestore(

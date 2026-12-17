@@ -123,8 +123,27 @@ class PatchClashConfig extends _$PatchClashConfig
     return const ClashConfig();
   }
 
+  bool _tunDisabledThisRun = false;
+
+  ClashConfig get forStorage =>
+      _tunDisabledThisRun ? state.copyWith.tun(enable: true) : state;
+
+  void disableTunThisRun() {
+    if (!state.tun.enable) return;
+    _tunDisabledThisRun = true;
+    state = state.copyWith.tun(enable: false);
+  }
+
+  void restore(ClashConfig config) {
+    final wasDisabled = _tunDisabledThisRun;
+    _tunDisabledThisRun = false;
+    value = config;
+    if (wasDisabled) ref.invalidate(configProvider);
+  }
+
   @override
   set value(ClashConfig value) {
+    if (value.tun.enable) _tunDisabledThisRun = false;
     if (isUsableMixedPort(value.mixedPort)) {
       state = value;
       return;
@@ -148,7 +167,10 @@ Config _config(Ref ref) {
   final davProps = ref.watch(davSettingProvider);
   final hotKeyActions = ref.watch(hotKeyActionsProvider);
   final proxiesStyleProps = ref.watch(proxiesStyleSettingProvider);
-  final patchClashConfig = ref.watch(patchClashConfigProvider);
+  ref.watch(patchClashConfigProvider);
+  final patchClashConfig = ref
+      .read(patchClashConfigProvider.notifier)
+      .forStorage;
   final tailscaleNetworks = ref.watch(tailscaleNetworksProvider);
   return Config(
     appSettingProps: appSettingProps,

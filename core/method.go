@@ -7,6 +7,7 @@
 package core
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -174,6 +175,28 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 			}
 		}
 		response.success(probeRouteStatus(params.Hosts))
+	case probeOutboundIPMethod:
+		var params struct {
+			Request string   `json:"request"`
+			Cancel  bool     `json:"cancel"`
+			URLs    []string `json:"urls"`
+			Ticket  string   `json:"ticket"`
+		}
+		if !decodeMethodArguments(call, response, &params) {
+			return
+		}
+		if concord == nil {
+			response.success(map[string]bool{"supported": false})
+			return
+		}
+		if params.Cancel {
+			if value, ok := concord.ipRequests.Load(params.Request); ok {
+				value.(context.CancelFunc)()
+			}
+			response.success(true)
+			return
+		}
+		response.success(concord.probeOutboundIP(params.URLs, params.Ticket, params.Request))
 	case getProtectedDirectProxyMethod:
 		endpoint, err := handleGetProtectedDirectProxy()
 		if err != nil {
@@ -709,17 +732,27 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		}
 		response.success("")
 	case getTailscaleStatusMethod:
-		params := NameParams{}
+		params := TailscaleRequest{}
 		if !decodeMethodArguments(call, response, &params) {
 			return
 		}
-		status, err := handleGetTailscaleStatus(params.Name)
+		status, err := localTailscaleStatus(params)
 		if err != nil {
 			response.failure("core_error", err.Error(), nil)
 			return
 		}
 		response.success(status)
 
+	case tailscaleAccessMethod:
+		var req tailscaleAccessRequest
+		if !decodeMethodArguments(call, response, &req) {
+			return
+		}
+		if err := handleTailscaleAccess(req); err != nil {
+			response.failure("tailscale_access_denied", "Operation unavailable", nil)
+			return
+		}
+		response.success(true)
 	case tailscaleLoginMethod, tailscaleLogoutMethod, forgetTailscaleNetworkMethod:
 		request := TailscaleRequest{}
 		if !decodeMethodArguments(call, response, &request) {
@@ -730,7 +763,7 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 		case tailscaleLoginMethod:
 			err = handleTailscaleLogin(request)
 		case tailscaleLogoutMethod:
-			err = handleTailscaleLogout(request.Name)
+			err = handleTailscaleLogout(request)
 		default:
 			err = handleForgetTailscaleNetwork(request)
 		}

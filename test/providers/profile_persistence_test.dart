@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show Response, RequestOptions;
+import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/lock.dart';
 import 'package:fl_clash/common/path.dart';
@@ -74,7 +76,70 @@ class _IncompleteSubscriptionCore extends Fake implements CoreController {
   Future<Uint8List?> shareLinkConfig(Uint8List bytes) async => null;
 }
 
+class _RacingSubscription extends Fake implements Request {
+  @override
+  String subscriptionRequestIdentity(String url) => 'race';
+
+  @override
+  Future<Response<Uint8List>> getFileResponseForUrl(
+    String url, {
+    bool Function(String)? refuseRedirect,
+    FutureOr<void> Function(Uint8List bytes)? validate,
+    int maxBytes = 4096,
+    bool inflateUnlabeled = false,
+    bool allowCertificateFailover = false,
+    HttpEtag? ifNoneMatch,
+  }) async {
+    final winner = utf8.encode('choice: winner');
+    await validate!(winner);
+    await validate(utf8.encode('choice: loser'));
+    return Response(
+      data: winner,
+      statusCode: 200,
+      requestOptions: RequestOptions(path: url),
+    );
+  }
+}
+
 void main() {
+  test(
+    'the winning subscription keeps its own script revision until the write',
+    () async {
+      final root = await Directory.systemTemp.createTemp('profile-race-');
+      final support = AppPath.supportDirectory;
+      final temporary = AppPath.temporaryDirectory;
+      final download = AppPath.downloadDirectory;
+      addTearDown(() async {
+        AppPath.supportDirectory = support;
+        AppPath.temporaryDirectory = temporary;
+        AppPath.downloadDirectory = download;
+        await root.delete(recursive: true);
+      });
+      await useAppPaths(root);
+      const profile = Profile(
+        id: 13,
+        autoUpdateDuration: Duration.zero,
+        url: 'https://profile.invalid/test',
+        overwriteType: OverwriteType.script,
+        scriptId: 3,
+      );
+      final checked = <String>[];
+      final candidate = await profile.prepareUpdate(
+        subscriptionRequest: _RacingSubscription(),
+        validationCore: _IncompleteSubscriptionCore(),
+        checkScript: (bytes) async => () async {
+          checked.add(utf8.decode(bytes));
+        },
+      );
+      await candidate.save();
+      expect(checked, ['choice: winner']);
+      expect(
+        await File(await appPath.getProfilePath('13')).readAsString(),
+        'choice: winner',
+      );
+    },
+  );
+
   test('only an assigned script can complete an ordinary subscription before acceptance', () async {
     const profile = Profile(
       id: 13,

@@ -61,6 +61,9 @@ func updateListeners() error {
 var networkExcluded bool
 
 func setExclusionLocked(excluded bool) {
+	if excluded {
+		revokeTailnetAccess()
+	}
 	networkExcluded = excluded
 	selectionLock.Lock()
 	scenes.observeOverrides()
@@ -128,6 +131,7 @@ func notifyListenerLocked(ended string) {
 }
 
 func endListenerSessionLocked() {
+	revokeTailnetAccess()
 	isRunning = false
 	choices.reset(false)
 	ended := rules.TemporarySession()

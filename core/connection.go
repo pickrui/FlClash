@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/metacubex/mihomo/component/iface"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/tunnel"
@@ -75,7 +76,7 @@ func handleClearDnsState() bool {
 
 func (c *concordRuntime) clearDNS(networkChange bool) bool {
 	if networkChange {
-		return c.call("network.update", map[string]bool{"interfaceChanged": false}, nil) == nil
+		return c.call("network.update", map[string]bool{"interfaceChanged": false, "resetSessions": true}, nil) == nil
 	}
 	cacheErr := c.call("dns.clearCache", nil, nil)
 	resetErr := c.call("network.reset", nil, nil)
@@ -85,6 +86,7 @@ func (c *concordRuntime) clearDNS(networkChange bool) bool {
 
 func clearDnsState(networkChange bool) bool {
 	if networkChange {
+		iface.FlushCache()
 		delayNetworkRevision.Add(1)
 		defer delayNetworkRevision.Add(1)
 		defer probeRouteRevision.Add(1)
@@ -109,6 +111,7 @@ func clearDnsState(networkChange bool) bool {
 // An apply can hold runLock for a provider download stuck on one of these very
 // connections, so closing them does not wait for it.
 func handleResetNetwork() bool {
+	iface.FlushCache()
 	delayNetworkRevision.Add(1)
 	defer delayNetworkRevision.Add(1)
 	if concord != nil {

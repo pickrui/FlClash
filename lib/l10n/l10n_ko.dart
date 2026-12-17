@@ -3520,6 +3520,59 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => '로컬 네트워크 접근 허용';
 
   @override
+  String get tailscaleShortNames => 'MagicDNS 짧은 이름';
+
+  @override
+  String get tailscaleRelayOnly => 'DERP만 사용';
+
+  @override
+  String get tailscaleListenPort => 'UDP 수신 포트';
+
+  @override
+  String get tailscaleActualPort => '사용 중인 포트';
+
+  @override
+  String get tailscaleAccess => '현재 세션 접근 권한';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      '이 구성은 다른 기기에 DNS를 제공할 수 없습니다. 포트 53을 제외하세요. 이 출구 노드를 사용하는 기기에는 별도 DNS 서버가 필요합니다.';
+
+  @override
+  String get tailscaleAccessHint =>
+      '프록시를 끄거나 구성을 다시 적용하면 권한이 만료됩니다. 기기별 IP를 입력하고 여러 값은 쉼표로 구분하세요. 경로는 제어 서버의 승인도 필요합니다.';
+
+  @override
+  String get tailscaleSources => '접속 기기 IP';
+
+  @override
+  String get tailscaleSharePorts => '로컬 TCP 및 UDP 서비스 허용';
+
+  @override
+  String get tailscalePorts => '서비스 포트';
+
+  @override
+  String get tailscaleShareRoutes => '사설 서브넷 알리기';
+
+  @override
+  String get tailscaleRoutes => '서브넷 CIDR';
+
+  @override
+  String get tailscaleShareExit => '이 기기를 인터넷 출구로 제공';
+
+  @override
+  String get tailscaleGrant => '접근 허용';
+
+  @override
+  String get tailscaleRevoke => '모든 권한 취소';
+
+  @override
+  String get tailscalePending => '승인 대기';
+
+  @override
+  String get tailscaleApproved => '승인됨';
+
+  @override
   String get tailscaleAdvanced => '고급';
 
   @override
@@ -3641,7 +3694,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      '출구 노드를 지정하면 프로필의 선택 그룹에 네트워크가 나타납니다. 해당 그룹에서 네트워크를 선택하거나 규칙의 대상으로 지정한 후에만 트래픽이 출구 노드를 사용합니다.\n출구 노드를 사용하지 않으려면 비워 두세요. auto는 사용 가능한 출구 노드를 선택하며, 기기 이름이나 주소를 입력하면 해당 기기를 선택합니다.';
+      '출구 노드를 지정하면 프로필의 선택 그룹에 네트워크가 나타납니다. 해당 그룹에서 네트워크를 선택하거나 규칙의 대상으로 지정한 후에만 트래픽이 출구 노드를 사용합니다.\n비워 두면 출구를 사용하지 않습니다. auto는 사용할 수 있는 온라인 출구가 하나일 때만 선택합니다. 기기 ID, 이름 또는 IP도 입력할 수 있습니다.';
 
   @override
   String get tailscaleGuideSignIn => '로그인 및 백업';
@@ -3655,7 +3708,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      '프록시가 실행 중이고 이 기기가 승인되었으며 피어가 온라인인지 확인하세요. 서브넷이나 인터넷에 접근하려면 경로 승인과 출구 노드도 확인하세요.\n\'적용되지 않음\'은 실행 중인 설정에 네트워크가 없다는 뜻입니다. 프로필을 선택하고 같은 이름의 노드가 없는지 확인하세요.\n이 앱은 tailnet으로 나가는 연결만 만듭니다. 들어오는 연결을 받지 않으며 이 기기를 서브넷 라우터나 출구 노드로 제공하지 않습니다.';
+      '프록시가 실행 중이고 이 기기가 승인되었으며 피어가 온라인인지 확인하세요. 서브넷이나 인터넷에 접근하려면 경로 승인과 출구 노드도 확인하세요.\n\'적용되지 않음\'은 실행 중인 설정에 네트워크가 없다는 뜻입니다. 프로필을 선택하고 같은 이름의 노드가 없는지 확인하세요.\n수신과 경로 광고는 기본적으로 꺼져 있습니다. 이 기기에서 각각 허용하세요. 53번 포트는 제한된 DNS를 사용하며 출구에서 사설망과 로컬 서비스를 제외합니다.';
 
   @override
   String get tailscaleNameInvalid => '쉼표 없이 최대 64자를 사용하세요';

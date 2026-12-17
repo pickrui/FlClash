@@ -113,7 +113,11 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage>
       if (prev != next && next == PageLabel.oixCloud) {
         _checkHealth();
         if (!_recoveringSubscription) {
-          ref.read(cloudAccountProvider.notifier).refreshProfile();
+          unawaited(
+            ref
+                .read(cloudAccountProvider.notifier)
+                .refreshVisibleUsage(DateTime.now()),
+          );
         }
       }
     });

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
@@ -212,6 +213,9 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 // The Android observer serializes settled selections on a dedicated handler.
 func UpdateNetwork(value string, dnsChanged, moved bool) bool {
 	defer recoverExport("updateNetwork")
+	if moved && concord != nil {
+		iface.FlushCache()
+	}
 	systemDnsUpdates.mu.Lock()
 	defer systemDnsUpdates.mu.Unlock()
 	delayNetworkRevision.Add(1)

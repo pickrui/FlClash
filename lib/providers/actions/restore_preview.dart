@@ -57,6 +57,12 @@ class RestorePlan {
 
   bool get settings => parts.contains(RestorePart.settings);
   bool get modules => parts.contains(RestorePart.modules);
+  Map<String, int> get scriptedSnapshots => {
+    for (final profile in _data.profiles)
+      if (_preview._scriptedProfiles.contains(profile.id))
+        profile.fileName: profile.id,
+  };
+
   bool get needsScriptLink =>
       _data.scripts.isNotEmpty ||
       _data.profiles.any(
@@ -107,6 +113,14 @@ class RestorePreview {
         customProxies: merged.proxies,
       );
     }
+    final scripts = backup.scripts.map((script) => script.id).toSet();
+    _scriptedProfiles = {
+      for (final profile in backup.profiles)
+        if (profile.hasSubscriptionScript &&
+            scripts.contains(profile.scriptId) &&
+            !refusesCustomImportUrl(profile.url))
+          profile.id,
+    };
     _linkedProfiles = {
       for (final v in [...current.profiles, ...backup.profiles])
         if (v.scriptId != null || v.overwriteType == OverwriteType.script) v.id,
@@ -136,6 +150,7 @@ class RestorePreview {
   final MigrationData _before;
   late final MigrationData _incoming;
   late final Set<int> _linkedProfiles;
+  late final Set<int> _scriptedProfiles;
   Map<int, Map<String, String>> _originalAliases = const {};
   late final Map<int, String> profiles;
   late final Map<int, String> _existingLabels;

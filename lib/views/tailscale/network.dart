@@ -49,6 +49,16 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   late final TextEditingController _hostname;
   late final TextEditingController _controlUrl;
   late final TextEditingController _exitNode;
+  late final TextEditingController _listenPort;
+  final _sources = TextEditingController();
+  final _ports = TextEditingController();
+  final _routes = TextEditingController();
+  late bool _shortNames;
+  late bool _derpOnly;
+  bool _sharing = false;
+  bool _sharePorts = false;
+  bool _shareRoutes = false;
+  bool _shareExit = false;
   final _authKey = TextEditingController();
   late TailscaleLoginMethod _loginMethod;
   late final bool _advancedOpen;
@@ -99,6 +109,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _loginMethod = existing?.loginMethod ?? TailscaleLoginMethod.interactive;
     _advancedOpen = _controlUrl.text.trim().isNotEmpty;
     _autoRoute = existing?.autoRoute ?? true;
+    _shortNames = existing?.magicDnsShortName ?? false;
+    _derpOnly = existing?.derpOnly ?? false;
+    final port = existing?.listenPort ?? 0;
+    _listenPort = TextEditingController(text: port == 0 ? '' : port.toString());
     _allowLan = existing?.exitNodeAllowLanAccess ?? false;
     if (existing == null) {
       _hasSavedAuthKey = false;
@@ -113,6 +127,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _hostname.dispose();
     _controlUrl.dispose();
     _exitNode.dispose();
+    _listenPort.dispose();
+    _sources.dispose();
+    _ports.dispose();
+    _routes.dispose();
     _authKey.dispose();
     super.dispose();
   }
@@ -212,6 +230,11 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           loginMethod: _loginMethod,
           controlUrl: _controlUrl.text.trim(),
           autoRoute: _autoRoute,
+          listenPort: _derpOnly
+              ? 0
+              : int.tryParse(_listenPort.text.trim(), radix: 10) ?? 0,
+          derpOnly: _derpOnly,
+          magicDnsShortName: _shortNames,
           exitNode: _normalizedExitNode(),
           exitNodeAllowLanAccess: _allowLan,
         );
@@ -237,6 +260,12 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
 
   bool get _exitNodeValid => isValidTailscaleExitNode(_exitNode.text);
 
+  bool get _portValid {
+    if (_derpOnly || _listenPort.text.trim().isEmpty) return true;
+    final port = int.tryParse(_listenPort.text.trim(), radix: 10);
+    return port != null && port > 0 && port <= 65535;
+  }
+
   bool get _controlUrlValid => isValidTailscaleControlUrl(_controlUrl.text);
 
   bool get _authKeyValid =>
@@ -247,6 +276,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     if (!_hostnameValid) l.tailscaleDeviceName,
     if (!_exitNodeValid) l.tailscaleExitNode,
     if (!_controlUrlValid) l.tailscaleControlUrl,
+    if (!_portValid) l.tailscaleListenPort,
     if (_loginMethod == TailscaleLoginMethod.authKey && !_authKeyValid)
       l.tailscaleAuthKey,
   ];
@@ -499,7 +529,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
               ),
             ListItem(
               title: Text(l.tailscaleDeviceName),
-              subtitle: SelectableText(self.name, style: selectable),
+              subtitle: SelectableText(
+                status.deviceName(self),
+                style: selectable,
+              ),
             ),
             ListItem(
               title: const Text('Tailscale IP'),
@@ -564,7 +597,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
         ),
       ),
       onTap: peer.ticket.isEmpty || _busy ? null : () => _openPeer(peer),
-      title: Text(peer.displayName),
+      title: Text(_status?.deviceName(peer) ?? peer.displayName),
       subtitle: Text(
         [
           address,
@@ -593,7 +626,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   }
 
   List<Widget> _buildFormSection(AppLocalizations l) {
-    final exitOptions = _status?.exitNodeOptions ?? const <TailscaleDevice>[];
+    final exitOptions = _status?.exitChoices ?? const [];
     final nameError = _nameError(l);
     final error = context.colorScheme.error;
     return [
@@ -706,19 +739,22 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
                     l.tailscaleAvailableExitNodes,
                     style: context.listCaptionStyle,
                   ),
-                  for (final value in [
-                    tailscaleExitNodeAuto,
-                    for (final peer in exitOptions) peer.displayName,
+                  for (final choice in [
+                    (
+                      label: tailscaleExitNodeAuto,
+                      value: tailscaleExitNodeAuto,
+                    ),
+                    ...exitOptions,
                   ])
                     TonalChip(
-                      label: value,
+                      label: choice.label,
                       color: context.raisedSurfaceLevel.colorOf(
                         context.colorScheme,
                       ),
                       foregroundColor: context.colorScheme.primary,
                       onPressed: _busy
                           ? null
-                          : () => setState(() => _exitNode.text = value),
+                          : () => setState(() => _exitNode.text = choice.value),
                     ),
                 ],
               ),
@@ -729,18 +765,228 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   }
 
   /// Folded unless this network signs in to a control server of its own.
+  String _accessSummary(AppLocalizations l, TailscaleAccess grant) => [
+    '${l.tailscaleSources}  ${grant.sources.join(', ')}',
+    if (grant.ports.isNotEmpty)
+      '${l.tailscalePorts}  ${grant.ports.join(', ')}',
+    if (grant.routes.isNotEmpty)
+      '${l.tailscaleRoutes}  ${grant.routes.join(', ')}',
+    if (grant.exit) l.tailscaleShareExit,
+  ].join('\n');
+
+  Future<void> _changeAccess(TailscaleAccess? grant) async {
+    final saved = _saved;
+    final status = _status;
+    if (saved == null || status == null || _busy) return;
+    final l = context.appLocalizations;
+    final action = _action;
+    if (grant != null) {
+      final confirmed = await globalState.showMessage(
+        context: context,
+        title: l.tailscaleGrant,
+        message: TextSpan(
+          text: [
+            saved.name,
+            saved.effectiveControlUrl,
+            status.tailnet,
+            ...?status.self?.addresses,
+            '',
+            _accessSummary(l, grant),
+            '',
+            l.tailscaleAccessHint,
+          ].join('\n'),
+        ),
+        confirmText: l.tailscaleGrant,
+      );
+      if (confirmed != true || !mounted || !_isPageActive || _busy) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await action.changeAccess(saved, status.accessTicket, grant);
+      if (mounted) {
+        setState(() {
+          _sharing = false;
+          _sharePorts = false;
+          _shareRoutes = false;
+          _shareExit = false;
+          _sources.clear();
+          _ports.clear();
+          _routes.clear();
+          _status = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        await _showError(l.operationFailed, title: l.tailscaleAccess);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        restartPolling();
+      }
+    }
+  }
+
+  TailscaleAccess? _requestedAccess() {
+    List<String> split(String s) =>
+        s.trim().split(RegExp(r'[\s,，]+')).where((v) => v.isNotEmpty).toList();
+    final sources = split(_sources.text);
+    final routes = _shareRoutes ? split(_routes.text) : <String>[];
+    final ports = _sharePorts
+        ? split(_ports.text)
+              .map((v) => int.tryParse(v, radix: 10) ?? 0)
+              .toList()
+        : <int>[];
+    if (sources.isEmpty ||
+        sources.length > 64 ||
+        sources.any(
+          (v) => InternetAddress.tryParse(v) == null || v.contains('%'),
+        ) ||
+        (_sharePorts &&
+            (ports.isEmpty ||
+                ports.length > 64 ||
+                ports.any((p) => p < 1 || p > 49151 || p == 46152))) ||
+        (_shareRoutes &&
+            (routes.isEmpty ||
+                routes.length > 64 ||
+                routes.any((r) => !r.contains('/')))) ||
+        (!_sharePorts && !_shareRoutes && !_shareExit)) {
+      return null;
+    }
+    return TailscaleAccess(
+      sources: sources,
+      ports: ports,
+      routes: routes,
+      exit: _shareExit,
+    );
+  }
+
+  List<Widget> _accessSection(AppLocalizations l, TailscaleNetwork saved) {
+    final status = _status;
+    final active = status?.access;
+    if (status == null) return const [];
+    if (active != null) {
+      final pending =
+          active.exit && !status.exitApproved ||
+          active.routes.length != status.approvedRoutes.length;
+      return [
+        ListHeader(title: l.tailscaleAccess),
+        generateSection(
+          items: [
+            ListItem(
+              title: Text(_accessSummary(l, active)),
+              subtitle: Text(
+                pending ? l.tailscalePending : l.tailscaleApproved,
+              ),
+            ),
+            ListItem(
+              title: Text(
+                l.tailscaleRevoke,
+                style: TextStyle(color: context.colorScheme.error),
+              ),
+              onTap: _busy ? null : () => _changeAccess(null),
+            ),
+          ],
+        ),
+      ];
+    }
+    if (!status.isRunning ||
+        status.accessTicket.isEmpty ||
+        !_action.canGrant(saved)) {
+      return const [];
+    }
+    final request = _requestedAccess();
+    final dnsBlocked =
+        status.peerDnsUnavailable && (request?.ports.contains(53) ?? false);
+    return [
+      generateSection(
+        items: [
+          ListItem.toggle(
+            title: Text(l.tailscaleAccess),
+            value: _sharing,
+            onChanged: (v) => setState(() => _sharing = v),
+          ),
+          if (_sharing) ...[
+            _fieldRow(
+              title: l.tailscaleSources,
+              controller: _sources,
+              hint: '100.64.0.2',
+            ),
+            ListItem.toggle(
+              title: Text(l.tailscaleSharePorts),
+              value: _sharePorts,
+              onChanged: (v) => setState(() => _sharePorts = v),
+            ),
+            if (_sharePorts)
+              _fieldRow(
+                title: l.tailscalePorts,
+                controller: _ports,
+                hint: '1–49151',
+              ),
+            ListItem.toggle(
+              title: Text(l.tailscaleShareRoutes),
+              value: _shareRoutes,
+              onChanged: (v) => setState(() => _shareRoutes = v),
+            ),
+            if (_shareRoutes)
+              _fieldRow(
+                title: l.tailscaleRoutes,
+                controller: _routes,
+                hint: '192.168.1.0/24',
+              ),
+            if (!saved.hasExitNode)
+              ListItem.toggle(
+                title: Text(l.tailscaleShareExit),
+                value: _shareExit,
+                onChanged: (v) => setState(() => _shareExit = v),
+              ),
+          ],
+        ],
+      ),
+      if (_sharing) ...[
+        _footnote(l.tailscaleAccessHint),
+        if (status.peerDnsUnavailable) _footnote(l.tailscalePeerDnsUnavailable),
+        PrimaryButton(
+          label: l.tailscaleGrant,
+          onPressed: _busy || request == null || dnsBlocked
+              ? null
+              : () => _changeAccess(request),
+        ),
+      ],
+    ];
+  }
+
   Widget _buildAdvancedSection(AppLocalizations l) {
     return SliverCollapsibleSection(
       label: l.tailscaleAdvanced,
       initiallyExpanded: _advancedOpen,
-      itemCount: 1,
-      itemBuilder: (_, _) => _fieldRow(
-        title: l.tailscaleControlUrl,
-        controller: _controlUrl,
-        hint: tailscaleDefaultControlUrl,
-        keyboardType: TextInputType.url,
-        invalid: !_controlUrlValid,
-      ),
+      itemCount: _derpOnly ? 3 : 4,
+      itemBuilder: (_, index) => switch (index) {
+        1 => ListItem.toggle(
+          title: Text(l.tailscaleShortNames),
+          value: _shortNames,
+          onChanged: (v) => setState(() => _shortNames = v),
+        ),
+        2 => ListItem.toggle(
+          title: Text(l.tailscaleRelayOnly),
+          value: _derpOnly,
+          onChanged: (v) => setState(() => _derpOnly = v),
+        ),
+        3 => _fieldRow(
+          title: l.tailscaleListenPort,
+          controller: _listenPort,
+          hint: '1–65535',
+          keyboardType: TextInputType.number,
+          invalid: !_portValid,
+        ),
+        _ => _fieldRow(
+          title: l.tailscaleControlUrl,
+          controller: _controlUrl,
+          hint: tailscaleDefaultControlUrl,
+          keyboardType: TextInputType.url,
+          invalid: !_controlUrlValid,
+        ),
+      },
     );
   }
 
@@ -869,6 +1115,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
             networks.where((network) => network.id == _id).firstOrNull,
       ),
     );
+    ref.watch(appliedRulesProvider);
     return Scaffold(
       title: saved?.name ?? l.tailscaleAddNetwork,
       isLoading: _busy,
@@ -903,7 +1150,16 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
                         color: context.colorScheme.error,
                       ),
                     _footnote(l.tailscaleCredentialsFooter),
+                    if (saved != null &&
+                        saved.listenPort > 0 &&
+                        (_status?.listenPort ?? 0) > 0 &&
+                        saved.listenPort != _status?.listenPort)
+                      _footnote(
+                        '${l.tailscaleListenPort} ${saved.listenPort} · ${l.tailscaleActualPort} ${_status?.listenPort}',
+                        color: context.colorScheme.error,
+                      ),
                     ..._buildAccountSection(l),
+                    if (saved != null) ..._accessSection(l, saved),
                     generateSection(
                       items: [
                         ListItem(

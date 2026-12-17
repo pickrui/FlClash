@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart'
     show WidgetsBinding, AppLifecycleState, AppLifecycleListener;
 
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart'
     show AsyncLoading, AsyncValue, Notifier, NotifierProvider, StreamProvider;
@@ -686,17 +687,19 @@ class NetworkDetection extends _$NetworkDetection
 
   bool get _canCheck =>
       (_probeOwners.isNotEmpty || !system.isAndroid && !_observed) &&
-      (!system.isAndroid ||
-          !ref.read(isStartProvider) ||
-          ref.read(listenerAvailableProvider));
+      (!ref.read(isStartProvider) ||
+          ref.read(coreStatusProvider) == CoreStatus.connected &&
+              (!system.isAndroid || ref.read(listenerAvailableProvider)));
   int _generation = 0;
   (int, int, String?)? _route;
+  ({String ticket, String url, IpInfo info, DateTime at})? _previousIp;
 
   @override
   NetworkDetectionState build() {
     ref.listen(coreStatusProvider, (previous, next) {
       if (previous == CoreStatus.connected && next != CoreStatus.connected) {
         _route = null;
+        _previousIp = null;
         ++_generation;
         _checkTimer?.cancel();
         _throttleTimer?.cancel();
@@ -749,6 +752,7 @@ class NetworkDetection extends _$NetworkDetection
     // Invalidate the old route immediately, before the debounce delay.
     state = const NetworkDetectionState(isLoading: true, ipInfo: null);
     _pendingAutomatic = automatic && (!_pendingCheck || _pendingAutomatic);
+    if (!_pendingAutomatic) _previousIp = null;
     _pendingCheck = true;
     _scheduleCheck();
   }
@@ -756,7 +760,9 @@ class NetworkDetection extends _$NetworkDetection
   void _scheduleCheck() {
     if (!_canCheck ||
         !_pendingCheck ||
-        (_pendingAutomatic && _throttleTimer?.isActive == true)) {
+        (_pendingAutomatic &&
+            _previousIp == null &&
+            _throttleTimer?.isActive == true)) {
       return;
     }
     _checkTimer?.cancel();
@@ -814,20 +820,80 @@ class NetworkDetection extends _$NetworkDetection
     final token = CancelToken();
     _cancelToken = token;
     IpInfo? ipInfo;
+    DateTime? measured;
     try {
-      final result = await request.checkIp(cancelToken: token);
-      ipInfo = result.data;
-    } catch (error) {
-      commonPrint.log(
-        'IP detection failed: $error',
-        logLevel: LogLevel.warning,
-      );
+      if (ref.read(isStartProvider) && !ref.read(suspendProvider)) {
+        final core = ref.read(coreHandlerProvider);
+        final previous = _previousIp;
+        final urls = request.ipProbeUrls;
+        final deadline = Stopwatch()..start();
+        while (urls.isNotEmpty && !token.isCancelled) {
+          final remaining = const Duration(seconds: 10) - deadline.elapsed;
+          if (remaining <= Duration.zero) return;
+          final result = await core
+              .probeOutboundIp(
+                urls,
+                ticket: previous?.ticket,
+                cancelled: token.whenCancel,
+              )
+              .timeout(remaining);
+          if (token.isCancelled ||
+              generation != _generation ||
+              result == null) {
+            return;
+          }
+          if (result['supported'] == false) break;
+          final stamp = _readRoute(result);
+          final url = result['url'];
+          if (stamp == null || url is! String || !urls.remove(url)) return;
+          final last = _route;
+          if (last != null &&
+              (stamp.$1 < last.$1 ||
+                  stamp.$1 == last.$1 && stamp.$2 < last.$2)) {
+            return;
+          }
+          _route = stamp;
+          final ticket = result['ticket'];
+          if (result['reused'] == true) {
+            if (previous != null &&
+                previous.ticket == ticket &&
+                previous.url == url) {
+              ipInfo = previous.info;
+              measured = previous.at;
+            }
+            return;
+          }
+          try {
+            final body = jsonDecode(result['body'] as String);
+            if (body is Map<String, dynamic>) {
+              ipInfo = request.parseIpResponse(url, body);
+            }
+          } catch (_) {
+            continue;
+          }
+          if (ipInfo == null) continue;
+          measured = DateTime.now();
+          _previousIp = ticket is String && ticket.isNotEmpty
+              ? (ticket: ticket, url: url, info: ipInfo, at: measured)
+              : null;
+          return;
+        }
+        if (urls.isEmpty || token.isCancelled) return;
+      }
+      _previousIp = null;
+      ipInfo = (await request.checkIp(cancelToken: token)).data;
+    } catch (_) {
+      if (!token.isCancelled) {
+        commonPrint.log('IP detection failed', logLevel: LogLevel.warning);
+      }
     } finally {
+      token.cancel();
       if (ref.mounted && generation == _generation) {
+        if (ipInfo == null) _previousIp = null;
         state = NetworkDetectionState(
           isLoading: false,
           ipInfo: ipInfo,
-          observedAt: ipInfo == null ? null : DateTime.now(),
+          observedAt: ipInfo == null ? null : measured ?? DateTime.now(),
         );
         _cancelToken = null;
       }

@@ -562,7 +562,7 @@ final class PatchClashConfigProvider
   }
 }
 
-String _$patchClashConfigHash() => r'5323144445b9fdb9f9cf7d12edae44a227951b35';
+String _$patchClashConfigHash() => r'fe0209e6721a2c7fbecf33eb435ea01411352d99';
 
 abstract class _$PatchClashConfig extends $Notifier<ClashConfig> {
   ClashConfig build();
@@ -620,4 +620,4 @@ final class _ConfigProvider extends $FunctionalProvider<Config, Config, Config>
   }
 }
 
-String _$_configHash() => r'6dd34b4d7af6d22ef4af3f9a2b4b3fca2d0a9bb2';
+String _$_configHash() => r'0594d4722baf27059cb26c78b283c0cca86ef9c8';

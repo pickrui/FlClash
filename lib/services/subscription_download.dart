@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart' show compute;
 import '../common/durable_file.dart';
 import '../common/file.dart';
 import '../common/print.dart';
+import '../common/oix_cloud.dart';
 import '../common/request.dart';
 
 final _etagPattern = RegExp(r'^(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"$');
@@ -63,6 +64,11 @@ class SubscriptionDownload {
     required File snapshot,
     required Future<Uint8List> Function(Uint8List) validate,
   }) async {
+    if (refusesCustomImportUrl(url)) {
+      throw const FormatException(
+        'Managed subscription requires its own profile',
+      );
+    }
     final cache = File('${snapshot.path}.http-cache.json');
     final source = sha256
         .convert(
@@ -111,6 +117,7 @@ class SubscriptionDownload {
         client.getFileResponseForUrl(
           url,
           ifNoneMatch: condition,
+          refuseRedirect: refusesCustomImportUrl,
           validate: (bytes) async => configs[bytes] = await validate(bytes),
           inflateUnlabeled: true,
           allowCertificateFailover: true,

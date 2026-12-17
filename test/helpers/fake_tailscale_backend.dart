@@ -22,32 +22,46 @@ class FakeTailscaleBackend extends TailscaleBackend {
   final ruleTargets = <String, int?>{};
   final authKeys = <String, String>{};
   final logins = <(String, String?)>[];
+  final grants = <(String, TailscaleAccess?)>[];
+
+  @override
+  Future<void> access(
+    TailscaleNetwork network,
+    String ticket,
+    TailscaleAccess? grant,
+  ) async {
+    grants.add((ticket, grant));
+    nextStatus = nextStatus?.copyWith(access: grant, accessTicket: 'next');
+  }
+
   final logouts = <String>[];
   final forgotten = <(String, String)>[];
   final deletedStates = <String>[];
   final storageCalls = <String>[];
 
   @override
-  Future<TailscaleStatus?> status(String name) async {
+  Future<TailscaleStatus?> status(TailscaleNetwork network) async {
     if (statusError case final error?) throw error;
-    return statusHandler == null ? nextStatus : await statusHandler!(name);
+    return statusHandler == null
+        ? nextStatus
+        : await statusHandler!(network.name);
   }
 
   @override
-  Future<void> login(String name, {String? authKey}) async {
-    logins.add((name, authKey));
+  Future<void> login(TailscaleNetwork network, {String? authKey}) async {
+    logins.add((network.name, authKey));
   }
 
   @override
-  Future<void> logout(String name) async {
-    logouts.add(name);
+  Future<void> logout(TailscaleNetwork network) async {
+    logouts.add(network.name);
   }
 
   @override
-  Future<void> forget({required String name, required String stateDir}) async {
+  Future<void> forget(TailscaleNetwork network) async {
     if (forgetError case final error?) throw error;
     await forgetHandler?.call();
-    forgotten.add((name, stateDir));
+    forgotten.add((network.name, network.stateDir));
   }
 
   @override

@@ -311,6 +311,82 @@ func routeStamp() (uint64, uint64) {
 	return concord.routeStampLocked()
 }
 
+func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
+	live := concordRoute{Epoch: 4, Version: 9, Running: true}
+	var published atomic.Value
+	published.Store(live)
+	c := &concordRuntime{profile: &concordProfile{}, readRoute: func() (concordRoute, bool) { return published.Load().(concordRoute), true }}
+	s := &concordStreams{generation: 7}
+	c.streams.Store(s)
+	defer c.streams.Store(nil)
+	c.session.Store(1)
+	const source = "https://api.myip.com"
+	const privateRoute = "internal-test-route"
+	var calls int
+	var reuse, stale, invalid bool
+	c.send = func(_ uint64, data []byte) bool {
+		calls++
+		var msg struct {
+			ID     uint64
+			Method string
+			Params struct {
+				URLs         []string
+				Reuse, Proxy string
+			}
+		}
+		if json.Unmarshal(data, &msg) != nil || msg.Method != "probe.outboundIp" || !slices.Equal(msg.Params.URLs, []string{source}) || msg.Params.Proxy != "" {
+			t.Fatal("unexpected probe")
+		}
+		if (msg.Params.Reuse == privateRoute) != reuse {
+			t.Fatal("wrong proof")
+		}
+		body := `{"ip":"1.1.1.1","cc":"AU"}`
+		if reuse {
+			body = ""
+		} else if invalid {
+			body = "<html>1.1.1.1</html>"
+		}
+		result := map[string]any{"epoch": live.Epoch, "version": live.Version, "url": source, "reused": reuse, "body": body, "route": privateRoute, "chains": []string{"private-test-hop"}}
+		if stale {
+			live.Version++
+			published.Store(live)
+		}
+		frame, _ := json.Marshal(map[string]any{"id": msg.ID, "result": result})
+		return c.receive(frame)
+	}
+	if got := c.probeOutboundIP([]string{"https://other.invalid/"}, "", ""); got != nil || calls != 0 {
+		t.Fatal("accepted unknown source")
+	}
+	probe := func(ticket string) map[string]any { return c.probeOutboundIP([]string{source}, ticket, "test") }
+	answer := probe("")
+	encoded, _ := json.Marshal(answer)
+	ticket, _ := answer["ticket"].(string)
+	if ticket == "" || strings.Contains(string(encoded), privateRoute) || strings.Contains(string(encoded), "private-test-hop") || answer["body"] == nil {
+		t.Fatal("unexpected outbound response")
+	}
+	live.Version++
+	published.Store(live)
+	reuse = true
+	if got := probe(ticket); got["reused"] != true || got["ticket"] != ticket || got["body"] != nil {
+		t.Fatal("did not revalidate a live route")
+	}
+	live.Epoch++
+	live.Version++
+	published.Store(live)
+	reuse = false
+	if got := probe(ticket); got == nil || got["ticket"] == ticket {
+		t.Fatal("stale proof survived a new epoch")
+	}
+	invalid = true
+	if got := probe(""); got["url"] != source || got["body"] != nil || got["ticket"] != nil {
+		t.Fatal("malformed answer must allow another source without issuing a proof")
+	}
+	stale = true
+	if got := probe("invalid"); got != nil {
+		t.Fatal("accepted a response after a route change")
+	}
+}
+
 func TestConcordRouteStampFollowsLivePicks(t *testing.T) {
 	var liveRead atomic.Bool
 	c := &concordRuntime{profile: &concordProfile{}, readRoute: func() (concordRoute, bool) {

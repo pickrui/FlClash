@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/common/oix_cloud.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/models/profile.dart';
@@ -110,6 +111,59 @@ void main() {
     await download.commitCache();
     return download;
   }
+
+  test('ordinary subscriptions refuse a managed origin and every redirect hop before lookup', () async {
+    const target = oixCloudManagedProfileUrl;
+    expect(
+      refusesCustomImportUrl(
+        'https://me@mail.test@sub.cloud.invalid/profile',
+        cloudHosts: const ['cloud.invalid'],
+      ),
+      isTrue,
+    );
+    await expectLater(fetch(source: target), throwsFormatException);
+    expect(requests, isEmpty);
+    await install();
+    final before = await snapshot.readAsBytes();
+    requests.clear();
+    var lookups = 0;
+    client.dio.close(force: true);
+    client = Request(
+      isApiDomain: (_) => false,
+      readRoutes: (_) => ['DIRECT'],
+      redirectLookup: (_, {type = InternetAddressType.any}) async {
+        lookups++;
+        return [InternetAddress.loopbackIPv4];
+      },
+      userAgent: () => userAgent,
+    );
+    onRequest = (incoming) async {
+      incoming.response.statusCode = HttpStatus.found;
+      incoming.response.headers.set(
+        HttpHeaders.locationHeader,
+        incoming.uri.path == '/profile' ? '/next' : target,
+      );
+      await incoming.response.close();
+    };
+    await expectLater(
+      install(),
+      throwsA(
+        isA<DioException>().having(
+          (e) => e.error,
+          'cause',
+          isA<FormatException>().having(
+            (e) => e.message,
+            'reason',
+            'Redirect refused',
+          ),
+        ),
+      ),
+    );
+    expect(lookups, 0);
+    expect(requests, [('/profile', tag), ('/next', null)]);
+    expect(await snapshot.readAsBytes(), before);
+    expect(validations, 1);
+  });
 
   test('validated downloads persist ETags and 304 skips body validation and writes', () async {
     await install();

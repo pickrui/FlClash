@@ -403,9 +403,12 @@ extension CoreControllerExt on AppController {
     if (patchConfig.tun.enable == enable) {
       return;
     }
-    _ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith.tun(enable: enable));
+    final patch = _ref.read(patchClashConfigProvider.notifier);
+    if (enable) {
+      patch.update((state) => state.copyWith.tun(enable: true));
+    } else {
+      patch.disableTunThisRun();
+    }
   }
 
   Future<void> restartCore([bool start = false]) async {

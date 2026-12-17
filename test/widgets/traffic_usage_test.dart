@@ -125,6 +125,8 @@ void main() {
       expect(account.refreshes, 2);
       await tester.pump(const Duration(seconds: 6));
       expect(account.refreshes, 2);
+      await account.refreshVisibleUsage(DateTime.now());
+      expect(account.refreshes, 2);
       await account.refreshVisibleUsage(
         DateTime.now().add(const Duration(minutes: 1)),
       );

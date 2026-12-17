@@ -3478,6 +3478,59 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => 'ローカルネットワークへのアクセスを許可';
 
   @override
+  String get tailscaleShortNames => 'MagicDNS 短縮名';
+
+  @override
+  String get tailscaleRelayOnly => 'DERP のみ使用';
+
+  @override
+  String get tailscaleListenPort => 'UDP 待受ポート';
+
+  @override
+  String get tailscaleActualPort => '使用中のポート';
+
+  @override
+  String get tailscaleAccess => '今回のセッションのアクセス権';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      'この構成では他の端末に DNS を提供できません。ポート 53 を除外してください。この出口ノードを使う端末には別の DNS サーバーが必要です。';
+
+  @override
+  String get tailscaleAccessHint =>
+      'プロキシの停止または設定の再適用で失効します。端末の IP を個別に指定し、複数の値はコンマで区切ります。経路には管理側の承認も必要です';
+
+  @override
+  String get tailscaleSources => '接続元の端末 IP';
+
+  @override
+  String get tailscaleSharePorts => 'ローカル TCP・UDP サービスを許可';
+
+  @override
+  String get tailscalePorts => 'サービスポート';
+
+  @override
+  String get tailscaleShareRoutes => 'プライベートサブネットを広告';
+
+  @override
+  String get tailscaleRoutes => 'サブネット CIDR';
+
+  @override
+  String get tailscaleShareExit => 'この端末をインターネットの出口にする';
+
+  @override
+  String get tailscaleGrant => 'アクセスを許可';
+
+  @override
+  String get tailscaleRevoke => 'すべて取り消す';
+
+  @override
+  String get tailscalePending => '承認待ち';
+
+  @override
+  String get tailscaleApproved => '承認済み';
+
+  @override
   String get tailscaleAdvanced => '詳細設定';
 
   @override
@@ -3599,7 +3652,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      '出口ノードを設定すると、このネットワークがプロファイルの選択グループに表示されます。グループで選択するかルールで指定した通信だけが出口ノード経由になります\n空欄の場合は出口ノードを使用しません。auto は利用可能な出口ノードを選び、デバイス名やアドレスを指定するとそのデバイスを使います';
+      '出口ノードを設定すると、このネットワークがプロファイルの選択グループに表示されます。グループで選択するかルールで指定した通信だけが出口ノード経由になります\n空欄で出口なし。auto はオンラインで利用できる出口が 1 台の場合のみ選択します。端末 ID、名前、IP も指定できます';
 
   @override
   String get tailscaleGuideSignIn => 'ログインとバックアップ';
@@ -3613,7 +3666,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      'プロキシが実行中か、このデバイスが承認済みか、ピアがオンラインかを確認してください。サブネットやインターネットにアクセスする場合は、ルートの承認状態と出口ノードも確認してください\n「未適用」は実行中の設定にこのネットワークが含まれていないことを示します。プロファイルを選択し、同じ名前のノードがないことを確認してください\nこのアプリは Tailnet へ接続するだけで、Tailnet からの着信接続は受け付けず、このデバイスをサブネットルーターや出口ノードとして公開しません';
+      'プロキシが実行中か、このデバイスが承認済みか、ピアがオンラインかを確認してください。サブネットやインターネットにアクセスする場合は、ルートの承認状態と出口ノードも確認してください\n「未適用」は実行中の設定にこのネットワークが含まれていないことを示します。プロファイルを選択し、同じ名前のノードがないことを確認してください\n着信と経路広告は初期状態で無効です。この端末で個別に許可します。ポート 53 は制限付き DNS を使用し、出口はプライベート網とローカルサービスを除外します';
 
   @override
   String get tailscaleNameInvalid => '64 文字以内で、カンマは使えません';

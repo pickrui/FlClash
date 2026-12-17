@@ -53,7 +53,8 @@ void main() {
     test('an auth key goes to secure storage, never the config', () async {
       final keyed = home.copyWith(loginMethod: TailscaleLoginMethod.authKey);
       await action.saveNetwork(keyed, authKey: '  tskey-auth-1  ');
-      expect(backend.authKeys, {keyed.authKeyStorageKey: 'tskey-auth-1'});
+      expect(backend.authKeys.keys, [keyed.authKeyStorageKey]);
+      expect(await action.hasAuthKey(keyed), isTrue);
       expect(
         networks().single.toJson().values,
         isNot(contains('tskey-auth-1')),
@@ -109,6 +110,56 @@ void main() {
         },
       );
     }
+  });
+
+  test(
+    'a restored network cannot claim unbound keys or another identity',
+    () async {
+      final keyed = home.copyWith(loginMethod: TailscaleLoginMethod.authKey);
+      backend.authKeys[keyed.authKeyStorageKey] = 'fixture-unscoped';
+      expect(await action.hasAuthKey(keyed), isFalse);
+      await action.saveNetwork(keyed, authKey: 'fixture-saved');
+      expect(
+        await action.hasAuthKey(keyed.copyWith(stateId: 'other')),
+        isFalse,
+      );
+      expect(
+        await action.hasAuthKey(
+          keyed.copyWith(controlUrl: 'https://other.example'),
+        ),
+        isFalse,
+      );
+      final other = await action.saveNetwork(
+        keyed.copyWith(controlUrl: 'https://other.example'),
+        authKey: 'fixture-new',
+      );
+      expect(await action.hasAuthKey(other), isTrue);
+      container.read(tailscaleNetworksProvider.notifier).put(keyed);
+      await expectLater(
+        action.login(keyed),
+        throwsA(isA<TailscaleMissingAuthKeyException>()),
+      );
+      expect(backend.logins, isEmpty);
+    },
+  );
+
+  test('an occupied outbound name does not target a subscription', () async {
+    await action.saveNetwork(home);
+    backend.nextStatus = const TailscaleStatus(rawState: 'Running');
+    container.read(appliedRulesProvider.notifier).value = (
+      layout: const RuleLayout([]),
+      since: DateTime.now(),
+      scripted: false,
+    );
+    final old = TailscaleAction.applyWait;
+    addTearDown(() => TailscaleAction.applyWait = old);
+    TailscaleAction.applyWait = Duration.zero;
+    expect(await action.status(home), isNull);
+    await expectLater(
+      action.login(home),
+      throwsA(isA<TailscaleNotAppliedException>()),
+    );
+    expect(backend.logins, isEmpty);
   });
 
   group('login', () {

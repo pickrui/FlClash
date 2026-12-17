@@ -28,6 +28,9 @@ abstract class TailscaleNetwork with _$TailscaleNetwork {
     @Default(TailscaleLoginMethod.interactive) TailscaleLoginMethod loginMethod,
     @Default('') String controlUrl,
     @Default(true) bool autoRoute,
+    @Default(false) bool magicDnsShortName,
+    @Default(false) bool derpOnly,
+    @Default(0) int listenPort,
     @Default('') String exitNode,
     @Default(false) bool exitNodeAllowLanAccess,
 
@@ -37,7 +40,7 @@ abstract class TailscaleNetwork with _$TailscaleNetwork {
   }) = _TailscaleNetwork;
 
   factory TailscaleNetwork.fromJson(Map<String, Object?> json) =>
-      _$TailscaleNetworkFromJson(json);
+      _$TailscaleNetworkFromJson({'magicDnsShortName': true, ...json});
 }
 
 final _stateIdPattern = RegExp(r'^[A-Za-z0-9-]{1,64}$');
@@ -75,8 +78,12 @@ extension TailscaleNetworkExt on TailscaleNetwork {
       if (controlUrl.trim().isNotEmpty) 'control-url': controlUrl.trim(),
       'udp': true,
       'accept-routes': true,
+      if (magicDnsShortName) 'magic-dns-short-name': true,
+      if (derpOnly) 'derp-only': true,
+      if (!derpOnly && listenPort > 0 && listenPort <= 65535)
+        'listen-port': listenPort,
       if (exit.isNotEmpty) ...{
-        'exit-node': exit == tailscaleExitNodeAuto ? 'auto:any' : exit,
+        'exit-node': exit,
         'exit-node-allow-lan-access': exitNodeAllowLanAccess,
       },
     };
@@ -136,11 +143,35 @@ abstract class TailscaleDevice with _$TailscaleDevice {
 }
 
 extension TailscaleDeviceExt on TailscaleDevice {
-  String get displayName {
-    final shortName = name.split('.').first;
-    if (shortName.isNotEmpty) return shortName;
-    return hostName;
+  String get dnsName =>
+      name.endsWith('.') ? name.substring(0, name.length - 1) : name;
+
+  String get displayName => dnsName.isEmpty ? hostName : dnsName;
+
+  String? get exitTarget {
+    for (final value in [...addresses, displayName]) {
+      final key = value.toLowerCase();
+      if (value.isNotEmpty &&
+          key != 'none' &&
+          key != tailscaleExitNodeAuto &&
+          isValidTailscaleExitNode(value)) {
+        return value;
+      }
+    }
+    return null;
   }
+}
+
+@freezed
+abstract class TailscaleAccess with _$TailscaleAccess {
+  const factory TailscaleAccess({
+    @Default([]) List<String> sources,
+    @Default([]) List<int> ports,
+    @Default([]) List<String> routes,
+    @Default(false) bool exit,
+  }) = _TailscaleAccess;
+  factory TailscaleAccess.fromJson(Map<String, Object?> json) =>
+      _$TailscaleAccessFromJson(json);
 }
 
 @freezed
@@ -153,6 +184,12 @@ abstract class TailscaleStatus with _$TailscaleStatus {
     @Default('') String magicDnsSuffix,
     @Default(false) bool acceptRoutes,
     @Default(false) bool keyExpired,
+    @Default(0) int listenPort,
+    @Default('') String accessTicket,
+    @Default(false) bool peerDnsUnavailable,
+    TailscaleAccess? access,
+    @Default(false) bool exitApproved,
+    @Default([]) List<String> approvedRoutes,
     @Default([]) List<String> health,
     TailscaleDevice? self,
     @Default([]) List<TailscaleDevice> peers,
@@ -176,6 +213,41 @@ extension TailscaleStatusExt on TailscaleStatus {
   bool get awaitsBrowser =>
       authUrl.isNotEmpty &&
       (state == TailscaleState.needsLogin || state == TailscaleState.noState);
+
+  String deviceName(TailscaleDevice peer) {
+    final own = self?.dnsName ?? '';
+    final dns = peer.dnsName;
+    if (own.isEmpty || dns.isEmpty) return peer.displayName;
+    final suffix = '.${own.substring(own.indexOf('.') + 1)}';
+    return dns.length > suffix.length && dns.endsWith(suffix)
+        ? dns.substring(0, dns.length - suffix.length)
+        : dns;
+  }
+
+  List<({String label, String value})> get exitChoices {
+    final targets = <String, String>{};
+    final labels = <String>{};
+    final ambiguous = {'none', tailscaleExitNodeAuto};
+    for (final peer in exitNodeOptions) {
+      if (!peer.online || peer.expired || peer.addresses.isEmpty) continue;
+      final target = peer.exitTarget;
+      if (target == null) continue;
+      final label = deviceName(peer);
+      if (!labels.add(label.toLowerCase())) ambiguous.add(label.toLowerCase());
+      targets[target] = label;
+    }
+    return [
+      for (final MapEntry(key: value, value: label) in targets.entries)
+        (
+          label: label.isEmpty
+              ? value
+              : ambiguous.contains(label.toLowerCase())
+              ? '$label · $value'
+              : label,
+          value: value,
+        ),
+    ];
+  }
 
   List<TailscaleDevice> get exitNodeOptions =>
       peers.where((peer) => peer.exitNodeOption).toList();

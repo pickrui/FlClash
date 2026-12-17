@@ -20,6 +20,9 @@ _TailscaleNetwork _$TailscaleNetworkFromJson(Map<String, dynamic> json) =>
           TailscaleLoginMethod.interactive,
       controlUrl: json['controlUrl'] as String? ?? '',
       autoRoute: json['autoRoute'] as bool? ?? true,
+      magicDnsShortName: json['magicDnsShortName'] as bool? ?? false,
+      derpOnly: json['derpOnly'] as bool? ?? false,
+      listenPort: (json['listenPort'] as num?)?.toInt() ?? 0,
       exitNode: json['exitNode'] as String? ?? '',
       exitNodeAllowLanAccess: json['exitNodeAllowLanAccess'] as bool? ?? false,
       magicDnsSuffix: json['magicDnsSuffix'] as String? ?? '',
@@ -34,6 +37,9 @@ Map<String, dynamic> _$TailscaleNetworkToJson(_TailscaleNetwork instance) =>
       'loginMethod': _$TailscaleLoginMethodEnumMap[instance.loginMethod]!,
       'controlUrl': instance.controlUrl,
       'autoRoute': instance.autoRoute,
+      'magicDnsShortName': instance.magicDnsShortName,
+      'derpOnly': instance.derpOnly,
+      'listenPort': instance.listenPort,
       'exitNode': instance.exitNode,
       'exitNodeAllowLanAccess': instance.exitNodeAllowLanAccess,
       'magicDnsSuffix': instance.magicDnsSuffix,
@@ -94,6 +100,31 @@ Map<String, dynamic> _$TailscaleDeviceToJson(_TailscaleDevice instance) =>
       'exitNode': instance.exitNode,
     };
 
+_TailscaleAccess _$TailscaleAccessFromJson(
+  Map<String, dynamic> json,
+) => _TailscaleAccess(
+  sources:
+      (json['sources'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+      const [],
+  ports:
+      (json['ports'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      const [],
+  routes:
+      (json['routes'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+      const [],
+  exit: json['exit'] as bool? ?? false,
+);
+
+Map<String, dynamic> _$TailscaleAccessToJson(_TailscaleAccess instance) =>
+    <String, dynamic>{
+      'sources': instance.sources,
+      'ports': instance.ports,
+      'routes': instance.routes,
+      'exit': instance.exit,
+    };
+
 _TailscaleStatus _$TailscaleStatusFromJson(Map<String, dynamic> json) =>
     _TailscaleStatus(
       rawState: json['state'] as String? ?? '',
@@ -103,6 +134,18 @@ _TailscaleStatus _$TailscaleStatusFromJson(Map<String, dynamic> json) =>
       magicDnsSuffix: json['magicDnsSuffix'] as String? ?? '',
       acceptRoutes: json['acceptRoutes'] as bool? ?? false,
       keyExpired: json['keyExpired'] as bool? ?? false,
+      listenPort: (json['listenPort'] as num?)?.toInt() ?? 0,
+      accessTicket: json['accessTicket'] as String? ?? '',
+      peerDnsUnavailable: json['peerDnsUnavailable'] as bool? ?? false,
+      access: json['access'] == null
+          ? null
+          : TailscaleAccess.fromJson(json['access'] as Map<String, dynamic>),
+      exitApproved: json['exitApproved'] as bool? ?? false,
+      approvedRoutes:
+          (json['approvedRoutes'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
       health:
           (json['health'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -127,6 +170,12 @@ Map<String, dynamic> _$TailscaleStatusToJson(_TailscaleStatus instance) =>
       'magicDnsSuffix': instance.magicDnsSuffix,
       'acceptRoutes': instance.acceptRoutes,
       'keyExpired': instance.keyExpired,
+      'listenPort': instance.listenPort,
+      'accessTicket': instance.accessTicket,
+      'peerDnsUnavailable': instance.peerDnsUnavailable,
+      'access': instance.access,
+      'exitApproved': instance.exitApproved,
+      'approvedRoutes': instance.approvedRoutes,
       'health': instance.health,
       'self': instance.self,
       'peers': instance.peers,

@@ -49,11 +49,14 @@ Future<Map<int, Set<String>>> restoredProfileRawNames(
   return names;
 }
 
-Future<void> validateRestoredProfileFiles(
+Future<Set<int>> validateRestoredProfileFiles(
   List<VM2<String, String>> migrations,
   String profilesPath,
-  Future<String> Function(String path) validate,
-) async {
+  Future<String> Function(String path) validate, {
+  Map<String, int> scriptedSnapshots = const {},
+  Future<Map<String, dynamic>> Function(String path)? readConfig,
+}) async {
+  final pending = <int>{};
   final normalizedProfilesPath = p.absolute(p.normalize(profilesPath));
   for (final migration in migrations) {
     final target = p.absolute(p.normalize(migration.b));
@@ -65,11 +68,22 @@ Future<void> validateRestoredProfileFiles(
     if (!await source.exists()) {
       throw const FormatException('restore profile source is missing');
     }
+    await refuseEncryptedProfileFile(source.path);
     final message = await validate(source.path);
-    if (message.isNotEmpty) {
+    if (message.isEmpty) continue;
+    final id = scriptedSnapshots[p.basename(target)];
+    if (id == null || readConfig == null) {
       throw FormatException('invalid restored profile: $message');
     }
+    // Preserve a script input without executing it or selecting it for startup.
+    final raw = loadYaml(await source.readAsString());
+    if (raw is! Map || raw.isEmpty) {
+      throw FormatException('invalid restored profile: $message');
+    }
+    await readConfig(source.path);
+    pending.add(id);
   }
+  return pending;
 }
 
 Future<void> commitRestoredFiles(

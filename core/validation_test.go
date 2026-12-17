@@ -27,6 +27,31 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
+func TestProfileReadBoundary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	for _, tc := range []struct {
+		text     string
+		tooLarge bool
+	}{
+		{"a: 1", false}, {"a: 10", true}, {ageArmorBegin + "\n", false},
+	} {
+		if err := os.WriteFile(path, []byte(tc.text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		b, err := readProfileWithin(path, 4)
+		if tc.tooLarge {
+			if err != errProfileTooLarge || b != nil {
+				t.Fatalf("unexpected result %d: %v", len(b), err)
+			}
+		} else if err != nil || string(b) != tc.text {
+			t.Fatalf("read %d: %v", len(b), err)
+		}
+	}
+	if _, _, err := readFile(path); err != errEncryptedConfig {
+		t.Fatalf("invalid armored snapshot accepted: %v", err)
+	}
+}
+
 func TestMain(m *testing.M) {
 	if len(os.Args) == 4 && os.Args[1] == "--validate-config" {
 		os.Exit(RunConfigValidator(os.Args[2], os.Args[3], os.Stdin))

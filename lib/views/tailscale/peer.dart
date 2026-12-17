@@ -382,7 +382,7 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
         .firstOrNull;
     final peer = _bound(saved) ? _device(_status) : null;
     return Scaffold(
-      title: peer?.displayName ?? widget.network.name,
+      title: peer == null ? widget.network.name : _status!.deviceName(peer),
       isLoading: !_loaded || _saving,
       body: peer != null
           ? _details(l, _status!, peer)

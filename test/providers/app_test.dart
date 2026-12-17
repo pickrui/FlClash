@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/connection.dart';
 import 'package:fl_clash/models/models.dart';
@@ -21,6 +22,15 @@ import 'package:riverpod/riverpod.dart';
 import '../helpers/app_paths.dart';
 
 import 'package:fl_clash/ui/ui.dart';
+
+class _DioCore extends Fake implements CoreController {
+  @override
+  Future<Map<String, dynamic>?> probeOutboundIp(
+    List<String> urls, {
+    Future<void>? cancelled,
+    String? ticket,
+  }) async => {'supported': false};
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -588,6 +598,15 @@ void main() {
         final adapter = _ControlledIpAdapter();
         request.dio.httpClientAdapter = adapter;
         container.read(initProvider.notifier).value = true;
+        container.dispose();
+        container = ProviderContainer(
+          overrides: [
+            initProvider.overrideWithBuild((_, _) => true),
+            coreHandlerProvider.overrideWithValue(_DioCore()),
+          ],
+        );
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
         container.read(runTimeProvider.notifier).value = 1;
         final notifier = container.read(networkDetectionProvider.notifier);
         notifier.startCheck();
@@ -742,9 +761,12 @@ void main() {
             overrides: [
               initProvider.overrideWithBuild((_, _) => true),
               runTimeProvider.overrideWithBuild((_, _) => 1),
+              coreHandlerProvider.overrideWithValue(_DioCore()),
             ],
           );
           try {
+            container.read(coreStatusProvider.notifier).value =
+                CoreStatus.connected;
             final notifier = container.read(networkDetectionProvider.notifier);
             notifier.startCheck();
             await tester.pump(commonDuration);

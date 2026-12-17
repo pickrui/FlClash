@@ -60,7 +60,7 @@ final liveTailnetsProvider = StreamProvider.autoDispose<List<TailnetSummary>>((
     if (!backend.isApplied(network)) return null;
     TailscaleStatus? status;
     try {
-      status = await backend.status(network.name);
+      status = await backend.status(network);
     } catch (_) {
       status = const TailscaleStatus(error: 'unavailable');
     }

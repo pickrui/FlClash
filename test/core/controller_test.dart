@@ -871,6 +871,7 @@ void main() {
   );
 
   test('a silent Core is not mistaken for an absent network', () async {
+    const network = TailscaleNetwork(id: 'id', name: 'Home', stateId: 'state');
     Future<Map<String, dynamic>?> status() =>
         handler.invokeMethod<Map<String, dynamic>>(
           method: CoreMethod.getTailscaleStatus,
@@ -878,14 +879,14 @@ void main() {
           timeout: any(named: 'timeout'),
         );
     when(status).thenAnswer((_) async => {'state': 'Absent', 'peers': []});
-    expect(await controller.getTailscaleStatus('Home'), isNull);
+    expect(await controller.getTailscaleStatus(network), isNull);
 
     when(status).thenAnswer((_) async => {'state': 'Running', 'peers': []});
-    expect((await controller.getTailscaleStatus('Home'))?.isRunning, true);
+    expect((await controller.getTailscaleStatus(network))?.isRunning, true);
 
     when(status).thenAnswer((_) async => null);
     await expectLater(
-      controller.getTailscaleStatus('Home'),
+      controller.getTailscaleStatus(network),
       throwsA(isA<CoreMethodException>()),
     );
   });

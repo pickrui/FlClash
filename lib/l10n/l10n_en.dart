@@ -3659,6 +3659,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => 'Allow local network access';
 
   @override
+  String get tailscaleShortNames => 'MagicDNS short names';
+
+  @override
+  String get tailscaleRelayOnly => 'Use DERP only';
+
+  @override
+  String get tailscaleListenPort => 'UDP listen port';
+
+  @override
+  String get tailscaleActualPort => 'Active port';
+
+  @override
+  String get tailscaleAccess => 'Access for this session';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      'This configuration cannot provide DNS to peers. Omit port 53. Devices using this exit node need a separate DNS server.';
+
+  @override
+  String get tailscaleAccessHint =>
+      'Access expires when the proxy stops or the configuration is applied again. Enter individual device IPs. Separate values with commas. Routes also need control server approval.';
+
+  @override
+  String get tailscaleSources => 'Source device IPs';
+
+  @override
+  String get tailscaleSharePorts => 'Allow local TCP and UDP services';
+
+  @override
+  String get tailscalePorts => 'Service ports';
+
+  @override
+  String get tailscaleShareRoutes => 'Advertise private subnets';
+
+  @override
+  String get tailscaleRoutes => 'Subnet CIDRs';
+
+  @override
+  String get tailscaleShareExit => 'Offer this device as an Internet exit';
+
+  @override
+  String get tailscaleGrant => 'Allow access';
+
+  @override
+  String get tailscaleRevoke => 'Revoke all access';
+
+  @override
+  String get tailscalePending => 'Pending approval';
+
+  @override
+  String get tailscaleApproved => 'Approved';
+
+  @override
   String get tailscaleAdvanced => 'Advanced';
 
   @override
@@ -3784,7 +3837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      'With an exit node, the network appears in the profile\'s selector groups. Traffic uses the exit node only after you select the network there or point a rule to it.\nLeave the field empty to use no exit node. auto picks an available exit node; a device name or address picks that device.';
+      'With an exit node, the network appears in the profile\'s selector groups. Traffic uses the exit node only after you select the network there or point a rule to it.\nLeave blank for no exit. auto requires exactly one available exit online. You can also enter a device ID, name or IP.';
 
   @override
   String get tailscaleGuideSignIn => 'Sign-in and backup';
@@ -3798,7 +3851,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      'Check that the proxy is running, this device is approved and the peer is online. For subnets or the Internet, also check route approval and the exit node.\n\"Not applied\" means the running configuration lacks the network: select a profile and make sure none of its nodes uses the same name.\nThis app only connects out to your tailnet. It accepts no inbound connections and never offers this device as a subnet router or exit node.';
+      'Check that the proxy is running, this device is approved and the peer is online. For subnets or the Internet, also check route approval and the exit node.\n\"Not applied\" means the running configuration lacks the network: select a profile and make sure none of its nodes uses the same name.\nInbound access and route advertisements are off by default. Approve each on this device. Port 53 uses restricted DNS. Exit access excludes private networks and local services.';
 
   @override
   String get tailscaleNameInvalid => 'Use up to 64 characters without commas';

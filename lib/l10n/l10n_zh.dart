@@ -3425,6 +3425,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleExitNodeAllowLan => '允许访问本地网络';
 
   @override
+  String get tailscaleShortNames => 'MagicDNS 短名';
+
+  @override
+  String get tailscaleRelayOnly => '仅通过 DERP 中继';
+
+  @override
+  String get tailscaleListenPort => 'UDP 监听端口';
+
+  @override
+  String get tailscaleActualPort => '实际监听端口';
+
+  @override
+  String get tailscaleAccess => '本次会话访问权限';
+
+  @override
+  String get tailscalePeerDnsUnavailable =>
+      '当前配置无法为其他设备提供 DNS，请移除端口 53，使用此出口的设备需单独设置 DNS';
+
+  @override
+  String get tailscaleAccessHint =>
+      '仅限本次会话，停止代理或重新应用配置后需重新授权。填写设备的单个 IP，多个值用逗号分隔。发布路由还需控制端批准';
+
+  @override
+  String get tailscaleSources => '来源设备 IP';
+
+  @override
+  String get tailscaleSharePorts => '允许访问本机 TCP 和 UDP 服务';
+
+  @override
+  String get tailscalePorts => '服务端口';
+
+  @override
+  String get tailscaleShareRoutes => '发布私有子网';
+
+  @override
+  String get tailscaleRoutes => '子网 CIDR';
+
+  @override
+  String get tailscaleShareExit => '将本机用作互联网出口';
+
+  @override
+  String get tailscaleGrant => '确认授权';
+
+  @override
+  String get tailscaleRevoke => '撤销全部授权';
+
+  @override
+  String get tailscalePending => '等待批准';
+
+  @override
+  String get tailscaleApproved => '已批准';
+
+  @override
   String get tailscaleAdvanced => '高级';
 
   @override
@@ -3544,7 +3597,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tailscaleGuideExitNodesBody =>
-      '填写出口节点后，此网络会出现在配置的选择组中；在组中选择它或添加指向它的规则后，相应流量才会经出口节点访问互联网\n留空表示不使用出口节点；auto 会选择一个可用的出口节点，填写设备名称或地址则使用指定设备';
+      '填写出口节点后，此网络会出现在配置的选择组中；在组中选择它或添加指向它的规则后，相应流量才会经出口节点访问互联网\n留空表示不用出口。auto 仅在恰好一个可用出口在线时选择它，也可指定设备 ID、名称或 IP';
 
   @override
   String get tailscaleGuideSignIn => '登录与备份';
@@ -3558,7 +3611,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tailscaleGuideTroubleshootingBody =>
-      '确认代理已启动、此设备已获批准且对等设备在线；访问子网或互联网时，还需检查路由批准状态和出口节点\n状态为“未生效”时，说明运行中的配置不包含此网络，请先选择配置，并确认配置中没有同名节点\n本应用只主动访问你的 Tailnet，不接受来自 Tailnet 的入站连接，也不会把此设备发布为子网路由器或出口节点';
+      '确认代理已启动、此设备已获批准且对等设备在线；访问子网或互联网时，还需检查路由批准状态和出口节点\n状态为“未生效”时，说明运行中的配置不包含此网络，请先选择配置，并确认配置中没有同名节点\n入站和路由发布默认关闭，仅可在本机逐项授权。端口 53 使用受限 DNS，出口不包含私网和本机服务';
 
   @override
   String get tailscaleNameInvalid => '不超过 64 个字符，且不能包含逗号';

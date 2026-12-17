@@ -1471,6 +1471,41 @@ void main() {
     );
 
     expect(validated, [profile.path]);
+
+    var validations = 0;
+    Future<Set<int>> check(String content, {String file = '1.yaml'}) async {
+      await profile.writeAsString(content);
+      return validateRestoredProfileFiles(
+        [VM2(profile.path, '${root.path}/live/profiles/$file')],
+        '${root.path}/live/profiles',
+        (_) async {
+          validations++;
+          return 'incomplete';
+        },
+        scriptedSnapshots: const {'1.yaml': 1},
+        readConfig: (path) async {
+          expect(path, profile.path);
+          return {'input': true};
+        },
+      );
+    }
+
+    expect(await check('input: true'), {1});
+    await expectLater(
+      check('input: true', file: '2.yaml'),
+      throwsFormatException,
+    );
+    for (final content in ['{}', 'null', '- item', '[']) {
+      await expectLater(check(content), throwsA(isA<Exception>()));
+    }
+    for (final file in ['1.yaml', '2.yaml']) {
+      final before = validations;
+      await expectLater(
+        check('-----BEGIN AGE ENCRYPTED FILE-----\n', file: file),
+        throwsA(isA<Exception>()),
+      );
+      expect(validations, before);
+    }
   });
 
   test('runCleanupActions attempts every action after failures', () async {
