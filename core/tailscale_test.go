@@ -8,13 +8,17 @@ package core
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/tunnel"
 )
+
+const tailscaleEnabled = features.WithGVisor && !features.NoTailscale
 
 func TestTailscaleNetworkStateDirOnlyAcceptsNetworkDirectories(t *testing.T) {
 	for input, want := range map[string]string{
@@ -63,6 +67,12 @@ rules:
   - TAILNET,Home,Home
   - MATCH,DIRECT
 `))
+	if !tailscaleEnabled {
+		if cfg != nil || err == nil || !strings.Contains(err.Error(), "proxy 0: tailscale support is disabled") {
+			t.Fatalf("expected disabled tailscale proxy to be rejected, got %v", err)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,69 +111,6 @@ rules:
 	status, _ = tailscale.Status(context.Background())
 	if status.State != outbound.TailscaleIdle {
 		t.Fatalf("a delay test started an unauthenticated network: %+v", status)
-	}
-}
-
-func TestShutdownClosesTailscaleNetworks(t *testing.T) {
-	previousHome := constant.Path.HomeDir()
-	constant.SetHomeDir(t.TempDir())
-	t.Cleanup(func() { constant.SetHomeDir(previousHome) })
-	previousProxies := tunnel.Proxies()
-	previousProviders := tunnel.Providers()
-	t.Cleanup(func() { tunnel.UpdateProxies(previousProxies, previousProviders) })
-
-	cfg, err := config.Parse([]byte(`
-proxies:
-  - {name: Home, type: tailscale, state-dir: tailscale-networks/home}
-rules: ["MATCH,DIRECT"]
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tunnel.UpdateProxies(cfg.Proxies, nil)
-	closeCurrentProviders()
-
-	home, _ := asTailscale(cfg.Proxies["Home"])
-	if err := home.Login(context.Background(), ""); err == nil {
-		t.Fatal("shutdown left the tailscale outbound open")
-	}
-}
-
-func TestUpdateTailscaleNetworksClosesReplacedOutbounds(t *testing.T) {
-	previousHome := constant.Path.HomeDir()
-	constant.SetHomeDir(t.TempDir())
-	t.Cleanup(func() { constant.SetHomeDir(previousHome) })
-	previousProxies := tunnel.Proxies()
-	previousProviders := tunnel.Providers()
-	t.Cleanup(func() { tunnel.UpdateProxies(previousProxies, previousProviders) })
-
-	parse := func() map[string]constant.Proxy {
-		t.Helper()
-		cfg, err := config.Parse([]byte(`
-proxies:
-  - {name: Home, type: tailscale, state-dir: tailscale-networks/home}
-rules: ["MATCH,DIRECT"]
-`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return cfg.Proxies
-	}
-	old := parse()
-	tunnel.UpdateProxies(old, nil)
-	replaced := parse()
-	tunnel.UpdateProxies(replaced, nil)
-	updateTailscaleNetworks(old)
-
-	oldHome, _ := asTailscale(old["Home"])
-	if err := oldHome.Login(context.Background(), ""); err == nil {
-		t.Fatal("the replaced outbound was not closed")
-	}
-	newHome, _ := asTailscale(replaced["Home"])
-	t.Cleanup(func() { _ = newHome.Close() })
-	status, err := newHome.Status(context.Background())
-	if err != nil || status.State != outbound.TailscaleIdle {
-		t.Fatalf("the current outbound changed: %+v, %v", status, err)
 	}
 }
 

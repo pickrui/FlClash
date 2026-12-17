@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/dns"
 	D "github.com/miekg/dns"
 	"go.yaml.in/yaml/v3"
@@ -98,21 +99,31 @@ func TestValidateProxiesPreservesRunningMeshResolver(t *testing.T) {
 	previousHome := constant.Path.HomeDir()
 	constant.SetHomeDir(t.TempDir())
 	t.Cleanup(func() { constant.SetHomeDir(previousHome) })
-	for _, kind := range []string{"tailscale", "easytier"} {
+	for _, mesh := range []struct {
+		kind    string
+		enabled bool
+	}{
+		{"tailscale", tailscaleEnabled},
+		{"easytier", !features.NoEasyTier},
+	} {
+		kind := mesh.kind
 		t.Run(kind, func(t *testing.T) {
 			mapping := map[string]any{"name": "validation-fixture", "type": kind, "state-dir": "fixture"}
 			if kind == "easytier" {
 				mapping["network-name"] = "fixture"
 				mapping["peers"] = []string{"tcp://127.0.0.1:1"}
-			}
-			if kind == "easytier" {
 				t.Cleanup(dns.RegisterEasyTierDnsClient("validation-fixture", validationDNSClient{}))
 			} else {
 				t.Cleanup(dns.RegisterTailscaleDnsClient("validation-fixture", validationDNSClient{}))
 			}
 			results := handleValidateProxies([]map[string]any{mapping})
-			if len(results) != 0 {
-				t.Fatalf("validation: %v", results)
+			if mesh.enabled {
+				if len(results) != 0 {
+					t.Fatalf("validation: %v", results)
+				}
+			} else if len(results) != 1 || results[0].Index != 0 ||
+				!strings.HasPrefix(strings.ToLower(results[0].Message), kind+" support is disabled") {
+				t.Fatalf("expected disabled %s proxy to be rejected, got %v", kind, results)
 			}
 			if mapping["name"] != "validation-fixture" {
 				t.Fatal("mutated source definition")
