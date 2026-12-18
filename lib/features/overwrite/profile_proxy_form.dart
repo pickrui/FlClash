@@ -35,6 +35,8 @@ const _protocolTerms = {
   ProxyField.realityShortId: 'Reality Short ID',
   ProxyField.pluginVersionHint: 'TLS Version',
   ProxyField.pluginRestlsScript: 'Restls Script',
+  ProxyField.obfsOptsVersionHint: 'TLS Version',
+  ProxyField.obfsOptsRestlsScript: 'Restls Script',
   ProxyField.pluginTls: 'TLS',
   ProxyField.pluginMux: 'Mux',
   ProxyField.udpOverTcp: 'UDP over TCP',

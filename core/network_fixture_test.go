@@ -97,6 +97,10 @@ func chainGroupListener(t *testing.T, serve func(net.Conn)) net.Listener {
 }
 
 func chainGroupHTTPProxy(t *testing.T) (net.Listener, *atomic.Int32) {
+	return observeChainGroupProxy(t, nil)
+}
+
+func observeChainGroupProxy(t *testing.T, connected func(net.Conn, net.Conn)) (net.Listener, *atomic.Int32) {
 	count := &atomic.Int32{}
 	return chainGroupListener(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)
@@ -114,6 +118,9 @@ func chainGroupHTTPProxy(t *testing.T) (net.Listener, *atomic.Int32) {
 		}
 		defer remote.Close()
 		_ = remote.SetDeadline(time.Now().Add(10 * time.Second))
+		if connected != nil {
+			connected(conn, remote)
+		}
 		count.Add(1)
 		if _, err := io.WriteString(conn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 			return

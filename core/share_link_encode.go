@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/metacubex/mihomo/common/convert"
 )
 
 type proxyFields map[string]any
@@ -425,8 +427,53 @@ func encodeSocks(f proxyFields, scheme string) string {
 	return shareURL(scheme, user, hostPort(f), url.Values{}, f.str("name"))
 }
 
+func anyTLSLinkFields(f proxyFields) proxyFields {
+	canonical := make(proxyFields, len(f))
+	for key, value := range f {
+		key = strings.ToLower(strings.ReplaceAll(key, "_", "-"))
+		if _, exists := canonical[key]; exists {
+			return nil
+		}
+		if key == "ws-opts" {
+			opts, ok := value.(map[string]any)
+			if !ok || len(opts) != 1 {
+				return nil
+			}
+			for k, v := range opts {
+				if !strings.EqualFold(k, "path") {
+					return nil
+				}
+				value = map[string]any{"path": v}
+			}
+		}
+		canonical[key] = value
+	}
+	return canonical
+}
+
 func encodeAnyTLS(f proxyFields) string {
 	query := url.Values{}
+	switch f.str("network") {
+	case "", "tcp":
+		if _, present := f["ws-opts"]; present {
+			return ""
+		}
+	case "ws":
+		for _, key := range []string{"client-metadata", "disable-reuse", "ech-opts", "shadow-tls-opts", "restls-opts", "jls-opts", "name-cert-verify", "certificate", "private-key", "ip", "smux", "reality-opts"} {
+			if _, present := f[key]; present {
+				return ""
+			}
+		}
+		opts := f.sub("ws-opts")
+		path, _ := opts["path"].(string)
+		if len(opts) != 1 || !convert.ValidAnyTLSPath(path) {
+			return ""
+		}
+		query.Set("network", "ws")
+		query.Set("path", path)
+	default:
+		return ""
+	}
 	setIf(query, "sni", f.str("sni"))
 	if f.flag("skip-cert-verify") {
 		query.Set("insecure", "1")
@@ -485,6 +532,9 @@ func handleEncodeShareLinks(mappings []map[string]any) []string {
 }
 
 func encodeShareLink(f proxyFields) string {
+	if f.str("type") == "anytls" {
+		f = anyTLSLinkFields(f)
+	}
 	link := encodeShareLinkFields(f)
 	if link == "" {
 		return ""

@@ -207,6 +207,8 @@ enum ProxyField {
   obfsHost(['obfs-opts', 'host']),
   obfsOptsUsername(['obfs-opts', 'username']),
   obfsOptsPassword(['obfs-opts', 'password'], ProxyFieldKind.secret),
+  obfsOptsVersionHint(['obfs-opts', 'version-hint'], ProxyFieldKind.choice),
+  obfsOptsRestlsScript(['obfs-opts', 'restls-script']),
   obfsOptsVersion(['obfs-opts', 'version'], ProxyFieldKind.number),
   obfsOptsAlpn.extra(['obfs-opts', 'alpn'], ProxyFieldKind.list),
   obfsOptsFingerprint.extra(['obfs-opts', 'fingerprint']),
@@ -512,7 +514,10 @@ Object? _keyIn(Map map, String key) {
   }
   final lower = key.toLowerCase();
   for (final candidate in map.keys) {
-    if (candidate.toString().toLowerCase() == lower) {
+    final name = candidate.toString().toLowerCase();
+    if (name == lower ||
+        (lower == 'ws-opts' || lower == 'obfs-opts') &&
+            name.replaceAll('_', '-') == lower) {
       return candidate;
     }
   }
@@ -776,14 +781,16 @@ extension ProxyDefinitionExt on ProxyDefinition {
 
   bool? _offersTransportKey(ProxyField field) => switch (field) {
     ProxyField.network => choicesOf(field).isNotEmpty,
-    ProxyField.wsPath ||
+    ProxyField.wsPath => _usesNetwork('ws'),
     ProxyField.wsHost ||
     ProxyField.wsHeaders ||
     ProxyField.wsMaxEarlyData ||
     ProxyField.wsEarlyDataHeaderName ||
-    ProxyField.wsHttpUpgrade => _usesNetwork('ws'),
+    ProxyField.wsHttpUpgrade => type != 'anytls' && _usesNetwork('ws'),
     ProxyField.wsHttpUpgradeFastOpen =>
-      _usesNetwork('ws') && valueOf(ProxyField.wsHttpUpgrade) == true,
+      type != 'anytls' &&
+          _usesNetwork('ws') &&
+          valueOf(ProxyField.wsHttpUpgrade) == true,
     ProxyField.httpMethod ||
     ProxyField.httpPath ||
     ProxyField.httpHost ||
@@ -945,14 +952,23 @@ extension ProxyDefinitionExt on ProxyDefinition {
     ProxyField.obfsHost ||
     ProxyField.version => type == 'snell',
     ProxyField.obfsOptsUsername => _usesObfs(const {'jls'}),
-    ProxyField.obfsOptsPassword ||
+    ProxyField.obfsOptsPassword => _usesObfs(const {
+      'shadow-tls',
+      'jls',
+      'restls',
+    }),
+    ProxyField.obfsOptsVersionHint ||
+    ProxyField.obfsOptsRestlsScript => _usesObfs(const {'restls'}),
     ProxyField.obfsOptsAlpn => _usesObfs(const {'shadow-tls', 'jls'}),
     ProxyField.obfsOptsVersion ||
-    ProxyField.obfsOptsFingerprint ||
     ProxyField.obfsOptsCertificate ||
-    ProxyField.obfsOptsPrivateKey ||
+    ProxyField.obfsOptsPrivateKey => _usesObfs(const {'shadow-tls'}),
+    ProxyField.obfsOptsFingerprint ||
     ProxyField.obfsOptsNameCertVerify ||
-    ProxyField.obfsOptsSkipCertVerify => _usesObfs(const {'shadow-tls'}),
+    ProxyField.obfsOptsSkipCertVerify => _usesObfs(const {
+      'shadow-tls',
+      'restls',
+    }),
     _ => null,
   };
 
@@ -1180,6 +1196,7 @@ extension ProxyDefinitionExt on ProxyDefinition {
       'vmess' => const ['tcp', 'ws', 'http', 'h2', 'grpc', 'mekya', 'mkcp'],
       'vless' => const ['tcp', 'ws', 'http', 'h2', 'grpc', 'xhttp'],
       'trojan' => const ['tcp', 'ws', 'grpc'],
+      'anytls' => const ['tcp', 'ws'],
       _ => const [],
     },
     ProxyField.flow => const ['xtls-rprx-vision'],
@@ -1200,7 +1217,8 @@ extension ProxyDefinitionExt on ProxyDefinition {
       'kcptun' => const ['fast', 'fast2', 'fast3', 'normal', 'manual'],
       _ => const [],
     },
-    ProxyField.pluginVersionHint => const ['tls13', 'tls12'],
+    ProxyField.pluginVersionHint ||
+    ProxyField.obfsOptsVersionHint => const ['tls13', 'tls12'],
     ProxyField.pluginCrypt => _pluginCrypts,
     ProxyField.mkcpHeader => const [
       'none',

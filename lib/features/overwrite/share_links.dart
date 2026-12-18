@@ -12,6 +12,21 @@ Map<String, Object?> withUnlinkedFields(
   required Map<String, Object?>? linked,
 }) {
   if (linked == null || next['type'] != previous['type']) return next;
+  if (next['type'] == 'anytls') {
+    final original = <String, Object?>{};
+    for (final entry in previous.entries) {
+      final canonical = entry.key.toLowerCase().replaceAll('_', '-');
+      final key = linked.containsKey(canonical) ? canonical : entry.key;
+      final value = entry.value;
+      original[key] = key == 'ws-opts' && value is Map
+          ? {
+              for (final e in value.entries)
+                e.key.toString().toLowerCase(): e.value,
+            }
+          : value;
+    }
+    return _mergeUnlinked(next, original, linked);
+  }
   return _mergeUnlinked(next, previous, linked);
 }
 

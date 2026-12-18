@@ -246,6 +246,10 @@ func handleExplainGroup(q groupChoiceRequest) (map[string]any, error) {
 		return nil, errChoice
 	}
 	defer runLock.Unlock()
+	return explainGroupLocked(q)
+}
+
+func explainGroupLocked(q groupChoiceRequest) (map[string]any, error) {
 	if !isRunning || networkExcluded || exiting.Load() || q.Session == "" || q.Session != rules.TemporarySession() {
 		return nil, errChoice
 	}

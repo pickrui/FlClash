@@ -528,7 +528,10 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 				return
 			}
 		}
-		handleCloseConnections(params.Group)
+		if !handleCloseConnections(params.Group) {
+			response.failure("core_error", "closing connections failed", nil)
+			return
+		}
 		response.success(nil)
 	case resetConnectionsMethod, clearDnsStateMethod, resetNetworkMethod:
 		var ok bool

@@ -10,6 +10,39 @@ import 'package:fl_clash/models/core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('AnyTLS only offers supported WebSocket options', () {
+    const node = ProxyDefinition({'type': 'anytls', 'network': 'ws'});
+    expect(node.choicesOf(ProxyField.network), ['tcp', 'ws']);
+    expect(node.options, contains(ProxyField.wsPath));
+    expect(node.options, isNot(contains(ProxyField.wsHeaders)));
+    expect(node.options, isNot(contains(ProxyField.wsHttpUpgrade)));
+    const alias = ProxyDefinition({
+      'type': 'anytls',
+      'Network': 'ws',
+      'WS_Opts': {'Path': '/old'},
+    });
+    expect(alias.valueOf(ProxyField.wsPath), '/old');
+    final changed = alias.withValueAt(ProxyField.wsPath.path, '/new');
+    expect(changed.definition['WS_Opts'], {'Path': '/new'});
+    expect(changed.definition.containsKey('ws-opts'), false);
+  });
+
+  test('Snell Restls exposes its own obfs-opts', () {
+    const node = ProxyDefinition({
+      'type': 'snell',
+      'obfs-opts': {'mode': 'restls'},
+    });
+    expect(
+      node.options,
+      containsAll([
+        ProxyField.obfsOptsPassword,
+        ProxyField.obfsOptsVersionHint,
+        ProxyField.obfsOptsRestlsScript,
+      ]),
+    );
+    expect(node.choicesOf(ProxyField.obfsOptsVersionHint), ['tls13', 'tls12']);
+    expect(node.options, isNot(contains(ProxyField.obfsOptsVersion)));
+  });
   test('a plugin offers only the plugin-opts keys it reads', () {
     List<ProxyField> optionsOf(String plugin) =>
         ProxyDefinition({'type': 'ss', 'plugin': plugin}).options;
@@ -352,7 +385,7 @@ void main() {
         );
       }
     }
-    expect(ProxyField.values.map((f) => f.path.join('.')).toSet().length, 246);
+    expect(ProxyField.values.map((f) => f.path.join('.')).toSet().length, 248);
     expect(
       const ProxyDefinition({'type': 'wireguard'}).options,
       contains(ProxyField.allowedIps),

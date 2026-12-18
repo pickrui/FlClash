@@ -36,7 +36,7 @@ func handleGetTotalTraffic(onlyStatisticsProxy bool) Traffic {
 
 func handleGetConnectionCount() int {
 	if concord != nil {
-		return len(concord.connectionIDs(""))
+		return concord.connectionCount()
 	}
 	count := 0
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {

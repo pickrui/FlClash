@@ -11,9 +11,15 @@ import (
 	"time"
 )
 
+func explainUnderTestLock(q groupChoiceRequest) (map[string]any, error) {
+	runLock.Lock()
+	defer runLock.Unlock()
+	return explainGroupLocked(q)
+}
+
 func explainForTest(t *testing.T, q groupChoiceRequest) map[string]any {
 	t.Helper()
-	data, err := handleExplainGroup(q)
+	data, err := explainUnderTestLock(q)
 	if err != nil {
 		t.Fatal(err)
 	}

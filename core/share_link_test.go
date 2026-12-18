@@ -13,6 +13,50 @@ import (
 	"testing"
 )
 
+func TestAnyTLSWebSocketShareLinks(t *testing.T) {
+	opts := map[string]any{"path": "/a-b/._~"}
+	node := map[string]any{"name": "edge", "server": "edge.example", "port": 443, "password": "pw", "type": "anytls", "network": "ws", "ws-opts": opts}
+	link := handleEncodeShareLinks([]map[string]any{node})[0]
+	check := func(rows []map[string]any) {
+		t.Helper()
+		if len(rows) != 1 || rows[0]["network"] != "ws" || !reflect.DeepEqual(rows[0]["ws-opts"], opts) {
+			t.Fatal("lost AnyTLS transport")
+		}
+	}
+	check(handleDecodeShareLinks([]string{link})[0])
+	rows, err := decodeShareSubscription([]byte(link))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(rows)
+	alias := map[string]any{"name": "edge", "type": "anytls", "server": "edge.example", "port": 443, "password": "pw", "Network": "ws", "WS_Opts": map[string]any{"Path": "/a-b/._~"}}
+	if handleEncodeShareLinks([]map[string]any{alias})[0] != link {
+		t.Fatal("transport alias lost")
+	}
+	alias["network"] = "tcp"
+	if handleEncodeShareLinks([]map[string]any{alias})[0] != "" {
+		t.Fatal("accepted conflicting transport aliases")
+	}
+	for _, key := range []string{"private-key", "ech-opts", "name-cert-verify", "disable-reuse"} {
+		node[key] = "unsupported"
+		if handleEncodeShareLinks([]map[string]any{node})[0] != "" {
+			t.Fatal("lost a transport option", key)
+		}
+		delete(node, key)
+	}
+	for _, bad := range []map[string]any{nil, {"path": "bad"}, {"path": "/ok", "headers": map[string]any{}}} {
+		node["ws-opts"] = bad
+		if handleEncodeShareLinks([]map[string]any{node})[0] != "" {
+			t.Error("exported unsupported options")
+		}
+	}
+	for _, q := range []string{"network=ws", "network=ws&path=relative", "network=ws&path=/a&path=/b", "network=ws&network=tcp&path=/a", "network=h2", "network=ws&path=/%0a", "path=/a", "network=ws;path=/edge", "network=ws&path=/ok&path=%zz"} {
+		if rows := handleDecodeShareLinks([]string{"anytls://pw@edge.example:443?" + q}); len(rows[0]) != 0 {
+			t.Errorf("invalid transport %s was accepted", q)
+		}
+	}
+}
+
 func TestShareLinksPreserveLocalProtocols(t *testing.T) {
 	var fixtures map[string]map[string]any
 	data, err := os.ReadFile("testdata/share_links.json")

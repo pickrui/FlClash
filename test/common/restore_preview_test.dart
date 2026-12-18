@@ -115,6 +115,45 @@ void main() {
     );
     draft.plan(profileIds: {a.id, b.id}).validateScriptProviders({a.id});
     one.validateScriptProviders({});
+    final renamed = await preview(
+      MigrationData(
+        profiles: [
+          a.copyWith(label: 'Old Alpha'),
+          b,
+        ],
+      ),
+    );
+    expect(
+      () => renamed.plan(profileIds: {a.id}).validateScriptProviders({}),
+      throwsA(isA<ConfigValidationException>()),
+    );
+    renamed.plan(profileIds: {a.id, b.id}).validateScriptProviders({});
+    final state = await db.restoreState();
+    final sameName = RestorePreview(
+      option: RestoreOption.selected,
+      strategy: RestoreStrategy.override,
+      home: '/home',
+      backup: MigrationData(
+        profiles: [
+          a.copyWith(label: 'Old Alpha'),
+          b,
+        ],
+      ),
+      current: state.copyWith(
+        profiles: [...state.profiles, a.copyWith(id: 3, order: 100)],
+      ),
+    );
+    expect(
+      () => sameName.plan(profileIds: {a.id}).validateScriptProviders({}),
+      throwsA(isA<ConfigValidationException>()),
+    );
+    sameName.plan(profileIds: {a.id, b.id}).validateScriptProviders({});
+    expect(
+      (await db.restoreState()).profiles
+          .firstWhere((p) => p.id == a.id)
+          .realLabel,
+      'Alpha',
+    );
     for (final order in <int?>[0, null]) {
       final newer = incoming.profiles.first.copyWith(id: 3, order: order);
       final duplicate = await preview(incoming.copyWith(profiles: [newer]));

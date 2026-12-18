@@ -8,6 +8,32 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('editing an AnyTLS link cannot recreate stale transport aliases', () {
+    const old = {
+      'type': 'anytls',
+      'Network': 'ws',
+      'WS_Opts': {'Path': '/old'},
+      'extra': true,
+    };
+    const linked = {
+      'type': 'anytls',
+      'network': 'ws',
+      'ws-opts': {'path': '/old'},
+    };
+    const next = {
+      'type': 'anytls',
+      'network': 'ws',
+      'ws-opts': {'path': '/new'},
+    };
+    expect(withUnlinkedFields(next, previous: old, linked: linked), {
+      ...next,
+      'extra': true,
+    });
+    expect(
+      withUnlinkedFields({'type': 'anytls'}, previous: old, linked: linked),
+      {'type': 'anytls', 'extra': true},
+    );
+  });
   const previous = <String, Object?>{
     'type': 'vless',
     'udp': false,

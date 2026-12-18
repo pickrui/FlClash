@@ -38,7 +38,7 @@ class RestorePlan {
   bool get selective => _preview.option == RestoreOption.selected;
   bool get empty => impacts.values.every((impact) => impact.empty);
   void validateScriptProviders(Set<int> pendingScripts) {
-    if (overwrite || pendingScripts.isEmpty) return;
+    if (overwrite || _data.profiles.isEmpty) return;
     final before = _preview._before;
     final pending = pendingScripts.intersection(_preview._scriptedProfiles);
     final reserved = {
@@ -64,26 +64,33 @@ class RestorePlan {
         return left.compareTo(right);
       });
     final available = profileProviderIds(ordered, reserved: reserved);
-    final pendingLabels = {
-      for (final p in ordered)
-        if (pending.contains(p.id)) p.realLabel,
+    final lost = owners.keys.toSet()
+      ..removeAll(available.keys)
+      ..removeAll(
+        _data.clashProviders
+            .where((v) => v.kind == ProviderKind.proxy)
+            .map((v) => v.label),
+      );
+    final replaced = {for (final profile in _data.profiles) profile.id};
+    final reassigned = {
+      for (final entry in owners.entries)
+        if (available.containsKey(entry.key) &&
+            available[entry.key] != entry.value)
+          entry.key,
     };
-    final lost =
-        {
-          for (final v in owners.entries)
-            if ((pending.contains(v.value) || pendingLabels.contains(v.key)) &&
-                !available.containsKey(v.key))
-              v.key,
-        }..removeAll(
-          _data.clashProviders
-              .where((v) => v.kind == ProviderKind.proxy)
-              .map((v) => v.label),
-        );
-    if (lost.isEmpty) return;
+    if (lost.isEmpty && reassigned.isEmpty) return;
     final users = [
       for (final p in profiles.values)
         if (p.type == ProfileType.custom &&
-            p.customProxyGroups.any((g) => g.use?.any(lost.contains) ?? false))
+            p.customProxyGroups.any(
+              (g) =>
+                  g.use?.any(
+                    (label) =>
+                        lost.contains(label) ||
+                        !replaced.contains(p.id) && reassigned.contains(label),
+                  ) ??
+                  false,
+            ))
           p.realLabel,
     ];
     if (users.isNotEmpty) {

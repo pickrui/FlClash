@@ -311,6 +311,36 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 				return
 			}
 			request["provider"], request["url"] = provider, testUrl[:i]
+		} else if !outboundgroup.IsDialerTestURL(testUrl) {
+			proxy := tunnel.ProxiesSnapshot()[params.ProxyName]
+			if ts, ok := asTailscale(proxy); ok && testUrl == *probeTestURL.Load() {
+				url := ts.DelayTestURL()
+				if url != "" {
+					runLock.Lock()
+					if managedLookupRefused() {
+						url = ""
+					}
+					runLock.Unlock()
+				}
+				if url != "" {
+					testUrl = url
+					request["url"] = url
+				} else if !ts.HasExitNode() {
+					ctx, cancel := context.WithTimeout(runCtx, timeout)
+					defer cancel()
+					finish := sync.OnceFunc(manualDelayEvents.begin(proxy.Name(), testUrl))
+					defer finish()
+					latency, _, err := tailscaleDelay(ctx, proxy)
+					finish()
+					if err == nil {
+						delayData.Value = max(int32(latency.Milliseconds()), 1)
+					} else {
+						delayData.Failure = delayFailureReason(err)
+					}
+					reply()
+					return
+				}
+			}
 		}
 		if concord != nil {
 			// Concord applies the current provider deadline after resolving the member.
@@ -338,16 +368,6 @@ func handleAsyncTestDelay(params *TestDelayParams, fn func(*Delay)) {
 
 		finish := sync.OnceFunc(manualDelayEvents.begin(proxy.Name(), testUrl))
 		defer finish()
-		if latency, handled, err := tailscaleDelay(ctx, proxy); handled {
-			finish()
-			if err == nil {
-				delayData.Value = max(int32(latency.Milliseconds()), 1)
-			} else {
-				delayData.Failure = delayFailureReason(err)
-			}
-			reply()
-			return
-		}
 		delay, err := proxy.URLTest(ctx, testUrl, anyDelayTestStatus)
 		finish()
 		if err == nil {
