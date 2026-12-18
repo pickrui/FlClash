@@ -156,6 +156,109 @@ void _setVisible(WidgetTester tester, bool visible) {
 }
 
 void main() {
+  test('port ranges cannot enable passthrough through an imported network', () {
+    final imported = TailscaleNetwork.fromJson({
+      ..._home.toJson(),
+      'peer-passthrough': true,
+      'peer-passthrough-ports': '5900',
+      'passthrough': true,
+      'access': {
+        'ports': [5900],
+      },
+    });
+    expect(
+      imported.toProxy(defaultHostname: 'home'),
+      _home.toProxy(defaultHostname: 'home'),
+    );
+    expect(
+      TailscaleAccess.fromJson({
+        'ports': [5900],
+      }).passthrough,
+      isFalse,
+    );
+    expect(
+      tailscaleServicePorts('65472-65535', passthrough: true),
+      hasLength(64),
+    );
+    expect(tailscaleServicePorts('53,5900'), [53, 5900]);
+    for (final s in [
+      '0',
+      '65536',
+      '65471-65535',
+      '1-2,2',
+      '1-0',
+      '2-',
+      '1-53',
+      '46152',
+      '53',
+      '-1',
+    ]) {
+      expect(tailscaleServicePorts(s, passthrough: true), isNull, reason: s);
+    }
+  });
+
+  testWidgets(
+    'raw TUN ports need separate local consent and a service intersection',
+    (tester) async {
+      final (backend, container) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: _running.copyWith(
+          accessTicket: 'ticket',
+          passthroughAvailable: true,
+        ),
+        viewport: const Size(920, 3500),
+      );
+      container.read(appliedRulesProvider.notifier).value = (
+        layout: const RuleLayout([], tailnetIds: {'home'}),
+        since: DateTime.now(),
+        scripted: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Access for this session'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Source device IPs'), '100.64.0.3');
+      await tester.tap(find.text('Allow local TCP and UDP services'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        _field('Service ports'),
+        '49151-49152,55000,65535',
+      );
+      expect(find.text('Passthrough ports'), findsNothing);
+      await tester.tap(find.text('Pass through via TUN'));
+      await tester.pumpAndSettle();
+      for (final value in [
+        '',
+        '53',
+        '5900-5909',
+        '65536',
+        '55000,55000',
+        '49152-65535',
+      ]) {
+        await tester.enterText(_field('Passthrough ports'), value);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Allow access'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(backend.grants, isEmpty);
+        expect(find.text('Allow access'), findsOneWidget);
+      }
+      await tester.enterText(_field('Passthrough ports'), '49152,55000,65535');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Allow access'));
+      await tester.pumpAndSettle();
+      expect(backend.grants, isEmpty);
+      await tester.tap(find.text('Allow access').last);
+      await tester.pumpAndSettle();
+      final grant = backend.grants.single.$2!;
+      expect(grant.toJson()['peer-passthrough'], true);
+      expect(grant.toJson()['peer-passthrough-ports'], '49152,55000,65535');
+      expect(grant.ports, [49151, 49152, 55000, 65535]);
+      expect(backend.storageCalls, isEmpty);
+      await _unmount(tester);
+    },
+  );
+
   testWidgets(
     'only the applied network can request local access after confirmation',
     (tester) async {
@@ -180,7 +283,25 @@ void main() {
       await tester.enterText(_field('Source device IPs'), '100.64.0.3');
       await tester.tap(find.text('Allow local TCP and UDP services'));
       await tester.pumpAndSettle();
-      await tester.enterText(_field('Service ports'), '8080');
+      expect(
+        find.textContaining('Passthrough needs an active TUN'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Pass through via TUN'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('Passthrough ports'), findsNothing);
+      for (final invalid in ['0', '65536', '46152', '55000,55000']) {
+        await tester.enterText(_field('Service ports'), invalid);
+        await tester.pump();
+        await tester.tap(find.text('Allow access'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(backend.grants, isEmpty);
+        expect(find.text('Allow access'), findsOneWidget);
+      }
+      await tester.enterText(
+        _field('Service ports'),
+        '49151,49152,55000,65535',
+      );
       await tester.pump();
       await tester.tap(find.text('Allow access'));
       await tester.pumpAndSettle();
@@ -189,7 +310,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(backend.grants.single, (
         'active',
-        const TailscaleAccess(sources: ['100.64.0.3'], ports: [8080]),
+        const TailscaleAccess(
+          sources: ['100.64.0.3'],
+          ports: [49151, 49152, 55000, 65535],
+        ),
       ));
       expect(backend.storageCalls, isEmpty);
       await tester.tap(find.text('Revoke all access'));

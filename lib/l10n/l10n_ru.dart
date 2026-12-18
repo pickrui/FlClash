@@ -3697,6 +3697,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tailscaleSharePorts => 'Разрешить локальные службы TCP и UDP';
 
   @override
+  String get tailscalePassthrough => 'Сквозная передача через TUN';
+
+  @override
+  String get tailscalePassthroughPorts => 'Порты сквозной передачи';
+
+  @override
+  String get tailscalePassthroughHint =>
+      'Служба видит IP узла. Используются только разрешённые порты. Оставьте поле пустым для TCP 5900 и UDP 5900–5909 или задайте до 64 портов, включая диапазоны, для обоих протоколов.';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      'Требуются активный TUN и обратный маршрут к узлу. При смене сети дайте разрешение заново.';
+
+  @override
+  String get tailscalePassthroughFailed =>
+      'Проверьте обратный маршрут TUN, разрешённые порты и активные соединения.';
+
+  @override
   String get tailscalePorts => 'Порты служб';
 
   @override
@@ -3720,6 +3738,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailscaleApproved => 'Одобрено';
+
+  @override
+  String get tailscaleAllowFallback =>
+      'Разрешить другой интерфейс при недоступности';
 
   @override
   String get tailscaleAdvanced => 'Дополнительно';

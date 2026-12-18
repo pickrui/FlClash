@@ -47,6 +47,21 @@ func TestProfileReadBoundary(t *testing.T) {
 			t.Fatalf("read %d: %v", len(b), err)
 		}
 	}
+	if err := os.Truncate(path, maxManagedArmorBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := readProfileBytes(path); err != errEncryptedConfig || data != nil {
+		t.Fatalf("oversized envelope %d %v", len(data), err)
+	}
+	if _, err := decodeConfigBytes("YWJj", 2); err == nil {
+		t.Fatal("Base64 rounding accepted oversized bytes")
+	}
+	if _, err := decodeConfigBytes("YWJj", 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, int64(len(ageArmorBegin)+1)); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := readFile(path); err != errEncryptedConfig {
 		t.Fatalf("invalid armored snapshot accepted: %v", err)
 	}

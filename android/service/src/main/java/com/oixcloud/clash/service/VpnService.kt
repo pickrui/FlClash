@@ -161,6 +161,8 @@ class VpnService : SystemVpnService(), IBaseService {
         val options = requested.copy(
             systemProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && requested.systemProxy,
         )
+        val peerRoutes = mutableListOf<String>()
+        var withIPv6 = false
         val fd = with(Builder()) {
             val cidr = IPV4_ADDRESS.toCIDR()
             addAddress(cidr.address, cidr.prefixLength)
@@ -174,13 +176,20 @@ class VpnService : SystemVpnService(), IBaseService {
                         "addAddress6", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
                     )
                     addAddress(cidr.address, cidr.prefixLength)
+                    withIPv6 = true
                 } catch (_: Exception) {
                     Log.d(
                         "addAddress6", "IPv6 is not supported."
                     )
                 }
             }
-            options.addRoutes { address, prefix -> addRoute(address, prefix) }
+            val exactRoutes = options.addRoutes { address, prefix ->
+                addRoute(address, prefix)
+                if (address.address.size == 4 || withIPv6) {
+                    peerRoutes.add("${address.hostAddress}/$prefix")
+                }
+            }
+            if (!exactRoutes) peerRoutes.clear()
             addDnsServer(DNS)
             if (options.ipv6) {
                 addDnsServer(DNS6)
@@ -235,7 +244,7 @@ class VpnService : SystemVpnService(), IBaseService {
             options.dns,
             // A cold start overlaps setupConfig, but a resumed tunnel must
             // not publish an HTTP proxy unless the Core owns its port.
-            options.tunOptions(resuming = started),
+            options.tunOptions(resuming = started, peerRoutes = peerRoutes),
             onTunFailed = { startupHandler.post { endTunnel(token) } },
         )) { "Core TUN initialization failed" }
         activeTunnel = token

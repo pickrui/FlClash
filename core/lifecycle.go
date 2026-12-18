@@ -97,6 +97,7 @@ func handleShutdown() bool {
 	if protectedDirect != nil {
 		protectedDirect.Close()
 		protectedDirect = nil
+		protectedDirectPort.Store(0)
 	}
 	// An apply that held runLock may have restarted the scheduler after stopGeoLifecycle.
 	stopGeoScheduler()

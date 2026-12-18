@@ -8,6 +8,7 @@ package com.oixcloud.clash.service.models
 import com.google.gson.annotations.SerializedName
 import android.os.Parcelable
 import com.google.gson.JsonObject
+import com.google.gson.JsonArray
 import com.oixcloud.clash.common.AccessControlMode
 import kotlinx.parcelize.Parcelize
 import java.net.InetAddress
@@ -58,7 +59,10 @@ private val TUN_MTU_RANGE = 1280..65535
 fun normalizeTunMtu(value: Int): Int = if (value in TUN_MTU_RANGE) value else DEFAULT_TUN_MTU
 
 /** What the Core's TUN takes beside the builder's settings; tun/options.go reads it. */
-fun VpnOptions.tunOptions(resuming: Boolean): String = JsonObject().apply {
+fun VpnOptions.tunOptions(resuming: Boolean, peerRoutes: List<String> = emptyList()): String = JsonObject().apply {
+    if (!accessControlProps.enable && peerRoutes.isNotEmpty()) {
+        add("peer-routes", JsonArray().apply { peerRoutes.forEach { add(it) } })
+    }
     addProperty("mtu", normalizeTunMtu(mtu))
     addProperty("congestion-controller", congestionController)
     if (resuming && systemProxy) addProperty("system-proxy-port", port)
@@ -66,7 +70,8 @@ fun VpnOptions.tunOptions(resuming: Boolean): String = JsonObject().apply {
 
 data class CIDR(val address: InetAddress, val prefixLength: Int)
 
-fun VpnOptions.addRoutes(add: (InetAddress, Int) -> Unit) {
+fun VpnOptions.addRoutes(add: (InetAddress, Int) -> Unit): Boolean {
+    var exact = true
     val routes = runCatching { effectiveRoutes.map(String::toCIDR) }
     fun addFamily(fallback: InetAddress) {
         try {
@@ -74,11 +79,13 @@ fun VpnOptions.addRoutes(add: (InetAddress, Int) -> Unit) {
                 if (route.address.javaClass == fallback.javaClass) add(route.address, route.prefixLength)
             }
         } catch (_: Exception) {
+            exact = false
             add(fallback, 0)
         }
     }
     addFamily(InetAddress.getByName("0.0.0.0"))
     if (ipv6) addFamily(InetAddress.getByName("::"))
+    return exact
 }
 
 // InetAddress.getByName resolves anything that is not a literal through DNS.

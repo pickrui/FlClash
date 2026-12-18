@@ -68,6 +68,9 @@ Profile mergeRefreshedProfile(Profile current, Profile refreshed) {
     lastUpdateDate: refreshed.lastUpdateDate,
     lastCheckDate: refreshed.lastCheckDate,
     subscriptionInfo: refreshed.subscriptionInfo,
+    overrides: current.overrides.copyWith(
+      pendingSubscriptionScript: refreshed.overrides.pendingSubscriptionScript,
+    ),
   );
 }
 

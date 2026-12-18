@@ -122,6 +122,8 @@ Map<String, dynamic> _$ProxyProviderOptionsToJson(
 
 _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
     _ProfileOverrides(
+      pendingSubscriptionScript:
+          json['pendingSubscriptionScript'] as bool? ?? false,
       trustInbounds: json['trustInbounds'] as bool? ?? false,
       dns: json['dns'] == null
           ? defaultDns
@@ -166,6 +168,7 @@ _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$ProfileOverridesToJson(_ProfileOverrides instance) =>
     <String, dynamic>{
+      'pendingSubscriptionScript': instance.pendingSubscriptionScript,
       'trustInbounds': instance.trustInbounds,
       'dns': instance.dns,
       'dns-override-keys': instance.dnsOverrideKeys

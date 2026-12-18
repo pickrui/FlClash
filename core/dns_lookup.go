@@ -142,6 +142,7 @@ type lookupResolver interface {
 }
 
 type concordLookup struct {
+	peer    bool
 	runtime *concordRuntime
 	session uint64
 }
@@ -159,7 +160,7 @@ func (s concordLookup) ExchangeContext(ctx context.Context, query *D.Msg) (*D.Ms
 		return nil, errConcordClosed
 	}
 	started := time.Now()
-	raw := s.runtime.lookup(strings.TrimSuffix(q.Name, "."), q.Qtype, timeout)
+	raw := s.runtime.lookup(strings.TrimSuffix(q.Name, "."), q.Qtype, timeout, s.peer)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -327,7 +328,7 @@ func lookupSnapshotForPeer(peer bool) (lookupResolver, uint64, uint64, bool) {
 		if session == 0 || concord.lookup == nil {
 			return nil, epoch, picks, false
 		}
-		return concordLookup{concord, session}, epoch, picks, true
+		return concordLookup{runtime: concord, session: session, peer: peer}, epoch, picks, true
 	}
 	r := resolver.DefaultResolver.Load()
 	if r != nil && !r.Invalid() {

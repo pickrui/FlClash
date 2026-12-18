@@ -321,6 +321,12 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
               profile: profile,
               groupValue: widget.currentProfileId,
               onChanged: (profileId) {
+                if (profile.awaitingSubscriptionScript) {
+                  context.showNotifier(
+                    context.appLocalizations.restoreScriptHint,
+                  );
+                  return;
+                }
                 ref.read(currentProfileIdProvider.notifier).value = profileId;
               },
             );

@@ -40,8 +40,18 @@ class RestorePlan {
   Future<void> writeTo(
     Database db, {
     Map<int, Set<String>> rawNames = const {},
+    Set<int> pendingScripts = const {},
   }) => db.restore(
-    _data.profiles,
+    [
+      for (final p in _data.profiles)
+        p.copyWith(
+          overrides: p.overrides.copyWith(
+            pendingSubscriptionScript:
+                pendingScripts.contains(p.id) &&
+                _preview._scriptedProfiles.contains(p.id),
+          ),
+        ),
+    ],
     _data.scripts,
     _data.rules,
     _data.links,
@@ -116,14 +126,21 @@ class RestorePreview {
     final scripts = backup.scripts.map((script) => script.id).toSet();
     _scriptedProfiles = {
       for (final profile in backup.profiles)
-        if (profile.hasSubscriptionScript &&
-            scripts.contains(profile.scriptId) &&
-            !refusesCustomImportUrl(profile.url))
+        if (!profile.isoixCloudProfile &&
+            profile.type == ProfileType.url &&
+            profile.url.isUrl &&
+            !refusesCustomImportUrl(profile.url) &&
+            (profile.overrides.pendingSubscriptionScript ||
+                profile.hasSubscriptionScript &&
+                    scripts.contains(profile.scriptId)))
           profile.id,
     };
     _linkedProfiles = {
       for (final v in [...current.profiles, ...backup.profiles])
-        if (v.scriptId != null || v.overwriteType == OverwriteType.script) v.id,
+        if (_scriptedProfiles.contains(v.id) ||
+            v.scriptId != null ||
+            v.overwriteType == OverwriteType.script)
+          v.id,
     };
     _incoming = prepareRestoredScripts(
       _resolveRules(backup),

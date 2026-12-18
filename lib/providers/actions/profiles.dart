@@ -139,8 +139,11 @@ extension ProfilesControllerExt on AppController {
         final currentProfileId = _ref.read(currentProfileIdProvider);
         if (currentProfileId == id) {
           final profiles = _ref.read(profilesProvider);
-          if (profiles.isNotEmpty) {
-            final updateId = profiles.first.id;
+          final updateId = profiles
+              .where((p) => !p.awaitingSubscriptionScript)
+              .firstOrNull
+              ?.id;
+          if (updateId != null) {
             _ref.read(currentProfileIdProvider.notifier).value = updateId;
           } else {
             _ref.read(currentProfileIdProvider.notifier).value = null;
@@ -165,7 +168,10 @@ extension ProfilesControllerExt on AppController {
     for (final id in ids.toList()) {
       if (_ref.read(networkAvailabilityProvider).asData?.value == false) return;
       final profile = _ref.read(profilesProvider).getProfile(id);
-      if (profile == null || !profile.autoUpdate || !profile.isUpdatable) {
+      if (profile == null ||
+          !profile.autoUpdate ||
+          !profile.isUpdatable ||
+          profile.awaitingSubscriptionScript) {
         continue;
       }
 
@@ -235,7 +241,10 @@ extension ProfilesControllerExt on AppController {
       profile,
       ...users,
     ], reportOnWait: reportOnWait);
-    if (_ref.read(currentProfileIdProvider) != null) return;
+    if (profile.awaitingSubscriptionScript ||
+        _ref.read(currentProfileIdProvider) != null) {
+      return;
+    }
     _ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }
 
@@ -526,7 +535,10 @@ extension ProfilesControllerExt on AppController {
     await runWithConcurrency(
       items: _ref
           .read(profilesProvider)
-          .where((profile) => profile.isUpdatable),
+          .where(
+            (profile) =>
+                profile.isUpdatable && !profile.awaitingSubscriptionScript,
+          ),
       concurrency: maxConcurrentSubscriptionUpdates,
       action: (profile) async {
         try {

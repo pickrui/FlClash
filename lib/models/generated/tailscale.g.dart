@@ -23,6 +23,13 @@ _TailscaleNetwork _$TailscaleNetworkFromJson(Map<String, dynamic> json) =>
       magicDnsShortName: json['magicDnsShortName'] as bool? ?? false,
       derpOnly: json['derpOnly'] as bool? ?? false,
       listenPort: (json['listenPort'] as num?)?.toInt() ?? 0,
+      bindInterface: json['bindInterface'] as String? ?? '',
+      allowOtherInterface: json['allowOtherInterface'] as bool? ?? false,
+      dnsServers:
+          (json['dnsServers'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
       exitNode: json['exitNode'] as String? ?? '',
       exitNodeAllowLanAccess: json['exitNodeAllowLanAccess'] as bool? ?? false,
       magicDnsSuffix: json['magicDnsSuffix'] as String? ?? '',
@@ -40,6 +47,9 @@ Map<String, dynamic> _$TailscaleNetworkToJson(_TailscaleNetwork instance) =>
       'magicDnsShortName': instance.magicDnsShortName,
       'derpOnly': instance.derpOnly,
       'listenPort': instance.listenPort,
+      'bindInterface': instance.bindInterface,
+      'allowOtherInterface': instance.allowOtherInterface,
+      'dnsServers': instance.dnsServers,
       'exitNode': instance.exitNode,
       'exitNodeAllowLanAccess': instance.exitNodeAllowLanAccess,
       'magicDnsSuffix': instance.magicDnsSuffix,
@@ -111,6 +121,8 @@ _TailscaleAccess _$TailscaleAccessFromJson(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const [],
+  passthrough: json['peer-passthrough'] as bool? ?? false,
+  passthroughPorts: json['peer-passthrough-ports'] as String? ?? '',
   routes:
       (json['routes'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
@@ -121,6 +133,8 @@ Map<String, dynamic> _$TailscaleAccessToJson(_TailscaleAccess instance) =>
     <String, dynamic>{
       'sources': instance.sources,
       'ports': instance.ports,
+      'peer-passthrough': instance.passthrough,
+      'peer-passthrough-ports': instance.passthroughPorts,
       'routes': instance.routes,
       'exit': instance.exit,
     };
@@ -137,6 +151,7 @@ _TailscaleStatus _$TailscaleStatusFromJson(Map<String, dynamic> json) =>
       listenPort: (json['listenPort'] as num?)?.toInt() ?? 0,
       accessTicket: json['accessTicket'] as String? ?? '',
       peerDnsUnavailable: json['peerDnsUnavailable'] as bool? ?? false,
+      passthroughAvailable: json['passthroughAvailable'] as bool? ?? false,
       access: json['access'] == null
           ? null
           : TailscaleAccess.fromJson(json['access'] as Map<String, dynamic>),
@@ -173,6 +188,7 @@ Map<String, dynamic> _$TailscaleStatusToJson(_TailscaleStatus instance) =>
       'listenPort': instance.listenPort,
       'accessTicket': instance.accessTicket,
       'peerDnsUnavailable': instance.peerDnsUnavailable,
+      'passthroughAvailable': instance.passthroughAvailable,
       'access': instance.access,
       'exitApproved': instance.exitApproved,
       'approvedRoutes': instance.approvedRoutes,

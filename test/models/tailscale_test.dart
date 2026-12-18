@@ -17,6 +17,45 @@ void main() {
   );
 
   group('TailscaleNetwork', () {
+    test(
+      'binds only the selected transport with explicit fallback and DNS ports',
+      () {
+        const servers = [
+          '100.64.0.2',
+          '100.64.0.2:5353',
+          '[fd00::1]:65535',
+          'fd00::1',
+          'system',
+        ];
+        for (final server in servers) {
+          expect(isValidTailscaleResolver(server), isTrue, reason: server);
+        }
+        for (final invalid in [
+          '[fd00::1]:0',
+          '1.2.3.4:65536',
+          'tls://1.1.1.1',
+          '224.0.0.1:53',
+          '[::ffff:224.0.0.1]:53',
+          '[fe80::1%en0]:53',
+        ]) {
+          expect(isValidTailscaleResolver(invalid), isFalse, reason: invalid);
+        }
+        final bound = network.copyWith(
+          bindInterface: 'en1',
+          dnsServers: servers,
+        );
+        final proxy = bound.toProxy(defaultHostname: 'local');
+        expect(proxy['interface'], 'en1');
+        expect(proxy['dns-server'], servers);
+        expect(proxy.containsKey('allow-other-interface'), isFalse);
+        final fallback = bound.copyWith(allowOtherInterface: true);
+        expect(
+          TailscaleNetwork.fromJson(fallback.toJson())
+              .toProxy(defaultHostname: 'local')['allow-other-interface'],
+          isTrue,
+        );
+      },
+    );
     test('round-trips through the persisted config', () {
       const config = Config(
         themeProps: defaultThemeProps,

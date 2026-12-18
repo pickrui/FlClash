@@ -81,7 +81,12 @@ class AppController {
   Duration? get nextProfileRetryDelay => _profileUpdateRuns.nextRetryDelay(
     eligible: _ref
         .read(profilesProvider)
-        .where((profile) => profile.autoUpdate && profile.isUpdatable)
+        .where(
+          (profile) =>
+              profile.autoUpdate &&
+              profile.isUpdatable &&
+              !profile.awaitingSubscriptionScript,
+        )
         .map((profile) => profile.id),
   );
   int _groupsUpdateGeneration = 0;

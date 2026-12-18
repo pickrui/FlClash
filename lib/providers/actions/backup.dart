@@ -234,6 +234,7 @@ extension BackupControllerExt on AppController {
     );
     final wasCoreConnected = coreController.isCompleted;
     int? restoredProfileId;
+    var awaitingScripts = false;
     int? previousProfileId;
     var coreQuiesced = false;
     var restoreCommitted = false;
@@ -386,27 +387,22 @@ extension BackupControllerExt on AppController {
                 durableMutationStarted = true;
                 try {
                   await database.transaction(() async {
-                    await plan.writeTo(database, rawNames: profileRawNames);
-                    final profileIds = (await database.profilesDao.all().get())
-                        .map((profile) => profile.id)
-                        .where((id) => !pendingScripts.contains(id))
-                        .toSet();
-                    if (runIntent.shouldResume && profileIds.isEmpty) {
-                      throw StateError(
-                        'cannot restore an empty profile set while the core is running',
-                      );
-                    }
-                    final requestedProfileId =
-                        restoredConfig?.currentProfileId ??
-                        previousConfig.currentProfileId;
-                    currentProfileId = profileIds.contains(requestedProfileId)
-                        ? requestedProfileId
-                        : pendingScripts.contains(requestedProfileId) &&
-                              profileIds.contains(
-                                previousConfig.currentProfileId,
-                              )
-                        ? previousConfig.currentProfileId
-                        : profileIds.firstOrNull;
+                    await plan.writeTo(
+                      database,
+                      rawNames: profileRawNames,
+                      pendingScripts: pendingScripts,
+                    );
+                    final profiles = await database.profilesDao.all().get();
+                    currentProfileId = restoredSelection(
+                      profiles,
+                      requested:
+                          restoredConfig?.currentProfileId ??
+                          previousConfig.currentProfileId,
+                      previous: previousConfig.currentProfileId,
+                      resume: runIntent.shouldResume,
+                    );
+                    awaitingScripts =
+                        profiles.isNotEmpty && currentProfileId == null;
                     final local = previousConfig.appSettingProps
                         .afterProfileRestore(
                           migrationData.profiles.map((p) => p.id).toSet(),
@@ -601,7 +597,9 @@ extension BackupControllerExt on AppController {
           final profileId = restoreCommitted
               ? restoredProfileId
               : previousProfileId;
-          if (profileId == null && runIntent.shouldResume) {
+          if (profileId == null &&
+              runIntent.shouldResume &&
+              !(restoreCommitted && awaitingScripts)) {
             throw StateError('no profile is available after restore');
           }
           if (profileId != null) {
@@ -667,4 +665,28 @@ extension BackupControllerExt on AppController {
       unawaited(modules.autoUpdate());
     }
   }
+}
+
+@visibleForTesting
+int? restoredSelection(
+  List<Profile> profiles, {
+  required int? requested,
+  required int? previous,
+  required bool resume,
+}) {
+  if (profiles.isEmpty && resume) {
+    throw StateError(
+      'cannot restore an empty profile set while the core is running',
+    );
+  }
+  final ids = profiles
+      .where((p) => !p.awaitingSubscriptionScript)
+      .map((p) => p.id)
+      .toSet();
+  if (ids.contains(requested)) return requested;
+  if (profiles.any((p) => p.id == requested && p.awaitingSubscriptionScript) &&
+      ids.contains(previous)) {
+    return previous;
+  }
+  return ids.firstOrNull;
 }

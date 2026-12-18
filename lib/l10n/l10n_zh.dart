@@ -3454,6 +3454,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleSharePorts => '允许访问本机 TCP 和 UDP 服务';
 
   @override
+  String get tailscalePassthrough => '通过 TUN 透传原始数据包';
+
+  @override
+  String get tailscalePassthroughPorts => '透传端口';
+
+  @override
+  String get tailscalePassthroughHint =>
+      '服务可见对端 IP，只透传已授权的服务端口。留空使用 TCP 5900 和 UDP 5900–5909，填写端口或范围后同时用于两种协议，最多 64 个端口';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      '透传需要已启用的 TUN 和到对端的回程路由，切换网络后需重新授权';
+
+  @override
+  String get tailscalePassthroughFailed => '请检查 TUN 回程路由、授权端口和已有连接后重试';
+
+  @override
   String get tailscalePorts => '服务端口';
 
   @override
@@ -3476,6 +3493,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tailscaleApproved => '已批准';
+
+  @override
+  String get tailscaleAllowFallback => '指定网卡不可用时允许使用其他网卡';
 
   @override
   String get tailscaleAdvanced => '高级';

@@ -821,7 +821,9 @@ extension SetupControllerExt on AppController {
             silence: silence,
             isCurrentApply: () =>
                 currentRequest() &&
-                _sameProfileDownloadSource(currentSource(), source),
+                _sameProfileDownloadSource(currentSource(), source) &&
+                currentSource()?.awaitingSubscriptionScript ==
+                    source?.awaitingSubscriptionScript,
             preloadInvoke: _profileApplyIntent.preloadInvoke,
           );
           if (result != _ProfileApplyResult.superseded) {
@@ -853,6 +855,21 @@ extension SetupControllerExt on AppController {
     required bool silence,
     FutureOr<void> Function()? preloadInvoke,
   }) async {
+    if (source?.awaitingSubscriptionScript == true) {
+      if (!isCurrentApply()) return _ProfileApplyResult.superseded;
+      _profileApplyIntent.clear();
+      if (_ref.read(isStartProvider)) await updateStatus(false);
+      if (isCurrentApply() &&
+          _ref
+                  .read(profilesProvider)
+                  .getProfile(profileId)
+                  ?.awaitingSubscriptionScript ==
+              true) {
+        _setAppliedSetupState(null);
+        _ref.read(currentProfileIdProvider.notifier).value = null;
+      }
+      return _ProfileApplyResult.failed;
+    }
     final managed = source != null && source.isoixCloudProfile;
     final account = managed ? _ref.read(cloudAccountProvider.notifier) : null;
     if (account != null) {

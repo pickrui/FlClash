@@ -102,6 +102,9 @@ func localTailscaleStatus(req TailscaleRequest) (*outbound.TailscaleStatus, erro
 	status.PeerDNSUnavailable = managedLookupRefused()
 	if !canGrantTailnetLocked() {
 		status.AccessTicket = ""
+	} else if tailnetTun != nil && !status.PassthroughExpired {
+		_, epoch := tailnetTun.Target(netip.Addr{}, 0, 0)
+		status.PassthroughAvailable = epoch != 0
 	}
 	return status, nil
 }
@@ -244,6 +247,19 @@ func revokeTailnetAccess() {
 	}
 }
 
+var tailnetTun *outbound.TailscaleTun
+
+func tailnetSystemRoute(peer, local netip.Addr) bool {
+	// Query source selection without transmitting a datagram.
+	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(peer, 9)))
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	return ok && addr.AddrPort().Addr().Unmap() == local
+}
+
 func canGrantTailnetLocked() bool {
 	return isRunning && !networkExcluded && !exiting.Load() && currentConfig != nil && currentConfig.General != nil && concord != nil && concord.profile != nil && concord.profile.controller == ""
 }
@@ -283,7 +299,7 @@ func handleTailscaleAccess(req tailscaleAccessRequest) error {
 	ports := append([]uint16{uint16(g.Port), uint16(g.MixedPort), uint16(g.SocksPort), uint16(g.TProxyPort), uint16(g.RedirPort), uint16(boundMixedPort())}, blocked...)
 	ctx, cancel := context.WithTimeout(context.Background(), tailscaleStatusTimeout)
 	defer cancel()
-	return node.SetAccess(ctx, req.StateDir, req.ControlURL, req.Grant, outbound.TailscaleAccessHost{Blocked: ports, AllowForward: allowTailnetForward, DialForward: forward, Lookup: lookupTailnetDNS})
+	return node.SetAccess(ctx, req.StateDir, req.ControlURL, req.Grant, outbound.TailscaleAccessHost{Tun: tailnetTun, Blocked: ports, PortReserved: protectedDirectReserved, ForwardVersion: tailnetRouteVersion, AllowService: allowTailnetService, AllowForward: allowTailnetForward, DialForward: forward, Lookup: lookupTailnetDNS})
 }
 
 // Concord's offline metadata excludes listeners. Reserve the live configuration's ports instead.
@@ -303,6 +319,14 @@ func tailnetReservedPorts(raw *config.RawConfig) []uint16 {
 		}
 		ports = append(ports, uint16(p))
 	}
+	for _, t := range raw.Tunnels {
+		_, v, err := net.SplitHostPort(t.Address)
+		p, e := strconv.ParseUint(v, 10, 16)
+		if err != nil || e != nil || p == 0 {
+			return nil
+		}
+		ports = append(ports, uint16(p))
+	}
 	for _, l := range raw.Listeners {
 		p, err := strconv.ParseUint(fmt.Sprint(l["port"]), 10, 16)
 		if err != nil || p == 0 {
@@ -313,12 +337,28 @@ func tailnetReservedPorts(raw *config.RawConfig) []uint16 {
 	return ports
 }
 
+func tailnetRouteVersion() (uint64, uint64, bool) {
+	if concord == nil || concord.readForward == nil {
+		return 0, 0, false
+	}
+	r, ok := concord.readForward()
+	return r.Epoch, r.Version, ok && r.Running
+}
+
 func allowTailnetForward(ctx context.Context, src, dst netip.AddrPort, udp bool) bool {
+	return checkTailnetRule(ctx, src, dst, udp, false)
+}
+
+func allowTailnetService(ctx context.Context, src, dst netip.AddrPort, udp bool) bool {
+	return checkTailnetRule(ctx, src, dst, udp, true)
+}
+
+func checkTailnetRule(ctx context.Context, src, dst netip.AddrPort, udp, service bool) bool {
 	if concord == nil {
 		return false
 	}
 	var result struct{ Allow bool }
-	return concord.request(ctx, "network.tailnetForward", map[string]any{"src": src.String(), "dst": dst.String(), "udp": udp}, &result) == nil && result.Allow
+	return concord.request(ctx, "network.tailnetForward", map[string]any{"src": src.String(), "dst": dst.String(), "udp": udp, "service": service}, &result) == nil && result.Allow
 }
 
 func lookupTailnetDNS(ctx context.Context, name string, v6 bool) ([]netip.Addr, error) {
@@ -349,3 +389,5 @@ func lookupTailnetDNS(ctx context.Context, name string, v6 bool) ([]netip.Addr, 
 	}
 	return ips, nil
 }
+
+func init() { outbound.TailscaleExitChanged = func() { probeRouteRevision.Add(1) } }

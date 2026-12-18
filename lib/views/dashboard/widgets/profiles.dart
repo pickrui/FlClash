@@ -469,6 +469,11 @@ class _ProfilePickerSheet extends ConsumerWidget {
     final currentId = ref.watch(currentProfileIdProvider);
     void select(int? profileId) {
       if (profileId != null) {
+        if (profiles.getProfile(profileId)?.awaitingSubscriptionScript ==
+            true) {
+          context.showNotifier(context.appLocalizations.restoreScriptHint);
+          return;
+        }
         ref.read(currentProfileIdProvider.notifier).value = profileId;
       }
       Navigator.of(context).pop();

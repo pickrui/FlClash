@@ -3507,6 +3507,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tailscaleSharePorts => 'ローカル TCP・UDP サービスを許可';
 
   @override
+  String get tailscalePassthrough => 'TUN 経由のポートパススルー';
+
+  @override
+  String get tailscalePassthroughPorts => 'パススルーポート';
+
+  @override
+  String get tailscalePassthroughHint =>
+      '許可したサービスポートだけで接続元の IP を保持します。空欄では TCP 5900 と UDP 5900–5909、指定時は両方のプロトコルに最大 64 ポートを適用します。範囲も指定できます。';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      '有効な TUN と接続元への戻り経路が必要です。ネットワーク変更後は再度許可してください。';
+
+  @override
+  String get tailscalePassthroughFailed => 'TUN の戻り経路、許可ポートと既存の接続を確認してください。';
+
+  @override
   String get tailscalePorts => 'サービスポート';
 
   @override
@@ -3529,6 +3546,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailscaleApproved => '承認済み';
+
+  @override
+  String get tailscaleAllowFallback => '利用できない場合は別のインターフェースを許可';
 
   @override
   String get tailscaleAdvanced => '詳細設定';

@@ -175,7 +175,13 @@ extension SystemControllerExt on AppController {
   }
 
   void switchTrayProfile(int id) {
-    if (_ref.read(profilesProvider).getProfile(id) == null) return;
+    if (_ref
+            .read(profilesProvider)
+            .getProfile(id)
+            ?.awaitingSubscriptionScript !=
+        false) {
+      return;
+    }
     _ref.read(currentProfileIdProvider.notifier).value = id;
   }
 

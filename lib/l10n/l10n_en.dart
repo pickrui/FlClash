@@ -3688,6 +3688,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscaleSharePorts => 'Allow local TCP and UDP services';
 
   @override
+  String get tailscalePassthrough => 'Pass through via TUN';
+
+  @override
+  String get tailscalePassthroughPorts => 'Passthrough ports';
+
+  @override
+  String get tailscalePassthroughHint =>
+      'The service sees the peer’s IP. Only allowed service ports apply. Leave blank for TCP 5900 and UDP 5900–5909, or enter up to 64 ports or ranges for both protocols.';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      'Passthrough needs an active TUN and a return route to the peer. Reauthorize after a network change.';
+
+  @override
+  String get tailscalePassthroughFailed =>
+      'Check the TUN route, allowed ports and current sessions, then try again.';
+
+  @override
   String get tailscalePorts => 'Service ports';
 
   @override
@@ -3710,6 +3728,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tailscaleApproved => 'Approved';
+
+  @override
+  String get tailscaleAllowFallback => 'Allow another interface if unavailable';
 
   @override
   String get tailscaleAdvanced => 'Advanced';

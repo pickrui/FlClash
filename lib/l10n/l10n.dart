@@ -6615,6 +6615,36 @@ abstract class AppLocalizations {
   /// **'Allow local TCP and UDP services'**
   String get tailscaleSharePorts;
 
+  /// No description provided for @tailscalePassthrough.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass through via TUN'**
+  String get tailscalePassthrough;
+
+  /// No description provided for @tailscalePassthroughPorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Passthrough ports'**
+  String get tailscalePassthroughPorts;
+
+  /// No description provided for @tailscalePassthroughHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The service sees the peer’s IP. Only allowed service ports apply. Leave blank for TCP 5900 and UDP 5900–5909, or enter up to 64 ports or ranges for both protocols.'**
+  String get tailscalePassthroughHint;
+
+  /// No description provided for @tailscalePassthroughUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Passthrough needs an active TUN and a return route to the peer. Reauthorize after a network change.'**
+  String get tailscalePassthroughUnavailable;
+
+  /// No description provided for @tailscalePassthroughFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the TUN route, allowed ports and current sessions, then try again.'**
+  String get tailscalePassthroughFailed;
+
   /// No description provided for @tailscalePorts.
   ///
   /// In en, this message translates to:
@@ -6662,6 +6692,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approved'**
   String get tailscaleApproved;
+
+  /// No description provided for @tailscaleAllowFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow another interface if unavailable'**
+  String get tailscaleAllowFallback;
 
   /// No description provided for @tailscaleAdvanced.
   ///

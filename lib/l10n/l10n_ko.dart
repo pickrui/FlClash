@@ -3549,6 +3549,23 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscaleSharePorts => '로컬 TCP 및 UDP 서비스 허용';
 
   @override
+  String get tailscalePassthrough => 'TUN 포트 패스스루';
+
+  @override
+  String get tailscalePassthroughPorts => '패스스루 포트';
+
+  @override
+  String get tailscalePassthroughHint =>
+      '허용한 서비스 포트에만 피어 IP가 표시됩니다. 비워 두면 TCP 5900 및 UDP 5900–5909가 적용됩니다. 포트 또는 범위를 입력하면 두 프로토콜 모두에 최대 64개 포트가 적용됩니다.';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      '활성 TUN과 피어로 돌아가는 경로가 필요합니다. 네트워크 변경 후 다시 승인하세요.';
+
+  @override
+  String get tailscalePassthroughFailed => 'TUN 반환 경로, 허용 포트 및 기존 연결을 확인하세요.';
+
+  @override
   String get tailscalePorts => '서비스 포트';
 
   @override
@@ -3571,6 +3588,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tailscaleApproved => '승인됨';
+
+  @override
+  String get tailscaleAllowFallback => '사용할 수 없을 때 다른 인터페이스 허용';
 
   @override
   String get tailscaleAdvanced => '고급';

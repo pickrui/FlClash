@@ -47,6 +47,15 @@ func TestSealedConfigMatchesWithoutReplacingOrExposingSnapshot(t *testing.T) {
 	if _, err := handleSealedConfigMatches(base64.StdEncoding.EncodeToString([]byte("plain")), path); err == nil {
 		t.Fatal("unsealed comparison input accepted")
 	}
+	if err := os.Truncate(path, maxManagedArmorBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if match, err := handleSealedConfigMatches(base64.StdEncoding.EncodeToString(old), path); err != nil || match {
+		t.Fatalf("valid replacement blocked by oversized file: %v %v", match, err)
+	}
+	if managedOverlayFits(25<<20, 25<<20) || !managedOverlayFits(20<<20, 20<<20) {
+		t.Fatal("overlay expansion not accounted for")
+	}
 	outside := filepath.Join(t.TempDir(), "7.yaml")
 	if err := os.WriteFile(outside, old, 0600); err != nil {
 		t.Fatal(err)

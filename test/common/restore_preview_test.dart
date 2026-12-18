@@ -87,6 +87,75 @@ void main() {
     },
   );
 
+  test(
+    'pending subscription survives a second restore without trusting a script',
+    () async {
+      final source = a.copyWith(
+        url: 'https://test.invalid/source',
+        scriptId: script.id,
+        overwriteType: OverwriteType.script,
+      );
+      final draft = await preview(
+        MigrationData(profiles: [source], scripts: [script]),
+      );
+      await draft.plan(profileIds: {a.id}).writeTo(db, pendingScripts: {a.id});
+      final pending = (await db.restoreState()).profiles.getProfile(a.id)!;
+      expect(pending.awaitingSubscriptionScript, isTrue);
+      expect(pending.scriptId, isNull);
+      final next = await preview(MigrationData(profiles: [pending]));
+      final plan = next.plan(profileIds: {a.id});
+      expect(plan.scriptedSnapshots, {a.fileName: a.id});
+      expect(plan.needsScriptLink, isTrue);
+      await plan.writeTo(db, pendingScripts: {a.id});
+      final p = (await db.restoreState()).profiles.getProfile(a.id)!;
+      expect(p.awaitingSubscriptionScript, isTrue);
+      expect(
+        restoredSelection([p], requested: a.id, previous: a.id, resume: true),
+        isNull,
+      );
+      expect(
+        restoredSelection(
+          [p, b],
+          requested: a.id,
+          previous: b.id,
+          resume: true,
+        ),
+        b.id,
+      );
+      expect(
+        () => restoredSelection(
+          [],
+          requested: a.id,
+          previous: a.id,
+          resume: true,
+        ),
+        throwsStateError,
+      );
+      expect(
+        restoredSelection([], requested: null, previous: null, resume: false),
+        isNull,
+      );
+      expect(profileProviderIds([p, b.copyWith(label: p.label)]), isEmpty);
+      final linked = p.copyWith(
+        overwriteType: OverwriteType.script,
+        scriptId: script.id,
+      );
+      expect(linked.awaitingSubscriptionScript, isFalse);
+      expect(
+        linked.copyWith(scriptId: null).awaitingSubscriptionScript,
+        isTrue,
+      );
+      expect(profileProviderIds([linked]), isEmpty);
+      await plan.writeTo(db);
+      expect(
+        (await db.restoreState()).profiles
+            .getProfile(a.id)!
+            .awaitingSubscriptionScript,
+        isFalse,
+      );
+    },
+  );
+
   for (final option in RestoreOption.values) {
     for (final strategy in RestoreStrategy.values) {
       test(

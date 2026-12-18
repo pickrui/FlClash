@@ -14,6 +14,7 @@ import (
 	t "core/tun"
 	"encoding/json"
 	"errors"
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"io"
 	"net"
 	"strings"
@@ -213,8 +214,9 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 // The Android observer serializes settled selections on a dedicated handler.
 func UpdateNetwork(value string, dnsChanged, moved bool) bool {
 	defer recoverExport("updateNetwork")
-	if moved && concord != nil {
+	if moved {
 		iface.FlushCache()
+		outbound.NotifyTailscaleNetworkChange()
 	}
 	systemDnsUpdates.mu.Lock()
 	defer systemDnsUpdates.mu.Unlock()

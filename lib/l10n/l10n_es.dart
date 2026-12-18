@@ -3715,6 +3715,24 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tailscaleSharePorts => 'Permitir servicios TCP y UDP locales';
 
   @override
+  String get tailscalePassthrough => 'Paso directo por TUN';
+
+  @override
+  String get tailscalePassthroughPorts => 'Puertos de paso directo';
+
+  @override
+  String get tailscalePassthroughHint =>
+      'El servicio ve la IP del par. Solo se aplican los puertos autorizados. Deja el campo vacío para TCP 5900 y UDP 5900–5909 o indica hasta 64 puertos, incluidos rangos, para ambos protocolos.';
+
+  @override
+  String get tailscalePassthroughUnavailable =>
+      'Requiere un TUN activo y una ruta de retorno al par. Vuelve a autorizar tras cambiar de red.';
+
+  @override
+  String get tailscalePassthroughFailed =>
+      'Revisa la ruta de retorno de TUN, los puertos permitidos y las conexiones activas.';
+
+  @override
   String get tailscalePorts => 'Puertos de servicio';
 
   @override
@@ -3738,6 +3756,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tailscaleApproved => 'Aprobado';
+
+  @override
+  String get tailscaleAllowFallback =>
+      'Usar otra interfaz si no está disponible';
 
   @override
   String get tailscaleAdvanced => 'Avanzado';

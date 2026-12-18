@@ -50,13 +50,18 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   late final TextEditingController _controlUrl;
   late final TextEditingController _exitNode;
   late final TextEditingController _listenPort;
+  late final TextEditingController _interface;
+  late final TextEditingController _dns;
+  late bool _fallback;
   final _sources = TextEditingController();
   final _ports = TextEditingController();
+  final _passthroughPorts = TextEditingController();
   final _routes = TextEditingController();
   late bool _shortNames;
   late bool _derpOnly;
   bool _sharing = false;
   bool _sharePorts = false;
+  bool _passthrough = false;
   bool _shareRoutes = false;
   bool _shareExit = false;
   final _authKey = TextEditingController();
@@ -107,7 +112,13 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _controlUrl = TextEditingController(text: existing?.controlUrl ?? '');
     _exitNode = TextEditingController(text: existing?.exitNode ?? '');
     _loginMethod = existing?.loginMethod ?? TailscaleLoginMethod.interactive;
-    _advancedOpen = _controlUrl.text.trim().isNotEmpty;
+    _interface = TextEditingController(text: existing?.bindInterface ?? '');
+    _dns = TextEditingController(text: existing?.dnsServers.join(', ') ?? '');
+    _fallback = existing?.allowOtherInterface ?? false;
+    _advancedOpen =
+        _controlUrl.text.trim().isNotEmpty ||
+        _interface.text.isNotEmpty ||
+        _dns.text.isNotEmpty;
     _autoRoute = existing?.autoRoute ?? true;
     _shortNames = existing?.magicDnsShortName ?? false;
     _derpOnly = existing?.derpOnly ?? false;
@@ -128,8 +139,11 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _controlUrl.dispose();
     _exitNode.dispose();
     _listenPort.dispose();
+    _dns.dispose();
+    _interface.dispose();
     _sources.dispose();
     _ports.dispose();
+    _passthroughPorts.dispose();
     _routes.dispose();
     _authKey.dispose();
     super.dispose();
@@ -234,6 +248,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
               ? 0
               : int.tryParse(_listenPort.text.trim(), radix: 10) ?? 0,
           derpOnly: _derpOnly,
+          bindInterface: _interface.text.trim(),
+          allowOtherInterface: _interface.text.trim().isNotEmpty && _fallback,
+          dnsServers: _resolvers,
           magicDnsShortName: _shortNames,
           exitNode: _normalizedExitNode(),
           exitNodeAllowLanAccess: _allowLan,
@@ -260,6 +277,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
 
   bool get _exitNodeValid => isValidTailscaleExitNode(_exitNode.text);
 
+  List<String> get _resolvers =>
+      _dns.text.split(RegExp(r'[\s,，]+')).where((v) => v.isNotEmpty).toList();
+  bool get _dnsValid => _resolvers.every(isValidTailscaleResolver);
+
   bool get _portValid {
     if (_derpOnly || _listenPort.text.trim().isEmpty) return true;
     final port = int.tryParse(_listenPort.text.trim(), radix: 10);
@@ -277,6 +298,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     if (!_exitNodeValid) l.tailscaleExitNode,
     if (!_controlUrlValid) l.tailscaleControlUrl,
     if (!_portValid) l.tailscaleListenPort,
+    if (!_dnsValid) l.nameserver,
     if (_loginMethod == TailscaleLoginMethod.authKey && !_authKeyValid)
       l.tailscaleAuthKey,
   ];
@@ -769,6 +791,8 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     '${l.tailscaleSources}  ${grant.sources.join(', ')}',
     if (grant.ports.isNotEmpty)
       '${l.tailscalePorts}  ${grant.ports.join(', ')}',
+    if (grant.passthrough)
+      '${l.tailscalePassthrough}  ${grant.passthroughPorts.isEmpty ? "TCP 5900 · UDP 5900–5909" : grant.passthroughPorts}',
     if (grant.routes.isNotEmpty)
       '${l.tailscaleRoutes}  ${grant.routes.join(', ')}',
     if (grant.exit) l.tailscaleShareExit,
@@ -811,13 +835,20 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           _shareExit = false;
           _sources.clear();
           _ports.clear();
+          _passthroughPorts.clear();
+          _passthrough = false;
           _routes.clear();
           _status = null;
         });
       }
     } catch (_) {
       if (mounted) {
-        await _showError(l.operationFailed, title: l.tailscaleAccess);
+        await _showError(
+          grant?.passthrough == true
+              ? l.tailscalePassthroughFailed
+              : l.operationFailed,
+          title: l.tailscaleAccess,
+        );
       }
     } finally {
       if (mounted) {
@@ -832,20 +863,23 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
         s.trim().split(RegExp(r'[\s,，]+')).where((v) => v.isNotEmpty).toList();
     final sources = split(_sources.text);
     final routes = _shareRoutes ? split(_routes.text) : <String>[];
-    final ports = _sharePorts
-        ? split(_ports.text)
-              .map((v) => int.tryParse(v, radix: 10) ?? 0)
-              .toList()
-        : <int>[];
+    final ports = _sharePorts ? tailscaleServicePorts(_ports.text) : <int>[];
+    if (ports == null) return null;
+    final raw = _sharePorts && _passthrough;
+    final custom = raw ? _passthroughPorts.text.trim() : '';
+    if (raw) {
+      if (_status?.passthroughAvailable != true) return null;
+      final selected = tailscaleServicePorts(
+        custom.isEmpty ? '5900-5909' : custom,
+        passthrough: true,
+      );
+      if (selected == null || !selected.any(ports.contains)) return null;
+    }
     if (sources.isEmpty ||
         sources.length > 64 ||
         sources.any(
           (v) => InternetAddress.tryParse(v) == null || v.contains('%'),
         ) ||
-        (_sharePorts &&
-            (ports.isEmpty ||
-                ports.length > 64 ||
-                ports.any((p) => p < 1 || p > 49151 || p == 46152))) ||
         (_shareRoutes &&
             (routes.isEmpty ||
                 routes.length > 64 ||
@@ -856,6 +890,8 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     return TailscaleAccess(
       sources: sources,
       ports: ports,
+      passthrough: raw,
+      passthroughPorts: split(custom).join(','),
       routes: routes,
       exit: _shareExit,
     );
@@ -876,7 +912,11 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
             ListItem(
               title: Text(_accessSummary(l, active)),
               subtitle: Text(
-                pending ? l.tailscalePending : l.tailscaleApproved,
+                active.passthrough && !status.passthroughAvailable
+                    ? l.tailscalePassthroughUnavailable
+                    : pending
+                    ? l.tailscalePending
+                    : l.tailscaleApproved,
               ),
             ),
             ListItem(
@@ -915,13 +955,37 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
             ListItem.toggle(
               title: Text(l.tailscaleSharePorts),
               value: _sharePorts,
-              onChanged: (v) => setState(() => _sharePorts = v),
+              onChanged: (v) => setState(() {
+                _sharePorts = v;
+                if (!v) _passthrough = false;
+              }),
             ),
             if (_sharePorts)
               _fieldRow(
                 title: l.tailscalePorts,
                 controller: _ports,
-                hint: '1–49151',
+                hint: '1–65535',
+              ),
+            if (_sharePorts)
+              ListItem.toggle(
+                title: Text(l.tailscalePassthrough),
+                value: _passthrough,
+                onChanged: status.passthroughAvailable || _passthrough
+                    ? (v) => setState(() => _passthrough = v)
+                    : null,
+              ),
+            if (_sharePorts && _passthrough)
+              _fieldRow(
+                title: l.tailscalePassthroughPorts,
+                controller: _passthroughPorts,
+                hint: '5900, 5901-5909',
+                invalid:
+                    _passthroughPorts.text.trim().isNotEmpty &&
+                    tailscaleServicePorts(
+                          _passthroughPorts.text,
+                          passthrough: true,
+                        ) ==
+                        null,
               ),
             ListItem.toggle(
               title: Text(l.tailscaleShareRoutes),
@@ -945,6 +1009,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       ),
       if (_sharing) ...[
         _footnote(l.tailscaleAccessHint),
+        if (_sharePorts && !status.passthroughAvailable)
+          _footnote(l.tailscalePassthroughUnavailable),
+        if (_sharePorts && _passthrough) _footnote(l.tailscalePassthroughHint),
         if (status.peerDnsUnavailable) _footnote(l.tailscalePeerDnsUnavailable),
         PrimaryButton(
           label: l.tailscaleGrant,
@@ -960,7 +1027,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     return SliverCollapsibleSection(
       label: l.tailscaleAdvanced,
       initiallyExpanded: _advancedOpen,
-      itemCount: _derpOnly ? 3 : 4,
+      itemCount: _derpOnly ? 6 : 7,
       itemBuilder: (_, index) => switch (index) {
         1 => ListItem.toggle(
           title: Text(l.tailscaleShortNames),
@@ -973,6 +1040,20 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           onChanged: (v) => setState(() => _derpOnly = v),
         ),
         3 => _fieldRow(
+          title: l.nameserver,
+          controller: _dns,
+          hint: '100.64.0.53, [fd00::53]:5353',
+          invalid: !_dnsValid,
+        ),
+        4 => _fieldRow(title: l.interfaceName, controller: _interface),
+        5 => ListItem.toggle(
+          title: Text(l.tailscaleAllowFallback),
+          value: _interface.text.trim().isNotEmpty && _fallback,
+          onChanged: _interface.text.trim().isEmpty
+              ? null
+              : (value) => setState(() => _fallback = value),
+        ),
+        6 => _fieldRow(
           title: l.tailscaleListenPort,
           controller: _listenPort,
           hint: '1–65535',

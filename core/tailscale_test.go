@@ -15,7 +15,9 @@ import (
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
+	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/tunnel"
+	"slices"
 )
 
 const tailscaleEnabled = features.WithGVisor && !features.NoTailscale
@@ -132,5 +134,19 @@ func TestTailscaleStatusIsAbsentOutsideRunningConfig(t *testing.T) {
 	}
 	if _, handled, _ := tailscaleDelay(context.Background(), nil); handled {
 		t.Fatal("a missing proxy was treated as a tailscale network")
+	}
+}
+
+func TestTailnetTunnelPorts(t *testing.T) {
+	raw := &config.RawConfig{Tunnels: []LC.Tunnel{{Address: "[::1]:41000"}, {Address: ":9001"}}}
+	ports := tailnetReservedPorts(raw)
+	if !slices.Contains(ports, 41000) || !slices.Contains(ports, 9001) {
+		t.Fatal(ports)
+	}
+	for _, bad := range []string{"", ":0", ":-1", "localhost:domain", "[::1]:65536"} {
+		raw.Tunnels[0].Address = bad
+		if tailnetReservedPorts(raw) != nil {
+			t.Errorf("accepted %s", bad)
+		}
 	}
 }

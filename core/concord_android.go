@@ -46,13 +46,32 @@ import "C"
 import (
 	t "core/tun"
 	"encoding/json"
+	"net/netip"
 	"runtime/cgo"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
 
+var vpnRoutes atomic.Pointer[[]netip.Prefix]
+
 func init() {
+	vpnPeerRoute = func(ip netip.Addr) bool {
+		routes := vpnRoutes.Load()
+		if routes == nil || len(*routes) == 0 {
+			return false
+		}
+		if !ip.IsValid() {
+			return true
+		}
+		for _, r := range *routes {
+			if r.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
 	onRuntimeTunFault = func(c *concordRuntime, streams *concordStreams) {
 		th := activeTunHandler.Load()
 		if th == nil {
@@ -70,6 +89,7 @@ func init() {
 	}
 	startEmbeddedTun = startConcordTun
 	stopEmbeddedTun = func() {
+		vpnRoutes.Store(nil)
 		if !bool(C.concord_stop_vpn()) {
 			concord.shutdown()
 		}
@@ -79,10 +99,12 @@ func init() {
 }
 
 func startConcordTun(th *TunHandler, fd int, address, dns, options string) bool {
+	vpnRoutes.Store(nil)
 	var settings struct {
-		MTU        int    `json:"mtu"`
-		Congestion string `json:"congestion-controller"`
-		Port       int    `json:"system-proxy-port"`
+		Routes     []string `json:"peer-routes"`
+		MTU        int      `json:"mtu"`
+		Congestion string   `json:"congestion-controller"`
+		Port       int      `json:"system-proxy-port"`
 	}
 	if json.Unmarshal([]byte(options), &settings) != nil || settings.Port < 0 || settings.Port > 65535 || !isInit.Load() || networkExcluded || exiting.Load() {
 		_ = syscall.Close(fd)
@@ -124,6 +146,13 @@ func startConcordTun(th *TunHandler, fd int, address, dns, options string) bool 
 		retry.restore()
 		return false
 	}
+	var routes []netip.Prefix
+	for _, text := range settings.Routes {
+		if p, e := netip.ParsePrefix(text); e == nil {
+			routes = append(routes, p)
+		}
+	}
+	vpnRoutes.Store(&routes)
 	if !isRunning {
 		choices.reset(true)
 	}

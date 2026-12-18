@@ -18,7 +18,7 @@ mixin _$TailscaleNetwork {
 
  String get id; String get name;/// Names the node identity directory. It changes with the control server,
 /// because a node key belongs to the server that registered it.
- String get stateId; String get hostname; TailscaleLoginMethod get loginMethod; String get controlUrl; bool get autoRoute; bool get magicDnsShortName; bool get derpOnly; int get listenPort; String get exitNode; bool get exitNodeAllowLanAccess;/// Learned after sign-in so MagicDNS names resolve through the tailnet in
+ String get stateId; String get hostname; TailscaleLoginMethod get loginMethod; String get controlUrl; bool get autoRoute; bool get magicDnsShortName; bool get derpOnly; int get listenPort; String get bindInterface; bool get allowOtherInterface; List<String> get dnsServers; String get exitNode; bool get exitNodeAllowLanAccess;/// Learned after sign-in so MagicDNS names resolve through the tailnet in
 /// DNS modes that do not map names to fake IPs.
  String get magicDnsSuffix;
 /// Create a copy of TailscaleNetwork
@@ -34,20 +34,20 @@ $TailscaleNetworkCopyWith<TailscaleNetwork> get copyWith => _$TailscaleNetworkCo
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleNetwork;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleNetwork&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.stateId, _this.stateId) || other.stateId == _this.stateId)&&(identical(other.hostname, _this.hostname) || other.hostname == _this.hostname)&&(identical(other.loginMethod, _this.loginMethod) || other.loginMethod == _this.loginMethod)&&(identical(other.controlUrl, _this.controlUrl) || other.controlUrl == _this.controlUrl)&&(identical(other.autoRoute, _this.autoRoute) || other.autoRoute == _this.autoRoute)&&(identical(other.magicDnsShortName, _this.magicDnsShortName) || other.magicDnsShortName == _this.magicDnsShortName)&&(identical(other.derpOnly, _this.derpOnly) || other.derpOnly == _this.derpOnly)&&(identical(other.listenPort, _this.listenPort) || other.listenPort == _this.listenPort)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode)&&(identical(other.exitNodeAllowLanAccess, _this.exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == _this.exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleNetwork&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.stateId, _this.stateId) || other.stateId == _this.stateId)&&(identical(other.hostname, _this.hostname) || other.hostname == _this.hostname)&&(identical(other.loginMethod, _this.loginMethod) || other.loginMethod == _this.loginMethod)&&(identical(other.controlUrl, _this.controlUrl) || other.controlUrl == _this.controlUrl)&&(identical(other.autoRoute, _this.autoRoute) || other.autoRoute == _this.autoRoute)&&(identical(other.magicDnsShortName, _this.magicDnsShortName) || other.magicDnsShortName == _this.magicDnsShortName)&&(identical(other.derpOnly, _this.derpOnly) || other.derpOnly == _this.derpOnly)&&(identical(other.listenPort, _this.listenPort) || other.listenPort == _this.listenPort)&&(identical(other.bindInterface, _this.bindInterface) || other.bindInterface == _this.bindInterface)&&(identical(other.allowOtherInterface, _this.allowOtherInterface) || other.allowOtherInterface == _this.allowOtherInterface)&&const DeepCollectionEquality().equals(other.dnsServers, _this.dnsServers)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode)&&(identical(other.exitNodeAllowLanAccess, _this.exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == _this.exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleNetwork;
-  return Object.hash(runtimeType,_this.id,_this.name,_this.stateId,_this.hostname,_this.loginMethod,_this.controlUrl,_this.autoRoute,_this.magicDnsShortName,_this.derpOnly,_this.listenPort,_this.exitNode,_this.exitNodeAllowLanAccess,_this.magicDnsSuffix);
+  return Object.hash(runtimeType,_this.id,_this.name,_this.stateId,_this.hostname,_this.loginMethod,_this.controlUrl,_this.autoRoute,_this.magicDnsShortName,_this.derpOnly,_this.listenPort,_this.bindInterface,_this.allowOtherInterface,const DeepCollectionEquality().hash(_this.dnsServers),_this.exitNode,_this.exitNodeAllowLanAccess,_this.magicDnsSuffix);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleNetwork;
-  return 'TailscaleNetwork(id: ${_this.id}, name: ${_this.name}, stateId: ${_this.stateId}, hostname: ${_this.hostname}, loginMethod: ${_this.loginMethod}, controlUrl: ${_this.controlUrl}, autoRoute: ${_this.autoRoute}, magicDnsShortName: ${_this.magicDnsShortName}, derpOnly: ${_this.derpOnly}, listenPort: ${_this.listenPort}, exitNode: ${_this.exitNode}, exitNodeAllowLanAccess: ${_this.exitNodeAllowLanAccess}, magicDnsSuffix: ${_this.magicDnsSuffix})';
+  return 'TailscaleNetwork(id: ${_this.id}, name: ${_this.name}, stateId: ${_this.stateId}, hostname: ${_this.hostname}, loginMethod: ${_this.loginMethod}, controlUrl: ${_this.controlUrl}, autoRoute: ${_this.autoRoute}, magicDnsShortName: ${_this.magicDnsShortName}, derpOnly: ${_this.derpOnly}, listenPort: ${_this.listenPort}, bindInterface: ${_this.bindInterface}, allowOtherInterface: ${_this.allowOtherInterface}, dnsServers: ${_this.dnsServers}, exitNode: ${_this.exitNode}, exitNodeAllowLanAccess: ${_this.exitNodeAllowLanAccess}, magicDnsSuffix: ${_this.magicDnsSuffix})';
 }
 
 
@@ -58,7 +58,7 @@ abstract mixin class $TailscaleNetworkCopyWith<$Res>  {
   factory $TailscaleNetworkCopyWith(TailscaleNetwork value, $Res Function(TailscaleNetwork) _then) = _$TailscaleNetworkCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
+ String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, String bindInterface, bool allowOtherInterface, List<String> dnsServers, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
 });
 
 
@@ -75,7 +75,7 @@ class _$TailscaleNetworkCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleNetwork
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? bindInterface = null,Object? allowOtherInterface = null,Object? dnsServers = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
   return _then(TailscaleNetwork(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -87,7 +87,10 @@ as String,autoRoute: null == autoRoute ? _self.autoRoute : autoRoute // ignore: 
 as bool,magicDnsShortName: null == magicDnsShortName ? _self.magicDnsShortName : magicDnsShortName // ignore: cast_nullable_to_non_nullable
 as bool,derpOnly: null == derpOnly ? _self.derpOnly : derpOnly // ignore: cast_nullable_to_non_nullable
 as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
-as int,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
+as int,bindInterface: null == bindInterface ? _self.bindInterface : bindInterface // ignore: cast_nullable_to_non_nullable
+as String,allowOtherInterface: null == allowOtherInterface ? _self.allowOtherInterface : allowOtherInterface // ignore: cast_nullable_to_non_nullable
+as bool,dnsServers: null == dnsServers ? _self.dnsServers : dnsServers // ignore: cast_nullable_to_non_nullable
+as List<String>,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
 as String,exitNodeAllowLanAccess: null == exitNodeAllowLanAccess ? _self.exitNodeAllowLanAccess : exitNodeAllowLanAccess // ignore: cast_nullable_to_non_nullable
 as bool,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
 as String,
@@ -175,10 +178,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork() when $default != null:
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   return orElse();
 
 }
@@ -196,10 +199,10 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork():
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -216,10 +219,10 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork() when $default != null:
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   return null;
 
 }
@@ -231,7 +234,7 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 @JsonSerializable()
 
 class _TailscaleNetwork implements TailscaleNetwork {
-  const _TailscaleNetwork({required this.id, required this.name, required this.stateId, this.hostname = '', this.loginMethod = TailscaleLoginMethod.interactive, this.controlUrl = '', this.autoRoute = true, this.magicDnsShortName = false, this.derpOnly = false, this.listenPort = 0, this.exitNode = '', this.exitNodeAllowLanAccess = false, this.magicDnsSuffix = ''});
+  const _TailscaleNetwork({required this.id, required this.name, required this.stateId, this.hostname = '', this.loginMethod = TailscaleLoginMethod.interactive, this.controlUrl = '', this.autoRoute = true, this.magicDnsShortName = false, this.derpOnly = false, this.listenPort = 0, this.bindInterface = '', this.allowOtherInterface = false,  List<String> dnsServers = const [], this.exitNode = '', this.exitNodeAllowLanAccess = false, this.magicDnsSuffix = ''}): _dnsServers = dnsServers;
   factory _TailscaleNetwork.fromJson(Map<String, dynamic> json) => _$TailscaleNetworkFromJson(json);
 
 @override final  String id;
@@ -246,6 +249,15 @@ class _TailscaleNetwork implements TailscaleNetwork {
 @override@JsonKey() final  bool magicDnsShortName;
 @override@JsonKey() final  bool derpOnly;
 @override@JsonKey() final  int listenPort;
+@override@JsonKey() final  String bindInterface;
+@override@JsonKey() final  bool allowOtherInterface;
+ final  List<String> _dnsServers;
+@override@JsonKey() List<String> get dnsServers {
+  if (_dnsServers is EqualUnmodifiableListView) return _dnsServers;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_dnsServers);
+}
+
 @override@JsonKey() final  String exitNode;
 @override@JsonKey() final  bool exitNodeAllowLanAccess;
 /// Learned after sign-in so MagicDNS names resolve through the tailnet in
@@ -265,18 +277,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleNetwork&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.stateId, stateId) || other.stateId == stateId)&&(identical(other.hostname, hostname) || other.hostname == hostname)&&(identical(other.loginMethod, loginMethod) || other.loginMethod == loginMethod)&&(identical(other.controlUrl, controlUrl) || other.controlUrl == controlUrl)&&(identical(other.autoRoute, autoRoute) || other.autoRoute == autoRoute)&&(identical(other.magicDnsShortName, magicDnsShortName) || other.magicDnsShortName == magicDnsShortName)&&(identical(other.derpOnly, derpOnly) || other.derpOnly == derpOnly)&&(identical(other.listenPort, listenPort) || other.listenPort == listenPort)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode)&&(identical(other.exitNodeAllowLanAccess, exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleNetwork&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.stateId, stateId) || other.stateId == stateId)&&(identical(other.hostname, hostname) || other.hostname == hostname)&&(identical(other.loginMethod, loginMethod) || other.loginMethod == loginMethod)&&(identical(other.controlUrl, controlUrl) || other.controlUrl == controlUrl)&&(identical(other.autoRoute, autoRoute) || other.autoRoute == autoRoute)&&(identical(other.magicDnsShortName, magicDnsShortName) || other.magicDnsShortName == magicDnsShortName)&&(identical(other.derpOnly, derpOnly) || other.derpOnly == derpOnly)&&(identical(other.listenPort, listenPort) || other.listenPort == listenPort)&&(identical(other.bindInterface, bindInterface) || other.bindInterface == bindInterface)&&(identical(other.allowOtherInterface, allowOtherInterface) || other.allowOtherInterface == allowOtherInterface)&&const DeepCollectionEquality().equals(other.dnsServers, _dnsServers)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode)&&(identical(other.exitNodeAllowLanAccess, exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,name,stateId,hostname,loginMethod,controlUrl,autoRoute,magicDnsShortName,derpOnly,listenPort,exitNode,exitNodeAllowLanAccess,magicDnsSuffix);
+    return Object.hash(runtimeType,id,name,stateId,hostname,loginMethod,controlUrl,autoRoute,magicDnsShortName,derpOnly,listenPort,bindInterface,allowOtherInterface,const DeepCollectionEquality().hash(_dnsServers),exitNode,exitNodeAllowLanAccess,magicDnsSuffix);
 }
 
 @override
 String toString() {
-    return 'TailscaleNetwork(id: $id, name: $name, stateId: $stateId, hostname: $hostname, loginMethod: $loginMethod, controlUrl: $controlUrl, autoRoute: $autoRoute, magicDnsShortName: $magicDnsShortName, derpOnly: $derpOnly, listenPort: $listenPort, exitNode: $exitNode, exitNodeAllowLanAccess: $exitNodeAllowLanAccess, magicDnsSuffix: $magicDnsSuffix)';
+    return 'TailscaleNetwork(id: $id, name: $name, stateId: $stateId, hostname: $hostname, loginMethod: $loginMethod, controlUrl: $controlUrl, autoRoute: $autoRoute, magicDnsShortName: $magicDnsShortName, derpOnly: $derpOnly, listenPort: $listenPort, bindInterface: $bindInterface, allowOtherInterface: $allowOtherInterface, dnsServers: $dnsServers, exitNode: $exitNode, exitNodeAllowLanAccess: $exitNodeAllowLanAccess, magicDnsSuffix: $magicDnsSuffix)';
 }
 
 
@@ -287,7 +299,7 @@ abstract mixin class _$TailscaleNetworkCopyWith<$Res> implements $TailscaleNetwo
   factory _$TailscaleNetworkCopyWith(_TailscaleNetwork value, $Res Function(_TailscaleNetwork) _then) = __$TailscaleNetworkCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
+ String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, String bindInterface, bool allowOtherInterface, List<String> dnsServers, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
 });
 
 
@@ -304,7 +316,7 @@ class __$TailscaleNetworkCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleNetwork
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? bindInterface = null,Object? allowOtherInterface = null,Object? dnsServers = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
   return _then(_TailscaleNetwork(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -316,7 +328,10 @@ as String,autoRoute: null == autoRoute ? _self.autoRoute : autoRoute // ignore: 
 as bool,magicDnsShortName: null == magicDnsShortName ? _self.magicDnsShortName : magicDnsShortName // ignore: cast_nullable_to_non_nullable
 as bool,derpOnly: null == derpOnly ? _self.derpOnly : derpOnly // ignore: cast_nullable_to_non_nullable
 as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
-as int,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
+as int,bindInterface: null == bindInterface ? _self.bindInterface : bindInterface // ignore: cast_nullable_to_non_nullable
+as String,allowOtherInterface: null == allowOtherInterface ? _self.allowOtherInterface : allowOtherInterface // ignore: cast_nullable_to_non_nullable
+as bool,dnsServers: null == dnsServers ? _self._dnsServers : dnsServers // ignore: cast_nullable_to_non_nullable
+as List<String>,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
 as String,exitNodeAllowLanAccess: null == exitNodeAllowLanAccess ? _self.exitNodeAllowLanAccess : exitNodeAllowLanAccess // ignore: cast_nullable_to_non_nullable
 as bool,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
 as String,
@@ -660,7 +675,7 @@ as bool,
 /// @nodoc
 mixin _$TailscaleAccess {
 
- List<String> get sources; List<int> get ports; List<String> get routes; bool get exit;
+ List<String> get sources; List<int> get ports;@JsonKey(name: 'peer-passthrough') bool get passthrough;@JsonKey(name: 'peer-passthrough-ports') String get passthroughPorts; List<String> get routes; bool get exit;
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -674,20 +689,20 @@ $TailscaleAccessCopyWith<TailscaleAccess> get copyWith => _$TailscaleAccessCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleAccess;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _this.sources)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&const DeepCollectionEquality().equals(other.routes, _this.routes)&&(identical(other.exit, _this.exit) || other.exit == _this.exit));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _this.sources)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&(identical(other.passthrough, _this.passthrough) || other.passthrough == _this.passthrough)&&(identical(other.passthroughPorts, _this.passthroughPorts) || other.passthroughPorts == _this.passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _this.routes)&&(identical(other.exit, _this.exit) || other.exit == _this.exit));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleAccess;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.sources),const DeepCollectionEquality().hash(_this.ports),const DeepCollectionEquality().hash(_this.routes),_this.exit);
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.sources),const DeepCollectionEquality().hash(_this.ports),_this.passthrough,_this.passthroughPorts,const DeepCollectionEquality().hash(_this.routes),_this.exit);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleAccess;
-  return 'TailscaleAccess(sources: ${_this.sources}, ports: ${_this.ports}, routes: ${_this.routes}, exit: ${_this.exit})';
+  return 'TailscaleAccess(sources: ${_this.sources}, ports: ${_this.ports}, passthrough: ${_this.passthrough}, passthroughPorts: ${_this.passthroughPorts}, routes: ${_this.routes}, exit: ${_this.exit})';
 }
 
 
@@ -698,7 +713,7 @@ abstract mixin class $TailscaleAccessCopyWith<$Res>  {
   factory $TailscaleAccessCopyWith(TailscaleAccess value, $Res Function(TailscaleAccess) _then) = _$TailscaleAccessCopyWithImpl;
 @useResult
 $Res call({
- List<String> sources, List<int> ports, List<String> routes, bool exit
+ List<String> sources, List<int> ports,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
 });
 
 
@@ -715,11 +730,13 @@ class _$TailscaleAccessCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? sources = null,Object? ports = null,Object? routes = null,Object? exit = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? sources = null,Object? ports = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
   return _then(TailscaleAccess(
 sources: null == sources ? _self.sources : sources // ignore: cast_nullable_to_non_nullable
 as List<String>,ports: null == ports ? _self.ports : ports // ignore: cast_nullable_to_non_nullable
-as List<int>,routes: null == routes ? _self.routes : routes // ignore: cast_nullable_to_non_nullable
+as List<int>,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
+as bool,passthroughPorts: null == passthroughPorts ? _self.passthroughPorts : passthroughPorts // ignore: cast_nullable_to_non_nullable
+as String,routes: null == routes ? _self.routes : routes // ignore: cast_nullable_to_non_nullable
 as List<String>,exit: null == exit ? _self.exit : exit // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
@@ -806,10 +823,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports,  List<String> routes,  bool exit)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleAccess() when $default != null:
-return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   return orElse();
 
 }
@@ -827,10 +844,10 @@ return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports,  List<String> routes,  bool exit)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleAccess():
-return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -847,10 +864,10 @@ return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( List<String> sources,  List<int> ports,  List<String> routes,  bool exit)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleAccess() when $default != null:
-return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   return null;
 
 }
@@ -862,7 +879,7 @@ return $default(_that.sources,_that.ports,_that.routes,_that.exit);case _:
 @JsonSerializable()
 
 class _TailscaleAccess implements TailscaleAccess {
-  const _TailscaleAccess({ List<String> sources = const [],  List<int> ports = const [],  List<String> routes = const [], this.exit = false}): _sources = sources,_ports = ports,_routes = routes;
+  const _TailscaleAccess({ List<String> sources = const [],  List<int> ports = const [], @JsonKey(name: 'peer-passthrough') this.passthrough = false, @JsonKey(name: 'peer-passthrough-ports') this.passthroughPorts = '',  List<String> routes = const [], this.exit = false}): _sources = sources,_ports = ports,_routes = routes;
   factory _TailscaleAccess.fromJson(Map<String, dynamic> json) => _$TailscaleAccessFromJson(json);
 
  final  List<String> _sources;
@@ -879,6 +896,8 @@ class _TailscaleAccess implements TailscaleAccess {
   return EqualUnmodifiableListView(_ports);
 }
 
+@override@JsonKey(name: 'peer-passthrough') final  bool passthrough;
+@override@JsonKey(name: 'peer-passthrough-ports') final  String passthroughPorts;
  final  List<String> _routes;
 @override@JsonKey() List<String> get routes {
   if (_routes is EqualUnmodifiableListView) return _routes;
@@ -901,18 +920,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _sources)&&const DeepCollectionEquality().equals(other.ports, _ports)&&const DeepCollectionEquality().equals(other.routes, _routes)&&(identical(other.exit, exit) || other.exit == exit));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _sources)&&const DeepCollectionEquality().equals(other.ports, _ports)&&(identical(other.passthrough, passthrough) || other.passthrough == passthrough)&&(identical(other.passthroughPorts, passthroughPorts) || other.passthroughPorts == passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _routes)&&(identical(other.exit, exit) || other.exit == exit));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_sources),const DeepCollectionEquality().hash(_ports),const DeepCollectionEquality().hash(_routes),exit);
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_sources),const DeepCollectionEquality().hash(_ports),passthrough,passthroughPorts,const DeepCollectionEquality().hash(_routes),exit);
 }
 
 @override
 String toString() {
-    return 'TailscaleAccess(sources: $sources, ports: $ports, routes: $routes, exit: $exit)';
+    return 'TailscaleAccess(sources: $sources, ports: $ports, passthrough: $passthrough, passthroughPorts: $passthroughPorts, routes: $routes, exit: $exit)';
 }
 
 
@@ -923,7 +942,7 @@ abstract mixin class _$TailscaleAccessCopyWith<$Res> implements $TailscaleAccess
   factory _$TailscaleAccessCopyWith(_TailscaleAccess value, $Res Function(_TailscaleAccess) _then) = __$TailscaleAccessCopyWithImpl;
 @override @useResult
 $Res call({
- List<String> sources, List<int> ports, List<String> routes, bool exit
+ List<String> sources, List<int> ports,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
 });
 
 
@@ -940,11 +959,13 @@ class __$TailscaleAccessCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? sources = null,Object? ports = null,Object? routes = null,Object? exit = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? sources = null,Object? ports = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
   return _then(_TailscaleAccess(
 sources: null == sources ? _self._sources : sources // ignore: cast_nullable_to_non_nullable
 as List<String>,ports: null == ports ? _self._ports : ports // ignore: cast_nullable_to_non_nullable
-as List<int>,routes: null == routes ? _self._routes : routes // ignore: cast_nullable_to_non_nullable
+as List<int>,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
+as bool,passthroughPorts: null == passthroughPorts ? _self.passthroughPorts : passthroughPorts // ignore: cast_nullable_to_non_nullable
+as String,routes: null == routes ? _self._routes : routes // ignore: cast_nullable_to_non_nullable
 as List<String>,exit: null == exit ? _self.exit : exit // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
@@ -957,7 +978,7 @@ as bool,
 /// @nodoc
 mixin _$TailscaleStatus {
 
-@JsonKey(name: 'state') String get rawState; String get authUrl; String get error; String get tailnet; String get magicDnsSuffix; bool get acceptRoutes; bool get keyExpired; int get listenPort; String get accessTicket; bool get peerDnsUnavailable; TailscaleAccess? get access; bool get exitApproved; List<String> get approvedRoutes; List<String> get health; TailscaleDevice? get self; List<TailscaleDevice> get peers;
+@JsonKey(name: 'state') String get rawState; String get authUrl; String get error; String get tailnet; String get magicDnsSuffix; bool get acceptRoutes; bool get keyExpired; int get listenPort; String get accessTicket; bool get peerDnsUnavailable; bool get passthroughAvailable; TailscaleAccess? get access; bool get exitApproved; List<String> get approvedRoutes; List<String> get health; TailscaleDevice? get self; List<TailscaleDevice> get peers;
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -971,20 +992,20 @@ $TailscaleStatusCopyWith<TailscaleStatus> get copyWith => _$TailscaleStatusCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleStatus;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleStatus&&(identical(other.rawState, _this.rawState) || other.rawState == _this.rawState)&&(identical(other.authUrl, _this.authUrl) || other.authUrl == _this.authUrl)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.tailnet, _this.tailnet) || other.tailnet == _this.tailnet)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix)&&(identical(other.acceptRoutes, _this.acceptRoutes) || other.acceptRoutes == _this.acceptRoutes)&&(identical(other.keyExpired, _this.keyExpired) || other.keyExpired == _this.keyExpired)&&(identical(other.listenPort, _this.listenPort) || other.listenPort == _this.listenPort)&&(identical(other.accessTicket, _this.accessTicket) || other.accessTicket == _this.accessTicket)&&(identical(other.peerDnsUnavailable, _this.peerDnsUnavailable) || other.peerDnsUnavailable == _this.peerDnsUnavailable)&&(identical(other.access, _this.access) || other.access == _this.access)&&(identical(other.exitApproved, _this.exitApproved) || other.exitApproved == _this.exitApproved)&&const DeepCollectionEquality().equals(other.approvedRoutes, _this.approvedRoutes)&&const DeepCollectionEquality().equals(other.health, _this.health)&&(identical(other.self, _this.self) || other.self == _this.self)&&const DeepCollectionEquality().equals(other.peers, _this.peers));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleStatus&&(identical(other.rawState, _this.rawState) || other.rawState == _this.rawState)&&(identical(other.authUrl, _this.authUrl) || other.authUrl == _this.authUrl)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.tailnet, _this.tailnet) || other.tailnet == _this.tailnet)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix)&&(identical(other.acceptRoutes, _this.acceptRoutes) || other.acceptRoutes == _this.acceptRoutes)&&(identical(other.keyExpired, _this.keyExpired) || other.keyExpired == _this.keyExpired)&&(identical(other.listenPort, _this.listenPort) || other.listenPort == _this.listenPort)&&(identical(other.accessTicket, _this.accessTicket) || other.accessTicket == _this.accessTicket)&&(identical(other.peerDnsUnavailable, _this.peerDnsUnavailable) || other.peerDnsUnavailable == _this.peerDnsUnavailable)&&(identical(other.passthroughAvailable, _this.passthroughAvailable) || other.passthroughAvailable == _this.passthroughAvailable)&&(identical(other.access, _this.access) || other.access == _this.access)&&(identical(other.exitApproved, _this.exitApproved) || other.exitApproved == _this.exitApproved)&&const DeepCollectionEquality().equals(other.approvedRoutes, _this.approvedRoutes)&&const DeepCollectionEquality().equals(other.health, _this.health)&&(identical(other.self, _this.self) || other.self == _this.self)&&const DeepCollectionEquality().equals(other.peers, _this.peers));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleStatus;
-  return Object.hash(runtimeType,_this.rawState,_this.authUrl,_this.error,_this.tailnet,_this.magicDnsSuffix,_this.acceptRoutes,_this.keyExpired,_this.listenPort,_this.accessTicket,_this.peerDnsUnavailable,_this.access,_this.exitApproved,const DeepCollectionEquality().hash(_this.approvedRoutes),const DeepCollectionEquality().hash(_this.health),_this.self,const DeepCollectionEquality().hash(_this.peers));
+  return Object.hash(runtimeType,_this.rawState,_this.authUrl,_this.error,_this.tailnet,_this.magicDnsSuffix,_this.acceptRoutes,_this.keyExpired,_this.listenPort,_this.accessTicket,_this.peerDnsUnavailable,_this.passthroughAvailable,_this.access,_this.exitApproved,const DeepCollectionEquality().hash(_this.approvedRoutes),const DeepCollectionEquality().hash(_this.health),_this.self,const DeepCollectionEquality().hash(_this.peers));
 }
 
 @override
 String toString() {
   final _this = this as TailscaleStatus;
-  return 'TailscaleStatus(rawState: ${_this.rawState}, authUrl: ${_this.authUrl}, error: ${_this.error}, tailnet: ${_this.tailnet}, magicDnsSuffix: ${_this.magicDnsSuffix}, acceptRoutes: ${_this.acceptRoutes}, keyExpired: ${_this.keyExpired}, listenPort: ${_this.listenPort}, accessTicket: ${_this.accessTicket}, peerDnsUnavailable: ${_this.peerDnsUnavailable}, access: ${_this.access}, exitApproved: ${_this.exitApproved}, approvedRoutes: ${_this.approvedRoutes}, health: ${_this.health}, self: ${_this.self}, peers: ${_this.peers})';
+  return 'TailscaleStatus(rawState: ${_this.rawState}, authUrl: ${_this.authUrl}, error: ${_this.error}, tailnet: ${_this.tailnet}, magicDnsSuffix: ${_this.magicDnsSuffix}, acceptRoutes: ${_this.acceptRoutes}, keyExpired: ${_this.keyExpired}, listenPort: ${_this.listenPort}, accessTicket: ${_this.accessTicket}, peerDnsUnavailable: ${_this.peerDnsUnavailable}, passthroughAvailable: ${_this.passthroughAvailable}, access: ${_this.access}, exitApproved: ${_this.exitApproved}, approvedRoutes: ${_this.approvedRoutes}, health: ${_this.health}, self: ${_this.self}, peers: ${_this.peers})';
 }
 
 
@@ -995,7 +1016,7 @@ abstract mixin class $TailscaleStatusCopyWith<$Res>  {
   factory $TailscaleStatusCopyWith(TailscaleStatus value, $Res Function(TailscaleStatus) _then) = _$TailscaleStatusCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, int listenPort, String accessTicket, bool peerDnsUnavailable, TailscaleAccess? access, bool exitApproved, List<String> approvedRoutes, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
+@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, int listenPort, String accessTicket, bool peerDnsUnavailable, bool passthroughAvailable, TailscaleAccess? access, bool exitApproved, List<String> approvedRoutes, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
 });
 
 
@@ -1012,7 +1033,7 @@ class _$TailscaleStatusCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? listenPort = null,Object? accessTicket = null,Object? peerDnsUnavailable = null,Object? access = freezed,Object? exitApproved = null,Object? approvedRoutes = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? listenPort = null,Object? accessTicket = null,Object? peerDnsUnavailable = null,Object? passthroughAvailable = null,Object? access = freezed,Object? exitApproved = null,Object? approvedRoutes = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
   return _then(TailscaleStatus(
 rawState: null == rawState ? _self.rawState : rawState // ignore: cast_nullable_to_non_nullable
 as String,authUrl: null == authUrl ? _self.authUrl : authUrl // ignore: cast_nullable_to_non_nullable
@@ -1024,6 +1045,7 @@ as bool,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore
 as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
 as int,accessTicket: null == accessTicket ? _self.accessTicket : accessTicket // ignore: cast_nullable_to_non_nullable
 as String,peerDnsUnavailable: null == peerDnsUnavailable ? _self.peerDnsUnavailable : peerDnsUnavailable // ignore: cast_nullable_to_non_nullable
+as bool,passthroughAvailable: null == passthroughAvailable ? _self.passthroughAvailable : passthroughAvailable // ignore: cast_nullable_to_non_nullable
 as bool,access: freezed == access ? _self.access : access // ignore: cast_nullable_to_non_nullable
 as TailscaleAccess?,exitApproved: null == exitApproved ? _self.exitApproved : exitApproved // ignore: cast_nullable_to_non_nullable
 as bool,approvedRoutes: null == approvedRoutes ? _self.approvedRoutes : approvedRoutes // ignore: cast_nullable_to_non_nullable
@@ -1139,10 +1161,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  bool passthroughAvailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleStatus() when $default != null:
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.passthroughAvailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
   return orElse();
 
 }
@@ -1160,10 +1182,10 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  bool passthroughAvailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleStatus():
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.passthroughAvailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1180,10 +1202,10 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'state')  String rawState,  String authUrl,  String error,  String tailnet,  String magicDnsSuffix,  bool acceptRoutes,  bool keyExpired,  int listenPort,  String accessTicket,  bool peerDnsUnavailable,  bool passthroughAvailable,  TailscaleAccess? access,  bool exitApproved,  List<String> approvedRoutes,  List<String> health,  TailscaleDevice? self,  List<TailscaleDevice> peers)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleStatus() when $default != null:
-return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
+return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.magicDnsSuffix,_that.acceptRoutes,_that.keyExpired,_that.listenPort,_that.accessTicket,_that.peerDnsUnavailable,_that.passthroughAvailable,_that.access,_that.exitApproved,_that.approvedRoutes,_that.health,_that.self,_that.peers);case _:
   return null;
 
 }
@@ -1195,7 +1217,7 @@ return $default(_that.rawState,_that.authUrl,_that.error,_that.tailnet,_that.mag
 @JsonSerializable()
 
 class _TailscaleStatus implements TailscaleStatus {
-  const _TailscaleStatus({@JsonKey(name: 'state') this.rawState = '', this.authUrl = '', this.error = '', this.tailnet = '', this.magicDnsSuffix = '', this.acceptRoutes = false, this.keyExpired = false, this.listenPort = 0, this.accessTicket = '', this.peerDnsUnavailable = false, this.access, this.exitApproved = false,  List<String> approvedRoutes = const [],  List<String> health = const [], this.self,  List<TailscaleDevice> peers = const []}): _approvedRoutes = approvedRoutes,_health = health,_peers = peers;
+  const _TailscaleStatus({@JsonKey(name: 'state') this.rawState = '', this.authUrl = '', this.error = '', this.tailnet = '', this.magicDnsSuffix = '', this.acceptRoutes = false, this.keyExpired = false, this.listenPort = 0, this.accessTicket = '', this.peerDnsUnavailable = false, this.passthroughAvailable = false, this.access, this.exitApproved = false,  List<String> approvedRoutes = const [],  List<String> health = const [], this.self,  List<TailscaleDevice> peers = const []}): _approvedRoutes = approvedRoutes,_health = health,_peers = peers;
   factory _TailscaleStatus.fromJson(Map<String, dynamic> json) => _$TailscaleStatusFromJson(json);
 
 @override@JsonKey(name: 'state') final  String rawState;
@@ -1208,6 +1230,7 @@ class _TailscaleStatus implements TailscaleStatus {
 @override@JsonKey() final  int listenPort;
 @override@JsonKey() final  String accessTicket;
 @override@JsonKey() final  bool peerDnsUnavailable;
+@override@JsonKey() final  bool passthroughAvailable;
 @override final  TailscaleAccess? access;
 @override@JsonKey() final  bool exitApproved;
  final  List<String> _approvedRoutes;
@@ -1246,18 +1269,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleStatus&&(identical(other.rawState, rawState) || other.rawState == rawState)&&(identical(other.authUrl, authUrl) || other.authUrl == authUrl)&&(identical(other.error, error) || other.error == error)&&(identical(other.tailnet, tailnet) || other.tailnet == tailnet)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix)&&(identical(other.acceptRoutes, acceptRoutes) || other.acceptRoutes == acceptRoutes)&&(identical(other.keyExpired, keyExpired) || other.keyExpired == keyExpired)&&(identical(other.listenPort, listenPort) || other.listenPort == listenPort)&&(identical(other.accessTicket, accessTicket) || other.accessTicket == accessTicket)&&(identical(other.peerDnsUnavailable, peerDnsUnavailable) || other.peerDnsUnavailable == peerDnsUnavailable)&&(identical(other.access, access) || other.access == access)&&(identical(other.exitApproved, exitApproved) || other.exitApproved == exitApproved)&&const DeepCollectionEquality().equals(other.approvedRoutes, _approvedRoutes)&&const DeepCollectionEquality().equals(other.health, _health)&&(identical(other.self, self) || other.self == self)&&const DeepCollectionEquality().equals(other.peers, _peers));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleStatus&&(identical(other.rawState, rawState) || other.rawState == rawState)&&(identical(other.authUrl, authUrl) || other.authUrl == authUrl)&&(identical(other.error, error) || other.error == error)&&(identical(other.tailnet, tailnet) || other.tailnet == tailnet)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix)&&(identical(other.acceptRoutes, acceptRoutes) || other.acceptRoutes == acceptRoutes)&&(identical(other.keyExpired, keyExpired) || other.keyExpired == keyExpired)&&(identical(other.listenPort, listenPort) || other.listenPort == listenPort)&&(identical(other.accessTicket, accessTicket) || other.accessTicket == accessTicket)&&(identical(other.peerDnsUnavailable, peerDnsUnavailable) || other.peerDnsUnavailable == peerDnsUnavailable)&&(identical(other.passthroughAvailable, passthroughAvailable) || other.passthroughAvailable == passthroughAvailable)&&(identical(other.access, access) || other.access == access)&&(identical(other.exitApproved, exitApproved) || other.exitApproved == exitApproved)&&const DeepCollectionEquality().equals(other.approvedRoutes, _approvedRoutes)&&const DeepCollectionEquality().equals(other.health, _health)&&(identical(other.self, self) || other.self == self)&&const DeepCollectionEquality().equals(other.peers, _peers));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,rawState,authUrl,error,tailnet,magicDnsSuffix,acceptRoutes,keyExpired,listenPort,accessTicket,peerDnsUnavailable,access,exitApproved,const DeepCollectionEquality().hash(_approvedRoutes),const DeepCollectionEquality().hash(_health),self,const DeepCollectionEquality().hash(_peers));
+    return Object.hash(runtimeType,rawState,authUrl,error,tailnet,magicDnsSuffix,acceptRoutes,keyExpired,listenPort,accessTicket,peerDnsUnavailable,passthroughAvailable,access,exitApproved,const DeepCollectionEquality().hash(_approvedRoutes),const DeepCollectionEquality().hash(_health),self,const DeepCollectionEquality().hash(_peers));
 }
 
 @override
 String toString() {
-    return 'TailscaleStatus(rawState: $rawState, authUrl: $authUrl, error: $error, tailnet: $tailnet, magicDnsSuffix: $magicDnsSuffix, acceptRoutes: $acceptRoutes, keyExpired: $keyExpired, listenPort: $listenPort, accessTicket: $accessTicket, peerDnsUnavailable: $peerDnsUnavailable, access: $access, exitApproved: $exitApproved, approvedRoutes: $approvedRoutes, health: $health, self: $self, peers: $peers)';
+    return 'TailscaleStatus(rawState: $rawState, authUrl: $authUrl, error: $error, tailnet: $tailnet, magicDnsSuffix: $magicDnsSuffix, acceptRoutes: $acceptRoutes, keyExpired: $keyExpired, listenPort: $listenPort, accessTicket: $accessTicket, peerDnsUnavailable: $peerDnsUnavailable, passthroughAvailable: $passthroughAvailable, access: $access, exitApproved: $exitApproved, approvedRoutes: $approvedRoutes, health: $health, self: $self, peers: $peers)';
 }
 
 
@@ -1268,7 +1291,7 @@ abstract mixin class _$TailscaleStatusCopyWith<$Res> implements $TailscaleStatus
   factory _$TailscaleStatusCopyWith(_TailscaleStatus value, $Res Function(_TailscaleStatus) _then) = __$TailscaleStatusCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, int listenPort, String accessTicket, bool peerDnsUnavailable, TailscaleAccess? access, bool exitApproved, List<String> approvedRoutes, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
+@JsonKey(name: 'state') String rawState, String authUrl, String error, String tailnet, String magicDnsSuffix, bool acceptRoutes, bool keyExpired, int listenPort, String accessTicket, bool peerDnsUnavailable, bool passthroughAvailable, TailscaleAccess? access, bool exitApproved, List<String> approvedRoutes, List<String> health, TailscaleDevice? self, List<TailscaleDevice> peers
 });
 
 
@@ -1285,7 +1308,7 @@ class __$TailscaleStatusCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleStatus
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? listenPort = null,Object? accessTicket = null,Object? peerDnsUnavailable = null,Object? access = freezed,Object? exitApproved = null,Object? approvedRoutes = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? rawState = null,Object? authUrl = null,Object? error = null,Object? tailnet = null,Object? magicDnsSuffix = null,Object? acceptRoutes = null,Object? keyExpired = null,Object? listenPort = null,Object? accessTicket = null,Object? peerDnsUnavailable = null,Object? passthroughAvailable = null,Object? access = freezed,Object? exitApproved = null,Object? approvedRoutes = null,Object? health = null,Object? self = freezed,Object? peers = null,}) {
   return _then(_TailscaleStatus(
 rawState: null == rawState ? _self.rawState : rawState // ignore: cast_nullable_to_non_nullable
 as String,authUrl: null == authUrl ? _self.authUrl : authUrl // ignore: cast_nullable_to_non_nullable
@@ -1297,6 +1320,7 @@ as bool,keyExpired: null == keyExpired ? _self.keyExpired : keyExpired // ignore
 as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
 as int,accessTicket: null == accessTicket ? _self.accessTicket : accessTicket // ignore: cast_nullable_to_non_nullable
 as String,peerDnsUnavailable: null == peerDnsUnavailable ? _self.peerDnsUnavailable : peerDnsUnavailable // ignore: cast_nullable_to_non_nullable
+as bool,passthroughAvailable: null == passthroughAvailable ? _self.passthroughAvailable : passthroughAvailable // ignore: cast_nullable_to_non_nullable
 as bool,access: freezed == access ? _self.access : access // ignore: cast_nullable_to_non_nullable
 as TailscaleAccess?,exitApproved: null == exitApproved ? _self.exitApproved : exitApproved // ignore: cast_nullable_to_non_nullable
 as bool,approvedRoutes: null == approvedRoutes ? _self._approvedRoutes : approvedRoutes // ignore: cast_nullable_to_non_nullable

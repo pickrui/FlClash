@@ -9,9 +9,15 @@ package core
 import (
 	"core/direct"
 	"errors"
+	"sync/atomic"
 )
 
 var protectedDirect *direct.Server
+var protectedDirectPort atomic.Uint32
+
+func protectedDirectReserved(port uint16) bool {
+	return uint32(port) == protectedDirectPort.Load()
+}
 
 func handleGetProtectedDirectProxy() (direct.Endpoint, error) {
 	runLock.Lock()
@@ -25,6 +31,7 @@ func handleGetProtectedDirectProxy() (direct.Endpoint, error) {
 		if err != nil {
 			return direct.Endpoint{}, err
 		}
+		protectedDirectPort.Store(uint32(protectedDirect.Endpoint().Port))
 	}
 	return protectedDirect.Endpoint(), nil
 }

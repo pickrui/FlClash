@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/component/iface"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
@@ -111,6 +112,7 @@ func clearDnsState(networkChange bool) bool {
 // An apply can hold runLock for a provider download stuck on one of these very
 // connections, so closing them does not wait for it.
 func handleResetNetwork() bool {
+	outbound.InvalidateTailscalePassthrough()
 	iface.FlushCache()
 	delayNetworkRevision.Add(1)
 	defer delayNetworkRevision.Add(1)

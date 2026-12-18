@@ -72,10 +72,11 @@ class VpnRouteAddressTest {
     fun `a rejected prefix falls back only for its own family`() {
         val options = options("10.0.0.0/8", "2000::/3")
         val added = mutableListOf<CIDR>()
-        options.addRoutes { address, prefix ->
+        val exact = options.addRoutes { address, prefix ->
             require(prefix != 8)
             added.add(CIDR(address, prefix))
         }
+        assertEquals(false, exact)
         assertEquals(listOf("0.0.0.0/0".toCIDR(), "2000::/3".toCIDR()), added)
     }
 
@@ -110,6 +111,11 @@ class VpnRouteAddressTest {
         val enabled = options().copy(systemProxy = true)
         val cold = JsonParser.parseString(enabled.tunOptions(resuming = false)).asJsonObject
         assertEquals(false, cold.has("system-proxy-port"))
+        val routes = listOf("100.64.0.0/10")
+        val peer = JsonParser.parseString(enabled.tunOptions(false, routes)).asJsonObject
+        assertEquals("100.64.0.0/10", peer.getAsJsonArray("peer-routes")[0].asString)
+        val restricted = enabled.copy(accessControlProps = enabled.accessControlProps.copy(enable = true))
+        assertEquals(false, JsonParser.parseString(restricted.tunOptions(false, routes)).asJsonObject.has("peer-routes"))
         val proxy = JsonParser.parseString(enabled.tunOptions(resuming = true)).asJsonObject
         assertEquals(7890, proxy["system-proxy-port"].asInt)
         val fallback = JsonParser.parseString(options().copy(mtu = 0).tunOptions(resuming = false)).asJsonObject
