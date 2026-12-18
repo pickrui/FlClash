@@ -57,7 +57,7 @@ class _ProfilesViewState extends State<ProfilesView> {
   Future<void> _updateProfiles(List<Profile> profiles) async {
     if (_isUpdating) return;
     final remoteProfiles = profiles
-        .where((profile) => profile.type == ProfileType.url)
+        .where((profile) => profile.canBatchUpdate)
         .toList();
     if (remoteProfiles.isEmpty) return;
     final profileAction = context.profileAction;
@@ -115,9 +115,7 @@ class _ProfilesViewState extends State<ProfilesView> {
               isLoading: _isUpdating,
               onPressed:
                   _isUpdating ||
-                      !profiles.any(
-                        (profile) => profile.type == ProfileType.url,
-                      )
+                      !profiles.any((profile) => profile.canBatchUpdate)
                   ? null
                   : () => _updateProfiles(profiles),
               glyph: AppGlyphs.sync,

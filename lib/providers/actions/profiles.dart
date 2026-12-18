@@ -224,6 +224,11 @@ extension ProfilesControllerExt on AppController {
     final previous = profiles.getProfile(profile.id);
     final next = profiles.copyAndAddProfile(profile).b;
     if (previous != null &&
+        !previous.overrides.pendingSubscriptionScript &&
+        next.overrides.pendingSubscriptionScript) {
+      checkScriptProviderUsers(profiles, previous, reserved: reserved);
+    }
+    if (previous != null &&
         previous.realLabel != next.realLabel &&
         profileProviderIds([next]).isNotEmpty &&
         reserved.contains(next.realLabel)) {
@@ -535,10 +540,7 @@ extension ProfilesControllerExt on AppController {
     await runWithConcurrency(
       items: _ref
           .read(profilesProvider)
-          .where(
-            (profile) =>
-                profile.isUpdatable && !profile.awaitingSubscriptionScript,
-          ),
+          .where((profile) => profile.canBatchUpdate),
       concurrency: maxConcurrentSubscriptionUpdates,
       action: (profile) async {
         try {

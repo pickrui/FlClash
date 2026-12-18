@@ -11,6 +11,7 @@ import 'package:drift/native.dart';
 import 'package:fl_clash/common/backup.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/restore_journal.dart';
+import 'package:fl_clash/core/controller.dart' show ConfigValidationException;
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -86,6 +87,60 @@ void main() {
       expect(missing.plan(profileIds: {a.id}).scriptedSnapshots, isEmpty);
     },
   );
+
+  test('selective restore cannot orphan a retained custom profile', () async {
+    final dependent = Profile.custom(label: 'Beta').copyWith(
+      id: b.id,
+      customProxyGroups: const [
+        ProxyGroup(name: 'Out', type: GroupType.Selector, use: ['Alpha']),
+      ],
+    );
+    await db.putProfile(dependent);
+    final incoming = MigrationData(
+      profiles: [
+        a.copyWith(
+          url: 'https://test.invalid/sub',
+          scriptId: script.id,
+          overwriteType: OverwriteType.script,
+        ),
+        b,
+      ],
+      scripts: [script],
+    );
+    final draft = await preview(incoming);
+    final one = draft.plan(profileIds: {a.id});
+    expect(
+      () => one.validateScriptProviders({a.id}),
+      throwsA(isA<ConfigValidationException>()),
+    );
+    draft.plan(profileIds: {a.id, b.id}).validateScriptProviders({a.id});
+    one.validateScriptProviders({});
+    for (final order in <int?>[0, null]) {
+      final newer = incoming.profiles.first.copyWith(id: 3, order: order);
+      final duplicate = await preview(incoming.copyWith(profiles: [newer]));
+      final plan = duplicate.plan(profileIds: {3});
+      if (order == null) {
+        plan.validateScriptProviders({3});
+      } else {
+        expect(
+          () => plan.validateScriptProviders({3}),
+          throwsA(isA<ConfigValidationException>()),
+        );
+      }
+    }
+    final reserved = RestorePreview(
+      option: RestoreOption.selected,
+      strategy: RestoreStrategy.override,
+      home: '/home',
+      backup: incoming,
+      current: (await db.restoreState()).copyWith(
+        clashProviders: const [
+          ClashProvider(id: 901, label: 'Alpha', kind: ProviderKind.proxy),
+        ],
+      ),
+    );
+    reserved.plan(profileIds: {a.id}).validateScriptProviders({a.id});
+  });
 
   test(
     'pending subscription survives a second restore without trusting a script',

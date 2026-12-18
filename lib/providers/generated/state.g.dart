@@ -711,7 +711,7 @@ final class TrayStateProvider
   }
 }
 
-String _$trayStateHash() => r'2dcf39bf414b1adcdeeeeee4e6150ef8e5e14198';
+String _$trayStateHash() => r'7c001329ba3ab4bca1074e28708dd812bab8c5ac';
 
 @ProviderFor(vpnState)
 final vpnStateProvider = VpnStateProvider._();

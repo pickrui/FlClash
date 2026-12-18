@@ -9,6 +9,17 @@ import 'package:fl_clash/models/models.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('listen port fallback reports independent socket families', () {
+    final dual = TailscaleStatus.fromJson({
+      'listenPort': 5900,
+      'listenPort6': 55000,
+    });
+    expect(dual.portFallback(5900), 'IPv4 5900 · IPv6 55000');
+    expect(dual.portFallback(0), isNull);
+    expect(dual.copyWith(listenPort: 0).portFallback(5900), 'IPv6 55000');
+    expect(dual.copyWith(listenPort6: 0).portFallback(5900), isNull);
+    expect(const TailscaleStatus().portFallback(5900), isNull);
+  });
   const network = TailscaleNetwork(
     id: 'net',
     name: 'Home',

@@ -37,6 +37,62 @@ class RestorePlan {
   bool get overwrite => _preview.overwrite;
   bool get selective => _preview.option == RestoreOption.selected;
   bool get empty => impacts.values.every((impact) => impact.empty);
+  void validateScriptProviders(Set<int> pendingScripts) {
+    if (overwrite || pendingScripts.isEmpty) return;
+    final before = _preview._before;
+    final pending = pendingScripts.intersection(_preview._scriptedProfiles);
+    final reserved = {
+      for (final v in before.clashProviders)
+        if (v.kind == ProviderKind.proxy) v.label,
+    };
+    final profiles = {
+      for (final p in before.profiles) p.id: p,
+      for (final p in _data.profiles)
+        p.id: p.copyWith(
+          overrides: p.overrides.copyWith(
+            pendingSubscriptionScript: pending.contains(p.id),
+          ),
+        ),
+    };
+    final owners = profileProviderIds(before.profiles, reserved: reserved);
+    final ordered = profiles.values.toList()
+      ..sort((a, b) {
+        final left = a.order, right = b.order;
+        if (left == right) return a.id.compareTo(b.id);
+        if (left == null) return 1;
+        if (right == null) return -1;
+        return left.compareTo(right);
+      });
+    final available = profileProviderIds(ordered, reserved: reserved);
+    final pendingLabels = {
+      for (final p in ordered)
+        if (pending.contains(p.id)) p.realLabel,
+    };
+    final lost =
+        {
+          for (final v in owners.entries)
+            if ((pending.contains(v.value) || pendingLabels.contains(v.key)) &&
+                !available.containsKey(v.key))
+              v.key,
+        }..removeAll(
+          _data.clashProviders
+              .where((v) => v.kind == ProviderKind.proxy)
+              .map((v) => v.label),
+        );
+    if (lost.isEmpty) return;
+    final users = [
+      for (final p in profiles.values)
+        if (p.type == ProfileType.custom &&
+            p.customProxyGroups.any((g) => g.use?.any(lost.contains) ?? false))
+          p.realLabel,
+    ];
+    if (users.isNotEmpty) {
+      throw ConfigValidationException(
+        appLocalizations.profileProviderInUse(users.join(', ')),
+      );
+    }
+  }
+
   Future<void> writeTo(
     Database db, {
     Map<int, Set<String>> rawNames = const {},

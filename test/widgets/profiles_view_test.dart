@@ -287,6 +287,20 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('batch refresh skips profiles awaiting a script', (tester) async {
+    final pending = _first.copyWith(
+      overrides: const ProfileOverrides(pendingSubscriptionScript: true),
+    );
+    final action = _UpdatingProfileAction();
+    await openUpdatingProfiles(tester, action, [pending, _second]);
+    await tester.tap(find.byTooltip('Update'));
+    await tester.pump();
+    expect(action.calls, [_second.id]);
+    action.pending[_second.id]!.complete(_second);
+    await tester.pumpAndSettle();
+    expect(pending.copyWith(scriptId: 3).canBatchUpdate, isTrue);
+  });
+
   for (final partial in [false, true]) {
     testWidgets(
       'batch receipts open the precise revision alongside partial errors: $partial',

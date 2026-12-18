@@ -87,6 +87,7 @@ func (c *concordRuntime) clearDNS(networkChange bool) bool {
 
 func clearDnsState(networkChange bool) bool {
 	if networkChange {
+		outbound.InvalidateTailscalePassthrough()
 		iface.FlushCache()
 		delayNetworkRevision.Add(1)
 		defer delayNetworkRevision.Add(1)

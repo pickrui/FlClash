@@ -1231,14 +1231,13 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
                         color: context.colorScheme.error,
                       ),
                     _footnote(l.tailscaleCredentialsFooter),
-                    if (saved != null &&
-                        saved.listenPort > 0 &&
-                        (_status?.listenPort ?? 0) > 0 &&
-                        saved.listenPort != _status?.listenPort)
-                      _footnote(
-                        '${l.tailscaleListenPort} ${saved.listenPort} · ${l.tailscaleActualPort} ${_status?.listenPort}',
-                        color: context.colorScheme.error,
-                      ),
+                    if (saved != null)
+                      if (_status?.portFallback(saved.listenPort)
+                          case final actual?)
+                        _footnote(
+                          '${l.tailscaleListenPort} ${saved.listenPort} · ${l.tailscaleActualPort} $actual',
+                          color: context.colorScheme.error,
+                        ),
                     ..._buildAccountSection(l),
                     if (saved != null) ..._accessSection(l, saved),
                     generateSection(

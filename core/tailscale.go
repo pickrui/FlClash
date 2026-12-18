@@ -99,7 +99,7 @@ func localTailscaleStatus(req TailscaleRequest) (*outbound.TailscaleStatus, erro
 	if current, _ := findTailscale(req.Name); current != node {
 		return &outbound.TailscaleStatus{State: tailscaleAbsent, Peers: []outbound.TailscaleDevice{}}, nil
 	}
-	status.PeerDNSUnavailable = managedLookupRefused()
+	status.PeerDNSUnavailable = peerDNSUnavailable()
 	if !canGrantTailnetLocked() {
 		status.AccessTicket = ""
 	} else if tailnetTun != nil && !status.PassthroughExpired {
@@ -248,6 +248,11 @@ func revokeTailnetAccess() {
 }
 
 var tailnetTun *outbound.TailscaleTun
+var peerDNSAvailable func() bool
+
+func peerDNSUnavailable() bool {
+	return managedLookupRefused() || peerDNSAvailable == nil || !peerDNSAvailable()
+}
 
 func tailnetSystemRoute(peer, local netip.Addr) bool {
 	// Query source selection without transmitting a datagram.
@@ -279,7 +284,7 @@ func handleTailscaleAccess(req tailscaleAccessRequest) error {
 	}
 	blocked := concord.profile.tailnetBlocked
 	for _, p := range req.Grant.Ports {
-		if p == 53 && managedLookupRefused() {
+		if p == 53 && peerDNSUnavailable() {
 			return errors.New("peer DNS unavailable")
 		}
 		if p != 53 && blocked == nil {

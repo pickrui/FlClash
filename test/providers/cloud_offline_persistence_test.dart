@@ -268,6 +268,55 @@ void main() {
     },
   );
 
+  test(
+    'invalid selected seat response preserves the encrypted snapshot',
+    () async {
+      final profile = managed.copyWith(
+        url: '$oixCloudManagedProfileUrl/team/12',
+        subscriptionInfo: SubscriptionInfo(
+          expire:
+              DateTime.now()
+                  .add(const Duration(days: 1))
+                  .millisecondsSinceEpoch ~/
+              1000,
+        ),
+      );
+      await database.putProfile(profile);
+      await mockPreferences({
+        'cloud_token': 'saved-session',
+        CloudApiService.teamKeyFor('saved-session'): 12,
+        'cloud_profile': jsonEncode(account.toJson()),
+      });
+      final file = await snapshot();
+      final before = await file.readAsBytes();
+      final notifier = _RestoredAccount(
+        () async =>
+            throw const FormatException('Incomplete selected team plan'),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          cloudAccountProvider.overrideWith(() => notifier),
+          currentProfileIdProvider.overrideWithBuild((_, _) => managed.id),
+        ],
+      );
+      try {
+        container
+            .read(profilesProvider.notifier)
+            .replaceFromDatabase(await database.profilesDao.all().get());
+        await container.read(cloudAccountProvider.notifier).ensureReady();
+        final state = container.read(cloudAccountProvider);
+        expect(state.isLoggedIn, isTrue);
+        expect(state.selectedMemberId, 12);
+        expect(state.profile?.canFetchManagedConfig, isTrue);
+        expect(state.effectivePlan, isNull);
+        expect(container.read(profilesProvider).single.id, managed.id);
+        expect((await database.profilesDao.all().get()).single.id, managed.id);
+        expect(await file.readAsBytes(), before);
+      } finally {
+        container.dispose();
+      }
+    },
+  );
   for (final expired in [false, true]) {
     test(
       'selected seat is not replaced by personal access (expired: $expired)',

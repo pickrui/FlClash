@@ -1422,14 +1422,17 @@ extension SetupControllerExt on AppController {
       candidate: candidate,
     );
     return () async {
+      final reserved = await _reservedLabels(source.id);
       final latest = await _ref.readSetupState(source.id);
-      final profile = _ref.read(profilesProvider).getProfile(source.id);
+      final profiles = _ref.read(profilesProvider);
+      final profile = profiles.getProfile(source.id);
       if (latest != setup ||
           profile == null ||
           !profile.hasSubscriptionScript ||
           profile.scriptId != source.scriptId) {
         throw ConfigValidationException(appLocalizations.profileParseErrorDesc);
       }
+      checkScriptProviderUsers(profiles, profile, reserved: reserved);
     };
   }
 

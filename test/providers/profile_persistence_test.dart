@@ -133,9 +133,39 @@ void main() {
       );
       await candidate.save();
       expect(checked, ['choice: winner']);
+      final dependent = Profile.custom(label: 'Other').copyWith(
+        id: 14,
+        customProxyGroups: [
+          ProxyGroup(
+            name: 'Out',
+            type: GroupType.Selector,
+            use: [profile.realLabel],
+          ),
+        ],
+      );
+      final profiles = [profile];
+      final update = await profile.prepareUpdate(
+        subscriptionRequest: _RacingSubscription(),
+        validationCore: _IncompleteSubscriptionCore(),
+        checkScript: (bytes) async => () async {
+          checkScriptProviderUsers(profiles, profile, reserved: {});
+        },
+      );
+      profiles.add(dependent);
+      await File(await appPath.getProfilePath('13'))
+          .writeAsString('old snapshot');
+      await expectLater(
+        update.save(),
+        throwsA(isA<ConfigValidationException>()),
+      );
+      checkScriptProviderUsers(
+        profiles,
+        profile,
+        reserved: {profile.realLabel},
+      );
       expect(
         await File(await appPath.getProfilePath('13')).readAsString(),
-        'choice: winner',
+        'old snapshot',
       );
     },
   );

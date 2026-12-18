@@ -304,6 +304,7 @@ extension BackupControllerExt on AppController {
             scriptedSnapshots: plan.scriptedSnapshots,
             readConfig: coreController.getConfig,
           );
+          plan.validateScriptProviders(pendingScripts);
           final profileRawNames =
               isOverride || migrationData.customProxies.isEmpty
               ? const <int, Set<String>>{}

@@ -223,6 +223,7 @@ abstract class TailscaleStatus with _$TailscaleStatus {
     @Default(false) bool acceptRoutes,
     @Default(false) bool keyExpired,
     @Default(0) int listenPort,
+    @Default(0) int listenPort6,
     @Default('') String accessTicket,
     @Default(false) bool peerDnsUnavailable,
     @Default(false) bool passthroughAvailable,
@@ -239,6 +240,18 @@ abstract class TailscaleStatus with _$TailscaleStatus {
 }
 
 extension TailscaleStatusExt on TailscaleStatus {
+  String? portFallback(int requested) {
+    if (requested <= 0 ||
+        ((listenPort == 0 || listenPort == requested) &&
+            (listenPort6 == 0 || listenPort6 == requested))) {
+      return null;
+    }
+    return [
+      if (listenPort > 0) 'IPv4 $listenPort',
+      if (listenPort6 > 0) 'IPv6 $listenPort6',
+    ].join(' · ');
+  }
+
   TailscaleState get state => TailscaleState.parse(rawState);
 
   bool get isRunning => state == TailscaleState.running;

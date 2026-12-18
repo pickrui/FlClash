@@ -203,7 +203,7 @@ TrayState trayState(Ref ref) {
     profileId: id,
     profiles: {
       for (final profile in ref.watch(profilesProvider))
-        profile.id: profile.realLabel,
+        if (!profile.awaitingSubscriptionScript) profile.id: profile.realLabel,
     },
     pinned: ref.watch(selectedMapProvider),
     favorites: ref.watch(

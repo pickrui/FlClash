@@ -14,6 +14,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('tray omits unbound script sources and includes rebound profiles', () {
+    const pending = Profile(
+      id: 12,
+      label: 'Sub',
+      url: 'https://profile.invalid/test',
+      autoUpdateDuration: Duration.zero,
+      overwriteType: OverwriteType.script,
+      overrides: ProfileOverrides(pendingSubscriptionScript: true),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        groupsProvider.overrideWithBuild((_, _) => []),
+        currentProfileProvider.overrideWith((_) => null),
+        profilesProvider.overrideWithValue([
+          pending,
+          pending.copyWith(id: 13, scriptId: 5),
+        ]),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(trayStateProvider).profiles, {13: 'Sub'});
+  });
   test(
     'paged selections update the tray without rebuilding group layouts',
     () async {
