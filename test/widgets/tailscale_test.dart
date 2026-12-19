@@ -159,16 +159,24 @@ void main() {
   test('port ranges cannot enable passthrough through an imported network', () {
     final imported = TailscaleNetwork.fromJson({
       ..._home.toJson(),
+      'echo': true,
       'peer-passthrough': true,
       'peer-passthrough-ports': '5900',
       'passthrough': true,
       'access': {
+        'echo': true,
         'ports': [5900],
       },
     });
     expect(
       imported.toProxy(defaultHostname: 'home'),
       _home.toProxy(defaultHostname: 'home'),
+    );
+    expect(
+      TailscaleAccess.fromJson({
+        'ports': [5900],
+      }).echo,
+      isFalse,
     );
     expect(
       TailscaleAccess.fromJson({
@@ -195,6 +203,41 @@ void main() {
     ]) {
       expect(tailscaleServicePorts(s, passthrough: true), isNull, reason: s);
     }
+  });
+
+  testWidgets('ping alone needs a source and local confirmation', (
+    tester,
+  ) async {
+    final (backend, container) = await _pump(
+      tester,
+      const TailscaleNetworkPage(networkId: 'home'),
+      networks: const [_home],
+      status: _running.copyWith(accessTicket: 'ticket'),
+      viewport: const Size(920, 3300),
+    );
+    container.read(appliedRulesProvider.notifier).value = (
+      layout: const RuleLayout([], tailnetIds: {'home'}),
+      since: DateTime.now(),
+      scripted: false,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Access for this session'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Source device IPs'), '100.64.0.3');
+    await tester.tap(find.text('Respond to ping'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow access'));
+    await tester.pumpAndSettle();
+    expect(backend.grants, isEmpty);
+    await tester.tap(find.text('Allow access').last);
+    await tester.pumpAndSettle();
+    final grant = backend.grants.single.$2!;
+    expect(grant.echo, isTrue);
+    expect(grant.ports, isEmpty);
+    expect(grant.passthrough || grant.exit, isFalse);
+    expect(grant.routes, isEmpty);
+    expect(backend.storageCalls, isEmpty);
+    await _unmount(tester);
   });
 
   testWidgets(
@@ -251,6 +294,7 @@ void main() {
       await tester.tap(find.text('Allow access').last);
       await tester.pumpAndSettle();
       final grant = backend.grants.single.$2!;
+      expect(grant.echo, isFalse);
       expect(grant.toJson()['peer-passthrough'], true);
       expect(grant.toJson()['peer-passthrough-ports'], '49152,55000,65535');
       expect(grant.ports, [49151, 49152, 55000, 65535]);

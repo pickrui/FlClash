@@ -3694,6 +3694,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tailscaleSources => 'IP устройств-источников';
 
   @override
+  String get tailscaleEcho => 'Отвечать на ping';
+
+  @override
   String get tailscaleSharePorts => 'Разрешить локальные службы TCP и UDP';
 
   @override

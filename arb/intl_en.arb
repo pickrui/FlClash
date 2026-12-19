@@ -1195,6 +1195,7 @@
   "tailscalePeerDnsUnavailable": "This configuration cannot provide DNS to peers. Omit port 53. Devices using this exit node need a separate DNS server.",
   "tailscaleAccessHint": "Access expires when the proxy stops or the configuration is applied again. Enter individual device IPs. Separate values with commas. Routes also need control server approval.",
   "tailscaleSources": "Source device IPs",
+  "tailscaleEcho": "Respond to ping",
   "tailscaleSharePorts": "Allow local TCP and UDP services",
   "tailscalePassthrough": "Pass through via TUN",
   "tailscalePassthroughPorts": "Passthrough ports",

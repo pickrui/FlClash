@@ -1125,6 +1125,7 @@
   "tailscalePeerDnsUnavailable": "Cette configuration ne peut pas fournir le DNS aux appareils pairs. Retirez le port 53. Les appareils utilisant ce nœud de sortie doivent utiliser un autre serveur DNS.",
   "tailscaleAccessHint": "L’accès expire à l’arrêt du proxy ou à la réapplication de la configuration. Saisissez les IP individuelles des appareils. Séparez les valeurs par des virgules. Les routes exigent aussi l’accord du serveur de contrôle.",
   "tailscaleSources": "IP des appareils sources",
+  "tailscaleEcho": "Répondre au ping",
   "tailscaleSharePorts": "Autoriser les services TCP et UDP locaux",
   "tailscalePassthrough": "Transfert direct via TUN",
   "tailscalePassthroughPorts": "Ports en transfert direct",

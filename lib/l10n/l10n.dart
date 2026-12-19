@@ -6609,6 +6609,12 @@ abstract class AppLocalizations {
   /// **'Source device IPs'**
   String get tailscaleSources;
 
+  /// No description provided for @tailscaleEcho.
+  ///
+  /// In en, this message translates to:
+  /// **'Respond to ping'**
+  String get tailscaleEcho;
+
   /// No description provided for @tailscaleSharePorts.
   ///
   /// In en, this message translates to:

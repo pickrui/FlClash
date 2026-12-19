@@ -1125,6 +1125,7 @@
   "tailscalePeerDnsUnavailable": "Esta configuración no ofrece DNS a otros dispositivos. Omite el puerto 53. Los dispositivos que usen este nodo de salida necesitan otro servidor DNS.",
   "tailscaleAccessHint": "El acceso caduca al detener el proxy o volver a aplicar la configuración. Introduce las IP individuales de los dispositivos. Separa los valores con comas. Las rutas requieren también la aprobación del servidor de control.",
   "tailscaleSources": "IP de los dispositivos de origen",
+  "tailscaleEcho": "Responder al ping",
   "tailscaleSharePorts": "Permitir servicios TCP y UDP locales",
   "tailscalePassthrough": "Paso directo por TUN",
   "tailscalePassthroughPorts": "Puertos de paso directo",

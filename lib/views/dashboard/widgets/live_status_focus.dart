@@ -56,28 +56,37 @@ class _LandOnArrivalState extends State<LandOnArrival> {
   Widget build(BuildContext context) => widget.card;
 }
 
-// A remote has no Tab, so focus has to rest on a control for one to be used.
-void landOnFrontCard(FocusNode deck) {
+bool landOnFrontCard(FocusNode deck) {
   final controls = deck.traversalDescendants.toList();
-  if (controls.contains(FocusManager.instance.primaryFocus)) return;
+  if (controls.contains(FocusManager.instance.primaryFocus)) return true;
   var target = controls.firstOrNull ?? deck;
   for (final control in controls) {
     if (control.rect.center.dy > target.rect.bottom) target = control;
   }
   if (!target.hasPrimaryFocus) target.requestFocus();
+  return controls.isNotEmpty;
 }
 
-bool moveWithinFrontCard(FocusNode deck, int direction) {
+bool moveWithinFrontCard(FocusNode deck, TraversalDirection direction) {
   final focused = FocusManager.instance.primaryFocus;
   if (focused == null || focused == deck) return false;
   final from = focused.rect;
-  double gapTo(FocusNode node) => direction > 0
-      ? node.rect.center.dy - from.bottom
-      : from.top - node.rect.center.dy;
+  double gapTo(Rect rect) => switch (direction) {
+    TraversalDirection.down => rect.center.dy - from.bottom,
+    TraversalDirection.up => from.top - rect.center.dy,
+    TraversalDirection.right => rect.center.dx - from.right,
+    TraversalDirection.left => from.left - rect.center.dx,
+  };
+  bool inRow(Rect rect) => switch (direction) {
+    TraversalDirection.up || TraversalDirection.down => true,
+    _ => rect.bottom > from.top && rect.top < from.bottom,
+  };
   final ahead = deck.traversalDescendants
-      .where((node) => node != focused && gapTo(node) >= 0)
+      .where(
+        (node) => node != focused && gapTo(node.rect) >= 0 && inRow(node.rect),
+      )
       .toList();
   if (ahead.isEmpty) return false;
-  ahead.reduce((a, b) => gapTo(a) <= gapTo(b) ? a : b).requestFocus();
+  ahead.reduce((a, b) => gapTo(a.rect) <= gapTo(b.rect) ? a : b).requestFocus();
   return true;
 }

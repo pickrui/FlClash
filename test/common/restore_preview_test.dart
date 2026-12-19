@@ -182,6 +182,50 @@ void main() {
   });
 
   test(
+    'restoring a resource cannot silently replace a retained subscription',
+    () async {
+      await db.putProfile(
+        Profile.custom(label: 'Beta').copyWith(
+          id: b.id,
+          customProxyGroups: const [
+            ProxyGroup(name: 'Out', type: GroupType.Selector, use: ['Alpha']),
+          ],
+        ),
+      );
+      const resource = ClashProvider(
+        id: 901,
+        label: 'Alpha',
+        kind: ProviderKind.proxy,
+      );
+      Future<RestorePreview> draft(ClashProvider item) => preview(
+        MigrationData(
+          profiles: [a.copyWith(label: 'New source')],
+          clashProviders: [item],
+        ),
+      );
+      const parts = {RestorePart.resources};
+      final collision = await draft(resource);
+      for (final ids in [
+        <int>{},
+        {a.id},
+      ]) {
+        expect(
+          () => collision
+              .plan(profileIds: ids, parts: parts)
+              .validateScriptProviders({}),
+          throwsA(isA<ConfigValidationException>()),
+        );
+      }
+      for (final item in [
+        const ClashProvider(id: 901, label: 'Alpha', kind: ProviderKind.rule),
+        const ClashProvider(id: 901, label: 'Other', kind: ProviderKind.proxy),
+      ]) {
+        (await draft(item)).plan(parts: parts).validateScriptProviders({});
+      }
+    },
+  );
+
+  test(
     'pending subscription survives a second restore without trusting a script',
     () async {
       final source = a.copyWith(

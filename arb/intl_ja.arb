@@ -1125,6 +1125,7 @@
   "tailscalePeerDnsUnavailable": "この構成では他の端末に DNS を提供できません。ポート 53 を除外してください。この出口ノードを使う端末には別の DNS サーバーが必要です。",
   "tailscaleAccessHint": "プロキシの停止または設定の再適用で失効します。端末の IP を個別に指定し、複数の値はコンマで区切ります。経路には管理側の承認も必要です",
   "tailscaleSources": "接続元の端末 IP",
+  "tailscaleEcho": "Ping に応答",
   "tailscaleSharePorts": "ローカル TCP・UDP サービスを許可",
   "tailscalePassthrough": "TUN 経由のポートパススルー",
   "tailscalePassthroughPorts": "パススルーポート",

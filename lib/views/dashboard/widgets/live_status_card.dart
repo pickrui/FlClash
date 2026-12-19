@@ -131,19 +131,14 @@ class LiveStatusDeckCard extends ConsumerWidget {
     ],
   );
 
-  Widget _buildConfirmFade(
-    double asked,
-    Widget rest,
-    Widget? question, {
-    required bool remote,
-  }) {
-    // A remote keeps the question mounted, so only asking and answering change
-    // what it can use, never a fade starting or ending.
-    if (question == null || asked == 0 && !remote) return rest;
+  Widget _buildConfirmFade(double asked, Widget rest, Widget? question) {
+    // The question stays mounted, so only asking and answering change what keys
+    // can reach, never a fade starting or ending.
+    if (question == null) return rest;
     return Stack(
       children: [
         ExcludeFocus(
-          excluding: remote && confirming,
+          excluding: confirming,
           child: IgnorePointer(
             ignoring: confirming,
             child: Opacity(opacity: 1 - asked, child: rest),
@@ -151,7 +146,7 @@ class LiveStatusDeckCard extends ConsumerWidget {
         ),
         Positioned.fill(
           child: ExcludeFocus(
-            excluding: remote && !confirming,
+            excluding: !confirming,
             child: IgnorePointer(
               ignoring: !confirming,
               child: Opacity(opacity: asked, child: question),
@@ -166,7 +161,6 @@ class LiveStatusDeckCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = context.colorScheme;
     final appLocalizations = context.appLocalizations;
-    final remote = RemoteFocusAdapter.isEnabledOf(context);
     final level = SurfaceLevel.floatingOf(colorScheme);
     final neutral = level.next.colorOf(colorScheme);
     final (:tint, :hero, :title, :body, :action, :ask) = status.cardOf(
@@ -251,19 +245,13 @@ class LiveStatusDeckCard extends ConsumerWidget {
                                     a,
                                     restText,
                                     askText,
-                                    remote: remote,
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           if (button != null)
-                            _buildConfirmFade(
-                              a,
-                              button,
-                              askButtons,
-                              remote: remote,
-                            ),
+                            _buildConfirmFade(a, button, askButtons),
                         ],
                       ),
                     ),

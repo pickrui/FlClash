@@ -3685,6 +3685,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscaleSources => 'Source device IPs';
 
   @override
+  String get tailscaleEcho => 'Respond to ping';
+
+  @override
   String get tailscaleSharePorts => 'Allow local TCP and UDP services';
 
   @override

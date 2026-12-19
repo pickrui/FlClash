@@ -675,7 +675,7 @@ as bool,
 /// @nodoc
 mixin _$TailscaleAccess {
 
- List<String> get sources; List<int> get ports;@JsonKey(name: 'peer-passthrough') bool get passthrough;@JsonKey(name: 'peer-passthrough-ports') String get passthroughPorts; List<String> get routes; bool get exit;
+ List<String> get sources; List<int> get ports; bool get echo;@JsonKey(name: 'peer-passthrough') bool get passthrough;@JsonKey(name: 'peer-passthrough-ports') String get passthroughPorts; List<String> get routes; bool get exit;
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -689,20 +689,20 @@ $TailscaleAccessCopyWith<TailscaleAccess> get copyWith => _$TailscaleAccessCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleAccess;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _this.sources)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&(identical(other.passthrough, _this.passthrough) || other.passthrough == _this.passthrough)&&(identical(other.passthroughPorts, _this.passthroughPorts) || other.passthroughPorts == _this.passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _this.routes)&&(identical(other.exit, _this.exit) || other.exit == _this.exit));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _this.sources)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&(identical(other.echo, _this.echo) || other.echo == _this.echo)&&(identical(other.passthrough, _this.passthrough) || other.passthrough == _this.passthrough)&&(identical(other.passthroughPorts, _this.passthroughPorts) || other.passthroughPorts == _this.passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _this.routes)&&(identical(other.exit, _this.exit) || other.exit == _this.exit));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleAccess;
-  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.sources),const DeepCollectionEquality().hash(_this.ports),_this.passthrough,_this.passthroughPorts,const DeepCollectionEquality().hash(_this.routes),_this.exit);
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.sources),const DeepCollectionEquality().hash(_this.ports),_this.echo,_this.passthrough,_this.passthroughPorts,const DeepCollectionEquality().hash(_this.routes),_this.exit);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleAccess;
-  return 'TailscaleAccess(sources: ${_this.sources}, ports: ${_this.ports}, passthrough: ${_this.passthrough}, passthroughPorts: ${_this.passthroughPorts}, routes: ${_this.routes}, exit: ${_this.exit})';
+  return 'TailscaleAccess(sources: ${_this.sources}, ports: ${_this.ports}, echo: ${_this.echo}, passthrough: ${_this.passthrough}, passthroughPorts: ${_this.passthroughPorts}, routes: ${_this.routes}, exit: ${_this.exit})';
 }
 
 
@@ -713,7 +713,7 @@ abstract mixin class $TailscaleAccessCopyWith<$Res>  {
   factory $TailscaleAccessCopyWith(TailscaleAccess value, $Res Function(TailscaleAccess) _then) = _$TailscaleAccessCopyWithImpl;
 @useResult
 $Res call({
- List<String> sources, List<int> ports,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
+ List<String> sources, List<int> ports, bool echo,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
 });
 
 
@@ -730,11 +730,12 @@ class _$TailscaleAccessCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? sources = null,Object? ports = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? sources = null,Object? ports = null,Object? echo = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
   return _then(TailscaleAccess(
 sources: null == sources ? _self.sources : sources // ignore: cast_nullable_to_non_nullable
 as List<String>,ports: null == ports ? _self.ports : ports // ignore: cast_nullable_to_non_nullable
-as List<int>,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
+as List<int>,echo: null == echo ? _self.echo : echo // ignore: cast_nullable_to_non_nullable
+as bool,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
 as bool,passthroughPorts: null == passthroughPorts ? _self.passthroughPorts : passthroughPorts // ignore: cast_nullable_to_non_nullable
 as String,routes: null == routes ? _self.routes : routes // ignore: cast_nullable_to_non_nullable
 as List<String>,exit: null == exit ? _self.exit : exit // ignore: cast_nullable_to_non_nullable
@@ -823,10 +824,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports,  bool echo, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleAccess() when $default != null:
-return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.echo,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   return orElse();
 
 }
@@ -844,10 +845,10 @@ return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPor
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( List<String> sources,  List<int> ports,  bool echo, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleAccess():
-return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.echo,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -864,10 +865,10 @@ return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPor
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( List<String> sources,  List<int> ports, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( List<String> sources,  List<int> ports,  bool echo, @JsonKey(name: 'peer-passthrough')  bool passthrough, @JsonKey(name: 'peer-passthrough-ports')  String passthroughPorts,  List<String> routes,  bool exit)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleAccess() when $default != null:
-return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
+return $default(_that.sources,_that.ports,_that.echo,_that.passthrough,_that.passthroughPorts,_that.routes,_that.exit);case _:
   return null;
 
 }
@@ -879,7 +880,7 @@ return $default(_that.sources,_that.ports,_that.passthrough,_that.passthroughPor
 @JsonSerializable()
 
 class _TailscaleAccess implements TailscaleAccess {
-  const _TailscaleAccess({ List<String> sources = const [],  List<int> ports = const [], @JsonKey(name: 'peer-passthrough') this.passthrough = false, @JsonKey(name: 'peer-passthrough-ports') this.passthroughPorts = '',  List<String> routes = const [], this.exit = false}): _sources = sources,_ports = ports,_routes = routes;
+  const _TailscaleAccess({ List<String> sources = const [],  List<int> ports = const [], this.echo = false, @JsonKey(name: 'peer-passthrough') this.passthrough = false, @JsonKey(name: 'peer-passthrough-ports') this.passthroughPorts = '',  List<String> routes = const [], this.exit = false}): _sources = sources,_ports = ports,_routes = routes;
   factory _TailscaleAccess.fromJson(Map<String, dynamic> json) => _$TailscaleAccessFromJson(json);
 
  final  List<String> _sources;
@@ -896,6 +897,7 @@ class _TailscaleAccess implements TailscaleAccess {
   return EqualUnmodifiableListView(_ports);
 }
 
+@override@JsonKey() final  bool echo;
 @override@JsonKey(name: 'peer-passthrough') final  bool passthrough;
 @override@JsonKey(name: 'peer-passthrough-ports') final  String passthroughPorts;
  final  List<String> _routes;
@@ -920,18 +922,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _sources)&&const DeepCollectionEquality().equals(other.ports, _ports)&&(identical(other.passthrough, passthrough) || other.passthrough == passthrough)&&(identical(other.passthroughPorts, passthroughPorts) || other.passthroughPorts == passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _routes)&&(identical(other.exit, exit) || other.exit == exit));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleAccess&&const DeepCollectionEquality().equals(other.sources, _sources)&&const DeepCollectionEquality().equals(other.ports, _ports)&&(identical(other.echo, echo) || other.echo == echo)&&(identical(other.passthrough, passthrough) || other.passthrough == passthrough)&&(identical(other.passthroughPorts, passthroughPorts) || other.passthroughPorts == passthroughPorts)&&const DeepCollectionEquality().equals(other.routes, _routes)&&(identical(other.exit, exit) || other.exit == exit));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_sources),const DeepCollectionEquality().hash(_ports),passthrough,passthroughPorts,const DeepCollectionEquality().hash(_routes),exit);
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_sources),const DeepCollectionEquality().hash(_ports),echo,passthrough,passthroughPorts,const DeepCollectionEquality().hash(_routes),exit);
 }
 
 @override
 String toString() {
-    return 'TailscaleAccess(sources: $sources, ports: $ports, passthrough: $passthrough, passthroughPorts: $passthroughPorts, routes: $routes, exit: $exit)';
+    return 'TailscaleAccess(sources: $sources, ports: $ports, echo: $echo, passthrough: $passthrough, passthroughPorts: $passthroughPorts, routes: $routes, exit: $exit)';
 }
 
 
@@ -942,7 +944,7 @@ abstract mixin class _$TailscaleAccessCopyWith<$Res> implements $TailscaleAccess
   factory _$TailscaleAccessCopyWith(_TailscaleAccess value, $Res Function(_TailscaleAccess) _then) = __$TailscaleAccessCopyWithImpl;
 @override @useResult
 $Res call({
- List<String> sources, List<int> ports,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
+ List<String> sources, List<int> ports, bool echo,@JsonKey(name: 'peer-passthrough') bool passthrough,@JsonKey(name: 'peer-passthrough-ports') String passthroughPorts, List<String> routes, bool exit
 });
 
 
@@ -959,11 +961,12 @@ class __$TailscaleAccessCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleAccess
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? sources = null,Object? ports = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? sources = null,Object? ports = null,Object? echo = null,Object? passthrough = null,Object? passthroughPorts = null,Object? routes = null,Object? exit = null,}) {
   return _then(_TailscaleAccess(
 sources: null == sources ? _self._sources : sources // ignore: cast_nullable_to_non_nullable
 as List<String>,ports: null == ports ? _self._ports : ports // ignore: cast_nullable_to_non_nullable
-as List<int>,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
+as List<int>,echo: null == echo ? _self.echo : echo // ignore: cast_nullable_to_non_nullable
+as bool,passthrough: null == passthrough ? _self.passthrough : passthrough // ignore: cast_nullable_to_non_nullable
 as bool,passthroughPorts: null == passthroughPorts ? _self.passthroughPorts : passthroughPorts // ignore: cast_nullable_to_non_nullable
 as String,routes: null == routes ? _self._routes : routes // ignore: cast_nullable_to_non_nullable
 as List<String>,exit: null == exit ? _self.exit : exit // ignore: cast_nullable_to_non_nullable

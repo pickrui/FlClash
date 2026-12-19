@@ -7,9 +7,12 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"net"
 	"net/netip"
+	"os"
+	"os/exec"
 	"reflect"
 	"slices"
 	"testing"
@@ -136,6 +139,19 @@ func TestARedirHostAddressIsLinkedOnlyToALookupOfItsOwnHostBeforeItOpened(t *tes
 }
 
 func TestABurstOfLookupsOfOneHostCostsEachLookupAndConnectionLittle(t *testing.T) {
+	// AllocsPerRun counts process-wide allocations, including unrelated network workers.
+	const child = "FLCLASH_TEST_DNS_ALLOC_CHILD"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.timeout=20s", "-test.v")
+		cmd.Env = append(os.Environ(), child+"=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !bytes.Contains(out, []byte("--- PASS: "+t.Name()+" (")) {
+			t.Fatalf("DNS allocation check: %v\n%s", err, out)
+		}
+		t.Logf("%s", out)
+		return
+	}
+
 	opened := time.Now()
 	trail := newDnsTrail()
 	for i := range 5000 {
@@ -147,6 +163,7 @@ func TestABurstOfLookupsOfOneHostCostsEachLookupAndConnectionLittle(t *testing.T
 	noting := testing.AllocsPerRun(100, func() { trail.note(lookup) })
 	linking := testing.AllocsPerRun(100, func() { trail.linkedQueries(&metadata, opened, netip.Addr{}) })
 
+	t.Logf("allocations per lookup %v, per connection %v", noting, linking)
 	if noting > 4 || linking > 1 {
 		t.Errorf("allocated %v a lookup and %v a connection, want at most 4 and 1", noting, linking)
 	}

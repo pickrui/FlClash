@@ -3451,6 +3451,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleSources => '来源设备 IP';
 
   @override
+  String get tailscaleEcho => '响应 Ping';
+
+  @override
   String get tailscaleSharePorts => '允许访问本机 TCP 和 UDP 服务';
 
   @override

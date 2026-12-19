@@ -237,11 +237,12 @@ void main() {
     expect(badge('Connecting...'), findsNothing);
     expect(find.byGlyph(AppGlyphs.check), findsOneWidget);
   });
-  group('by a TV remote', () {
+  group('keyboard and TV remote', () {
     Future<void> openDeck(
       WidgetTester tester,
-      List<LiveStatus>? statuses,
-    ) async {
+      List<LiveStatus>? statuses, {
+      bool remote = true,
+    }) async {
       tester.view.physicalSize = const Size(960, 540);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -251,7 +252,7 @@ void main() {
           container: container,
           child: TestApp(
             locale: const Locale('en'),
-            remoteFocus: true,
+            remoteFocus: remote,
             child: Scaffold(
               title: 'Status',
               body: Builder(
@@ -275,7 +276,9 @@ void main() {
       );
       Focus.of(tester.element(find.text('Open'))).requestFocus();
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.sendKeyEvent(
+        remote ? LogicalKeyboardKey.select : LogicalKeyboardKey.enter,
+      );
       await settle(tester);
     }
 
@@ -300,6 +303,29 @@ void main() {
       version: '0.9.4+2026112010',
     );
     const running = CoreLiveStatus(CoreStatus.connected);
+
+    testWidgets('desktop arrows remain on the front card and its question', (
+      tester,
+    ) async {
+      await openDeck(tester, [ready, running], remote: false);
+      expect(focused(tester, front('Install update')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(tester, discard), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, front('Force restart')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(focused(tester, front('Cancel')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focused(tester, front('Restart')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(focused(tester, front('Force restart')), isTrue);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(focused(tester, find.text('Open')), isTrue);
+    });
 
     testWidgets('lands on the action and reaches the close button', (
       tester,

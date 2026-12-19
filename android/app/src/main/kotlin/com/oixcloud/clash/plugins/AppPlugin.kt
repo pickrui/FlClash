@@ -8,6 +8,7 @@ package com.oixcloud.clash.plugins
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.ContentValues
@@ -18,6 +19,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.VpnService
@@ -76,6 +78,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 
+@Suppress("DEPRECATION")
+internal fun isTelevisionDevice(context: Context): Boolean {
+    val packageManager = context.packageManager
+    return packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        context.getSystemService(UiModeManager::class.java)?.currentModeType ==
+        Configuration.UI_MODE_TYPE_TELEVISION
+}
+
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
     companion object {
@@ -114,12 +125,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     private var isBlockNotification = false
 
-    @Suppress("DEPRECATION")
-    private val isTelevision by lazy {
-        val packageManager = GlobalState.application.packageManager
-        packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    }
+    private val isTelevision by lazy { isTelevisionDevice(GlobalState.application) }
 
     private var floatingIme = false
 

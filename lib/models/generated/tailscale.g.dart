@@ -121,6 +121,7 @@ _TailscaleAccess _$TailscaleAccessFromJson(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const [],
+  echo: json['echo'] as bool? ?? false,
   passthrough: json['peer-passthrough'] as bool? ?? false,
   passthroughPorts: json['peer-passthrough-ports'] as String? ?? '',
   routes:
@@ -133,6 +134,7 @@ Map<String, dynamic> _$TailscaleAccessToJson(_TailscaleAccess instance) =>
     <String, dynamic>{
       'sources': instance.sources,
       'ports': instance.ports,
+      'echo': instance.echo,
       'peer-passthrough': instance.passthrough,
       'peer-passthrough-ports': instance.passthroughPorts,
       'routes': instance.routes,

@@ -201,6 +201,7 @@ abstract class TailscaleAccess with _$TailscaleAccess {
   const factory TailscaleAccess({
     @Default([]) List<String> sources,
     @Default([]) List<int> ports,
+    @Default(false) bool echo,
     @JsonKey(name: 'peer-passthrough') @Default(false) bool passthrough,
     @JsonKey(name: 'peer-passthrough-ports')
     @Default('')

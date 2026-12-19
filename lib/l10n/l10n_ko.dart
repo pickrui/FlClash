@@ -3546,6 +3546,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscaleSources => '접속 기기 IP';
 
   @override
+  String get tailscaleEcho => 'Ping에 응답';
+
+  @override
   String get tailscaleSharePorts => '로컬 TCP 및 UDP 서비스 허용';
 
   @override

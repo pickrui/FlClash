@@ -3504,6 +3504,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tailscaleSources => '接続元の端末 IP';
 
   @override
+  String get tailscaleEcho => 'Ping に応答';
+
+  @override
   String get tailscaleSharePorts => 'ローカル TCP・UDP サービスを許可';
 
   @override

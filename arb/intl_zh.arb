@@ -1125,6 +1125,7 @@
   "tailscalePeerDnsUnavailable": "当前配置无法为其他设备提供 DNS，请移除端口 53，使用此出口的设备需单独设置 DNS",
   "tailscaleAccessHint": "仅限本次会话，停止代理或重新应用配置后需重新授权。填写设备的单个 IP，多个值用逗号分隔。发布路由还需控制端批准",
   "tailscaleSources": "来源设备 IP",
+  "tailscaleEcho": "响应 Ping",
   "tailscaleSharePorts": "允许访问本机 TCP 和 UDP 服务",
   "tailscalePassthrough": "通过 TUN 透传原始数据包",
   "tailscalePassthroughPorts": "透传端口",

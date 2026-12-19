@@ -60,6 +60,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   late bool _shortNames;
   late bool _derpOnly;
   bool _sharing = false;
+  bool _echo = false;
   bool _sharePorts = false;
   bool _passthrough = false;
   bool _shareRoutes = false;
@@ -789,6 +790,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   /// Folded unless this network signs in to a control server of its own.
   String _accessSummary(AppLocalizations l, TailscaleAccess grant) => [
     '${l.tailscaleSources}  ${grant.sources.join(', ')}',
+    if (grant.echo) l.tailscaleEcho,
     if (grant.ports.isNotEmpty)
       '${l.tailscalePorts}  ${grant.ports.join(', ')}',
     if (grant.passthrough)
@@ -830,6 +832,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       if (mounted) {
         setState(() {
           _sharing = false;
+          _echo = false;
           _sharePorts = false;
           _shareRoutes = false;
           _shareExit = false;
@@ -884,11 +887,12 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
             (routes.isEmpty ||
                 routes.length > 64 ||
                 routes.any((r) => !r.contains('/')))) ||
-        (!_sharePorts && !_shareRoutes && !_shareExit)) {
+        (!_echo && !_sharePorts && !_shareRoutes && !_shareExit)) {
       return null;
     }
     return TailscaleAccess(
       sources: sources,
+      echo: _echo,
       ports: ports,
       passthrough: raw,
       passthroughPorts: split(custom).join(','),
@@ -951,6 +955,11 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
               title: l.tailscaleSources,
               controller: _sources,
               hint: '100.64.0.2',
+            ),
+            ListItem.toggle(
+              title: Text(l.tailscaleEcho),
+              value: _echo,
+              onChanged: (v) => setState(() => _echo = v),
             ),
             ListItem.toggle(
               title: Text(l.tailscaleSharePorts),
