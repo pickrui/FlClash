@@ -72,11 +72,7 @@ object NetworkObserver {
         )
         val listener = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    session.selected(network)
-                } else {
-                    session.available(network, 100)
-                }
+                session.selected(network)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return
                 // Android 7 does not guarantee initial capabilities or link callbacks.
                 Handler(Looper.myLooper() ?: Looper.getMainLooper()).post {
@@ -108,8 +104,8 @@ object NetworkObserver {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
                     connectivity.requestNetwork(request, listener, handler)
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-                    connectivity.registerNetworkCallback(request, listener, handler)
-                else -> connectivity.registerNetworkCallback(request, listener)
+                    connectivity.registerDefaultNetworkCallback(listener, handler)
+                else -> connectivity.registerDefaultNetworkCallback(listener)
             }
         }
             .onSuccess { callback = listener }

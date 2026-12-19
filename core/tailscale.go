@@ -216,7 +216,7 @@ func tailscaleDelay(ctx context.Context, proxy constant.Proxy) (time.Duration, b
 	if err != nil {
 		return 0, true, err
 	}
-	if status.State != "Running" {
+	if status.State != "Running" && !tailscale.Sleeping() {
 		if status.State == outbound.TailscaleIdle {
 			tailscale.Warm()
 		}

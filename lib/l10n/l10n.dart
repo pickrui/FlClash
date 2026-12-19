@@ -6573,6 +6573,24 @@ abstract class AppLocalizations {
   /// **'Use DERP only'**
   String get tailscaleRelayOnly;
 
+  /// No description provided for @tailscaleIdleSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect after idle seconds (0 keeps connected)'**
+  String get tailscaleIdleSeconds;
+
+  /// No description provided for @tailscalePreferIpv6.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer IPv6'**
+  String get tailscalePreferIpv6;
+
+  /// No description provided for @tailscaleUnderlying.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay upstream policy'**
+  String get tailscaleUnderlying;
+
   /// No description provided for @tailscaleListenPort.
   ///
   /// In en, this message translates to:

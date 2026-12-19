@@ -3674,6 +3674,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tailscaleRelayOnly => 'Только DERP';
 
   @override
+  String get tailscaleIdleSeconds =>
+      'Отключение при простое (с, 0 — всегда на связи)';
+
+  @override
+  String get tailscalePreferIpv6 => 'Предпочитать IPv6';
+
+  @override
+  String get tailscaleUnderlying => 'Политика ретрансляции';
+
+  @override
   String get tailscaleListenPort => 'Порт UDP';
 
   @override

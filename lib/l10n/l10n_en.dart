@@ -3665,6 +3665,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscaleRelayOnly => 'Use DERP only';
 
   @override
+  String get tailscaleIdleSeconds =>
+      'Disconnect after idle seconds (0 keeps connected)';
+
+  @override
+  String get tailscalePreferIpv6 => 'Prefer IPv6';
+
+  @override
+  String get tailscaleUnderlying => 'Relay upstream policy';
+
+  @override
   String get tailscaleListenPort => 'UDP listen port';
 
   @override

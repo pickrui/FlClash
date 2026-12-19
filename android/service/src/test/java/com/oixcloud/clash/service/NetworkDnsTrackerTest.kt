@@ -69,6 +69,29 @@ class NetworkDnsTrackerTest {
     }
 
     @Test
+    fun defaultCallbackIgnoresVpnAndUnselectedWifiUntilPhysicalHandover() {
+        val f = Fixture()
+        f.tracker.selected("cell")
+        f.tracker.seed("cell", 4, listOf("mobile"))
+        f.advance(200)
+        f.tracker.capabilitiesChanged("wifi", 0)
+        f.tracker.linkPropertiesChanged("wifi", listOf("other"))
+        f.advance(300)
+        f.tracker.selected("vpn")
+        f.tracker.linkPropertiesChanged("vpn", listOf("vpn"))
+        f.advance(300)
+        f.tracker.capabilitiesChanged("vpn", 90)
+        f.advance(300)
+        assertEquals(0, f.resets)
+        assertEquals(listOf(listOf("mobile")), f.updates)
+        f.tracker.selected("wifi")
+        f.tracker.seed("wifi", 0, listOf("selected"))
+        f.advance(200)
+        assertEquals(1, f.resets)
+        assertEquals(listOf("selected"), f.updates.last())
+    }
+
+    @Test
     fun systemSelectionSupersedesOldWifiAndRetriesOneCombinedUpdate() {
         val f = Fixture()
         f.tracker.selected("wifi")

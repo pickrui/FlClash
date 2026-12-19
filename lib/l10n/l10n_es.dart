@@ -3692,6 +3692,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tailscaleRelayOnly => 'Solo DERP';
 
   @override
+  String get tailscaleIdleSeconds =>
+      'Inactividad en segundos (0 mantiene la conexión)';
+
+  @override
+  String get tailscalePreferIpv6 => 'Preferir IPv6';
+
+  @override
+  String get tailscaleUnderlying => 'Política de retransmisión';
+
+  @override
   String get tailscaleListenPort => 'Puerto de escucha UDP';
 
   @override

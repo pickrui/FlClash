@@ -3701,6 +3701,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get tailscaleRelayOnly => 'DERP uniquement';
 
   @override
+  String get tailscaleIdleSeconds =>
+      'Déconnexion après inactivité (s, 0 pour rester connecté)';
+
+  @override
+  String get tailscalePreferIpv6 => 'Préférer IPv6';
+
+  @override
+  String get tailscaleUnderlying => 'Politique du relais';
+
+  @override
   String get tailscaleListenPort => 'Port d’écoute UDP';
 
   @override

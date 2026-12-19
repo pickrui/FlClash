@@ -145,6 +145,33 @@ void main() {
     expect(find.textContaining('2 proxies'), findsOneWidget);
   });
 
+  testWidgets('status changes keep the focused button and never claim focus', (
+    tester,
+  ) async {
+    await pumpButton(tester);
+    final button = Focus.of(tester.element(find.byGlyph(AppGlyphs.check)));
+    expect(button.hasPrimaryFocus, isFalse);
+    downloading();
+    await tester.pump();
+    await settle(tester);
+    expect(button.hasPrimaryFocus, isFalse);
+    button.requestFocus();
+    await tester.pump();
+    expect(button.hasPrimaryFocus, isTrue);
+    container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+    await tester.pump();
+    expect(button.hasPrimaryFocus, isTrue);
+    await settle(tester);
+    expect(button.hasPrimaryFocus, isTrue);
+    expect(badge('Core stopped, 2'), findsOneWidget);
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+    await settle(tester);
+    expect(button.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(find.text('Version: 0.9.4+2026112010'), findsOneWidget);
+  });
+
   testWidgets('wears the most important status and counts the rest', (
     tester,
   ) async {

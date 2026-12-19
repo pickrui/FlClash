@@ -116,6 +116,28 @@ void main() {
       expect(peerExit['exit-node'], 'office');
     });
 
+    test('tailnet link settings are scoped to the selected network', () {
+      final original = network.copyWith(
+        mtu: 1420,
+        idleKeepalive: 30,
+        preferIpv6: true,
+        underlyingProxy: ' policy ',
+      );
+      final proxy = TailscaleNetwork.fromJson(original.toJson())
+          .toProxy(defaultHostname: 'dev');
+      expect(proxy['mtu'], 1420);
+      expect(proxy['idle-keepalive'], 30);
+      expect(proxy['ip-version'], 'ipv6-prefer');
+      expect(proxy['underlying-proxy'], 'policy');
+      expect(proxy.containsKey('dialer-proxy'), isFalse);
+      final old = network.toJson()
+        ..remove('mtu')
+        ..remove('idleKeepalive')
+        ..remove('preferIpv6')
+        ..remove('underlyingProxy');
+      expect(TailscaleNetwork.fromJson(old), network);
+    });
+
     test('access is never restored from network data', () {
       final saved = network.toJson();
       expect(saved.containsKey('access'), isFalse);

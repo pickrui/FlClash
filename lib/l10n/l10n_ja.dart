@@ -3484,6 +3484,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tailscaleRelayOnly => 'DERP のみ使用';
 
   @override
+  String get tailscaleIdleSeconds => 'アイドル切断までの秒数（0 で常時接続）';
+
+  @override
+  String get tailscalePreferIpv6 => 'IPv6 を優先';
+
+  @override
+  String get tailscaleUnderlying => 'リレーの上流ポリシー';
+
+  @override
   String get tailscaleListenPort => 'UDP 待受ポート';
 
   @override

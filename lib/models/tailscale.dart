@@ -33,6 +33,10 @@ abstract class TailscaleNetwork with _$TailscaleNetwork {
     @Default(false) bool magicDnsShortName,
     @Default(false) bool derpOnly,
     @Default(0) int listenPort,
+    @Default(1280) int mtu,
+    @Default(0) int idleKeepalive,
+    @Default(false) bool preferIpv6,
+    @Default('') String underlyingProxy,
     @Default('') String bindInterface,
     @Default(false) bool allowOtherInterface,
     @Default([]) List<String> dnsServers,
@@ -89,6 +93,11 @@ extension TailscaleNetworkExt on TailscaleNetwork {
       },
       if (dnsServers.isNotEmpty) 'dns-server': dnsServers,
       if (magicDnsShortName) 'magic-dns-short-name': true,
+      if (mtu != 1280) 'mtu': mtu,
+      if (idleKeepalive != 0) 'idle-keepalive': idleKeepalive,
+      if (preferIpv6) 'ip-version': 'ipv6-prefer',
+      if (underlyingProxy.trim().isNotEmpty)
+        'underlying-proxy': underlyingProxy.trim(),
       if (derpOnly) 'derp-only': true,
       if (!derpOnly && listenPort > 0 && listenPort <= 65535)
         'listen-port': listenPort,

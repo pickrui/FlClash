@@ -82,7 +82,19 @@ class RestorePlan {
                 available[entry.key] != entry.value)
           entry.key,
     };
-    if (lost.isEmpty && reassigned.isEmpty) return;
+    final incoming = _preview._incoming;
+    final sourceResources = {
+      for (final v in incoming.clashProviders)
+        if (v.kind == ProviderKind.proxy) v.label,
+    };
+    final sourceOwners = profileProviderIds(
+      incoming.profiles,
+      reserved: sourceResources,
+    );
+    bool switched(String label) =>
+        sourceOwners.containsKey(label) &&
+            sourceOwners[label] != available[label] ||
+        sourceResources.contains(label) && !merged.contains(label);
     final users = [
       for (final p in profiles.values)
         if (p.type == ProfileType.custom &&
@@ -91,7 +103,9 @@ class RestorePlan {
                   g.use?.any(
                     (label) =>
                         lost.contains(label) ||
-                        !replaced.contains(p.id) && reassigned.contains(label),
+                        (replaced.contains(p.id)
+                            ? switched(label)
+                            : reassigned.contains(label)),
                   ) ??
                   false,
             ))

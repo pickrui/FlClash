@@ -295,19 +295,10 @@ class LiveStatusButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final statuses = watchLiveStatuses(ref);
     final top = statuses.first;
-    return FadeScaleBox(
-      alignment: Alignment.centerRight,
-      child: _isRunningCore(top)
-          ? _RunningCoreButton(
-              key: const ValueKey(CoreStatus.connected),
-              onPressed: () => _open(context),
-            )
-          : _LiveStatusPill(
-              key: ValueKey(_pillKindOf(top)),
-              status: top,
-              count: statuses.where((it) => !_isRunningCore(it)).length,
-              onPressed: () => _open(context),
-            ),
+    return _LiveStatusPill(
+      status: top,
+      count: statuses.where((it) => !_isRunningCore(it)).length,
+      onPressed: () => _open(context),
     );
   }
 }
@@ -318,38 +309,10 @@ Object _pillKindOf(LiveStatus status) => switch (status) {
   _ => status.key,
 };
 
-class _RunningCoreButton extends StatelessWidget {
-  const _RunningCoreButton({super.key, required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final fill = colorScheme.successContainer;
-    final pane = TonalButtonTheme.glassOf(context)
-        ? LiquidGlass.buttonBackground(colorScheme, (_) => fill)
-        : null;
-    return IconButton.filled(
-      tooltip: context.appLocalizations.liveStatus,
-      style: ButtonStyle.from(
-        backgroundColor: pane == null ? fill : Colors.transparent,
-        foregroundColor: colorScheme.onSuccessContainer,
-        backgroundLayer: pane,
-        ringStandsOff: pane != null,
-        pressLook: PressLook.none,
-      ),
-      onPressed: onPressed,
-      icon: const GlyphIcon(AppGlyphs.check, fill: 1),
-    );
-  }
-}
-
 /// The top status's glyph and one number: an update's progress, or how many
 /// statuses there are beside others; the cards say the rest.
 class _LiveStatusPill extends StatelessWidget {
   const _LiveStatusPill({
-    super.key,
     required this.status,
     required this.count,
     required this.onPressed,
@@ -364,6 +327,10 @@ class _LiveStatusPill extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final (fill, content) = switch (status) {
+      CoreLiveStatus(phase: CoreStatus.connected) => (
+        colorScheme.successContainer,
+        colorScheme.onSuccessContainer,
+      ),
       CoreLiveStatus(phase: CoreStatus.disconnected) || ServiceFaultStatus() =>
         (colorScheme.errorContainer, colorScheme.onErrorContainer),
       UpdateStatus(isReady: true) => (
@@ -377,6 +344,8 @@ class _LiveStatusPill extends StatelessWidget {
       _ => (null, null),
     };
     final label = switch (status) {
+      CoreLiveStatus(phase: CoreStatus.connected) =>
+        appLocalizations.liveStatus,
       CoreLiveStatus(phase: CoreStatus.disconnected) =>
         appLocalizations.coreStopped,
       CoreLiveStatus() => appLocalizations.connecting,
@@ -389,8 +358,12 @@ class _LiveStatusPill extends StatelessWidget {
     };
     final iconSize = globalState.measure.textHeight(AppTextStyle.subheadline);
     final icon = SizedBox.square(
-      dimension: iconSize,
+      dimension: _isRunningCore(status) ? 24 : iconSize,
       child: switch (status) {
+        CoreLiveStatus(phase: CoreStatus.connected) => const GlyphIcon(
+          AppGlyphs.check,
+          fill: 1,
+        ),
         CoreLiveStatus(phase: CoreStatus.disconnected) => const GlyphIcon(
           AppGlyphs.error,
           fill: 1,
@@ -441,27 +414,31 @@ class _LiveStatusPill extends StatelessWidget {
       label: shown == null ? label : '$label, $shown',
       excludeSemantics: true,
       button: true,
-      child: shown != null
-          ? Tooltip(
-              message: appLocalizations.liveStatus,
-              child: FilledButton.icon(
-                onPressed: onPressed,
-                style: style,
-                icon: icon,
-                label: Text(
+      onTap: onPressed,
+      child: IconButton.filled(
+        tooltip: appLocalizations.liveStatus,
+        style: style,
+        onPressed: onPressed,
+        icon: FadeScaleBox(
+          alignment: Alignment.centerRight,
+          child: Row(
+            key: ValueKey(_pillKindOf(status)),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              if (shown != null) ...[
+                const SizedBox(width: 6),
+                Text(
                   shown,
                   style: const TextStyle(
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-            )
-          : IconButton.filled(
-              tooltip: appLocalizations.liveStatus,
-              style: style,
-              onPressed: onPressed,
-              icon: icon,
-            ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

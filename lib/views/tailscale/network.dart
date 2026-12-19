@@ -50,6 +50,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
   late final TextEditingController _controlUrl;
   late final TextEditingController _exitNode;
   late final TextEditingController _listenPort;
+  late final TextEditingController _mtu;
+  late final TextEditingController _idle;
+  late final TextEditingController _underlying;
+  late bool _preferIpv6;
   late final TextEditingController _interface;
   late final TextEditingController _dns;
   late bool _fallback;
@@ -116,7 +120,21 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _interface = TextEditingController(text: existing?.bindInterface ?? '');
     _dns = TextEditingController(text: existing?.dnsServers.join(', ') ?? '');
     _fallback = existing?.allowOtherInterface ?? false;
+    _mtu = TextEditingController(
+      text: (existing?.mtu ?? 1280) == 1280 ? '' : existing!.mtu.toString(),
+    );
+    _idle = TextEditingController(
+      text: (existing?.idleKeepalive ?? 0) == 0
+          ? ''
+          : existing!.idleKeepalive.toString(),
+    );
+    _underlying = TextEditingController(text: existing?.underlyingProxy ?? '');
+    _preferIpv6 = existing?.preferIpv6 ?? false;
     _advancedOpen =
+        _mtu.text.isNotEmpty ||
+        _idle.text.isNotEmpty ||
+        _preferIpv6 ||
+        _underlying.text.isNotEmpty ||
         _controlUrl.text.trim().isNotEmpty ||
         _interface.text.isNotEmpty ||
         _dns.text.isNotEmpty;
@@ -140,6 +158,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     _controlUrl.dispose();
     _exitNode.dispose();
     _listenPort.dispose();
+    _mtu.dispose();
+    _idle.dispose();
+    _underlying.dispose();
     _dns.dispose();
     _interface.dispose();
     _sources.dispose();
@@ -248,6 +269,10 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
           listenPort: _derpOnly
               ? 0
               : int.tryParse(_listenPort.text.trim(), radix: 10) ?? 0,
+          mtu: _selectedMtu ?? 1280,
+          idleKeepalive: _selectedIdle ?? 0,
+          preferIpv6: _preferIpv6,
+          underlyingProxy: _underlying.text.trim(),
           derpOnly: _derpOnly,
           bindInterface: _interface.text.trim(),
           allowOtherInterface: _interface.text.trim().isNotEmpty && _fallback,
@@ -282,6 +307,22 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
       _dns.text.split(RegExp(r'[\s,，]+')).where((v) => v.isNotEmpty).toList();
   bool get _dnsValid => _resolvers.every(isValidTailscaleResolver);
 
+  int? get _selectedMtu => _mtu.text.trim().isEmpty
+      ? 1280
+      : int.tryParse(_mtu.text.trim(), radix: 10);
+  int? get _selectedIdle => _idle.text.trim().isEmpty
+      ? 0
+      : int.tryParse(_idle.text.trim(), radix: 10);
+  bool get _mtuValid =>
+      _selectedMtu != null && _selectedMtu! >= 576 && _selectedMtu! <= 1420;
+  bool get _idleValid =>
+      _selectedIdle != null &&
+      _selectedIdle! >= -1 &&
+      _selectedIdle! <= 2147483647;
+  bool get _upstreamValid =>
+      _underlying.text.trim().isEmpty ||
+      _underlying.text.trim() != _name.text.trim();
+
   bool get _portValid {
     if (_derpOnly || _listenPort.text.trim().isEmpty) return true;
     final port = int.tryParse(_listenPort.text.trim(), radix: 10);
@@ -299,6 +340,9 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     if (!_exitNodeValid) l.tailscaleExitNode,
     if (!_controlUrlValid) l.tailscaleControlUrl,
     if (!_portValid) l.tailscaleListenPort,
+    if (!_mtuValid) 'MTU',
+    if (!_idleValid) l.tailscaleIdleSeconds,
+    if (!_upstreamValid) l.tailscaleUnderlying,
     if (!_dnsValid) l.nameserver,
     if (_loginMethod == TailscaleLoginMethod.authKey && !_authKeyValid)
       l.tailscaleAuthKey,
@@ -1036,7 +1080,7 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
     return SliverCollapsibleSection(
       label: l.tailscaleAdvanced,
       initiallyExpanded: _advancedOpen,
-      itemCount: _derpOnly ? 6 : 7,
+      itemCount: _derpOnly ? 10 : 11,
       itemBuilder: (_, index) => switch (index) {
         1 => ListItem.toggle(
           title: Text(l.tailscaleShortNames),
@@ -1063,6 +1107,30 @@ class _TailscaleNetworkPageState extends ConsumerState<TailscaleNetworkPage>
               : (value) => setState(() => _fallback = value),
         ),
         6 => _fieldRow(
+          title: l.tailscaleUnderlying,
+          controller: _underlying,
+          invalid: !_upstreamValid,
+        ),
+        7 => ListItem.toggle(
+          title: Text(l.tailscalePreferIpv6),
+          value: _preferIpv6,
+          onChanged: (v) => setState(() => _preferIpv6 = v),
+        ),
+        8 => _fieldRow(
+          title: 'MTU',
+          controller: _mtu,
+          hint: '1280 (576–1420)',
+          keyboardType: TextInputType.number,
+          invalid: !_mtuValid,
+        ),
+        9 => _fieldRow(
+          title: l.tailscaleIdleSeconds,
+          controller: _idle,
+          hint: '0',
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          invalid: !_idleValid,
+        ),
+        10 => _fieldRow(
           title: l.tailscaleListenPort,
           controller: _listenPort,
           hint: '1–65535',

@@ -182,6 +182,39 @@ void main() {
   });
 
   test(
+    'merged profiles must retain the backup subscription as their source',
+    () {
+      final custom = Profile.custom(label: 'Beta').copyWith(
+        id: b.id,
+        customProxyGroups: const [
+          ProxyGroup(name: 'Out', type: GroupType.Selector, use: ['Alpha']),
+        ],
+      );
+      for (final kind in [ProviderKind.proxy, ProviderKind.rule]) {
+        final plan = RestorePreview(
+          option: RestoreOption.selected,
+          strategy: RestoreStrategy.override,
+          home: '/home',
+          backup: MigrationData(profiles: [a, custom]),
+          current: MigrationData(
+            clashProviders: [
+              ClashProvider(id: 901, label: 'Alpha', kind: kind),
+            ],
+          ),
+        ).plan(profileIds: {a.id, b.id});
+        if (kind == ProviderKind.proxy) {
+          expect(
+            () => plan.validateScriptProviders({}),
+            throwsA(isA<ConfigValidationException>()),
+          );
+        } else {
+          plan.validateScriptProviders({});
+        }
+      }
+    },
+  );
+
+  test(
     'restoring a resource cannot silently replace a retained subscription',
     () async {
       await db.putProfile(

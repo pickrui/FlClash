@@ -3431,6 +3431,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscaleRelayOnly => '仅通过 DERP 中继';
 
   @override
+  String get tailscaleIdleSeconds => '空闲断开时间（秒，0 为常驻）';
+
+  @override
+  String get tailscalePreferIpv6 => '优先使用 IPv6';
+
+  @override
+  String get tailscaleUnderlying => '中继上游策略';
+
+  @override
   String get tailscaleListenPort => 'UDP 监听端口';
 
   @override

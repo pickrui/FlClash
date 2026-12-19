@@ -3526,6 +3526,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscaleRelayOnly => 'DERP만 사용';
 
   @override
+  String get tailscaleIdleSeconds => '유휴 시 연결 해제 시간(초, 0은 연결 유지)';
+
+  @override
+  String get tailscalePreferIpv6 => 'IPv6 우선 사용';
+
+  @override
+  String get tailscaleUnderlying => '릴레이 상위 정책';
+
+  @override
   String get tailscaleListenPort => 'UDP 수신 포트';
 
   @override

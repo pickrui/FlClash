@@ -13,6 +13,7 @@ internal class NetworkDnsTracker<N>(
     private val onTransport: (Int?, () -> Unit) -> Unit = { _, done -> done() },
 ) {
     private class Info(var priority: Int) {
+        var selected = false
         var dns: List<String>? = null
         var losingUntil = 0L
         var revision: Any? = null
@@ -50,6 +51,7 @@ internal class NetworkDnsTracker<N>(
         val next = networks[network] ?: Info(100)
         networks.filterKeys { it != network }.values.forEach { it.cancel?.invoke() }
         networks.clear()
+        next.selected = true
         networks[network] = next
         update()
     }
@@ -108,6 +110,14 @@ internal class NetworkDnsTracker<N>(
     private fun Info.score(time: Long) = priority + if (time < losingUntil) 10 else 0
 
     private fun update() {
+        if (networks.values.singleOrNull()?.let { it.selected && it.priority >= 90 } == true) {
+            cancelPublish?.invoke()
+            cancelPublish = null
+            publishRevision = null
+            pendingNetwork = null
+            pendingDns = null
+            return
+        }
         val time = now()
         val network = networks.entries.minByOrNull { it.value.score(time) }?.key
         val dns = networks.values.asSequence()
