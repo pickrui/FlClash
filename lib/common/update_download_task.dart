@@ -75,6 +75,26 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
       value.phase != AppUpdateDownloadPhase.idle &&
       value.phase != AppUpdateDownloadPhase.canceled;
 
+  bool reuseOnCheck() {
+    if (value.phase == AppUpdateDownloadPhase.failed) reset();
+    return hasDownload;
+  }
+
+  Future<void> recheckPackage(File file, Future<void> Function() verify) async {
+    try {
+      await verify();
+    } catch (error) {
+      await rejectPackage(file, error);
+      rethrow;
+    }
+  }
+
+  Future<void> rejectPackage(File file, Object error) async {
+    if (_disposed || value.file != file) return;
+    value = AppUpdateDownloadState(AppUpdateDownloadPhase.failed, error: error);
+    if (file != _handedOff) await _discard(file);
+  }
+
   Future<void> start(
     AppUpdateDownloader download, {
     required String url,

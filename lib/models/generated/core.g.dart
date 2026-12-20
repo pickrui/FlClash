@@ -574,7 +574,7 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
       .toList(),
   stack: json['stack'] as String,
   routeAddress:
-      (json['routeAddress'] as List<dynamic>?)
+      (_readVpnRoutes(json, 'routes') as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
@@ -605,7 +605,7 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
       'stack': instance.stack,
-      'routeAddress': instance.routeAddress,
+      'routes': instance.routeAddress,
       'excludeSSIDs': instance.excludeSSIDs,
       'excludeNetworks': instance.excludeNetworks,
       'mtu': instance.mtu,

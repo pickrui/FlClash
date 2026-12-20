@@ -6,6 +6,7 @@
 package com.oixcloud.clash.service.models
 
 import android.os.Parcelable
+import com.google.gson.annotations.SerializedName
 import com.google.gson.JsonObject
 import com.oixcloud.clash.common.AccessControlMode
 import kotlinx.parcelize.Parcelize
@@ -32,12 +33,16 @@ data class VpnOptions(
     val systemProxy: Boolean = true,
     val bypassDomain: List<String> = emptyList(),
     val stack: String = "mixed",
-    val routeAddress: List<String> = emptyList(),
+    @field:SerializedName("routes") val routeAddress: List<String>? = null,
+    @field:SerializedName("routeAddress") private val legacyRoutes: List<String>? = null,
     val excludeSSIDs: List<String> = emptyList(),
     val excludeNetworks: List<String> = emptyList(),
     val mtu: Int = DEFAULT_TUN_MTU,
     val congestionController: String = "",
-) : Parcelable
+) : Parcelable {
+    val effectiveRoutes: List<String>
+        get() = routeAddress ?: legacyRoutes?.takeIf { it.isNotEmpty() } ?: listOf("0.0.0.0/0", "::/0")
+}
 
 data class ServiceRunState(
     val runTime: Long = 0L,
@@ -62,7 +67,7 @@ fun VpnOptions.tunOptions(resuming: Boolean): String = JsonObject().apply {
 data class CIDR(val address: InetAddress, val prefixLength: Int)
 
 fun VpnOptions.getIpv4RouteAddress(): List<CIDR> {
-    return routeAddress.filter {
+    return effectiveRoutes.filter {
         it.isIpv4()
     }.map {
         it.toCIDR()
@@ -70,7 +75,7 @@ fun VpnOptions.getIpv4RouteAddress(): List<CIDR> {
 }
 
 fun VpnOptions.getIpv6RouteAddress(): List<CIDR> {
-    return routeAddress.filter {
+    return effectiveRoutes.filter {
         it.isIpv6()
     }.map {
         it.toCIDR()

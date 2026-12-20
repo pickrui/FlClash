@@ -27,13 +27,14 @@ void main() {
       addTearDown(c.dispose);
       Object? routes() => jsonDecode(
         jsonEncode(c.read(sharedStateProvider)),
-      )['vpnOptions']['routeAddress'];
+      )['vpnOptions']['routes'];
 
       expect(routes(), defaultBypassPrivateRouteAddress);
       c
           .read(patchClashConfigProvider.notifier)
           .update((s) => s.copyWith.tun(routeAddress: ['10.0.0.0/8']));
-      expect(routes(), defaultBypassPrivateRouteAddress);
+      await c.read(vpnRouteAddressProvider.future);
+      expect(routes(), isEmpty);
       c
           .read(networkSettingProvider.notifier)
           .update((s) => s.copyWith(bypassPrivateRoute: false));
@@ -52,7 +53,6 @@ void main() {
         '10.32.0.0/11',
         '10.64.0.0/10',
         '10.128.0.0/9',
-        '::/0',
       ]);
     },
   );
@@ -101,6 +101,47 @@ void main() {
     },
   );
 
+  test(
+    'Flutter and the VPN service agree on default and empty routes',
+    () async {
+      final fixture = jsonDecode(
+        await File('test/fixtures/vpn_routes.json').readAsString(),
+      ) as Map;
+      const all = ['0.0.0.0/0', '::/0'];
+      for (final (name, tun, bypass) in [
+        ('all', const Tun(), false),
+        ('ipv4', const Tun(), false),
+        ('excluded', const Tun(routeExcludeAddress: all), false),
+        ('private', const Tun(routeAddress: ['10.0.0.0/8', 'fc00::/7']), true),
+        ('ipv6', const Tun(routeExcludeAddress: ['0.0.0.0/0']), false),
+      ]) {
+        final row = fixture[name] as Map<String, dynamic>;
+        final options = VpnOptions.fromJson({...row, 'stack': 'mixed'})
+            .copyWith(
+              routeAddress: await tun.vpnRouteAddress(
+                bypassPrivateRoute: bypass,
+              ),
+            );
+        expect(options.toJson()['routes'], row['routes'], reason: name);
+        expect(options.toJson(), isNot(contains('routeAddress')));
+      }
+      for (final (includes, excludes, bypass, result) in [
+        (['10.0.0.0/8'], ['10.0.0.0/8'], false, <String>[]),
+        (['10.0.0.0/8'], <String>[], true, <String>[]),
+        (['192.0.2.0/24'], ['192.0.2.0/25'], false, ['192.0.2.128/25']),
+        (['2001:db8::/32'], ['0.0.0.0/0'], false, ['2001:db8::/32']),
+      ]) {
+        expect(
+          await Tun(
+            routeAddress: includes,
+            routeExcludeAddress: excludes,
+          ).vpnRouteAddress(bypassPrivateRoute: bypass),
+          result,
+        );
+      }
+    },
+  );
+
   test('a tailnet keeps its peers and subnets on the VPN while bypassing', () {
     final c = ProviderContainer(
       overrides: [
@@ -116,7 +157,7 @@ void main() {
     final routes =
         (jsonDecode(
                   jsonEncode(c.read(sharedStateProvider)),
-                )['vpnOptions']['routeAddress']
+                )['vpnOptions']['routes']
                 as List)
             .cast<String>();
     bool routed(String address) => routes.any((cidr) {

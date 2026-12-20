@@ -385,28 +385,27 @@ abstract class Tun with _$Tun {
 }
 
 extension TunExt on Tun {
-  List<String> resolveRouteAddress({
-    required bool bypassPrivateRoute,
-    bool keepTailnet = false,
-  }) => switch ((bypassPrivateRoute, keepTailnet)) {
-    (false, _) => routeAddress,
-    (true, false) => defaultBypassPrivateRouteAddress,
-    (true, true) => _tailnetBypassRouteAddress,
-  };
-
-  /// The Android VPN routes: those the bypass switch selects, less
-  /// [routeExcludeAddress].
   FutureOr<List<String>> vpnRouteAddress({
     required bool bypassPrivateRoute,
     bool keepTailnet = false,
   }) {
-    final routes = resolveRouteAddress(
-      bypassPrivateRoute: bypassPrivateRoute,
-      keepTailnet: keepTailnet,
-    );
-    return routeExcludeAddress.isEmpty
-        ? routes
-        : subtractCidrsTask(routes, routeExcludeAddress, wholeWhenEmpty: true);
+    if (routeExcludeAddress.isEmpty) {
+      if (!bypassPrivateRoute) {
+        return routeAddress.isEmpty
+            ? const ['0.0.0.0/0', '::/0']
+            : routeAddress;
+      }
+      if (routeAddress.isEmpty) {
+        return keepTailnet
+            ? _tailnetBypassRouteAddress
+            : defaultBypassPrivateRouteAddress;
+      }
+    }
+    return subtractCidrsTask(routeAddress, [
+      ...routeExcludeAddress,
+      if (bypassPrivateRoute)
+        ...(keepTailnet ? nonRoutableRouteAddress : privateRouteAddress),
+    ], wholeWhenEmpty: routeAddress.isEmpty);
   }
 
   Map<String, Object?> get coreJson => {

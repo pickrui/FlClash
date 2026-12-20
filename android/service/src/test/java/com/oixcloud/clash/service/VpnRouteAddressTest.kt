@@ -8,6 +8,7 @@ package com.oixcloud.clash.service
 import com.oixcloud.clash.common.AccessControlMode
 import com.oixcloud.clash.service.models.AccessControlProps
 import com.oixcloud.clash.service.models.VpnOptions
+import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.oixcloud.clash.service.models.getIpv4RouteAddress
 import com.oixcloud.clash.service.models.getIpv6RouteAddress
@@ -31,6 +32,13 @@ class VpnRouteAddressTest {
         stack = "mixed",
         routeAddress = routes.toList(),
     )
+
+    @Test fun returningKeepsExplicitEmptyRoutesDistinctFromOldDefaults() {
+        fun decode(json: String) = Gson().fromJson(json, VpnOptions::class.java).effectiveRoutes
+        assertEquals(listOf("0.0.0.0/0", "::/0"), decode("""{"routeAddress":[]}"""))
+        assertEquals(listOf("10.0.0.0/8"), decode("""{"routeAddress":["10.0.0.0/8"]}"""))
+        assertEquals(emptyList<String>(), decode("""{"routes":[], "routeAddress":["0.0.0.0/0"]}"""))
+    }
 
     @Test fun splitsRoutesByAddressFamily() {
         val routes = options("10.0.0.0/8", "fd00::/8", "192.168.1.0/24")

@@ -30,7 +30,7 @@ var (
 )
 
 // Set with currentConfig: desktop passes a managed config in memory.
-var runningConfigInMemory bool
+var runningConfigManaged bool
 
 var isInit atomic.Bool
 
@@ -102,7 +102,7 @@ func handleShutdown() bool {
 	stopUsage()
 	clearScenes()
 	currentConfig = nil
-	runningConfigInMemory = false
+	runningConfigManaged = false
 	flushReclaimOwnership()
 	handleForceGC()
 	return true

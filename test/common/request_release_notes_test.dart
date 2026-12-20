@@ -55,6 +55,12 @@ void main() {
       isFalse,
     );
     expect(offer(candidate: '0.9.5+2026122020')?.remoteBuildNumber, 2026122020);
+    expect(offer(candidate: '0.9.5+2026122020')?.returnToStable, isTrue);
+    expect(offer(candidate: '0.9.5+2026122020', manual: false), isNull);
+    expect(
+      offer(candidate: '0.9.5+2026122020', label: '')?.returnToStable,
+      isFalse,
+    );
   });
 
   test(
@@ -91,6 +97,38 @@ void main() {
       }
     },
   );
+
+  test('stable metadata rejects invalid or mixed identifiers', () {
+    for (final input in [
+      'abc',
+      '0',
+      '+2026122018',
+      '0.9.5+wrong+2026122018',
+      'v0.9.5+',
+      '1.0.0--+0',
+      {'version': '2026122018', 'tag_name': 'bogus'},
+      {'version': '2026122018', 'full_version': 42},
+      {'version': '2026122018', 'versionName': 'v0.9.5', 'tagName': 'v0.9.6'},
+    ]) {
+      expect(() => AppUpdateInfo.fromVersionData(input), throwsFormatException);
+    }
+    const release = {
+      'draft': false,
+      'prerelease': false,
+      'tag_name': 'v0.9.5',
+      'name': 'v0.9.5 (build 2026122018)',
+    };
+    expect(matchesStableRelease(release, 'v0.9.5', 2026122018), isTrue);
+    expect(matchesStableRelease(release, 'v0.9.5', 2026122019), isFalse);
+    expect(
+      matchesStableRelease(
+        {...release, 'prerelease': true},
+        'v0.9.5',
+        2026122018,
+      ),
+      isFalse,
+    );
+  });
 
   late List<RequestOptions> requests;
   late int closed;

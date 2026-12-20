@@ -154,24 +154,8 @@ class VpnService : SystemVpnService(), IBaseService {
         return super.onBind(intent) ?: binder
     }
 
-    // Flutter lists every routed family: one missing from a non-empty list is excluded.
-    private fun Builder.addRoutes(
-        routes: () -> List<CIDR>,
-        fallbackAddress: String,
-        routeAll: Boolean,
-    ) {
-        val routeList = runCatching(routes).getOrNull()
-        if (routeAll || routeList == null) {
-            addRoute(fallbackAddress, 0)
-            return
-        }
-        try {
-            routeList.forEach { route ->
-                addRoute(route.address, route.prefixLength)
-            }
-        } catch (_: Exception) {
-            addRoute(fallbackAddress, 0)
-        }
+    private fun Builder.addRoutes(routes: List<CIDR>) {
+        for (route in routes) addRoute(route.address, route.prefixLength)
     }
 
     private fun handleStart(requested: VpnOptions) {
@@ -187,11 +171,7 @@ class VpnService : SystemVpnService(), IBaseService {
             Log.d(
                 "addAddress", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
             )
-            addRoutes(
-                routes = options::getIpv4RouteAddress,
-                fallbackAddress = NET_ANY,
-                routeAll = options.routeAddress.isEmpty(),
-            )
+            addRoutes(options.getIpv4RouteAddress())
             if (options.ipv6) {
                 try {
                     val cidr = IPV6_ADDRESS.toCIDR()
@@ -205,11 +185,7 @@ class VpnService : SystemVpnService(), IBaseService {
                     )
                 }
 
-                addRoutes(
-                    routes = options::getIpv6RouteAddress,
-                    fallbackAddress = NET_ANY6,
-                    routeAll = options.routeAddress.isEmpty(),
-                )
+                addRoutes(options.getIpv6RouteAddress())
             }
             addDnsServer(DNS)
             if (options.ipv6) {
@@ -352,6 +328,5 @@ class VpnService : SystemVpnService(), IBaseService {
         private const val DNS = "198.18.0.2"
         private const val DNS6 = "fdfe:dcba:9876::2"
         private const val NET_ANY = "0.0.0.0"
-        private const val NET_ANY6 = "::"
     }
 }

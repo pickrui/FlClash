@@ -89,7 +89,7 @@ final class UpdateParamsProvider
   }
 }
 
-String _$updateParamsHash() => r'0f7f520de0a80a4813f7fa0fa89fe536c6cf1ac9';
+String _$updateParamsHash() => r'a93849eb0022455dbec9e61b511158f6c0ffa972';
 
 @ProviderFor(suspend)
 final suspendProvider = SuspendProvider._();

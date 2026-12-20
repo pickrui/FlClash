@@ -352,6 +352,14 @@ abstract class UpdateParams with _$UpdateParams {
       _$UpdateParamsFromJson(json);
 }
 
+Object? _readVpnRoutes(Map<dynamic, dynamic> json, String key) {
+  if (json.containsKey(key)) return json[key];
+  final legacy = json['routeAddress'];
+  return legacy is List && legacy.isNotEmpty
+      ? legacy
+      : const ['0.0.0.0/0', '::/0'];
+}
+
 @freezed
 abstract class VpnOptions with _$VpnOptions {
   const factory VpnOptions({
@@ -364,7 +372,9 @@ abstract class VpnOptions with _$VpnOptions {
     required bool systemProxy,
     required List<String> bypassDomain,
     required String stack,
-    @Default([]) List<String> routeAddress,
+    @JsonKey(name: 'routes', readValue: _readVpnRoutes)
+    @Default([])
+    List<String> routeAddress,
     @Default([]) List<String> excludeSSIDs,
     @Default([]) List<String> excludeNetworks,
     @Default(defaultTunMtu) @JsonKey(fromJson: normalizeTunMtu) int mtu,

@@ -29,6 +29,20 @@ CoreOptions coreOptions(Ref ref) => CoreOptions(
 @riverpod
 UpdateParams updateParams(Ref ref) {
   final findProcessMode = ref.watch(effectiveFindProcessModeProvider);
+  final controllerDisabled =
+      safeModeBuild ||
+      !ref.watch(
+        patchClashConfigProvider.select(
+          (state) => state.externalController == ExternalControllerStatus.open,
+        ),
+      ) ||
+      (ref.watch(currentProfileIdProvider) != null &&
+          ref.watch(
+                currentProfileProvider.select(
+                  (profile) => profile?.isoixCloudProfile,
+                ),
+              ) !=
+              false);
   final authentication = ref.watch(
     networkSettingProvider.select((state) => state.authentication),
   );
@@ -52,14 +66,16 @@ UpdateParams updateParams(Ref ref) {
             ? state.tcpConcurrent
             : null,
         externalController:
-            safeModeBuild ||
+            controllerDisabled ||
                 resolveExternalControllerSecret(state.secret).isEmpty
             ? ''
             : resolveExternalController(
                 state.externalController,
                 state.externalControllerAddress,
               ),
-        secret: resolveExternalControllerSecret(state.secret),
+        secret: controllerDisabled
+            ? ''
+            : resolveExternalControllerSecret(state.secret),
         unifiedDelay: true,
         mixedPort: safeModeBuild ? 0 : state.mixedPort,
         geoXUrl: state.geoXUrl.toJson().cast<String, String>(),

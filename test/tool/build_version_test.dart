@@ -159,7 +159,8 @@ void main() {
         includeParentEnvironment: false,
       );
       for (final (tag, version) in [
-        ('v0.8.98-pre.2+1', '0.8.98'),
+        ('v0.8.97-pre.2+1', '0.8.97'),
+        ('v0.8.98-pre.2+1', null),
         ('v0.8.97-debug', null),
         ('ci-windows', null),
       ]) {

@@ -623,9 +623,10 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     );
   }
 
-  final controllerSecret = resolveExternalControllerSecret(
-    realPatchConfig.secret,
-  );
+  final controllerSecret = data.managedProfile
+      ? ''
+      : resolveExternalControllerSecret(realPatchConfig.secret);
+  if (data.managedProfile) rawConfig.remove('external-controller-cors');
   rawConfig['external-controller'] = controllerSecret.isEmpty
       ? ''
       : resolveExternalController(

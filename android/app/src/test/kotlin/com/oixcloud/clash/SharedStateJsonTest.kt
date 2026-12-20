@@ -76,7 +76,7 @@ class SharedStateJsonTest {
               "accessControlProps":{"enable":false,"mode":"rejectSelected"}}}""",
             SharedState::class.java,
         ).vpnOptions!!
-        assertEquals(emptyList<String>(), older.routeAddress)
+        assertEquals(listOf("0.0.0.0/0", "::/0"), older.effectiveRoutes)
         assertEquals(emptyList<String>(), older.excludeSSIDs)
         assertEquals(emptyList<String>(), older.excludeNetworks)
         assertEquals(DEFAULT_TUN_MTU, older.mtu)

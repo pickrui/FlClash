@@ -69,6 +69,10 @@ jobs:
             exit 1
           fi
           VERSION_NUMBER="${BASH_REMATCH[1]}"
+          [[ "$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)" == "$VERSION_NUMBER" ]] || {
+            echo "::error::Release tag does not match the application version"
+            exit 1
+          }
           # One actual build date for every platform and architecture in this run.
           # The checked-in suffix is a snapshot, never a minimum build number.
           BUILD_NUMBER=$(date '+%Y%m%d%H')
@@ -694,7 +698,7 @@ jobs:
             } finally { $stream.Dispose() }
           } finally { $archive.Dispose() }
 
-      - name: Sign desktop updates
+      - name: Sign application updates
         env:
           FLCLASH_OTA_SIGNING_KEY: ${{ secrets.FLCLASH_OTA_SIGNING_KEY }}
           FLCLASH_BETA_TAG: ${{ contains(github.ref, '-') && github.ref_name || '' }}
@@ -747,6 +751,7 @@ jobs:
     outputs:
       amd64: ${{ steps.checksums.outputs.amd64 }}
       arm64: ${{ steps.checksums.outputs.arm64 }}
+      manifest: ${{ steps.checksums.outputs.manifest }}
     needs: [version, build, test, go-test, android-core-test, android-test, windows-helper-test]
     if: >-
       ${{ !cancelled() &&
@@ -776,6 +781,8 @@ jobs:
         id: checksums
         run: |
           python3 tool/release_checksums.py dist
+          manifest=$(sha256sum dist/SHA256SUMS)
+          echo "manifest=${manifest%% *}" >> "$GITHUB_OUTPUT"
           for arch in amd64 arm64; do
             digest=$(sha256sum "dist/flclash-linux-${arch}.deb")
             echo "$arch=${digest%% *}" >> "$GITHUB_OUTPUT"
@@ -856,54 +863,65 @@ jobs:
           gh api --method PATCH "$ref" -F draft=false -F prerelease=true -f make_latest=false |
             jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .prerelease and .tag_name == $tag'
 
-      - name: Update Version via oixCloud API
-        if: success() && env.IS_STABLE == 'true'
-        continue-on-error: true
+  recommend:
+    name: Confirm stable channel
+    concurrency: stable-update-service
+    needs: [version, upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Verify current stable packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
+          MANIFEST: ${{ needs.upload.outputs.manifest }}
         run: |
-          API_KEY="${{ secrets.FLCLASH_KEY }}"
-          API_URL="https://${{ secrets.API_DOMAIN }}/api/v1/version/update"
-          FULL_VERSION="${{ needs.version.outputs.full_version }}"
-          
-          if [ -z "$API_KEY" ]; then
-            echo "⚠️  Skipping version update: API_KEY secret not configured"
-            exit 0
-          fi
-          
-          if [ -z "$FULL_VERSION" ]; then
-            echo "❌ Error: Version number not available"
-            exit 1
-          fi
-          
-          echo "📦 Updating oixCloud version to: $FULL_VERSION"
-          
-          response=$(curl -s -w "\n%{http_code}" -X POST "$API_URL" \
-            -H "Content-Type: application/x-www-form-urlencoded" \
-            --data-urlencode "key=$API_KEY" \
-            --data-urlencode "version=$FULL_VERSION")
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$MANIFEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          actual=$(gh api "$repo/releases/latest" | jq -er --arg tag "$GITHUB_REF_NAME" --arg build "$RELEASE_BUILD" --arg manifest "$MANIFEST" '
+            select(.draft == false and .prerelease == false and .tag_name == $tag and .name == ($tag + " (build " + $build + ")"))
+            | .assets | select(any(.[]; .name == "SHA256SUMS" and .state == "uploaded" and .digest == ("sha256:" + $manifest)))
+            | sort_by(.name)[] | select(.name != "SHA256SUMS" and .name != "flclash-oixcloud-bin-aur.tar.gz")
+            | if .state != "uploaded" or .size < 1 then error("Incomplete release asset") else . end
+            | (.digest | ltrimstr("sha256:")) + "  " + .name' | sha256sum)
+          [[ "${actual%% *}" == "$MANIFEST" ]] || { echo "::error::Stable release has changed"; exit 1; }
 
-          http_code=$(echo "$response" | tail -n1)
-          body=$(echo "$response" | sed '$d')
-          ret_code=$(echo "$body" | grep -oE '"ret"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+$' || echo "")
-
-          echo "Response body: $body"
-          echo "HTTP status: $http_code   Business ret: ${ret_code:-<none>}"
-
-          if [ "$http_code" = "200" ] && [ "$ret_code" = "200" ]; then
-            echo "✅ Version updated successfully on oixCloud"
-            echo "   Version: $FULL_VERSION"
-            echo "   API: $API_URL"
-          else
-            echo "❌ Failed to update version"
-            echo "   HTTP Status: $http_code"
-            echo "   Business ret: ${ret_code:-<none>}"
-            echo "   Response: $body"
-            exit 1
-          fi
+      - name: Update Version via oixCloud API
+        env:
+          DOMAIN: ${{ secrets.API_DOMAIN }}
+          UPDATE_KEY: ${{ secrets.FLCLASH_KEY }}
+          VERSION: ${{ needs.version.outputs.full_version }}
+        run: |
+          set -euo pipefail
+          [[ -n "$UPDATE_KEY" && -n "$DOMAIN" && -n "$VERSION" ]]
+          url="https://$DOMAIN/api/v1/version"
+          printf '%s' "$UPDATE_KEY" | curl -fsS --max-time 30 --data-urlencode key@- \
+            --data-urlencode "version=$VERSION" "$url/update" | jq -e '.ret == 200'
+          for _ in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "$url/get?t=$(date +%s%3N)" |
+              jq -e --arg expected "$VERSION" '
+                ($expected | split("+")) as [$name, $build] |
+                .ret == 200 and (.data | if type == "object" then . else {version: .} end |
+                (.version == $expected or .version == ("v" + $expected) or .version == $build) and
+                all((.full_version | select(. != $build)), .tag_name, .tagName, .version_name, .versionName;
+                    . == null or . == $name or . == ("v" + $name) or . == $expected or . == ("v" + $expected)))'; then
+              echo "Confirmed stable recommendation $VERSION"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo '::error::Could not confirm the stable recommendation'
+          exit 1
 
   aur:
     name: Publish AUR package
-    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
-    needs: [upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && needs.recommend.result == 'success' && !contains(github.ref, '-') }}
+    needs: [upload, recommend]
     permissions:
       contents: write
     uses: ./.github/workflows/aur.yaml
@@ -916,8 +934,8 @@ jobs:
 
   docker:
     name: Build Docker (amd64/arm64)
-    needs: [version, upload]
-    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
+    needs: [version, upload, recommend]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && needs.recommend.result == 'success' && !contains(github.ref, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

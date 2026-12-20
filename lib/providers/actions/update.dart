@@ -375,6 +375,7 @@ extension InitControllerExt on AppController {
     }
     _switchingUpdateChannel = true;
     try {
+      if (await preferences.getUpdateChannel() == channel) return true;
       await preferences.setUpdateChannel(channel);
       _appUpdateCheck.reset();
       _ref.read(appUpdateNoticeProvider).value = null;
@@ -398,7 +399,10 @@ extension InitControllerExt on AppController {
       return true;
     }
     final task = _ref.read(appUpdateDownloadProvider);
-    if (_startUpdateDownloadFuture == null && !task.hasDownload) return false;
+    if (_startUpdateDownloadFuture == null && !task.reuseOnCheck()) {
+      _appUpdateDownloadInfo = null;
+      return false;
+    }
     final info = _appUpdateDownloadInfo;
     if (isUser && info != null) await showAppUpdateDetails(info);
     return true;
@@ -493,17 +497,25 @@ extension InitControllerExt on AppController {
     _ref.read(appUpdateNoticeProvider).value = null;
     _appUpdateDownloadInfo = info;
     final task = _ref.read(appUpdateDownloadProvider);
-    final action = await promptForAppUpdate(
-      showWindow: window?.show,
-      prompt: () => navigation.showUpdate(
-        _context,
-        info,
-        task,
-        () => request.fetchReleaseNotes(info.releaseTag),
-        () => _startAppUpdateDownload(info),
-        () => installAppUpdate(expected: info),
-      ),
-    );
+    UpdateDownloadAction? action;
+    try {
+      action = await promptForAppUpdate(
+        showWindow: window?.show,
+        prompt: () => navigation.showUpdate(
+          _context,
+          info,
+          task,
+          () => request.fetchReleaseNotes(info.releaseTag),
+          () => _startAppUpdateDownload(info),
+          () => installAppUpdate(expected: info),
+        ),
+      );
+    } finally {
+      if (!task.hasDownload && identical(_appUpdateDownloadInfo, info)) {
+        _appUpdateDownloadInfo = null;
+        _startUpdateDownloadFuture = null;
+      }
+    }
     if (!info.returnToStable && action == UpdateDownloadAction.browser) {
       await safeRun(
         () => _openUpdateDownloadUrl(task.downloadUrl!),
@@ -533,8 +545,10 @@ extension InitControllerExt on AppController {
       () async {
         var linuxFormat = LinuxPackageFormat.deb;
         if (system.isLinux) {
-          final format = await _resolveLinuxPackageFormat();
-          if (format == null) return;
+          final format = await _resolveLinuxPackageFormat(info);
+          if (format == null || !identical(_appUpdateDownloadInfo, info)) {
+            return;
+          }
           if (format.managed) {
             await _showManagedUpdateTip();
             return;
@@ -553,7 +567,9 @@ extension InitControllerExt on AppController {
   }
 
   /// Asks the user only when nothing else answers, and returns null until then.
-  Future<LinuxPackageFormat?> _resolveLinuxPackageFormat() async {
+  Future<LinuxPackageFormat?> _resolveLinuxPackageFormat(
+    AppUpdateInfo info,
+  ) async {
     final formats = linuxPackageFormatsFor(Abi.current());
     final resolved = resolveLinuxUpdateFormat(
       published: formats,
@@ -562,12 +578,16 @@ extension InitControllerExt on AppController {
         await preferences.getLinuxPackageFormat(),
       ),
     );
+    if (!identical(_appUpdateDownloadInfo, info)) return null;
     if (resolved != null) return resolved;
     await window?.show();
+    if (!identical(_appUpdateDownloadInfo, info)) return null;
     final picked = await globalState.showCommonDialog<LinuxPackageFormat>(
       child: LinuxPackageFormatDialog(formats: formats),
     );
-    if (picked != null) await preferences.setLinuxPackageFormat(picked.name);
+    if (picked != null && identical(_appUpdateDownloadInfo, info)) {
+      await preferences.setLinuxPackageFormat(picked.name);
+    }
     return picked;
   }
 
@@ -676,8 +696,8 @@ extension InitControllerExt on AppController {
               onProgress: task.reportInstallPhase,
             );
             return;
-          } on FormatException {
-            // A package that no longer matches its signature is never opened.
+          } on FormatException catch (error) {
+            await task.rejectPackage(file, error);
             rethrow;
           } catch (error) {
             commonPrint.log(
@@ -691,7 +711,10 @@ extension InitControllerExt on AppController {
             throw StateError('Desktop updater is unavailable');
           }
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await installer.verifyPackage(file, build, betaTag: info.betaTag);
+          await task.recheckPackage(
+            file,
+            () => installer.verifyPackage(file, build, betaTag: info.betaTag),
+          );
         }
         if (isAppImageInstaller(file)) {
           await _revealAppImageUpdate(file);
@@ -717,10 +740,13 @@ extension InitControllerExt on AppController {
         }
         if (system.isAndroid) {
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await androidUpdateVerifier!.verifyPackage(
+          await task.recheckPackage(
             file,
-            build,
-            betaTag: info.betaTag,
+            () => androidUpdateVerifier!.verifyPackage(
+              file,
+              build,
+              betaTag: info.betaTag,
+            ),
           );
         }
         task.reportInstallPhase(AppUpdateInstallPhase.waiting);
