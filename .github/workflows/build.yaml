@@ -474,15 +474,15 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
           fi
-          target=()
+          options=(--profile minimal)
           case "$TARGET_PLATFORM/$TARGET_ARCH" in
-            android/arm64) target=(--target aarch64-linux-android) ;;
-            android/arm) target=(--target armv7-linux-androideabi) ;;
-            android/amd64) target=(--target x86_64-linux-android) ;;
-            windows/arm64) target=(--target aarch64-pc-windows-gnullvm) ;;
-            windows/amd64) target=(--target x86_64-pc-windows-gnullvm) ;;
+            android/arm64) options+=(--target aarch64-linux-android) ;;
+            android/arm) options+=(--target armv7-linux-androideabi) ;;
+            android/amd64) options+=(--target x86_64-linux-android) ;;
+            windows/arm64) options+=(--target aarch64-pc-windows-gnullvm) ;;
+            windows/amd64) options+=(--target x86_64-pc-windows-gnullvm) ;;
           esac
-          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal "${target[@]}"
+          rustup toolchain install "$CONCORD_RUST_VERSION" "${options[@]}"
 
       - name: Setup Android Signing
         if: startsWith(matrix.platform,'android')
@@ -582,11 +582,11 @@ jobs:
           curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" && security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN_PATH" || true
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
           # Prepend the temp keychain to the search list (keep existing ones)
-          keychains=()
+          keychains=("$KEYCHAIN_PATH")
           while IFS= read -r keychain; do
             keychains+=("$keychain")
           done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
-          security list-keychains -d user -s "$KEYCHAIN_PATH" "${keychains[@]}"
+          security list-keychains -d user -s "${keychains[@]}"
           rm -f "$CERT_PATH"
           echo "Available Developer ID signing identities:"
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"

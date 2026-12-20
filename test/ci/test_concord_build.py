@@ -6,6 +6,7 @@
 from pathlib import Path
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,10 +28,36 @@ class ConcordBuildTests(unittest.TestCase):
             self.assertEqual(targets[f"darwin,{cpu}"], f"{arch}-apple-darwin")
             self.assertEqual(targets[f"linux,!android,{cpu}"], f"{arch}-unknown-linux-gnu")
             self.assertEqual(targets[f"windows,{cpu}"], f"{arch}-pc-windows-gnullvm")
-            self.assertIn(f"windows/{cpu}) target=(--target {arch}-pc-windows-gnullvm)", workflow)
         for cpu, triple in concord.ANDROID.items():
             self.assertEqual(targets[f"android,{cpu}"], triple)
-            self.assertIn(f"android/{cpu}) target=(--target {triple})", workflow)
+
+    @unittest.skipUnless(Path("/bin/bash").exists(), "workflow uses Bash")
+    def test_rustup_arguments_for_native_and_cross_builds(self):
+        workflow = (concord.ROOT / ".github/workflows/build.yaml").read_text()
+        step = workflow.split("- name: Install Concord toolchain\n", 1)[1].split("\n\n", 1)[0]
+        script = step.split("run: |\n", 1)[1]
+        targets = {
+            "macos": {"amd64": None, "arm64": None},
+            "linux": {"amd64": None, "arm64": None},
+            "android": concord.ANDROID,
+            "windows": {"amd64": "x86_64-pc-windows-gnullvm", "arm64": "aarch64-pc-windows-gnullvm"},
+        }
+        runners = {"macos": "macOS", "windows": "Windows", "linux": "Linux", "android": "Linux"}
+        for platform, builds in targets.items():
+            for arch, triple in builds.items():
+                with self.subTest(platform=platform, arch=arch):
+                    result = subprocess.run(
+                        ["/bin/bash", "--noprofile", "--norc", "-c",
+                         "sudo() { :; }\nrustup() { printf '%s\\n' \"$@\"; }\n" + script],
+                        env={"CONCORD_RUST_VERSION": concord.TOOLCHAIN, "TARGET_PLATFORM": platform,
+                             "TARGET_ARCH": arch, "RUNNER_OS": runners[platform], "PATH": ""},
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    expected = ["toolchain", "install", concord.TOOLCHAIN, "--profile", "minimal"]
+                    if triple:
+                        expected.extend(["--target", triple])
+                    self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_host_tests_link_the_platform_archive(self):
         makefile = (concord.ROOT / "Makefile").read_text()
