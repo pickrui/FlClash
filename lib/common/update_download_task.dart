@@ -106,7 +106,9 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
     String? version,
   }) => start(
     (token, onProgress) async {
-      await _serializeStaging(() => sweepStaleUpdateDownloads(directory));
+      await _serializeStaging(
+        () => sweepStaleUpdateDownloads(directory, keep: _handedOff),
+      );
       if (token.isCancelled) throw token.cancelError!;
       return download(token, onProgress);
     },
@@ -118,7 +120,7 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
   Future<void> cleanStaleDownloads(Directory directory) =>
       _serializeStaging(() async {
         if (_disposed || hasDownload) return;
-        await sweepStaleUpdateDownloads(directory);
+        await sweepStaleUpdateDownloads(directory, keep: _handedOff);
       });
 
   Future<void> _serializeStaging(Future<void> Function() action) {
@@ -191,18 +193,36 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
     }
   }
 
+  File? _handedOff;
+  void handedOff(File file) => _handedOff = file;
+
+  void reset() {
+    if (_disposed) return;
+    _token?.cancel();
+    _token = null;
+    _download = null;
+    _operation = null;
+    downloadUrl = null;
+    version = null;
+    final file = value.file;
+    value = const AppUpdateDownloadState(AppUpdateDownloadPhase.idle);
+    if (file != null && file != _handedOff) unawaited(_discard(file));
+  }
+
   void cancel() {
     if (_disposed) return;
     _token?.cancel();
     final file = value.file;
     value = const AppUpdateDownloadState(AppUpdateDownloadPhase.canceled);
-    if (file != null) unawaited(_discard(file));
+    if (file != null && file != _handedOff) unawaited(_discard(file));
   }
 
   static Future<void> _discard(File file) async {
     try {
       await file.delete();
       if (p.basename(file.parent.path).startsWith('flclash-update-')) {
+        final manifest = File('${file.path}.update.json');
+        if (await manifest.exists()) await manifest.delete();
         // Only remove an empty directory created by the updater.
         await file.parent.delete();
       }

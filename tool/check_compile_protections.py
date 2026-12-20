@@ -89,7 +89,7 @@ def check_windows(data):
 
 def check_distribution(directory):
     allowed = re.compile(
-        r"flclash-(?:android-(?:arm64-v8a|armeabi-v7a|x86_64)\.apk|windows-(?:amd64|arm64)\.zip|"
+        r"flclash-(?:android-(?:arm64-v8a|armeabi-v7a|x86_64)\.apk(?:\.update\.json)?|windows-(?:amd64|arm64)\.zip|"
         r"(?:windows-(?:amd64|arm64)-setup\.exe|macos-(?:amd64|arm64)\.dmg|"
         r"linux-(?:amd64|arm64)\.(?:deb|rpm|AppImage))(?:\.update\.json)?)"
     )

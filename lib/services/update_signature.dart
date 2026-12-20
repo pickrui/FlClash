@@ -27,6 +27,7 @@ class SignedAppUpdate {
     required String name,
     required int build,
     String publicKey = appUpdatePublicKey,
+    String? betaTag,
   }) async {
     if (source.length > maxUpdateManifestBytes || publicKey.isEmpty) {
       throw const FormatException('Invalid update manifest or public key');
@@ -57,7 +58,14 @@ class SignedAppUpdate {
     }
     final size = data['size'];
     final digest = data['sha256'];
-    if (data['schema'] != 1 ||
+    final matchesChannel = betaTag == null
+        ? data['schema'] == 1 &&
+              !data.containsKey('channel') &&
+              !data.containsKey('tag')
+        : data['schema'] == 2 &&
+              data['channel'] == 'beta' &&
+              data['tag'] == betaTag;
+    if (!matchesChannel ||
         data['name'] != name ||
         data['build'] != build ||
         build <= 0 ||

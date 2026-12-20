@@ -40,7 +40,7 @@ final class UpdateActionProvider extends $NotifierProvider<UpdateAction, void> {
   }
 }
 
-String _$updateActionHash() => r'ad8fe60cc136724914aa2ca5078cc8c7dc3e06ee';
+String _$updateActionHash() => r'1fd2c4c4fecfd62f3bd56a69316eb6653701093f';
 
 abstract class _$UpdateAction extends $Notifier<void> {
   void build();

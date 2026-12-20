@@ -434,6 +434,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get password => '密码';
 
   @override
+  String get updateChannel => '更新通道';
+
+  @override
+  String get updateChannelStable => '正式版';
+
+  @override
+  String get updateChannelBeta => '测试版';
+
+  @override
+  String get updateChannelHint => '测试版可能不稳定，切换通道不会自动降级';
+
+  @override
+  String get updateChannelCurrent => '当前通道没有更新的版本';
+
+  @override
   String get checkUpdate => '检查更新';
 
   @override

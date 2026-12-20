@@ -69,6 +69,9 @@ class ApplicationState extends ConsumerState<Application> {
         directory: () => appPath.tempDir,
       );
     }
+    if (system.isAndroid && !safeModeBuild) {
+      appController.androidUpdateVerifier = SignedUpdateVerifier();
+    }
     system.requestAdminPassword = () => globalState.showCommonDialog<String>(
       child: InputDialog(
         obscureText: true,

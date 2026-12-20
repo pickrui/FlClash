@@ -457,6 +457,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get password => 'Mot de passe';
 
   @override
+  String get updateChannel => 'Canal de mise à jour';
+
+  @override
+  String get updateChannelStable => 'Stable';
+
+  @override
+  String get updateChannelBeta => 'Bêta';
+
+  @override
+  String get updateChannelHint =>
+      'Les versions bêta peuvent être instables. Changer de canal ne réinstalle pas une version antérieure.';
+
+  @override
+  String get updateChannelCurrent =>
+      'Aucune version plus récente sur ce canal.';
+
+  @override
   String get checkUpdate => 'Rechercher des mises à jour';
 
   @override

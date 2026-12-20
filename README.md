@@ -43,7 +43,9 @@ After updating to 0.9.6, check the dashboard for configuration warnings. Concord
 
 ## Download
 
-Get the latest build from this repository's [GitHub Releases](https://github.com/pickrui/FlClash/releases/latest).
+Download the [stable release](https://github.com/pickrui/FlClash/releases/latest) or choose a build marked **Pre-release** on the [releases page](https://github.com/pickrui/FlClash/releases).
+
+In builds with an **About → Update channel** setting, choose **Stable** (default) or **Beta** on each device. Switching channels cancels pending downloads and only offers newer builds. It won’t downgrade an installed app.
 
 | Platform | Packages | Notes |
 | --- | --- | --- |

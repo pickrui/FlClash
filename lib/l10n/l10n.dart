@@ -945,6 +945,36 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get password;
 
+  /// No description provided for @updateChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Update channel'**
+  String get updateChannel;
+
+  /// No description provided for @updateChannelStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Stable'**
+  String get updateChannelStable;
+
+  /// No description provided for @updateChannelBeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta'**
+  String get updateChannelBeta;
+
+  /// No description provided for @updateChannelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta builds may be unstable. Changing channels won’t downgrade the app.'**
+  String get updateChannelHint;
+
+  /// No description provided for @updateChannelCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'No newer version is available on this channel.'**
+  String get updateChannelCurrent;
+
   /// No description provided for @checkUpdate.
   ///
   /// In en, this message translates to:

@@ -7,6 +7,14 @@ import 'package:fl_clash/common/request.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('the installed label must identify the same release', () {
+    expect(
+      installedReleaseName('0.9.7', label: 'v0.9.7-pre.1+3'),
+      '0.9.7-pre.1+3',
+    );
+    expect(installedReleaseName('0.9.7', label: 'v0.9.8-pre.1+3'), '0.9.7');
+    expect(installedReleaseName('0.9.7', label: 'draft'), '0.9.7');
+  });
   test('releaseTagNameFromVersionData ignores build-only versions', () {
     expect(releaseTagNameFromVersionData({'version': '2026072318'}), isNull);
     expect(

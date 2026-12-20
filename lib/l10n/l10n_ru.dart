@@ -447,6 +447,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get password => 'Пароль';
 
   @override
+  String get updateChannel => 'Канал обновлений';
+
+  @override
+  String get updateChannelStable => 'Стабильный';
+
+  @override
+  String get updateChannelBeta => 'Бета';
+
+  @override
+  String get updateChannelHint =>
+      'Бета-версии могут работать нестабильно. При смене канала более ранняя версия не устанавливается.';
+
+  @override
+  String get updateChannelCurrent => 'В этом канале нет более новой версии.';
+
+  @override
   String get checkUpdate => 'Проверить обновления';
 
   @override

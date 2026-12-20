@@ -39,6 +39,15 @@ jobs:
           source-repository: ${{ secrets.PRIVATE_SOURCE_REPOSITORY }}
           source-key: ${{ secrets.PRIVATE_SOURCE_KEY }}
 
+      - name: Check release notes before building
+        run: |
+          awk -v heading="## $GITHUB_REF_NAME" '
+            $0 == heading || index($0, heading " (") == 1 { capture=1; next }
+            capture && /^## / { exit }
+            capture && /[^[:space:]]/ { found=1; exit }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md || { echo "::error::Missing release notes for $GITHUB_REF_NAME"; exit 1; }
+
       - name: Generate Version
         id: version
         env:
@@ -626,6 +635,7 @@ jobs:
         shell: bash
         env:
           FLCLASH_VERSION_NUMBER: ${{ needs.version.outputs.version_number }}
+          FLCLASH_BETA_TAG: ${{ contains(github.ref, '-') && github.ref_name || '' }}
           FLCLASH_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
           BASE_DOMAIN: ${{ secrets.BASE_DOMAIN }}
           SPARE_DOMAIN: ${{ secrets.SPARE_DOMAIN }}
@@ -754,17 +764,18 @@ jobs:
         run: ./tool/check_windows_installer.ps1 -Arch '${{ matrix.arch }}'
 
       - name: Sign desktop updates
-        if: matrix.platform != 'android'
+        if: matrix.platform != 'android' || env.IS_STABLE == 'false'
         env:
           FLCLASH_OTA_SIGNING_KEY: ${{ secrets.FLCLASH_OTA_SIGNING_KEY }}
+          FLCLASH_BETA_TAG: ${{ contains(github.ref, '-') && github.ref_name || '' }}
           RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
         shell: bash
         run: |
           if [ -z "$FLCLASH_OTA_SIGNING_KEY" ]; then
-            echo '::warning::OTA signing key is not configured; this release requires a manual download'
-          else
-            dart tool/sign_updates.dart dist "$RELEASE_BUILD"
+            echo '::error::OTA signing key is not configured'
+            exit 1
           fi
+          dart tool/sign_updates.dart dist "$RELEASE_BUILD"
 
       - name: Check public release files
         run: python3 tool/check_compile_protections.py --distribution dist
@@ -804,6 +815,7 @@ jobs:
           if-no-files-found: error
 
   upload:
+    concurrency: stable-update-service
     outputs:
       amd64: ${{ steps.checksums.outputs.amd64 }}
       arm64: ${{ steps.checksums.outputs.arm64 }}
@@ -861,12 +873,60 @@ jobs:
           version=$(echo "${{ github.ref_name }}" | sed 's/^v//')
           sed "s|VERSION|$version|g" ./.github/release_template.md >> release.md
 
+      - name: Verify channel and build before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh api --paginate "$repo/releases?per_page=100" |
+            jq -se --arg build "$RELEASE_BUILD" --arg tag "$GITHUB_REF_NAME" --arg stable "$IS_STABLE" '
+              all(.[][] | select(.draft == false); $stable == "true" or .tag_name != $tag) and
+              all(.[][] | select(.draft == false) | .name // ""
+                | capture(" \\(build (?<number>[0-9]{10})\\)$"); .number < $build)'
+          packages=(dist/flclash-android-{arm64-v8a,armeabi-v7a,x86_64}.apk)
+          for arch in amd64 arm64; do
+            packages+=("dist/flclash-macos-$arch.dmg" "dist/flclash-windows-$arch-setup.exe"
+                       "dist/flclash-linux-$arch".{deb,rpm,AppImage} "dist/flclash-windows-$arch.zip")
+          done
+          for file in "${packages[@]}"; do
+            [[ -s "$file" ]] || { echo "::error::Missing $file"; exit 1; }
+            if [[ "$file" == *.zip || ("$file" == *.apk && "$IS_STABLE" == true) ]]; then continue; fi
+            [[ -s "$file.update.json" ]] || { echo "::error::Missing signature for $file"; exit 1; }
+          done
+
       - name: Release
-        if: ${{ env.IS_STABLE == 'true' }}
+        id: publish
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
+          name: ${{ github.ref_name }} (build ${{ needs.version.outputs.build_number }})
+          draft: ${{ env.IS_STABLE == 'false' }}
+          prerelease: ${{ env.IS_STABLE == 'false' }}
+          make_latest: ${{ env.IS_STABLE }}
           files: ./dist/*
           body_path: './release.md'
+
+      - name: Verify and publish beta
+        if: success() && env.IS_STABLE == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.publish.outputs.id }}
+          RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          ref="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          expected=$(cd dist && sha256sum -- * | LC_ALL=C sort)
+          actual=$(gh api "$ref" | jq -er --arg tag "$GITHUB_REF_NAME" --arg build "$RELEASE_BUILD" '
+            select(.draft and .prerelease and .tag_name == $tag and .name == ($tag + " (build " + $build + ")"))
+            | .assets[] | select(.state == "uploaded")
+            | (.digest | ltrimstr("sha256:")) + "  " + .name' | LC_ALL=C sort)
+          [[ "$expected" == "$actual" ]] || { echo '::error::Beta asset mismatch'; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh api --method PATCH "$ref" -F draft=false -F prerelease=true -f make_latest=false |
+            jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .prerelease and .tag_name == $tag'
 
       - name: Update Version via oixCloud API
         if: success() && env.IS_STABLE == 'true'

@@ -122,6 +122,86 @@ void main() {
     skip: Platform.isWindows,
   );
 
+  test('a beta signature binds the exact tag, channel and package', () async {
+    const tag = 'v0.9.7-pre.1+1';
+    final production = await sign();
+    final beta = await sign({
+      ...payload,
+      'schema': 2,
+      'channel': 'beta',
+      'tag': tag,
+    });
+    Future<SignedAppUpdate> preview(String data, {String label = tag}) =>
+        SignedAppUpdate.parse(
+          data,
+          name: p.basename(file.path),
+          build: build,
+          publicKey: publicKey,
+          betaTag: label,
+        );
+    expect((await preview(beta)).build, build);
+    await expectLater(parse(beta), throwsFormatException);
+    await expectLater(preview(production), throwsFormatException);
+    await expectLater(
+      preview(beta, label: 'v0.9.7-pre.1+2'),
+      throwsFormatException,
+    );
+    await expectLater(
+      preview(
+        await sign({...payload, 'schema': 2, 'channel': 'stable', 'tag': tag}),
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'a beta APK is bound to the ABI and rechecked before system handoff',
+    () async {
+      const tag = 'v0.9.7-pre.1+3';
+      const name = 'flclash-android-arm64-v8a.apk';
+      final apk = await file.copy(p.join(root.path, name));
+      final manifest = await sign({
+        ...payload,
+        'schema': 2,
+        'channel': 'beta',
+        'tag': tag,
+        'name': name,
+      });
+      final client = Dio()
+        ..httpClientAdapter = _Adapter((options) {
+          expect(options.uri.pathSegments.last, '$name.update.json');
+          expect(options.uri.pathSegments, contains(tag));
+          return ResponseBody.fromString(manifest, 200);
+        });
+      addTearDown(() => client.close(force: true));
+      final verifier = SignedUpdateVerifier(publicKey: publicKey);
+      Future<UpdatePackageCheck> load(String asset) => verifier.loadManifest(
+        name: asset,
+        build: build,
+        betaTag: tag,
+        client: client,
+        cancelToken: CancelToken(),
+        sources: ['https://release.example/$tag/$name'],
+      );
+      await expectLater(
+        load('flclash-android-x86_64.apk'),
+        throwsFormatException,
+      );
+      final verify = await load(name);
+      await verify(apk);
+      await verifier.verifyPackage(apk, build, betaTag: tag);
+      await expectLater(
+        verifier.verifyPackage(apk, build),
+        throwsFormatException,
+      );
+      await apk.writeAsBytes(List.filled(256, 0));
+      await expectLater(
+        verifier.verifyPackage(apk, build, betaTag: tag),
+        throwsFormatException,
+      );
+    },
+  );
+
   Future<UpdatePackageCheck> loadManifest(
     Dio client, {
     List<String>? sources,

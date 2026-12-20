@@ -26,8 +26,9 @@ class CompileProtectionTests(unittest.TestCase):
                           "linux-arm64.AppImage", "linux-amd64.rpm", "linux-arm64.deb", "android-x86_64.apk"):
                 (root / ("flclash-" + asset)).touch()
             (root / "flclash-macos-arm64.dmg.update.json").touch()
+            (root / "flclash-android-x86_64.apk.update.json").touch()
             check_distribution(root)
-            for name in ("flclash-linux-arm64.deb.update.json.bak", "flclash-macos-amd64.dmg.update.json",
+            for name in ("flclash-android-arm64-v8a.apk.update.json", "flclash-linux-arm64.deb.update.json.bak", "flclash-macos-amd64.dmg.update.json",
                          "native-records.json", "build.pdb", ".env"):
                 (root / name).touch()
                 with self.subTest(name=name), self.assertRaises(ValueError):

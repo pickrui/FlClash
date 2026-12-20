@@ -11,12 +11,103 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/update_download_task.dart';
 
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/linux_package_format.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/update_download.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/preferences.dart';
+
 void main() {
+  test('beta package discovery requires the local platform files', () {
+    expect(betaUpdatePackages(Abi.linuxX64), {
+      'flclash-linux-amd64.deb',
+      'flclash-linux-amd64.rpm',
+      'flclash-linux-amd64.AppImage',
+    });
+    expect(betaUpdatePackages(Abi.androidArm64), {
+      'flclash-android-arm64-v8a.apk',
+    });
+    expect(betaUpdatePackages(Abi.macosX64), {'flclash-macos-amd64.dmg'});
+  });
+
+  test('only an explicit locally stored beta choice opts in', () async {
+    for (final value in ['unknown', true, 7, 'Beta', 'stable']) {
+      await mockPreferences({'update_channel': value});
+      expect(await preferences.getUpdateChannel(), UpdateChannel.stable);
+    }
+    await mockPreferences();
+    expect(await preferences.getUpdateChannel(), UpdateChannel.stable);
+    await preferences.setUpdateChannel(UpdateChannel.beta);
+    await preferences.rebind();
+    expect(await preferences.getUpdateChannel(), UpdateChannel.beta);
+    await preferences.setUpdateChannel(UpdateChannel.stable);
+    expect(await preferences.getUpdateChannel(), UpdateChannel.stable);
+  });
+
+  test('channel reset never reuses a queued check or its refusal', () async {
+    final gate = Completer<void>();
+    var calls = 0;
+    final check = AppUpdateCheck(
+      checkForUpdates: (user) async {
+        if (++calls == 1) await gate.future;
+      },
+    );
+    check.decline(102);
+    final old = check.run();
+    final queued = check.run(isUser: true);
+    final initial = check.generation;
+    check.reset();
+    check.reset();
+    expect(check.generation, isNot(initial));
+    expect(check.declinedBuildNumber, isNull);
+    await check.run(isUser: true);
+    expect(calls, 2);
+    gate.complete();
+    await Future.wait([old, queued]);
+    expect(calls, 2);
+  });
+
+  test(
+    'beta sources are pinned on mobile and desktop with no stable fallback',
+    () {
+      for (final abi in [
+        Abi.androidArm64,
+        Abi.macosArm64,
+        Abi.windowsX64,
+        Abi.linuxX64,
+      ]) {
+        final url = getAppUpdateDownloadUrl(abi)!;
+        final sources = appUpdateSources(
+          url,
+          releaseTag: 'v0.9.7-pre.1+3',
+          beta: true,
+        );
+        expect(sources, hasLength(1));
+        final uri = Uri.parse(sources.single);
+        expect(uri.host, 'github.com');
+        expect(uri.pathSegments, [
+          'pickrui',
+          'FlClash',
+          'releases',
+          'download',
+          'v0.9.7-pre.1+3',
+          Uri.parse(url).pathSegments.last,
+        ]);
+        expect(() => appUpdateSources(url, beta: true), throwsFormatException);
+        expect(
+          () => appUpdateSources(url, beta: true, releaseTag: 'v0.9.7'),
+          throwsFormatException,
+        );
+        expect(
+          appUpdateSources(url, releaseTag: 'v0.9.5', beta: false).last,
+          contains('/download/v0.9.5/'),
+        );
+      }
+    },
+  );
+
   test(
     'APK installation requires a fresh permission check after settings',
     () async {

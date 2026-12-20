@@ -36,6 +36,15 @@ String? getAppUpdateDownloadUrl(
   return name == null ? null : 'https://dl.dler.io/flclash-$name';
 }
 
+Set<String> betaUpdatePackages(Abi abi) {
+  final formats = linuxPackageFormatsFor(abi);
+  return {
+    for (final format in formats.isEmpty ? [LinuxPackageFormat.deb] : formats)
+      if (getAppUpdateDownloadUrl(abi, linuxFormat: format) case final url?)
+        Uri.parse(url).pathSegments.last,
+  };
+}
+
 bool isAppImageInstaller(File file) =>
     p.extension(file.path) == '.${LinuxPackageFormat.appImage.extension}';
 
@@ -65,6 +74,20 @@ String getAppUpdateFallbackDownloadUrl(
         ? '/$releaseRepository/releases/latest/download/$fileName'
         : '/$releaseRepository/releases/download/$releaseTag/$fileName',
   ).toString();
+}
+
+List<String> appUpdateSources(
+  String url, {
+  required bool beta,
+  String? releaseTag,
+}) {
+  if (beta != isBetaTag(releaseTag)) {
+    throw const FormatException('Wrong update channel');
+  }
+  return [
+    if (!beta) url,
+    getAppUpdateFallbackDownloadUrl(url, releaseTag: releaseTag),
+  ];
 }
 
 enum AppUpdateOffer { prompt, notice, ignore }
@@ -129,8 +152,17 @@ class UpdateAction extends _$UpdateAction {
   Future<void> checkUpdate({bool isUser = false}) =>
       _controller.checkUpdate(isUser: isUser);
 
-  Future<void> showDetails(AppUpdateInfo info) =>
-      _controller.showAppUpdateDetails(info);
+  Future<bool> setChannel(UpdateChannel channel) async {
+    if (!await _controller.setUpdateChannel(channel)) return false;
+    unawaited(checkUpdate());
+    return true;
+  }
+
+  Future<void> showDetails(AppUpdateInfo info) async {
+    if (identical(ref.read(appUpdateNoticeProvider).value, info)) {
+      await _controller.showAppUpdateDetails(info);
+    }
+  }
 
   void dismissNotice(AppUpdateInfo info) =>
       _controller.dismissAppUpdateNotice(info);
@@ -338,8 +370,29 @@ extension InitControllerExt on AppController {
     }
   }
 
-  Future<void> checkUpdate({bool isUser = false}) =>
-      _appUpdateCheck.run(isUser: isUser);
+  Future<bool> setUpdateChannel(UpdateChannel channel) async {
+    if (_openingUpdateInstaller ||
+        _switchingUpdateChannel ||
+        _updateDetailsFuture != null) {
+      return false;
+    }
+    _switchingUpdateChannel = true;
+    try {
+      await preferences.setUpdateChannel(channel);
+      _appUpdateCheck.reset();
+      _ref.read(appUpdateNoticeProvider).value = null;
+      _appUpdateDownloadInfo = null;
+      _startUpdateDownloadFuture = null;
+      _ref.read(appUpdateDownloadProvider).reset();
+      return true;
+    } finally {
+      _switchingUpdateChannel = false;
+    }
+  }
+
+  Future<void> checkUpdate({bool isUser = false}) => _switchingUpdateChannel
+      ? Future.value()
+      : _appUpdateCheck.run(isUser: isUser);
 
   Future<bool> _reuseAppUpdateDownload({required bool isUser}) async {
     final details = _updateDetailsFuture;
@@ -358,13 +411,26 @@ extension InitControllerExt on AppController {
     if (!isUser && safeModeBuild) {
       return;
     }
+    final generation = _appUpdateCheck.generation;
+    bool current() =>
+        !_switchingUpdateChannel && generation == _appUpdateCheck.generation;
+    Future<bool> blocked() async =>
+        !current() || await _reuseAppUpdateDownload(isUser: isUser);
     // Every trigger waits for the one-time cleanup before starting a download.
     await (_updateDownloadsSweep ??= _sweepUpdateDownloads());
-    if (await _reuseAppUpdateDownload(isUser: isUser)) return;
+    if (await blocked() || !current()) return;
     AppUpdateInfo? updateInfo;
     try {
-      updateInfo = await request.checkForUpdate();
+      final channel = await preferences.getUpdateChannel();
+      if (!current()) return;
+      updateInfo = channel == UpdateChannel.beta
+          ? await request.checkForBetaUpdate(
+              int.tryParse(globalState.packageInfo.buildNumber) ?? 0,
+              packages: betaUpdatePackages(Abi.current()),
+            )
+          : await request.checkForUpdate();
     } catch (error) {
+      if (!current()) return;
       commonPrint.log(
         'check update failed: ${compactError(error)}',
         logLevel: LogLevel.warning,
@@ -378,12 +444,13 @@ extension InitControllerExt on AppController {
       }
       return;
     }
-    if (await _reuseAppUpdateDownload(isUser: isUser)) return;
+    if (await blocked() || !current()) return;
     if (updateInfo == null) {
+      _ref.read(appUpdateNoticeProvider).value = null;
       if (isUser) {
         await globalState.showMessage(
           title: appLocalizations.checkUpdate,
-          message: TextSpan(text: appLocalizations.checkUpdateError),
+          message: TextSpan(text: appLocalizations.updateChannelCurrent),
           cancelable: false,
         );
       }
@@ -394,7 +461,6 @@ extension InitControllerExt on AppController {
       remoteBuildNumber: updateInfo.remoteBuildNumber,
       declinedBuildNumber: _appUpdateCheck.declinedBuildNumber,
     );
-    if (await _reuseAppUpdateDownload(isUser: isUser)) return;
     if (offer == AppUpdateOffer.ignore) return;
     if (offer == AppUpdateOffer.notice) {
       _ref.read(appUpdateNoticeProvider).value = updateInfo;
@@ -404,14 +470,14 @@ extension InitControllerExt on AppController {
   }
 
   void dismissAppUpdateNotice(AppUpdateInfo info) {
-    _appUpdateCheck.decline(info.remoteBuildNumber);
     final notice = _ref.read(appUpdateNoticeProvider);
-    if ((notice.value?.remoteBuildNumber ?? 0) <= info.remoteBuildNumber) {
-      notice.value = null;
-    }
+    if (!identical(notice.value, info)) return;
+    _appUpdateCheck.decline(info.remoteBuildNumber);
+    notice.value = null;
   }
 
   Future<void> showAppUpdateDetails(AppUpdateInfo info) async {
+    if (_switchingUpdateChannel) return;
     final pending = _updateDetailsFuture;
     if (pending != null) return pending;
     // A tapped notice never awaits this; a window or route failure would escape.
@@ -436,11 +502,9 @@ extension InitControllerExt on AppController {
         _context,
         info,
         task,
-        () => request.fetchReleaseNotes(
-          releaseTagNameFromVersionData(info.version),
-        ),
-        _startAppUpdateDownload,
-        installAppUpdate,
+        () => request.fetchReleaseNotes(info.releaseTag),
+        () => _startAppUpdateDownload(info),
+        () => installAppUpdate(expected: info),
       ),
     );
     if (action == UpdateDownloadAction.browser) {
@@ -453,10 +517,11 @@ extension InitControllerExt on AppController {
     if (!task.hasDownload) _appUpdateCheck.decline(info.remoteBuildNumber);
   }
 
-  Future<void> _startAppUpdateDownload() async {
+  Future<void> _startAppUpdateDownload(AppUpdateInfo info) async {
+    if (!identical(_appUpdateDownloadInfo, info)) return;
     final pending = _startUpdateDownloadFuture;
     if (pending != null) return pending;
-    final run = _startUpdateDownloadFuture = _prepareAppUpdateDownload();
+    final run = _startUpdateDownloadFuture = _prepareAppUpdateDownload(info);
     try {
       await run;
     } finally {
@@ -466,7 +531,7 @@ extension InitControllerExt on AppController {
     }
   }
 
-  Future<void> _prepareAppUpdateDownload() async {
+  Future<void> _prepareAppUpdateDownload(AppUpdateInfo info) async {
     await safeRun<void>(
       () async {
         var linuxFormat = LinuxPackageFormat.deb;
@@ -479,7 +544,9 @@ extension InitControllerExt on AppController {
           }
           linuxFormat = format;
         }
+        if (!identical(_appUpdateDownloadInfo, info)) return;
         await _downloadAppUpdate(
+          info,
           getAppUpdateDownloadUrl(Abi.current(), linuxFormat: linuxFormat),
         );
       },
@@ -507,23 +574,31 @@ extension InitControllerExt on AppController {
     return picked;
   }
 
-  Future<void> _downloadAppUpdate(String? downloadUrl) async {
+  Future<void> _downloadAppUpdate(
+    AppUpdateInfo info,
+    String? downloadUrl,
+  ) async {
+    final betaTag = info.betaTag;
     if (downloadUrl == null) {
-      await _openUpdateDownloadUrl('https://dl.dler.io');
+      await _openUpdateDownloadUrl(
+        betaTag == null
+            ? 'https://dl.dler.io'
+            : Uri.https(
+                'github.com',
+                '/$releaseRepository/releases/tag/$betaTag',
+              ).toString(),
+      );
       return;
     }
     final task = _ref.read(appUpdateDownloadProvider);
     final directory = await appPath.tempDir;
-    final build = _appUpdateDownloadInfo?.remoteBuildNumber ?? 0;
-    final sources = [
+    if (!identical(_appUpdateDownloadInfo, info)) return;
+    final build = info.remoteBuildNumber;
+    final sources = appUpdateSources(
       downloadUrl,
-      getAppUpdateFallbackDownloadUrl(
-        downloadUrl,
-        releaseTag: system.isDesktop
-            ? releaseTagNameFromVersionData(_appUpdateDownloadInfo?.version)
-            : null,
-      ),
-    ];
+      releaseTag: info.releaseTag,
+      beta: betaTag != null,
+    );
     unawaited(
       task.startDownload(
         (token, onProgress) async {
@@ -534,11 +609,16 @@ extension InitControllerExt on AppController {
           );
           final client = createAppUpdateDownloadClient();
           try {
-            final installer = desktopUpdateInstaller;
-            if (system.isDesktop && installer == null) {
-              throw StateError('Desktop updater is unavailable');
+            final verifier = system.isDesktop
+                ? desktopUpdateInstaller
+                : betaTag != null
+                ? androidUpdateVerifier
+                : null;
+            if ((system.isDesktop || betaTag != null) && verifier == null) {
+              throw StateError('Update verification is unavailable');
             }
-            final verify = await installer?.loadManifest(
+            final verify = await verifier?.loadManifest(
+              betaTag: betaTag,
               client: client,
               name: Uri.parse(downloadUrl).pathSegments.last,
               sources: sources,
@@ -547,7 +627,7 @@ extension InitControllerExt on AppController {
             );
             return await downloadAppUpdate(
               client: client,
-              url: downloadUrl,
+              url: sources.first,
               fallbackUrls: sources.skip(1).toList(),
               directory: directory,
               cancelToken: token,
@@ -566,14 +646,20 @@ extension InitControllerExt on AppController {
             client.close(force: true);
           }
         },
-        url: downloadUrl,
+        url: sources.first,
         directory: directory,
-        version: _appUpdateDownloadInfo?.version,
+        version: info.version,
       ),
     );
   }
 
-  Future<void> installAppUpdate() async {
+  Future<void> installAppUpdate({AppUpdateInfo? expected}) async {
+    final info = _appUpdateDownloadInfo;
+    if (_switchingUpdateChannel ||
+        info == null ||
+        (expected != null && !identical(expected, info))) {
+      return;
+    }
     final task = _ref.read(appUpdateDownloadProvider);
     final file = task.value.file;
     if (file == null || _openingUpdateInstaller) return;
@@ -581,13 +667,14 @@ extension InitControllerExt on AppController {
     try {
       await safeRun(() async {
         final installer = desktopUpdateInstaller;
-        final build = _appUpdateDownloadInfo?.remoteBuildNumber ?? 0;
+        final build = info.remoteBuildNumber;
         if (installer != null && installer.appliesInPlace(file)) {
           try {
             await installer.install(
               file,
               build,
               () => handleExit(),
+              betaTag: info.betaTag,
               onProgress: task.reportInstallPhase,
             );
             return;
@@ -606,7 +693,7 @@ extension InitControllerExt on AppController {
             throw StateError('Desktop updater is unavailable');
           }
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await installer.verifyPackage(file, build);
+          await installer.verifyPackage(file, build, betaTag: info.betaTag);
         }
         if (isAppImageInstaller(file)) {
           await _revealAppImageUpdate(file);
@@ -630,15 +717,27 @@ extension InitControllerExt on AppController {
             )) {
           return;
         }
+        if (system.isAndroid && info.betaTag != null) {
+          task.reportInstallPhase(AppUpdateInstallPhase.verifying);
+          await androidUpdateVerifier!.verifyPackage(
+            file,
+            build,
+            betaTag: info.betaTag,
+          );
+        }
         task.reportInstallPhase(AppUpdateInstallPhase.waiting);
         await openAppUpdateDownload(
           file: file,
-          openFile: (file) => system.isAndroid
-              ? app!.openFile(file.path)
-              : launchUrl(
-                  Uri.file(file.path),
-                  mode: LaunchMode.externalApplication,
-                ),
+          openFile: (file) async {
+            final opened = system.isAndroid
+                ? await app!.openFile(file.path)
+                : await launchUrl(
+                    Uri.file(file.path),
+                    mode: LaunchMode.externalApplication,
+                  );
+            if (opened) task.handedOff(file);
+            return opened;
+          },
           openBrowser: () => _openUpdateDownloadUrl(task.downloadUrl!),
           onError: (_) => commonPrint.log(
             'Unable to open downloaded update',

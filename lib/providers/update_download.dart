@@ -43,6 +43,15 @@ class AppUpdateCheck {
   final Future<void> Function(bool isUser) checkForUpdates;
   Future<void>? _inFlight;
   bool _forUser = false;
+  int _generation = 0;
+  int get generation => _generation;
+
+  void reset() {
+    _generation++;
+    _inFlight = null;
+    _declinedBuildNumber = null;
+  }
+
   int? _declinedBuildNumber;
   int? get declinedBuildNumber => _declinedBuildNumber;
 
@@ -53,6 +62,7 @@ class AppUpdateCheck {
   }
 
   Future<void> run({bool isUser = false}) async {
+    final generation = _generation;
     while (_inFlight != null) {
       final inFlight = _inFlight!;
       if (!isUser || _forUser) return inFlight;
@@ -61,6 +71,7 @@ class AppUpdateCheck {
       } catch (_) {
         // The automatic caller receives its error; the queued user still checks.
       }
+      if (generation != _generation) return;
     }
     _forUser = isUser;
     final run = _inFlight = Future<void>.sync(() => checkForUpdates(isUser));

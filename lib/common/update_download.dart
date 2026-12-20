@@ -13,7 +13,7 @@ typedef UpdatePackageCheck = Future<void> Function(File file);
 
 enum AppUpdateInstallPhase { verifying, preparing, waiting, restarting }
 
-abstract interface class DesktopUpdateInstaller {
+abstract interface class AppUpdateVerifier {
   /// Fetches the signed manifest before the package, from the first source
   /// that serves one for this release.
   Future<UpdatePackageCheck> loadManifest({
@@ -22,16 +22,20 @@ abstract interface class DesktopUpdateInstaller {
     required List<String> sources,
     required int build,
     required CancelToken cancelToken,
+    String? betaTag,
   });
 
-  bool appliesInPlace(File file);
+  Future<void> verifyPackage(File file, int build, {String? betaTag});
+}
 
-  Future<void> verifyPackage(File file, int build);
+abstract interface class DesktopUpdateInstaller implements AppUpdateVerifier {
+  bool appliesInPlace(File file);
 
   Future<void> install(
     File file,
     int build,
     Future<void> Function() exit, {
+    String? betaTag,
     void Function(AppUpdateInstallPhase phase)? onProgress,
   });
 

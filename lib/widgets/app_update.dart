@@ -285,14 +285,14 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final info = widget.info;
-    final version = releaseTagNameFromVersionData(info.version);
+    final version = info.releaseTag;
     final buildNumber = info.remoteBuildNumber > 0
         ? info.remoteBuildNumber
         : int.tryParse(info.version.split('+').last) ?? 0;
     final fullVersion = version == null
         ? null
         : buildNumber > 0
-        ? '${version.substring(1)}+$buildNumber'
+        ? releaseVersionLabel(version.substring(1), '$buildNumber')
         : version.substring(1);
     return Scaffold(
       appBar: AppBar(title: Text(l.discovery)),

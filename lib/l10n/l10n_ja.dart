@@ -437,6 +437,22 @@ class AppLocalizationsJa extends AppLocalizations {
   String get password => 'パスワード';
 
   @override
+  String get updateChannel => '更新チャンネル';
+
+  @override
+  String get updateChannelStable => '正式版';
+
+  @override
+  String get updateChannelBeta => 'ベータ版';
+
+  @override
+  String get updateChannelHint =>
+      'ベータ版は動作が不安定な場合があります。チャンネルを変更しても旧バージョンには戻りません。';
+
+  @override
+  String get updateChannelCurrent => 'このチャンネルに新しいバージョンはありません。';
+
+  @override
   String get checkUpdate => '更新を確認';
 
   @override
