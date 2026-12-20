@@ -7,6 +7,8 @@ FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie
 
 ARG FLCLASH_VERSION
 ARG FLCLASH_REPO=pickrui/FlClash
+ARG FLCLASH_AMD64_SHA256
+ARG FLCLASH_ARM64_SHA256
 ARG TARGETARCH
 
 ENV LANG=zh_CN.UTF-8 \
@@ -48,6 +50,12 @@ RUN apt-get update && \
     ln -fs /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     wget -O /tmp/flclash.deb \
       "https://github.com/${FLCLASH_REPO}/releases/download/v${FLCLASH_VERSION}/flclash-linux-${TARGETARCH}.deb" && \
+    case "$TARGETARCH" in \
+      amd64) digest="$FLCLASH_AMD64_SHA256" ;; \
+      arm64) digest="$FLCLASH_ARM64_SHA256" ;; \
+      *) exit 1 ;; \
+    esac && \
+    if [ -n "$digest" ]; then echo "$digest  /tmp/flclash.deb" | sha256sum -c -; fi && \
     apt-get install -y --no-install-recommends /tmp/flclash.deb && \
     rm -f /tmp/flclash.deb && \
     apt-get clean && \

@@ -358,6 +358,14 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 		t.Fatal("accepted unknown source")
 	}
 	probe := func(ticket string) map[string]any { return c.probeOutboundIP([]string{source}, ticket, "test") }
+	published.Store(concordRoute{Epoch: live.Epoch, Version: live.Version - 1})
+	if c.probeRouteStatusLocked(nil)["ready"] != false || probe("")["ready"] != false || calls != 0 {
+		t.Fatal("unready route must defer lookup")
+	}
+	published.Store(live)
+	if c.probeRouteStatusLocked(nil)["ready"] != true {
+		t.Fatal("running route did not become ready")
+	}
 	answer := probe("")
 	encoded, _ := json.Marshal(answer)
 	ticket, _ := answer["ticket"].(string)

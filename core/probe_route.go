@@ -107,6 +107,10 @@ func (c *concordRuntime) probeRouteStatusLocked(hosts []string) map[string]any {
 	defer selectionLock.Unlock()
 	epoch, picks := c.routeStampLocked()
 	status := map[string]any{"core-epoch": epoch, "picks-version": picks}
+	if c != nil {
+		_, ready := c.probeRouteReady(c.streams.Load())
+		status["ready"] = ready
+	}
 	// The offline graph cannot attest to an automatic pick in the live engine.
 	if c != nil && c.profile != nil || len(hosts) == 0 || len(hosts) > 8 {
 		return status

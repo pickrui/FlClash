@@ -19,6 +19,8 @@ class _Detection extends NetworkDetection {
 
 class _Probe extends Fake implements CoreController {
   final tickets = <String?>[];
+  int emptyResponses = 0;
+  bool starting = false;
   @override
   Future<Map<String, dynamic>?> probeOutboundIp(
     List<String> urls, {
@@ -26,6 +28,8 @@ class _Probe extends Fake implements CoreController {
     String? ticket,
   }) async {
     tickets.add(ticket);
+    if (starting) return {'ready': false};
+    if (tickets.length <= emptyResponses) return null;
     return {
       'core-epoch': 1,
       'picks-version': tickets.length,
@@ -40,6 +44,51 @@ class _Probe extends Fake implements CoreController {
 }
 
 void main() {
+  for (final (starting, empty) in [(false, 1), (true, 1), (false, 2)]) {
+    testWidgets(
+      'first usable route retries an unready IP check once ($starting, $empty)',
+      (tester) async {
+        final probe = _Probe()
+          ..emptyResponses = empty
+          ..starting = starting;
+        final container = ProviderContainer(
+          overrides: [
+            initProvider.overrideWithBuild((_, _) => true),
+            isStartProvider.overrideWith((_) => true),
+            coreHandlerProvider.overrideWithValue(probe),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        final detection = container.read(networkDetectionProvider.notifier);
+        detection.setProbeActive(probe, true);
+        const route = {'core-epoch': 1, 'picks-version': 2};
+        if (starting) detection.updateRoute({...route, 'ready': false});
+        detection.startCheck();
+        await tester.pump(const Duration(seconds: 1));
+        expect(container.read(networkDetectionProvider).ipInfo, isNull);
+        expect(container.read(networkDetectionProvider).isLoading, isTrue);
+        detection.updateRoute({...route, 'ready': false});
+        await tester.pump(const Duration(seconds: 6));
+        expect(probe.tickets, hasLength(1));
+        expect(container.read(networkDetectionProvider).isLoading, isFalse);
+        probe.starting = false;
+        detection.updateRoute(route);
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          container.read(networkDetectionProvider).ipInfo?.ip,
+          empty == 1 ? '1.1.1.1' : null,
+        );
+        expect(container.read(networkDetectionProvider).isLoading, isFalse);
+        detection.updateRoute(route);
+        await tester.pump(const Duration(seconds: 6));
+        expect(probe.tickets, [null, null]);
+        container.dispose();
+      },
+    );
+  }
+
   testWidgets(
     'live picks revalidate a proof while explicit checks measure again',
     (tester) async {

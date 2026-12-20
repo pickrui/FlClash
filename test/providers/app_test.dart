@@ -737,6 +737,37 @@ void main() {
       expect(adapter.cancellations, 3);
     });
 
+    testWidgets('slow first sources leave time for the last IP lookup', (
+      tester,
+    ) async {
+      final adapter = _ControlledIpAdapter();
+      request.dio.httpClientAdapter = adapter;
+      String? measured;
+      final checking = request.checkIp().then(
+        (result) => measured = result.data?.ip,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(adapter.pending, hasLength(3));
+      expect(adapter.cancellations, 0);
+      await tester.pump(const Duration(seconds: 5));
+      expect(adapter.pending, hasLength(6));
+      expect(adapter.cancellations, 3);
+      adapter.pending.last.complete(
+        ResponseBody.fromString(
+          '{"ip":"1.1.1.1","country":"AU"}',
+          200,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+          },
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(measured, '1.1.1.1');
+      await checking;
+      expect(adapter.cancellations, 6);
+    });
+
     test(
       'a stalled request reaches its deadline and cancels all sources',
       () async {
@@ -745,7 +776,8 @@ void main() {
         final result = await request.checkIp();
         expect(result.data, isNull);
         await pumpEventQueue();
-        expect(adapter.cancellations, 3);
+        expect(adapter.pending, hasLength(request.ipProbeUrls.length));
+        expect(adapter.cancellations, adapter.pending.length);
       },
     );
 

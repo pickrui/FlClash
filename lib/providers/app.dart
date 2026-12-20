@@ -684,6 +684,7 @@ class NetworkDetection extends _$NetworkDetection
   bool _observed = false;
   bool _pendingCheck = false;
   bool _pendingAutomatic = false;
+  bool _retryWhenReady = false;
 
   bool get _canCheck =>
       (_probeOwners.isNotEmpty || !system.isAndroid && !_observed) &&
@@ -699,6 +700,7 @@ class NetworkDetection extends _$NetworkDetection
     ref.listen(coreStatusProvider, (previous, next) {
       if (previous == CoreStatus.connected && next != CoreStatus.connected) {
         _route = null;
+        _retryWhenReady = false;
         _previousIp = null;
         ++_generation;
         _checkTimer?.cancel();
@@ -747,6 +749,7 @@ class NetworkDetection extends _$NetworkDetection
 
   void startCheck({bool automatic = false}) {
     ++_generation;
+    _retryWhenReady = false;
     _checkTimer?.cancel();
     _cancelToken?.cancel();
     // Invalidate the old route immediately, before the debounce delay.
@@ -803,6 +806,10 @@ class NetworkDetection extends _$NetworkDetection
     }
     final matches = _matches(next);
     _route = next;
+    if (_retryWhenReady) {
+      if (route['ready'] != false) startCheck(automatic: true);
+      return;
+    }
     if (previous != null && !matches) {
       startCheck(automatic: previous.$1 == next.$1);
     }
@@ -816,7 +823,13 @@ class NetworkDetection extends _$NetworkDetection
       return;
     }
     _throttleTimer?.cancel();
-    _throttleTimer = Timer(const Duration(seconds: 5), _scheduleCheck);
+    _throttleTimer = Timer(const Duration(seconds: 5), () {
+      if (_retryWhenReady) {
+        state = const NetworkDetectionState(isLoading: false, ipInfo: null);
+      } else {
+        _scheduleCheck();
+      }
+    });
     final token = CancelToken();
     _cancelToken = token;
     IpInfo? ipInfo;
@@ -825,6 +838,7 @@ class NetworkDetection extends _$NetworkDetection
       if (ref.read(isStartProvider) && !ref.read(suspendProvider)) {
         final core = ref.read(coreHandlerProvider);
         final previous = _previousIp;
+        final hadRoute = _route != null;
         final urls = request.ipProbeUrls;
         final deadline = Stopwatch()..start();
         while (urls.isNotEmpty && !token.isCancelled) {
@@ -837,9 +851,10 @@ class NetworkDetection extends _$NetworkDetection
                 cancelled: token.whenCancel,
               )
               .timeout(remaining);
-          if (token.isCancelled ||
-              generation != _generation ||
-              result == null) {
+          if (token.isCancelled || generation != _generation) return;
+          if (result == null || result['ready'] == false) {
+            _retryWhenReady =
+                !_pendingAutomatic && (!hadRoute || result != null);
             return;
           }
           if (result['supported'] == false) break;
@@ -891,7 +906,7 @@ class NetworkDetection extends _$NetworkDetection
       if (ref.mounted && generation == _generation) {
         if (ipInfo == null) _previousIp = null;
         state = NetworkDetectionState(
-          isLoading: false,
+          isLoading: _retryWhenReady && _throttleTimer?.isActive == true,
           ipInfo: ipInfo,
           observedAt: ipInfo == null ? null : measured ?? DateTime.now(),
         );

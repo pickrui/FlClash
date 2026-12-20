@@ -600,16 +600,14 @@ jobs:
         if: matrix.platform == 'android'
         run: sudo apt-get update && sudo apt-get install -y libclang-dev
 
-      # setup.dart stages these same roots as a Flutter asset.
-      # Pinned by hash, so a new bundle from https://curl.se/docs/caextract.html is a reviewed bump.
-      - name: Fetch CA certificates
+      # Keep Concord, the Go adapter and Flutter on the same reviewed root bundle.
+      - name: Stage CA certificates
         shell: bash
         env:
-          CA_BUNDLE: cacert-2026-09-25.pem
           CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
         run: |
           bundle=core/Clash.Meta/component/ca/ca-certificates.crt
-          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          cp .private-build/concord/assets/ca-certificates.crt "$bundle"
           echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
 
       - name: Download Go modules with retries
@@ -806,6 +804,9 @@ jobs:
           if-no-files-found: error
 
   upload:
+    outputs:
+      amd64: ${{ steps.checksums.outputs.amd64 }}
+      arm64: ${{ steps.checksums.outputs.arm64 }}
     needs: [version, build, test, go-test, android-core-test, android-test, windows-helper-test]
     if: >-
       ${{ !cancelled() &&
@@ -832,7 +833,13 @@ jobs:
           merge-multiple: true
 
       - name: Generate release checksums
-        run: python3 tool/release_checksums.py dist
+        id: checksums
+        run: |
+          python3 tool/release_checksums.py dist
+          for arch in amd64 arm64; do
+            digest=$(sha256sum "dist/flclash-linux-${arch}.deb")
+            echo "$arch=${digest%% *}" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Generate release.md
         run: |
@@ -914,6 +921,8 @@ jobs:
     uses: ./.github/workflows/aur.yaml
     with:
       tag: ${{ github.ref_name }}
+      amd64: ${{ needs.upload.outputs.amd64 }}
+      arm64: ${{ needs.upload.outputs.arm64 }}
     secrets:
       AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
 
@@ -953,6 +962,12 @@ jobs:
           echo "Timed out waiting for release assets."
           exit 1
 
+      - name: Check package digests
+        env:
+          AMD64: ${{ needs.upload.outputs.amd64 }}
+          ARM64: ${{ needs.upload.outputs.arm64 }}
+        run: '[[ "$AMD64" =~ ^[a-f0-9]{64}$ && "$ARM64" =~ ^[a-f0-9]{64}$ ]]'
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
 
@@ -986,4 +1001,6 @@ jobs:
           build-args: |
             FLCLASH_VERSION=${{ needs.version.outputs.version_number }}
             FLCLASH_REPO=${{ github.repository }}
+            FLCLASH_AMD64_SHA256=${{ needs.upload.outputs.amd64 }}
+            FLCLASH_ARM64_SHA256=${{ needs.upload.outputs.arm64 }}
           provenance: false

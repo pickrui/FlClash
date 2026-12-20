@@ -78,9 +78,9 @@ Dependencies that need a note:
     tailscale/go-winio;
   - Apache-2.0: golang/groupcache, pires/go-proxyproto, safchain/ethtool, go4.org/mem;
   - GPL-3.0: metacubex/randv2.
-- **`assets/ca-certificates.crt`** is embedded into the core as the CA bundle. The file in this repository is empty;
-  CI fills it before building (Concord's `Check` job, and FlClash's build jobs for the copy they check out). If it is
-  filled from Mozilla's root store, that data is MPL-2.0.
+- **`assets/ca-certificates.crt`** contains Mozilla's root certificates from
+  [curl's 2026-09-25 CA extract](https://curl.se/ca/cacert-2026-09-25.pem), under MPL-2.0.
+  FlClash embeds the same pinned bundle in Concord, the Go adapter and the app.
 
 ## Vendored crates
 

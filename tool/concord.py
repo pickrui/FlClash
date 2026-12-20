@@ -6,6 +6,7 @@
 """Prepare the pinned Concord dependency used by both native entry points."""
 import argparse
 import hashlib
+import mmap
 import os
 from pathlib import Path
 import subprocess
@@ -36,6 +37,16 @@ def tree_digest(root):
 def prepare():
     if tree_digest(SOURCE) != DIGEST.read_text(encoding="ascii").strip():
         raise ValueError("Concord source does not match the pinned private revision")
+    roots = (SOURCE / "assets/ca-certificates.crt").read_bytes()
+    if b"-----BEGIN CERTIFICATE-----" not in roots:
+        raise ValueError("Concord CA bundle is missing or empty")
+    return roots
+
+
+def verify_archive(archive, roots):
+    with archive.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        if data.find(roots) < 0:
+            raise ValueError("Concord archive does not contain the pinned CA bundle")
 
 
 ANDROID = {
@@ -112,7 +123,7 @@ def main():
     args = parser.parse_args()
     if args.android:
         args.target = ANDROID[args.android]
-    prepare()
+    roots = prepare()
     if args.action == "prepare":
         return
     command = ["rustup", "run", TOOLCHAIN, "cargo", args.action, "--locked",
@@ -150,6 +161,9 @@ def main():
     if args.target in ANDROID.values():
         android_env(env, args.target, args.api)
     subprocess.run(command, check=True, cwd=SOURCE, env=env)
+    if args.action == "build" and args.release:
+        verify_archive(TARGET / (args.target or "") / "release/libconcord.a", roots)
+        print("Verified Concord archive CA bundle SHA-256", hashlib.sha256(roots).hexdigest())
 
 
 if __name__ == "__main__":

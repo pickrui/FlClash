@@ -29,7 +29,7 @@ options=('!strip' '!debug' '!emptydirs')
 install="$pkgname.install"
 
 _tag=@TAG@
-_deb="$pkgname-$pkgver.deb"
+_deb="$pkgname-$pkgver-$pkgrel.deb"
 source_x86_64=("$_deb::$url/releases/download/$_tag/flclash-linux-amd64.deb")
 source_aarch64=("$_deb::$url/releases/download/$_tag/flclash-linux-arm64.deb")
 source=("LICENSE-$pkgver::https://raw.githubusercontent.com/@REPO@/$_tag/LICENSE")
