@@ -312,6 +312,7 @@ extension NodeChoices on AppSettingProps {
     favoriteNodes: local.favoriteNodes,
     recentNodes: local.recentNodes,
     requestShelves: local.requestShelves,
+    requestViews: local.requestViews,
   );
 
   AppSettingProps afterProfileRestore(
@@ -332,6 +333,7 @@ extension NodeChoices on AppSettingProps {
       favoriteNodes: keep(favoriteNodes),
       recentNodes: keep(recentNodes),
       requestShelves: keep(requestShelves),
+      requestViews: keep(requestViews),
     );
   }
 
@@ -342,6 +344,7 @@ extension NodeChoices on AppSettingProps {
     favoriteNodes: {...favoriteNodes}..remove('$id'),
     recentNodes: {...recentNodes}..remove('$id'),
     requestShelves: {...requestShelves}..remove('$id'),
+    requestViews: {...requestViews}..remove('$id'),
   );
 }
 
@@ -381,6 +384,8 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default({}) Map<String, List<String>> favoriteNodes,
     @Default({}) Map<String, List<String>> recentNodes,
     @Default({}) Map<String, RequestShelf> requestShelves,
+    @Default('day') String usagePeriod,
+    @Default({}) Map<String, Map<String, Object?>> requestViews,
     @Default(false) bool hideIp,
     @Default(false) bool editorLineWrap,
     @Default(EditorFontSize.standard) EditorFontSize editorFontSize,
@@ -639,6 +644,7 @@ abstract class ThemeProps with _$ThemeProps {
     ColorStyle colorStyle,
     @Default(false) bool pureBlack,
     @Default(false) bool sidebarBlur,
+    @Default(false) bool filledPrefixIcons,
     @Default(LiquidGlassMode.none) LiquidGlassMode liquidGlass,
     @Default(TextScale()) TextScale textScale,
     // `fontFamily` held the names of a removed enum, which old configs may

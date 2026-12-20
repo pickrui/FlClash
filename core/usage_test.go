@@ -65,6 +65,20 @@ func usageTestLedger(t *testing.T) *usageLedger {
 	return b
 }
 
+func TestRollbackKeepsProxyHistory(t *testing.T) {
+	hour := time.Now().Unix() / 3600
+	saved := newUsageTotals()
+	saved.Proxy = newUsageTotals()
+	saved.Proxy.add(hour, Traffic{Up: 7})
+	saved.add(hour, Traffic{Up: 11})
+	saved.prune(hour)
+	data, err := json.Marshal(saved.clone())
+	var after usageTotals
+	if err != nil || json.Unmarshal(data, &after) != nil || !after.valid() || after.Proxy == nil || after.Proxy.Hours[hour].Up != 7 {
+		t.Fatal("proxy breakdown lost during stable write")
+	}
+}
+
 func TestUsageTracksRealUserTrafficOnce(t *testing.T) {
 	b := usageTestLedger(t)
 	m := &statistic.Manager{}
@@ -311,10 +325,8 @@ func TestUsageHistoryBoundsAndNoValidationWorker(t *testing.T) {
 
 func TestUsageResetRacesRealTracker(t *testing.T) {
 	b := usageTestLedger(t)
-	old := statistic.DefaultManager
-	defer func() { statistic.DefaultManager = old }()
-	m := &statistic.Manager{}
-	statistic.DefaultManager = m
+	m := statistic.DefaultManager
+	t.Cleanup(m.ResetStatistic)
 	for i := 0; i < 20; i++ {
 		resetUsage()
 		tcp := statistic.NewTCPTracker(usageTCP{}, m, &C.Metadata{Host: "one.example"}, nil, 4, 7, true)
@@ -394,10 +406,8 @@ func TestUsageClockRollbackAndRestart(t *testing.T) {
 
 func TestUsageNativeStopAndRestart(t *testing.T) {
 	b := usageTestLedger(t)
-	old := statistic.DefaultManager
-	defer func() { statistic.DefaultManager = old }()
-	m := &statistic.Manager{}
-	statistic.DefaultManager = m
+	m := statistic.DefaultManager
+	t.Cleanup(m.ResetStatistic)
 	tcp := statistic.NewTCPTracker(usageTCP{}, m, &C.Metadata{Host: "one.example"}, nil, 4, 7, true)
 	resetSuspendTestState(t)
 	handleStopListener()

@@ -13,48 +13,14 @@ import 'package:path/path.dart' as p;
 import '../common/update_download.dart';
 import 'update_signature.dart';
 
-class DesktopUpdater implements DesktopUpdateInstaller {
-  DesktopUpdater({
-    required this.loadScript,
-    required this.directory,
+class SignedUpdateVerifier implements AppUpdateVerifier {
+  SignedUpdateVerifier({
     this.publicKey = appUpdatePublicKey,
     this.manifestTimeout = const Duration(seconds: 15),
-    this.workerReadyTimeout = const Duration(minutes: 2),
-    Future<ProcessResult> Function(String, List<String>)? run,
-    String? executable,
-    Map<String, String>? environment,
-  }) : _run = run ?? Process.run,
-       executable = executable ?? Platform.resolvedExecutable,
-       _environment = environment ?? Platform.environment;
+  });
 
-  final Future<String> Function(String) loadScript;
-  final Future<Directory> Function() directory;
   final String publicKey;
   final Duration manifestTimeout;
-
-  /// A cold PowerShell start or a hash of a large package can take a while
-  /// on a slow disk; the worker installs nothing until the app has exited.
-  final Duration workerReadyTimeout;
-  final String executable;
-  final Future<ProcessResult> Function(String, List<String>) _run;
-  final Map<String, String> _environment;
-  late final bool _installed = _detectInstalled();
-
-  Future<File> get _result async =>
-      File(p.join((await directory()).path, 'ota-result'));
-
-  @override
-  Future<bool> takeFailure() async {
-    try {
-      final file = await _result;
-      if (!await file.exists()) return false;
-      final failed = (await file.readAsString()).trim() == 'failed';
-      await file.delete();
-      return failed;
-    } on FileSystemException {
-      return false;
-    }
-  }
 
   @override
   Future<UpdatePackageCheck> loadManifest({
@@ -63,6 +29,7 @@ class DesktopUpdater implements DesktopUpdateInstaller {
     required List<String> sources,
     required int build,
     required CancelToken cancelToken,
+    String? betaTag,
   }) async {
     for (var i = 0; i < sources.length; i++) {
       try {
@@ -91,6 +58,7 @@ class DesktopUpdater implements DesktopUpdateInstaller {
           name: name,
           build: build,
           publicKey: publicKey,
+          betaTag: betaTag,
         );
         return (file) async {
           await update.verifyFile(file);
@@ -104,6 +72,70 @@ class DesktopUpdater implements DesktopUpdateInstaller {
       }
     }
     throw const FormatException('No signed update source');
+  }
+
+  @override
+  Future<void> verifyPackage(File file, int build, {String? betaTag}) async {
+    await _verifiedPackage(file, build, betaTag: betaTag);
+  }
+
+  Future<SignedAppUpdate> _verifiedPackage(
+    File file,
+    int build, {
+    String? betaTag,
+  }) async {
+    final update = await SignedAppUpdate.parse(
+      await File('${file.path}.update.json').readAsString(),
+      name: p.basename(file.path),
+      build: build,
+      publicKey: publicKey,
+      betaTag: betaTag,
+    );
+    await update.verifyFile(file);
+    return update;
+  }
+}
+
+class DesktopUpdater extends SignedUpdateVerifier
+    implements DesktopUpdateInstaller {
+  DesktopUpdater({
+    required this.loadScript,
+    required this.directory,
+    super.publicKey,
+    super.manifestTimeout,
+    this.workerReadyTimeout = const Duration(minutes: 2),
+    Future<ProcessResult> Function(String, List<String>)? run,
+    String? executable,
+    Map<String, String>? environment,
+  }) : _run = run ?? Process.run,
+       executable = executable ?? Platform.resolvedExecutable,
+       _environment = environment ?? Platform.environment;
+
+  final Future<String> Function(String) loadScript;
+  final Future<Directory> Function() directory;
+
+  /// A cold PowerShell start or a hash of a large package can take a while
+  /// on a slow disk; the worker installs nothing until the app has exited.
+  final Duration workerReadyTimeout;
+  final String executable;
+  final Future<ProcessResult> Function(String, List<String>) _run;
+  final Map<String, String> _environment;
+  late final bool _installed = _detectInstalled();
+
+  Future<File> get _result async =>
+      File(p.join((await directory()).path, 'ota-result'));
+
+  @override
+  Future<bool> takeFailure() async {
+    try {
+      final file = await _result;
+      if (!await file.exists()) return false;
+      final failed = (await file.readAsString()).trim() == 'failed';
+      await file.delete();
+      return failed;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   @override
@@ -180,30 +212,15 @@ class DesktopUpdater implements DesktopUpdateInstaller {
   }
 
   @override
-  Future<void> verifyPackage(File file, int build) async {
-    await _verifiedPackage(file, build);
-  }
-
-  Future<SignedAppUpdate> _verifiedPackage(File file, int build) async {
-    final update = await SignedAppUpdate.parse(
-      await File('${file.path}.update.json').readAsString(),
-      name: p.basename(file.path),
-      build: build,
-      publicKey: publicKey,
-    );
-    await update.verifyFile(file);
-    return update;
-  }
-
-  @override
   Future<void> install(
     File file,
     int build,
     Future<void> Function() exit, {
+    String? betaTag,
     void Function(AppUpdateInstallPhase phase)? onProgress,
   }) async {
     onProgress?.call(AppUpdateInstallPhase.verifying);
-    final update = await _verifiedPackage(file, build);
+    final update = await _verifiedPackage(file, build, betaTag: betaTag);
     final result = await _result;
     await result.parent.create(recursive: true);
     if (await result.exists()) await result.delete();

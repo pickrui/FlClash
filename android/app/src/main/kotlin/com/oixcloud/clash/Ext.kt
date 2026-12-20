@@ -34,7 +34,10 @@ val Application.sharedState: SharedState
             val state = Gson().fromJson(res, SharedState::class.java) ?: SharedState()
             val expires = (stored["flutter.applied_team_expiry"] as? Number)?.toLong()
             val expired = expires != null && expires <= System.currentTimeMillis() / 1000
-            return if (expired || stored["flutter.applied_config_md5"] == "pending") {
+            val digest = stored["flutter.applied_config_md5"] as? String
+            val signedOut = digest?.startsWith("v1:p:") != true &&
+                stored["flutter.__safe_storage_deleted_cloud_token"] == true
+            return if (expired || signedOut || digest == "pending" || digest?.startsWith("v2:") == true) {
                 state.copy(vpnOptions = null)
             } else state
         } catch (_: Exception) {

@@ -20,6 +20,44 @@ void main() {
   tearDown(() => task.dispose());
 
   test(
+    'a channel change forgets previous retries and late completions',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'flclash-update-channel-',
+      );
+      addTearDown(() async {
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+      final file = await File('${root.path}/old.apk').create();
+      await File('${file.path}.update.json').create();
+      final saved = Completer<File>();
+      late CancelToken pending;
+      var starts = 0;
+      final old = task.start(
+        (token, progress) {
+          pending = token;
+          starts++;
+          return saved.future;
+        },
+        url: 'https://example.test/old.apk',
+        version: 'beta',
+      );
+      task.reset();
+      expect(pending.isCancelled, isTrue);
+      await task.retry();
+      expect(starts, 1);
+      expect(task.value.phase, AppUpdateDownloadPhase.idle);
+      expect(task.downloadUrl, isNull);
+      expect(task.version, isNull);
+      saved.complete(file);
+      await old;
+      expect(file.existsSync(), isFalse);
+      expect(File('${file.path}.update.json').existsSync(), isFalse);
+      expect(task.value.phase, AppUpdateDownloadPhase.idle);
+    },
+  );
+
+  test(
     'verification stays owned by its download and survives reopening',
     () async {
       final pending = Completer<File>();

@@ -8,6 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../tool/sign_updates.dart';
 
 void main() {
+  test('both channels sign APK manifests only for supported ABIs', () {
+    for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
+      final name = 'flclash-android-$abi.apk';
+      expect(isUpdatePackage(name), isTrue);
+    }
+    expect(isUpdatePackage('flclash-android-any.apk'), isFalse);
+    expect(isUpdatePackage('flclash-linux-arm64.deb'), isTrue);
+  });
+
   test('local packages are signed under the names clients download', () {
     const names = {
       'flclash-windows-amd64.exe': 'flclash-windows-amd64-setup.exe',

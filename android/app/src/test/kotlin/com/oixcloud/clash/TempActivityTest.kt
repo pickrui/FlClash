@@ -136,11 +136,21 @@ class TempActivityTest {
             assertTrue(runCatching { State.handleStartServiceAction() }.exceptionOrNull() is IllegalStateException)
             assertTrue(runCatching { State.handleSystemVpnStart() }.exceptionOrNull() is IllegalStateException)
             assertEquals(RunState.STOP, State.runStateFlow.value)
-            store.edit().putString("flutter.applied_config_md5", "accepted-hash").commit()
+            for (scope in listOf("m", "p")) {
+                store.edit().putString("flutter.applied_config_md5", "v2:$scope:" + "a".repeat(64)).commit()
+                assertEquals(null, app.sharedState.vpnOptions)
+            }
+            store.edit().putBoolean("flutter.__safe_storage_deleted_cloud_token", true)
+                .putString("flutter.applied_config_md5", "v1:m:" + "a".repeat(32)).commit()
+            assertEquals(null, app.sharedState.vpnOptions)
+            store.edit().putString("flutter.applied_config_md5", "v1:p:" + "b".repeat(32)).commit()
+            assertEquals(true, app.sharedState.vpnOptions?.enable)
+            store.edit().remove("flutter.__safe_storage_deleted_cloud_token")
+                .putString("flutter.applied_config_md5", "accepted-hash").commit()
             assertEquals(true, app.sharedState.vpnOptions?.enable)
         } finally {
             State.sharedState = original
-            store.edit().remove("flutter.applied_config_md5").remove("flutter.sharedState").commit()
+            store.edit().remove("flutter.applied_config_md5").remove("flutter.__safe_storage_deleted_cloud_token").remove("flutter.sharedState").commit()
         }
     }
 

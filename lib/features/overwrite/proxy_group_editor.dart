@@ -34,6 +34,7 @@ String customProxyGroupTypeLabel(GroupType type) => switch (type) {
   GroupType.URLTest => appLocalizations.groupTypeUrlTest,
   GroupType.Fallback => appLocalizations.groupTypeFallback,
   GroupType.LoadBalance => appLocalizations.groupTypeLoadBalance,
+  GroupType.Smart => 'Smart',
   GroupType.Relay => 'Relay',
 };
 
@@ -42,6 +43,7 @@ String _groupTypeHint(GroupType type) => switch (type) {
   GroupType.URLTest => appLocalizations.groupTypeUrlTestHint,
   GroupType.Fallback => appLocalizations.groupTypeFallbackHint,
   GroupType.LoadBalance => appLocalizations.groupTypeLoadBalanceHint,
+  GroupType.Smart => appLocalizations.betaProfileRequired,
   GroupType.Relay => appLocalizations.relayGroupUnsupported,
 };
 
@@ -663,7 +665,9 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
         SelectionSection(
           items: [
             for (final type in GroupType.values)
-              if (type != GroupType.Relay || _type == GroupType.Relay) type,
+              if (type == _type ||
+                  (type != GroupType.Relay && type != GroupType.Smart))
+                type,
           ],
           subtitleBuilder: (_, type) => _groupTypeHint(type),
         ),

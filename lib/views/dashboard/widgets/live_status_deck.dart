@@ -680,7 +680,8 @@ List<BoxShadow> _backShadows(ColorScheme colorScheme) => [
   ),
 ];
 
-String _nameOf(String version) => version.split('+').first;
+String _nameOf(String version) =>
+    isBetaTag('v$version') ? version : version.split('+').first;
 
 /// The running release and the downloaded one, for the ready card's chips.
 /// One version's releases differ only in their builds, so then those show.
@@ -688,7 +689,10 @@ String _nameOf(String version) => version.split('+').first;
   final info = globalState.packageInfo;
   final plus = next.indexOf('+');
   final name = _nameOf(next);
-  if (plus < 0 || name != info.version) return (info.version, name);
+  final current = installedReleaseName(info.version);
+  if (plus < 0 || name != current || isBetaTag('v$next')) {
+    return (current, name);
+  }
   return (info.buildNumber, next.substring(plus + 1));
 }
 

@@ -18,7 +18,7 @@ mixin _$TailscaleNetwork {
 
  String get id; String get name;/// Names the node identity directory. It changes with the control server,
 /// because a node key belongs to the server that registered it.
- String get stateId; String get hostname; TailscaleLoginMethod get loginMethod; String get controlUrl; bool get autoRoute; String get exitNode; bool get exitNodeAllowLanAccess;/// Learned after sign-in so MagicDNS names resolve through the tailnet in
+ String get stateId; String get hostname; TailscaleLoginMethod get loginMethod; String get controlUrl; bool get autoRoute; bool get magicDnsShortName; bool get derpOnly; int get listenPort; int get mtu; int get idleKeepalive; bool get preferIpv6; String get underlyingProxy; String get bindInterface; bool get allowOtherInterface; List<String> get dnsServers; String get exitNode; bool get exitNodeAllowLanAccess;/// Learned after sign-in so MagicDNS names resolve through the tailnet in
 /// DNS modes that do not map names to fake IPs.
  String get magicDnsSuffix;
 /// Create a copy of TailscaleNetwork
@@ -34,20 +34,20 @@ $TailscaleNetworkCopyWith<TailscaleNetwork> get copyWith => _$TailscaleNetworkCo
 @override
 bool operator ==(Object other) {
   final _this = this as TailscaleNetwork;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleNetwork&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.stateId, _this.stateId) || other.stateId == _this.stateId)&&(identical(other.hostname, _this.hostname) || other.hostname == _this.hostname)&&(identical(other.loginMethod, _this.loginMethod) || other.loginMethod == _this.loginMethod)&&(identical(other.controlUrl, _this.controlUrl) || other.controlUrl == _this.controlUrl)&&(identical(other.autoRoute, _this.autoRoute) || other.autoRoute == _this.autoRoute)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode)&&(identical(other.exitNodeAllowLanAccess, _this.exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == _this.exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TailscaleNetwork&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.stateId, _this.stateId) || other.stateId == _this.stateId)&&(identical(other.hostname, _this.hostname) || other.hostname == _this.hostname)&&(identical(other.loginMethod, _this.loginMethod) || other.loginMethod == _this.loginMethod)&&(identical(other.controlUrl, _this.controlUrl) || other.controlUrl == _this.controlUrl)&&(identical(other.autoRoute, _this.autoRoute) || other.autoRoute == _this.autoRoute)&&(identical(other.magicDnsShortName, _this.magicDnsShortName) || other.magicDnsShortName == _this.magicDnsShortName)&&(identical(other.derpOnly, _this.derpOnly) || other.derpOnly == _this.derpOnly)&&(identical(other.listenPort, _this.listenPort) || other.listenPort == _this.listenPort)&&(identical(other.mtu, _this.mtu) || other.mtu == _this.mtu)&&(identical(other.idleKeepalive, _this.idleKeepalive) || other.idleKeepalive == _this.idleKeepalive)&&(identical(other.preferIpv6, _this.preferIpv6) || other.preferIpv6 == _this.preferIpv6)&&(identical(other.underlyingProxy, _this.underlyingProxy) || other.underlyingProxy == _this.underlyingProxy)&&(identical(other.bindInterface, _this.bindInterface) || other.bindInterface == _this.bindInterface)&&(identical(other.allowOtherInterface, _this.allowOtherInterface) || other.allowOtherInterface == _this.allowOtherInterface)&&const DeepCollectionEquality().equals(other.dnsServers, _this.dnsServers)&&(identical(other.exitNode, _this.exitNode) || other.exitNode == _this.exitNode)&&(identical(other.exitNodeAllowLanAccess, _this.exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == _this.exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, _this.magicDnsSuffix) || other.magicDnsSuffix == _this.magicDnsSuffix));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TailscaleNetwork;
-  return Object.hash(runtimeType,_this.id,_this.name,_this.stateId,_this.hostname,_this.loginMethod,_this.controlUrl,_this.autoRoute,_this.exitNode,_this.exitNodeAllowLanAccess,_this.magicDnsSuffix);
+  return Object.hashAll([runtimeType,_this.id,_this.name,_this.stateId,_this.hostname,_this.loginMethod,_this.controlUrl,_this.autoRoute,_this.magicDnsShortName,_this.derpOnly,_this.listenPort,_this.mtu,_this.idleKeepalive,_this.preferIpv6,_this.underlyingProxy,_this.bindInterface,_this.allowOtherInterface,const DeepCollectionEquality().hash(_this.dnsServers),_this.exitNode,_this.exitNodeAllowLanAccess,_this.magicDnsSuffix]);
 }
 
 @override
 String toString() {
   final _this = this as TailscaleNetwork;
-  return 'TailscaleNetwork(id: ${_this.id}, name: ${_this.name}, stateId: ${_this.stateId}, hostname: ${_this.hostname}, loginMethod: ${_this.loginMethod}, controlUrl: ${_this.controlUrl}, autoRoute: ${_this.autoRoute}, exitNode: ${_this.exitNode}, exitNodeAllowLanAccess: ${_this.exitNodeAllowLanAccess}, magicDnsSuffix: ${_this.magicDnsSuffix})';
+  return 'TailscaleNetwork(id: ${_this.id}, name: ${_this.name}, stateId: ${_this.stateId}, hostname: ${_this.hostname}, loginMethod: ${_this.loginMethod}, controlUrl: ${_this.controlUrl}, autoRoute: ${_this.autoRoute}, magicDnsShortName: ${_this.magicDnsShortName}, derpOnly: ${_this.derpOnly}, listenPort: ${_this.listenPort}, mtu: ${_this.mtu}, idleKeepalive: ${_this.idleKeepalive}, preferIpv6: ${_this.preferIpv6}, underlyingProxy: ${_this.underlyingProxy}, bindInterface: ${_this.bindInterface}, allowOtherInterface: ${_this.allowOtherInterface}, dnsServers: ${_this.dnsServers}, exitNode: ${_this.exitNode}, exitNodeAllowLanAccess: ${_this.exitNodeAllowLanAccess}, magicDnsSuffix: ${_this.magicDnsSuffix})';
 }
 
 
@@ -58,7 +58,7 @@ abstract mixin class $TailscaleNetworkCopyWith<$Res>  {
   factory $TailscaleNetworkCopyWith(TailscaleNetwork value, $Res Function(TailscaleNetwork) _then) = _$TailscaleNetworkCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
+ String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, int mtu, int idleKeepalive, bool preferIpv6, String underlyingProxy, String bindInterface, bool allowOtherInterface, List<String> dnsServers, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
 });
 
 
@@ -75,7 +75,7 @@ class _$TailscaleNetworkCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleNetwork
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? mtu = null,Object? idleKeepalive = null,Object? preferIpv6 = null,Object? underlyingProxy = null,Object? bindInterface = null,Object? allowOtherInterface = null,Object? dnsServers = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
   return _then(TailscaleNetwork(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -84,7 +84,17 @@ as String,hostname: null == hostname ? _self.hostname : hostname // ignore: cast
 as String,loginMethod: null == loginMethod ? _self.loginMethod : loginMethod // ignore: cast_nullable_to_non_nullable
 as TailscaleLoginMethod,controlUrl: null == controlUrl ? _self.controlUrl : controlUrl // ignore: cast_nullable_to_non_nullable
 as String,autoRoute: null == autoRoute ? _self.autoRoute : autoRoute // ignore: cast_nullable_to_non_nullable
-as bool,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
+as bool,magicDnsShortName: null == magicDnsShortName ? _self.magicDnsShortName : magicDnsShortName // ignore: cast_nullable_to_non_nullable
+as bool,derpOnly: null == derpOnly ? _self.derpOnly : derpOnly // ignore: cast_nullable_to_non_nullable
+as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
+as int,mtu: null == mtu ? _self.mtu : mtu // ignore: cast_nullable_to_non_nullable
+as int,idleKeepalive: null == idleKeepalive ? _self.idleKeepalive : idleKeepalive // ignore: cast_nullable_to_non_nullable
+as int,preferIpv6: null == preferIpv6 ? _self.preferIpv6 : preferIpv6 // ignore: cast_nullable_to_non_nullable
+as bool,underlyingProxy: null == underlyingProxy ? _self.underlyingProxy : underlyingProxy // ignore: cast_nullable_to_non_nullable
+as String,bindInterface: null == bindInterface ? _self.bindInterface : bindInterface // ignore: cast_nullable_to_non_nullable
+as String,allowOtherInterface: null == allowOtherInterface ? _self.allowOtherInterface : allowOtherInterface // ignore: cast_nullable_to_non_nullable
+as bool,dnsServers: null == dnsServers ? _self.dnsServers : dnsServers // ignore: cast_nullable_to_non_nullable
+as List<String>,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
 as String,exitNodeAllowLanAccess: null == exitNodeAllowLanAccess ? _self.exitNodeAllowLanAccess : exitNodeAllowLanAccess // ignore: cast_nullable_to_non_nullable
 as bool,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
 as String,
@@ -172,10 +182,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  int mtu,  int idleKeepalive,  bool preferIpv6,  String underlyingProxy,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork() when $default != null:
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.mtu,_that.idleKeepalive,_that.preferIpv6,_that.underlyingProxy,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   return orElse();
 
 }
@@ -193,10 +203,10 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  int mtu,  int idleKeepalive,  bool preferIpv6,  String underlyingProxy,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork():
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.mtu,_that.idleKeepalive,_that.preferIpv6,_that.underlyingProxy,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -213,10 +223,10 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String stateId,  String hostname,  TailscaleLoginMethod loginMethod,  String controlUrl,  bool autoRoute,  bool magicDnsShortName,  bool derpOnly,  int listenPort,  int mtu,  int idleKeepalive,  bool preferIpv6,  String underlyingProxy,  String bindInterface,  bool allowOtherInterface,  List<String> dnsServers,  String exitNode,  bool exitNodeAllowLanAccess,  String magicDnsSuffix)?  $default,) {final _that = this;
 switch (_that) {
 case _TailscaleNetwork() when $default != null:
-return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
+return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMethod,_that.controlUrl,_that.autoRoute,_that.magicDnsShortName,_that.derpOnly,_that.listenPort,_that.mtu,_that.idleKeepalive,_that.preferIpv6,_that.underlyingProxy,_that.bindInterface,_that.allowOtherInterface,_that.dnsServers,_that.exitNode,_that.exitNodeAllowLanAccess,_that.magicDnsSuffix);case _:
   return null;
 
 }
@@ -228,7 +238,7 @@ return $default(_that.id,_that.name,_that.stateId,_that.hostname,_that.loginMeth
 @JsonSerializable()
 
 class _TailscaleNetwork implements TailscaleNetwork {
-  const _TailscaleNetwork({required this.id, required this.name, required this.stateId, this.hostname = '', this.loginMethod = TailscaleLoginMethod.interactive, this.controlUrl = '', this.autoRoute = true, this.exitNode = '', this.exitNodeAllowLanAccess = false, this.magicDnsSuffix = ''});
+  const _TailscaleNetwork({required this.id, required this.name, required this.stateId, this.hostname = '', this.loginMethod = TailscaleLoginMethod.interactive, this.controlUrl = '', this.autoRoute = true, this.magicDnsShortName = true, this.derpOnly = false, this.listenPort = 0, this.mtu = 1280, this.idleKeepalive = 0, this.preferIpv6 = false, this.underlyingProxy = '', this.bindInterface = '', this.allowOtherInterface = false,  List<String> dnsServers = const [], this.exitNode = '', this.exitNodeAllowLanAccess = false, this.magicDnsSuffix = ''}): _dnsServers = dnsServers;
   factory _TailscaleNetwork.fromJson(Map<String, dynamic> json) => _$TailscaleNetworkFromJson(json);
 
 @override final  String id;
@@ -240,6 +250,22 @@ class _TailscaleNetwork implements TailscaleNetwork {
 @override@JsonKey() final  TailscaleLoginMethod loginMethod;
 @override@JsonKey() final  String controlUrl;
 @override@JsonKey() final  bool autoRoute;
+@override@JsonKey() final  bool magicDnsShortName;
+@override@JsonKey() final  bool derpOnly;
+@override@JsonKey() final  int listenPort;
+@override@JsonKey() final  int mtu;
+@override@JsonKey() final  int idleKeepalive;
+@override@JsonKey() final  bool preferIpv6;
+@override@JsonKey() final  String underlyingProxy;
+@override@JsonKey() final  String bindInterface;
+@override@JsonKey() final  bool allowOtherInterface;
+ final  List<String> _dnsServers;
+@override@JsonKey() List<String> get dnsServers {
+  if (_dnsServers is EqualUnmodifiableListView) return _dnsServers;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_dnsServers);
+}
+
 @override@JsonKey() final  String exitNode;
 @override@JsonKey() final  bool exitNodeAllowLanAccess;
 /// Learned after sign-in so MagicDNS names resolve through the tailnet in
@@ -259,18 +285,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleNetwork&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.stateId, stateId) || other.stateId == stateId)&&(identical(other.hostname, hostname) || other.hostname == hostname)&&(identical(other.loginMethod, loginMethod) || other.loginMethod == loginMethod)&&(identical(other.controlUrl, controlUrl) || other.controlUrl == controlUrl)&&(identical(other.autoRoute, autoRoute) || other.autoRoute == autoRoute)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode)&&(identical(other.exitNodeAllowLanAccess, exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TailscaleNetwork&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.stateId, stateId) || other.stateId == stateId)&&(identical(other.hostname, hostname) || other.hostname == hostname)&&(identical(other.loginMethod, loginMethod) || other.loginMethod == loginMethod)&&(identical(other.controlUrl, controlUrl) || other.controlUrl == controlUrl)&&(identical(other.autoRoute, autoRoute) || other.autoRoute == autoRoute)&&(identical(other.magicDnsShortName, magicDnsShortName) || other.magicDnsShortName == magicDnsShortName)&&(identical(other.derpOnly, derpOnly) || other.derpOnly == derpOnly)&&(identical(other.listenPort, listenPort) || other.listenPort == listenPort)&&(identical(other.mtu, mtu) || other.mtu == mtu)&&(identical(other.idleKeepalive, idleKeepalive) || other.idleKeepalive == idleKeepalive)&&(identical(other.preferIpv6, preferIpv6) || other.preferIpv6 == preferIpv6)&&(identical(other.underlyingProxy, underlyingProxy) || other.underlyingProxy == underlyingProxy)&&(identical(other.bindInterface, bindInterface) || other.bindInterface == bindInterface)&&(identical(other.allowOtherInterface, allowOtherInterface) || other.allowOtherInterface == allowOtherInterface)&&const DeepCollectionEquality().equals(other.dnsServers, _dnsServers)&&(identical(other.exitNode, exitNode) || other.exitNode == exitNode)&&(identical(other.exitNodeAllowLanAccess, exitNodeAllowLanAccess) || other.exitNodeAllowLanAccess == exitNodeAllowLanAccess)&&(identical(other.magicDnsSuffix, magicDnsSuffix) || other.magicDnsSuffix == magicDnsSuffix));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,name,stateId,hostname,loginMethod,controlUrl,autoRoute,exitNode,exitNodeAllowLanAccess,magicDnsSuffix);
+    return Object.hashAll([runtimeType,id,name,stateId,hostname,loginMethod,controlUrl,autoRoute,magicDnsShortName,derpOnly,listenPort,mtu,idleKeepalive,preferIpv6,underlyingProxy,bindInterface,allowOtherInterface,const DeepCollectionEquality().hash(_dnsServers),exitNode,exitNodeAllowLanAccess,magicDnsSuffix]);
 }
 
 @override
 String toString() {
-    return 'TailscaleNetwork(id: $id, name: $name, stateId: $stateId, hostname: $hostname, loginMethod: $loginMethod, controlUrl: $controlUrl, autoRoute: $autoRoute, exitNode: $exitNode, exitNodeAllowLanAccess: $exitNodeAllowLanAccess, magicDnsSuffix: $magicDnsSuffix)';
+    return 'TailscaleNetwork(id: $id, name: $name, stateId: $stateId, hostname: $hostname, loginMethod: $loginMethod, controlUrl: $controlUrl, autoRoute: $autoRoute, magicDnsShortName: $magicDnsShortName, derpOnly: $derpOnly, listenPort: $listenPort, mtu: $mtu, idleKeepalive: $idleKeepalive, preferIpv6: $preferIpv6, underlyingProxy: $underlyingProxy, bindInterface: $bindInterface, allowOtherInterface: $allowOtherInterface, dnsServers: $dnsServers, exitNode: $exitNode, exitNodeAllowLanAccess: $exitNodeAllowLanAccess, magicDnsSuffix: $magicDnsSuffix)';
 }
 
 
@@ -281,7 +307,7 @@ abstract mixin class _$TailscaleNetworkCopyWith<$Res> implements $TailscaleNetwo
   factory _$TailscaleNetworkCopyWith(_TailscaleNetwork value, $Res Function(_TailscaleNetwork) _then) = __$TailscaleNetworkCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
+ String id, String name, String stateId, String hostname, TailscaleLoginMethod loginMethod, String controlUrl, bool autoRoute, bool magicDnsShortName, bool derpOnly, int listenPort, int mtu, int idleKeepalive, bool preferIpv6, String underlyingProxy, String bindInterface, bool allowOtherInterface, List<String> dnsServers, String exitNode, bool exitNodeAllowLanAccess, String magicDnsSuffix
 });
 
 
@@ -298,7 +324,7 @@ class __$TailscaleNetworkCopyWithImpl<$Res>
 
 /// Create a copy of TailscaleNetwork
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? stateId = null,Object? hostname = null,Object? loginMethod = null,Object? controlUrl = null,Object? autoRoute = null,Object? magicDnsShortName = null,Object? derpOnly = null,Object? listenPort = null,Object? mtu = null,Object? idleKeepalive = null,Object? preferIpv6 = null,Object? underlyingProxy = null,Object? bindInterface = null,Object? allowOtherInterface = null,Object? dnsServers = null,Object? exitNode = null,Object? exitNodeAllowLanAccess = null,Object? magicDnsSuffix = null,}) {
   return _then(_TailscaleNetwork(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -307,7 +333,17 @@ as String,hostname: null == hostname ? _self.hostname : hostname // ignore: cast
 as String,loginMethod: null == loginMethod ? _self.loginMethod : loginMethod // ignore: cast_nullable_to_non_nullable
 as TailscaleLoginMethod,controlUrl: null == controlUrl ? _self.controlUrl : controlUrl // ignore: cast_nullable_to_non_nullable
 as String,autoRoute: null == autoRoute ? _self.autoRoute : autoRoute // ignore: cast_nullable_to_non_nullable
-as bool,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
+as bool,magicDnsShortName: null == magicDnsShortName ? _self.magicDnsShortName : magicDnsShortName // ignore: cast_nullable_to_non_nullable
+as bool,derpOnly: null == derpOnly ? _self.derpOnly : derpOnly // ignore: cast_nullable_to_non_nullable
+as bool,listenPort: null == listenPort ? _self.listenPort : listenPort // ignore: cast_nullable_to_non_nullable
+as int,mtu: null == mtu ? _self.mtu : mtu // ignore: cast_nullable_to_non_nullable
+as int,idleKeepalive: null == idleKeepalive ? _self.idleKeepalive : idleKeepalive // ignore: cast_nullable_to_non_nullable
+as int,preferIpv6: null == preferIpv6 ? _self.preferIpv6 : preferIpv6 // ignore: cast_nullable_to_non_nullable
+as bool,underlyingProxy: null == underlyingProxy ? _self.underlyingProxy : underlyingProxy // ignore: cast_nullable_to_non_nullable
+as String,bindInterface: null == bindInterface ? _self.bindInterface : bindInterface // ignore: cast_nullable_to_non_nullable
+as String,allowOtherInterface: null == allowOtherInterface ? _self.allowOtherInterface : allowOtherInterface // ignore: cast_nullable_to_non_nullable
+as bool,dnsServers: null == dnsServers ? _self._dnsServers : dnsServers // ignore: cast_nullable_to_non_nullable
+as List<String>,exitNode: null == exitNode ? _self.exitNode : exitNode // ignore: cast_nullable_to_non_nullable
 as String,exitNodeAllowLanAccess: null == exitNodeAllowLanAccess ? _self.exitNodeAllowLanAccess : exitNodeAllowLanAccess // ignore: cast_nullable_to_non_nullable
 as bool,magicDnsSuffix: null == magicDnsSuffix ? _self.magicDnsSuffix : magicDnsSuffix // ignore: cast_nullable_to_non_nullable
 as String,

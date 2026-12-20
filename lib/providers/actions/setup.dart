@@ -485,7 +485,12 @@ extension SetupControllerExt on AppController {
       await refuseEncryptedProfileFile(path);
     }
     var source = await _ref.read(coreHandlerProvider).getConfig(path);
-    final scriptId = profile?.overwriteType == OverwriteType.script
+    if (profile?.type == ProfileType.url) {
+      source = stableSubscriptionConfig(source);
+    }
+    final scriptId =
+        profile?.overwriteType == OverwriteType.script &&
+            profile?.overrides.pendingSubscriptionScript != true
         ? profile?.scriptId
         : null;
     if (runScript && scriptId != null) {
@@ -1010,6 +1015,16 @@ extension SetupControllerExt on AppController {
     void Function(ScriptConfigChanges changes)? onScriptChanges,
     RuleEditScope? editScope,
   }) async {
+    if (setupState.tailscaleNetworks.any(
+          (network) => network.needsBetaSettings,
+        ) ||
+        setupState.overrides.tailscaleDialers.isNotEmpty ||
+        setupState.customProxyGroups.any(
+          (group) => group.type == GroupType.Smart,
+        ) ||
+        setupState.overrides.pendingSubscriptionScript) {
+      throw FormatException(appLocalizations.betaProfileRequired);
+    }
     final defaultUA = globalState.packageInfo.ua;
     final networkVM2 = _ref.read(
       networkSettingProvider.select(
@@ -1355,7 +1370,11 @@ extension SetupControllerExt on AppController {
         ? latestProfile?.subscriptionInfo?.expire
         : null;
     final appliedDigest = system.isAndroid
-        ? appliedConfigDigest(yamlString, updatedSetupParams)
+        ? appliedConfigDigest(
+            yamlString,
+            updatedSetupParams,
+            managed: isoixCloud,
+          )
         : null;
     // An engine attaching to a running service adopts the config it runs:
     // pushing the same one again would reload every group and provider.

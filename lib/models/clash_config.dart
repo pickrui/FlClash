@@ -320,6 +320,7 @@ abstract class ProxyGroup with _$ProxyGroup {
     Map<String, int>? usePosition,
     @JsonKey(fromJson: _parseInt) int? interval,
     @JsonKey(fromJson: _parseInt) int? tolerance,
+    @JsonKey(name: 'policy-priority') String? policyPriority,
     @JsonKey(fromJson: _parseBool) bool? lazy,
     @JsonKey(name: 'disable-udp', fromJson: _parseBool) bool? disableUdp,
     String? url,

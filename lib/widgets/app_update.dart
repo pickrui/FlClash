@@ -301,17 +301,19 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final info = widget.info;
-    final version = releaseTagNameFromVersionData(info.version);
+    final version = info.releaseTag;
     final buildNumber = info.remoteBuildNumber > 0
         ? info.remoteBuildNumber
         : int.tryParse(info.version.split('+').last) ?? 0;
     final fullVersion = version == null
         ? null
         : buildNumber > 0
-        ? '${version.substring(1)}+$buildNumber'
+        ? releaseVersionLabel(version.substring(1), '$buildNumber')
         : version.substring(1);
     return Scaffold(
-      appBar: AppBar(title: Text(l.discovery)),
+      appBar: AppBar(
+        title: Text(info.returnToStable ? l.returnToStable : l.discovery),
+      ),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -325,6 +327,10 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (info.returnToStable) ...[
+                        Text(l.returnToStableHint),
+                        const SizedBox(height: 12),
+                      ],
                       if (fullVersion != null)
                         Text(l.updateVersionNumber(fullVersion))
                       else if (buildNumber > 0)
@@ -383,6 +389,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: _UpdateDownloadBar(
+                    allowBrowser: !info.returnToStable,
                     task: widget.task,
                     starting: _starting,
                     installing: _installing,
@@ -497,7 +504,10 @@ enum _DownloadStage {
 }
 
 class _UpdateDownloadBar extends StatelessWidget {
+  final bool allowBrowser;
+
   const _UpdateDownloadBar({
+    required this.allowBrowser,
     required this.task,
     required this.starting,
     required this.installing,
@@ -573,11 +583,12 @@ class _UpdateDownloadBar extends StatelessWidget {
       _DownloadStage.failed => [
         Text(l.updateDownloadFailed),
         const SizedBox(height: 4),
-        TextButton.icon(
-          onPressed: () => _close(context, UpdateDownloadAction.browser),
-          icon: const GlyphIcon(AppGlyphs.openExternal, size: 18),
-          label: Text(l.updateDownloadBrowser),
-        ),
+        if (allowBrowser)
+          TextButton.icon(
+            onPressed: () => _close(context, UpdateDownloadAction.browser),
+            icon: const GlyphIcon(AppGlyphs.openExternal, size: 18),
+            label: Text(l.updateDownloadBrowser),
+          ),
         const SizedBox(height: 8),
       ],
     };

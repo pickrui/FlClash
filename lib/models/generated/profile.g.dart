@@ -122,6 +122,13 @@ Map<String, dynamic> _$ProxyProviderOptionsToJson(
 
 _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
     _ProfileOverrides(
+      pendingSubscriptionScript:
+          json['pendingSubscriptionScript'] as bool? ?? false,
+      tailscaleDialers:
+          (json['tailscaleDialers'] as Map<String, dynamic>?)?.map(
+            (k, e) => MapEntry(k, e as String),
+          ) ??
+          const {},
       dns: json['dns'] == null
           ? defaultDns
           : Dns.safeDnsFromJson(json['dns'] as Map<String, Object?>),
@@ -160,6 +167,8 @@ _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$ProfileOverridesToJson(_ProfileOverrides instance) =>
     <String, dynamic>{
+      'pendingSubscriptionScript': instance.pendingSubscriptionScript,
+      'tailscaleDialers': instance.tailscaleDialers,
       'dns': instance.dns,
       'dns-override-keys': instance.dnsOverrideKeys
           .map((e) => _$DnsOverrideKeyEnumMap[e]!)

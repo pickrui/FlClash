@@ -56,6 +56,8 @@ enum GroupType {
   Fallback,
   @JsonValue('load-balance')
   LoadBalance,
+  @JsonValue('smart')
+  Smart,
   @JsonValue('relay')
   Relay;
 
@@ -65,6 +67,7 @@ enum GroupType {
       'select' || 'selector' => Selector,
       'fallback' => Fallback,
       'load-balance' || 'loadbalance' => LoadBalance,
+      'smart' => Smart,
       'relay' => Relay,
       _ => throw FormatException('Unsupported proxy group type', type),
     };

@@ -28,6 +28,16 @@ abstract class TailscaleNetwork with _$TailscaleNetwork {
     @Default(TailscaleLoginMethod.interactive) TailscaleLoginMethod loginMethod,
     @Default('') String controlUrl,
     @Default(true) bool autoRoute,
+    @Default(true) bool magicDnsShortName,
+    @Default(false) bool derpOnly,
+    @Default(0) int listenPort,
+    @Default(1280) int mtu,
+    @Default(0) int idleKeepalive,
+    @Default(false) bool preferIpv6,
+    @Default('') String underlyingProxy,
+    @Default('') String bindInterface,
+    @Default(false) bool allowOtherInterface,
+    @Default([]) List<String> dnsServers,
     @Default('') String exitNode,
     @Default(false) bool exitNodeAllowLanAccess,
 
@@ -50,6 +60,18 @@ extension TailscaleNetworkExt on TailscaleNetwork {
   String get stateDir => '$tailscaleNetworksDirectory/$stateId';
 
   String get authKeyStorageKey => 'tailscale_auth_key_$id';
+
+  bool get needsBetaSettings =>
+      !magicDnsShortName ||
+      derpOnly ||
+      listenPort != 0 ||
+      mtu != 1280 ||
+      idleKeepalive != 0 ||
+      preferIpv6 ||
+      underlyingProxy.isNotEmpty ||
+      bindInterface.isNotEmpty ||
+      dnsServers.isNotEmpty ||
+      exitNode.toLowerCase() == 'none';
 
   bool get hasExitNode => exitNode.trim().isNotEmpty;
 

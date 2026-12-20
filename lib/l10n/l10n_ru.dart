@@ -444,6 +444,40 @@ class AppLocalizationsRu extends AppLocalizations {
   String get password => 'Пароль';
 
   @override
+  String get updateChannel => 'Канал обновлений';
+
+  @override
+  String get updateChannelStable => 'Стабильный';
+
+  @override
+  String get updateChannelBeta => 'Бета';
+
+  @override
+  String get updateChannelHint =>
+      'Бета-версия может работать нестабильно. Выберите стабильную версию, чтобы вернуться к ней с сохранением локальных данных.';
+
+  @override
+  String get betaProfileRequired =>
+      'Профиль использует настройки бета-версии. Вернитесь к бета-версии или выберите другой профиль.';
+
+  @override
+  String get returnToStable => 'Вернуться к стабильной версии';
+
+  @override
+  String get returnToStableHint =>
+      'Функции и настройки бета-версии могут стать временно недоступны.';
+
+  @override
+  String get updateChannelCurrent => 'В этом канале нет более новой версии.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Требуется разрешение';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'У FlClash ещё нет разрешения на установку приложений, поэтому Android заблокирует это обновление. Включите «Установка неизвестных приложений» для FlClash в настройках системы, затем вернитесь и установите обновление.';
+
+  @override
   String get checkUpdate => 'Проверить обновления';
 
   @override

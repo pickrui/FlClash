@@ -113,6 +113,47 @@ String Function(String exit) exitTargetResolver({
   };
 }
 
+void _turnOff(Map config, String key, Object value) {
+  if (config.containsKey(key)) {
+    config[key] = value;
+  }
+}
+
+void _disableInbounds(Map config) {
+  _turnOff(config, 'listeners', <Object>[]);
+  _turnOff(config, 'tunnels', <Object>[]);
+  _turnOff(config, 'ss-config', '');
+  _turnOff(config, 'vmess-config', '');
+  _turnOff(config, 'tuic-server', {'enable': false});
+}
+
+void _disableSystemEffects(Map config) {
+  _turnOff(config, 'iptables', {'enable': false});
+  final ntp = config['ntp'];
+  final writeToSystem = NtpOverrideKey.writeToSystem.path;
+  if (ntp is Map && ntp.containsKey(writeToSystem)) {
+    config['ntp'] = {...Map<String, dynamic>.from(ntp), writeToSystem: false};
+  }
+}
+
+Map<String, dynamic> stableSubscriptionConfig(Map<String, dynamic> rawConfig) {
+  final sanitized = Map<String, dynamic>.from(rawConfig);
+  _disableInbounds(sanitized);
+  _disableSystemEffects(sanitized);
+  final tls = sanitized['tls'];
+  if (tls is Map) {
+    final nextTls = Map<String, dynamic>.from(tls)
+      ..remove('custom-certificates')
+      ..remove('custom-certifactes');
+    if (nextTls.isEmpty) {
+      sanitized.remove('tls');
+    } else {
+      sanitized['tls'] = nextTls;
+    }
+  }
+  return sanitized;
+}
+
 Map<String, dynamic> inboundConfigOf(
   ClashConfig config, {
   required List<String> authentication,

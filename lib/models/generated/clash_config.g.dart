@@ -17,6 +17,7 @@ _ProxyGroup _$ProxyGroupFromJson(Map<String, dynamic> json) => _ProxyGroup(
   usePosition: usePositionOf(json['use-position']),
   interval: _parseInt(json['interval']),
   tolerance: _parseInt(json['tolerance']),
+  policyPriority: json['policy-priority'] as String?,
   lazy: _parseBool(json['lazy']),
   disableUdp: _parseBool(json['disable-udp']),
   url: json['url'] as String?,
@@ -46,6 +47,7 @@ Map<String, dynamic> _$ProxyGroupToJson(_ProxyGroup instance) =>
       'use-position': instance.usePosition,
       'interval': instance.interval,
       'tolerance': instance.tolerance,
+      'policy-priority': instance.policyPriority,
       'lazy': instance.lazy,
       'disable-udp': instance.disableUdp,
       'url': instance.url,
@@ -71,6 +73,7 @@ const _$GroupTypeEnumMap = {
   GroupType.URLTest: 'url-test',
   GroupType.Fallback: 'fallback',
   GroupType.LoadBalance: 'load-balance',
+  GroupType.Smart: 'smart',
   GroupType.Relay: 'relay',
 };
 

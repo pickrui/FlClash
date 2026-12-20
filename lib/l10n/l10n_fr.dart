@@ -454,6 +454,41 @@ class AppLocalizationsFr extends AppLocalizations {
   String get password => 'Mot de passe';
 
   @override
+  String get updateChannel => 'Canal de mise à jour';
+
+  @override
+  String get updateChannelStable => 'Stable';
+
+  @override
+  String get updateChannelBeta => 'Bêta';
+
+  @override
+  String get updateChannelHint =>
+      'Les versions bêta peuvent être instables. Choisissez Stable pour revenir à la version stable en conservant vos données locales.';
+
+  @override
+  String get betaProfileRequired =>
+      'Ce profil utilise des réglages bêta. Passez à la bêta ou choisissez un autre profil.';
+
+  @override
+  String get returnToStable => 'Revenir à la version stable';
+
+  @override
+  String get returnToStableHint =>
+      'Certaines fonctions et certains réglages de la bêta pourront être indisponibles.';
+
+  @override
+  String get updateChannelCurrent =>
+      'Aucune version plus récente sur ce canal.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Autorisation requise';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash n’est pas encore autorisé à installer des applications, Android bloquerait donc cette mise à jour. Activez « Installer des applis inconnues » pour FlClash dans les réglages système, puis revenez installer la mise à jour.';
+
+  @override
   String get checkUpdate => 'Rechercher des mises à jour';
 
   @override

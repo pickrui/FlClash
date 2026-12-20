@@ -6,6 +6,12 @@ on:
       tag:
         required: true
         type: string
+      amd64:
+        required: true
+        type: string
+      arm64:
+        required: true
+        type: string
     secrets:
       AUR_SSH_KEY:
         required: false
@@ -62,6 +68,17 @@ jobs:
             AUR_PKGREL="${{ vars.AUR_PKGREL || '1' }}" \
             tool/build_aur_package.sh "$TAG" "$GITHUB_WORKSPACE/dist/aur"
           cat "$GITHUB_WORKSPACE/dist/aur/.SRCINFO"
+
+      - name: Check rendered package digests
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          AMD64: ${{ inputs.amd64 }}
+          ARM64: ${{ inputs.arm64 }}
+        run: |
+          set -euo pipefail
+          [[ "$AMD64" =~ ^[a-f0-9]{64}$ && "$ARM64" =~ ^[a-f0-9]{64}$ ]]
+          grep -Eq "^[[:space:]]*sha256sums_x86_64 = $AMD64$" dist/aur/.SRCINFO
+          grep -Eq "^[[:space:]]*sha256sums_aarch64 = $ARM64$" dist/aur/.SRCINFO
 
       - name: Attach the package to the release
         env:

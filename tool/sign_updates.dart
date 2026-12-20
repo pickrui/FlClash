@@ -53,12 +53,14 @@ Future<void> main(List<String> args) async {
       appUpdatePublicKey) {
     throw StateError('OTA signing key does not match the pinned public key');
   }
+  final betaTag = Platform.environment['FLCLASH_BETA_TAG'] ?? '';
+  if (betaTag.isNotEmpty &&
+      !RegExp(r'^v\d+\.\d+\.\d+-pre\.\d+(?:\+\d+)?$').hasMatch(betaTag)) {
+    throw ArgumentError('Invalid beta tag');
+  }
   var count = 0;
   for (final entry in await Directory(args[0]).list().toList()) {
-    if (entry is! File ||
-        !RegExp(
-          r'^flclash-(?:windows|macos|linux)-[\w-]+\.(?:exe|dmg|deb|rpm|AppImage|appimage)$',
-        ).hasMatch(p.basename(entry.path))) {
+    if (entry is! File || !isUpdatePackage(p.basename(entry.path))) {
       continue;
     }
     final name = releaseAssetName(p.basename(entry.path));
@@ -67,7 +69,8 @@ Future<void> main(List<String> args) async {
         : await entry.rename(p.join(p.dirname(entry.path), name));
     final payload = utf8.encode(
       jsonEncode({
-        'schema': 1,
+        'schema': betaTag.isEmpty ? 1 : 2,
+        if (betaTag.isNotEmpty) ...{'channel': 'beta', 'tag': betaTag},
         'name': p.basename(file.path),
         'build': build,
         'size': await file.length(),
@@ -83,14 +86,22 @@ Future<void> main(List<String> args) async {
       source,
       name: p.basename(file.path),
       build: build,
+      betaTag: betaTag.isEmpty ? null : betaTag,
     );
     await update.verifyFile(file);
     await File('${file.path}.update.json').writeAsString('$source\n');
     count++;
   }
-  if (count == 0) throw StateError('No desktop update packages found');
-  stdout.writeln('Signed $count desktop update packages');
+  if (count == 0) throw StateError('No update packages found');
+  stdout.writeln('Signed $count update packages');
 }
+
+bool isUpdatePackage(String name) =>
+    RegExp(
+      r'^flclash-(?:windows|macos|linux)-[\w-]+\.(?:exe|dmg|deb|rpm|AppImage|appimage)$',
+    ).hasMatch(name) ||
+    RegExp(r'^flclash-android-(?:arm64-v8a|armeabi-v7a|x86_64)\.apk$')
+        .hasMatch(name);
 
 String releaseAssetName(String name) {
   if (name.endsWith('.exe') && !name.endsWith('-setup.exe')) {

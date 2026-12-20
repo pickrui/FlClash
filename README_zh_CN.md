@@ -38,7 +38,9 @@
 
 ## 下载
 
-从本仓库的 [GitHub Releases](https://github.com/pickrui/FlClash/releases/latest) 获取最新版本
+下载[最新正式版](https://github.com/pickrui/FlClash/releases/latest)，或在[版本列表](https://github.com/pickrui/FlClash/releases)选择标有 **Pre-release** 的测试版
+
+在「关于 → 更新通道」选择正式版（默认）或测试版，每台设备单独设置。切换通道会取消待处理的下载。使用测试版时，选择「回退到正式版」并确认安装即可返回正式版，部分测试版功能可能暂时不可用
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |

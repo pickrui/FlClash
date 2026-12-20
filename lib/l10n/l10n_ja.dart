@@ -435,6 +435,39 @@ class AppLocalizationsJa extends AppLocalizations {
   String get password => 'パスワード';
 
   @override
+  String get updateChannel => '更新チャンネル';
+
+  @override
+  String get updateChannelStable => '正式版';
+
+  @override
+  String get updateChannelBeta => 'ベータ版';
+
+  @override
+  String get updateChannelHint =>
+      'ベータ版は動作が不安定な場合があります。正式版を選ぶと、端末のデータを残したまま戻せます。';
+
+  @override
+  String get betaProfileRequired =>
+      'ベータ版専用の設定があります。ベータ版に戻すか、別のプロファイルを選択してください。';
+
+  @override
+  String get returnToStable => '正式版に戻す';
+
+  @override
+  String get returnToStableHint => 'ベータ版専用の機能や設定が一時的に使えなくなる場合があります。';
+
+  @override
+  String get updateChannelCurrent => 'このチャンネルに新しいバージョンはありません。';
+
+  @override
+  String get updateInstallPermissionRequired => '権限が必要です';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash にはまだアプリをインストールする権限がないため、Android はこのアップデートをブロックします。システム設定で FlClash の「不明なアプリのインストール」をオンにしてから、戻ってアップデートをインストールしてください。';
+
+  @override
   String get checkUpdate => '更新を確認';
 
   @override

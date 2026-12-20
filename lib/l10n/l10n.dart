@@ -942,6 +942,66 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get password;
 
+  /// No description provided for @updateChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Update channel'**
+  String get updateChannel;
+
+  /// No description provided for @updateChannelStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Stable'**
+  String get updateChannelStable;
+
+  /// No description provided for @updateChannelBeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta'**
+  String get updateChannelBeta;
+
+  /// No description provided for @updateChannelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta builds may be unstable. Choose Stable to switch back and keep your local data.'**
+  String get updateChannelHint;
+
+  /// No description provided for @betaProfileRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile uses beta settings. Switch to Beta or choose another profile.'**
+  String get betaProfileRequired;
+
+  /// No description provided for @returnToStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to Stable'**
+  String get returnToStable;
+
+  /// No description provided for @returnToStableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta-only features and settings may be unavailable until you switch back to Beta.'**
+  String get returnToStableHint;
+
+  /// No description provided for @updateChannelCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'No newer version is available on this channel.'**
+  String get updateChannelCurrent;
+
+  /// No description provided for @updateInstallPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission needed'**
+  String get updateInstallPermissionRequired;
+
+  /// No description provided for @updateInstallPermissionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'FlClash is not allowed to install apps yet, so Android would block this update. Turn on \"Install unknown apps\" for FlClash in system settings, then come back and install the update.'**
+  String get updateInstallPermissionDesc;
+
   /// No description provided for @checkUpdate.
   ///
   /// In en, this message translates to:

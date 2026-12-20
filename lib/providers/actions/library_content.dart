@@ -196,6 +196,7 @@ extension _LibraryContentActions on AppController {
                           ?.selectedMap ??
                       nextParams.selectedMap,
                 ),
+                managed: nextState.managedProfile,
               ),
             );
             await _androidSetupPersistence.save(

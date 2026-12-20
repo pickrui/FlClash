@@ -9,6 +9,7 @@ class AppController {
   VoidCallback? onCoreInitialized;
   Future<String?> Function()? requestAgeSecretKey;
   DesktopUpdateInstaller? desktopUpdateInstaller;
+  AppUpdateVerifier? androidUpdateVerifier;
   final _exitCoordinator = ExitCoordinator();
   final _providerCacheLock = AsyncStorageLock();
   Map<String, dynamic>? _appliedProfileConfig;
@@ -45,6 +46,7 @@ class AppController {
   Future<void>? _startUpdateDownloadFuture;
   AppUpdateInfo? _appUpdateDownloadInfo;
   bool _openingUpdateInstaller = false;
+  bool _switchingUpdateChannel = false;
   Future<bool>? _listenerStartFuture;
   int _startIntentGeneration = 0;
   bool _retiredManagedStartup = false;

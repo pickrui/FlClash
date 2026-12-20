@@ -446,6 +446,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get password => 'Password';
 
   @override
+  String get updateChannel => 'Update channel';
+
+  @override
+  String get updateChannelStable => 'Stable';
+
+  @override
+  String get updateChannelBeta => 'Beta';
+
+  @override
+  String get updateChannelHint =>
+      'Beta builds may be unstable. Choose Stable to switch back and keep your local data.';
+
+  @override
+  String get betaProfileRequired =>
+      'This profile uses beta settings. Switch to Beta or choose another profile.';
+
+  @override
+  String get returnToStable => 'Return to Stable';
+
+  @override
+  String get returnToStableHint =>
+      'Beta-only features and settings may be unavailable until you switch back to Beta.';
+
+  @override
+  String get updateChannelCurrent =>
+      'No newer version is available on this channel.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Permission needed';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash is not allowed to install apps yet, so Android would block this update. Turn on \"Install unknown apps\" for FlClash in system settings, then come back and install the update.';
+
+  @override
   String get checkUpdate => 'Check for updates';
 
   @override

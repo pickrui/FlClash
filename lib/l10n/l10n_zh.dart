@@ -431,6 +431,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get password => '密码';
 
   @override
+  String get updateChannel => '更新通道';
+
+  @override
+  String get updateChannelStable => '正式版';
+
+  @override
+  String get updateChannelBeta => '测试版';
+
+  @override
+  String get updateChannelHint => '测试版可能不稳定。选择正式版后，可确认回退并保留本机数据';
+
+  @override
+  String get betaProfileRequired => '此配置包含测试版专用设置，请切回测试版或更换配置';
+
+  @override
+  String get returnToStable => '回退到正式版';
+
+  @override
+  String get returnToStableHint => '回退后，测试版专有的功能和设置可能暂时不可用';
+
+  @override
+  String get updateChannelCurrent => '当前通道没有更新的版本';
+
+  @override
+  String get updateInstallPermissionRequired => '需要授权';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      '请在系统设置中允许 FlClash 安装未知应用，然后返回并再次点击安装更新';
+
+  @override
   String get checkUpdate => '检查更新';
 
   @override

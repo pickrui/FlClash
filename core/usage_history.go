@@ -26,6 +26,7 @@ const (
 )
 
 type usageTotals struct {
+	Proxy  *usageTotals      `json:"proxy,omitempty"`
 	Hours  map[int64]Traffic `json:"hours"`
 	Days   map[int64]Traffic `json:"days"`
 	Months map[int64]Traffic `json:"months"`
@@ -68,10 +69,14 @@ func (s *usageTotals) prune(hour int64) bool {
 	hours := pruneHours(s.Hours, hour)
 	days := pruneUsage(s.Days, day-(usageDays-1)*24, day)
 	months := pruneUsage(s.Months, month.AddDate(0, 1-usageMonths, 0).Unix()/3600, month.Unix()/3600)
-	return hours || days || months
+	proxy := s.Proxy != nil && s.Proxy.prune(hour)
+	return hours || days || months || proxy
 }
 
 func (s *usageTotals) valid() bool {
+	if s.Proxy != nil && (s.Proxy.Proxy != nil || !s.Proxy.valid()) {
+		return false
+	}
 	if s.Hours == nil || s.Days == nil || s.Months == nil || len(s.Hours) > usageHours || len(s.Days) > usageDays || len(s.Months) > usageMonths {
 		return false
 	}
@@ -262,6 +267,13 @@ func (b *usageLedger) flush() {
 	}
 }
 
+func (s *usageTotals) clone() *usageTotals {
+	if s == nil {
+		return nil
+	}
+	return &usageTotals{Hours: maps.Clone(s.Hours), Days: maps.Clone(s.Days), Months: maps.Clone(s.Months), Proxy: s.Proxy.clone()}
+}
+
 func (b *usageLedger) flushLocked() {
 	b.mu.Lock()
 	b.collect(time.Now())
@@ -269,7 +281,7 @@ func (b *usageLedger) flushLocked() {
 		b.mu.Unlock()
 		return
 	}
-	saved := &usageTotals{Hours: maps.Clone(b.saved.Hours), Days: maps.Clone(b.saved.Days), Months: maps.Clone(b.saved.Months)}
+	saved := b.saved.clone()
 	b.dirty = false
 	b.mu.Unlock()
 	err := b.write(saved)

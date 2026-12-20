@@ -211,6 +211,12 @@ _AppSettingProps _$AppSettingPropsFromJson(
         (k, e) => MapEntry(k, RequestShelf.fromJson(e as Map<String, dynamic>)),
       ) ??
       const {},
+  usagePeriod: json['usagePeriod'] as String? ?? 'day',
+  requestViews:
+      (json['requestViews'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as Map<String, dynamic>),
+      ) ??
+      const {},
   hideIp: json['hideIp'] as bool? ?? false,
   editorLineWrap: json['editorLineWrap'] as bool? ?? false,
   editorFontSize:
@@ -271,6 +277,8 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'favoriteNodes': instance.favoriteNodes,
       'recentNodes': instance.recentNodes,
       'requestShelves': instance.requestShelves,
+      'usagePeriod': instance.usagePeriod,
+      'requestViews': instance.requestViews,
       'hideIp': instance.hideIp,
       'editorLineWrap': instance.editorLineWrap,
       'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
@@ -566,6 +574,7 @@ _ThemeProps _$ThemePropsFromJson(Map<String, dynamic> json) => _ThemeProps(
       ColorStyle.vivid,
   pureBlack: json['pureBlack'] as bool? ?? false,
   sidebarBlur: json['sidebarBlur'] as bool? ?? false,
+  filledPrefixIcons: json['filledPrefixIcons'] as bool? ?? false,
   liquidGlass:
       $enumDecodeNullable(_$LiquidGlassModeEnumMap, json['liquidGlass']) ??
       LiquidGlassMode.none,
@@ -583,6 +592,7 @@ Map<String, dynamic> _$ThemePropsToJson(_ThemeProps instance) =>
       'colorStyle': _$ColorStyleEnumMap[instance.colorStyle]!,
       'pureBlack': instance.pureBlack,
       'sidebarBlur': instance.sidebarBlur,
+      'filledPrefixIcons': instance.filledPrefixIcons,
       'liquidGlass': _$LiquidGlassModeEnumMap[instance.liquidGlass]!,
       'textScale': instance.textScale,
       'systemFontFamily': instance.fontFamily,

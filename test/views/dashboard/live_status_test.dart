@@ -130,6 +130,20 @@ void main() {
     expect(find.text('Stop downloading the update?'), findsNothing);
   });
 
+  testWidgets('a beta update keeps the complete label in the ready card', (
+    tester,
+  ) async {
+    task()
+      ..version = '0.9.7-pre.2+3'
+      ..value = AppUpdateDownloadState(
+        AppUpdateDownloadPhase.ready,
+        file: File('update'),
+      );
+    await pumpButton(tester);
+    await open(tester);
+    expect(front('0.9.7-pre.2+3'), findsOneWidget);
+  });
+
   testWidgets('a ready release of the running version shows its build', (
     tester,
   ) async {

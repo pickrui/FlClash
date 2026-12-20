@@ -238,7 +238,11 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     },
     overrides: profileType == ProfileType.custom
         ? profile!.overrides
-        : const ProfileOverrides(),
+        : ProfileOverrides(
+            pendingSubscriptionScript:
+                profile?.overrides.pendingSubscriptionScript ?? false,
+            tailscaleDialers: profile?.overrides.tailscaleDialers ?? const {},
+          ),
     exitTargets: profile?.exitTargets ?? const {},
     script: script,
     scriptOptions: script == null

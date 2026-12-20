@@ -226,6 +226,18 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 requestLocalNetworkPermission { granted -> result.success(granted) }
             }
 
+            "canRequestPackageInstalls" -> result.success(
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    GlobalState.application.packageManager.canRequestPackageInstalls()
+            )
+            "openInstallPermissionSettings" -> result.success(
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && startSettings(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", GlobalState.application.packageName, null)
+                    )
+                )
+            )
             "openAppSettings" -> {
                 val context = activityRef?.get() ?: GlobalState.application
                 val opened = runCatching {

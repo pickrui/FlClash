@@ -184,6 +184,13 @@ class App {
         false;
   }
 
+  Future<bool> canRequestPackageInstalls() async =>
+      await methodChannel.invokeMethod<bool>('canRequestPackageInstalls') ??
+      false;
+  Future<bool> openInstallPermissionSettings() async =>
+      await methodChannel.invokeMethod<bool>('openInstallPermissionSettings') ??
+      false;
+
   Future<bool> openAppSettings() async {
     return await methodChannel.invokeMethod<bool>('openAppSettings') ?? false;
   }

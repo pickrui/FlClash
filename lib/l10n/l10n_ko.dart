@@ -435,6 +435,39 @@ class AppLocalizationsKo extends AppLocalizations {
   String get password => '비밀번호';
 
   @override
+  String get updateChannel => '업데이트 채널';
+
+  @override
+  String get updateChannelStable => '정식 버전';
+
+  @override
+  String get updateChannelBeta => '베타 버전';
+
+  @override
+  String get updateChannelHint =>
+      '베타 버전은 불안정할 수 있습니다. 정식 버전을 선택하면 기기 데이터를 유지한 채 돌아갈 수 있습니다.';
+
+  @override
+  String get betaProfileRequired =>
+      '베타 전용 설정이 있습니다. 베타 버전으로 전환하거나 다른 프로필을 선택하세요.';
+
+  @override
+  String get returnToStable => '정식 버전으로 돌아가기';
+
+  @override
+  String get returnToStableHint => '베타 전용 기능 및 설정은 일시적으로 사용할 수 없을 수 있습니다.';
+
+  @override
+  String get updateChannelCurrent => '이 채널에 더 새로운 버전이 없습니다.';
+
+  @override
+  String get updateInstallPermissionRequired => '권한이 필요합니다';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash에 아직 앱 설치 권한이 없어 Android가 이 업데이트를 차단합니다. 시스템 설정에서 FlClash의 “출처를 알 수 없는 앱 설치”를 켠 다음 돌아와서 업데이트를 설치하세요.';
+
+  @override
   String get checkUpdate => '업데이트 확인';
 
   @override

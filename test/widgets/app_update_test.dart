@@ -7,6 +7,8 @@ import 'dart:async';
 
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/common/preferences.dart';
+import 'package:fl_clash/views/about.dart' show UpdateChannelPicker;
 import 'package:fl_clash/common/update_download_task.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/status_manager.dart';
@@ -17,6 +19,8 @@ import 'package:fl_clash/widgets/app_update.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:material_ui/material_ui.dart'
     hide
         AlertDialog,
@@ -31,6 +35,7 @@ import 'package:material_ui/material_ui.dart'
     show AlertDialog, Card, LinearProgressIndicator, Scaffold, SelectableText;
 import 'package:fl_clash/ui/ui.dart';
 
+import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
 
 const _macOS12Download =
@@ -43,7 +48,131 @@ const _release = AppUpdateInfo(
   remoteBuildNumber: 2026092110,
 );
 
+class _UnavailableStore extends InMemorySharedPreferencesStore {
+  _UnavailableStore() : super.withData({});
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
+}
+
 void main() {
+  testWidgets('failed channel saves preserve the old task and offer', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await mockPreferences();
+      SharedPreferencesStorePlatform.instance = _UnavailableStore();
+      await preferences.rebind();
+    });
+    addTearDown(() => mockPreferences());
+    late AppController controller;
+    late AppUpdateDownloadTask task;
+    late ValueNotifier<AppUpdateInfo?> notice;
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: Consumer(
+          builder: (context, ref, _) {
+            controller = AppController.forTesting(context, ref);
+            task = ref.read(appUpdateDownloadProvider);
+            notice = ref.read(appUpdateNoticeProvider);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    notice.value = _release;
+    task.value = const AppUpdateDownloadState(AppUpdateDownloadPhase.ready);
+    await tester.runAsync(() async {
+      await expectLater(
+        controller.setUpdateChannel(UpdateChannel.beta),
+        throwsStateError,
+      );
+      expect(await preferences.getUpdateChannel(), UpdateChannel.stable);
+      expect(notice.value, same(_release));
+      expect(task.value.phase, AppUpdateDownloadPhase.ready);
+      await mockPreferences();
+      expect(await controller.setUpdateChannel(UpdateChannel.beta), isTrue);
+      expect(await preferences.getUpdateChannel(), UpdateChannel.beta);
+      expect(notice.value, isNull);
+      expect(task.value.phase, AppUpdateDownloadPhase.idle);
+      const next = AppUpdateInfo(
+        version: '0.9.7-pre.1',
+        remoteBuildNumber: 42,
+        betaTag: 'v0.9.7-pre.1',
+      );
+      notice.value = next;
+      controller.dismissAppUpdateNotice(_release);
+      expect(notice.value, same(next));
+    });
+  });
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('update channel is selectable in both directions in $locale', (
+      tester,
+    ) async {
+      await tester.runAsync(() => mockPreferences());
+      final choices = <UpdateChannel>[];
+      await tester.pumpWidget(
+        TestApp(
+          locale: locale,
+          child: material.Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: UpdateChannelPicker(
+                installedBeta: true,
+                onChanged: (value) async {
+                  choices.add(value);
+                  return true;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
+      expect(find.text(l.updateChannelHint), findsOneWidget);
+      for (final label in [l.updateChannelBeta, l.updateChannelStable]) {
+        await tester.tap(find.text(label).hitTestable().first);
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<SegmentedControl<UpdateChannel>>(
+                find.byType(SegmentedControl<UpdateChannel>),
+              )
+              .value,
+          label == l.updateChannelBeta
+              ? UpdateChannel.beta
+              : UpdateChannel.stable,
+        );
+      }
+      expect(choices, [UpdateChannel.beta, UpdateChannel.stable]);
+      await tester.tap(find.text(l.returnToStable).hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(choices, [
+        UpdateChannel.beta,
+        UpdateChannel.stable,
+        UpdateChannel.stable,
+      ]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('beta details distinguish the tag suffix from the build', (
+    tester,
+  ) async {
+    const info = AppUpdateInfo(
+      betaTag: 'v0.9.7-pre.1+3',
+      version: '0.9.7-pre.1+3',
+      remoteBuildNumber: 2026122112,
+      releaseNotes: 'Preview',
+    );
+    await _openDetails(tester, info, (_) {});
+    expect(find.textContaining('0.9.7-pre.1+3 (2026122112)'), findsOneWidget);
+  });
+
   testWidgets(
     'release details preserve selectable notes and open macOS 12 downloads',
     (tester) async {

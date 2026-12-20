@@ -41,7 +41,9 @@ Preview images from [upstream FlClash](https://github.com/chen08209/FlClash/tree
 
 ## Download
 
-Get the latest build from this repository's [GitHub Releases](https://github.com/pickrui/FlClash/releases/latest).
+Download the [stable release](https://github.com/pickrui/FlClash/releases/latest) or choose a build marked **Pre-release** on the [releases page](https://github.com/pickrui/FlClash/releases).
+
+In **About → Update channel**, choose **Stable** (default) or **Beta** on each device. Switching channels cancels pending downloads. To return from a beta, choose **Return to Stable** and confirm the signed update. Some beta features may be unavailable on Stable.
 
 | Platform | Packages | Notes |
 | --- | --- | --- |

@@ -18,6 +18,42 @@ void main() {
   });
 
   test(
+    'beta releases publish signed packages without updating stable channels',
+    () {
+      final steps = (jobs['upload']['steps'] as YamlList).cast<YamlMap>();
+      final release = steps.singleWhere((step) => step['name'] == 'Release');
+      final inputs = release['with'] as YamlMap;
+      expect(release['if'], isNull);
+      expect(inputs['prerelease'], r"${{ env.IS_STABLE == 'false' }}");
+      expect(inputs['make_latest'], r'${{ env.IS_STABLE }}');
+      expect(inputs['draft'], inputs['prerelease']);
+      final verify = steps.singleWhere(
+        (s) => s['name'] == 'Verify and publish beta',
+      );
+      expect(verify['if'], contains("env.IS_STABLE == 'false'"));
+      expect(verify['run'], contains('make_latest=false'));
+      expect(verify['run'], contains('Beta asset mismatch'));
+      expect(
+        inputs['name'],
+        r'${{ github.ref_name }} (build ${{ needs.version.outputs.build_number }})',
+      );
+      final api = steps.singleWhere(
+        (step) => step['name'] == 'Update Version via oixCloud API',
+      );
+      expect(api['if'], contains("env.IS_STABLE == 'true'"));
+      for (final key in ['aur', 'docker']) {
+        expect(jobs[key]['if'], contains("!contains(github.ref, '-')"));
+      }
+      final sign = (jobs['build']['steps'] as YamlList)
+          .cast<YamlMap>()
+          .singleWhere((step) => step['name'] == 'Sign desktop updates');
+      expect(sign['if'], isNull);
+      expect(sign['env']['FLCLASH_BETA_TAG'], contains('github.ref_name'));
+      expect(sign['run'], contains('exit 1'));
+    },
+  );
+
+  test(
     'the shared release dependency is loaded before use on every platform',
     () {
       final versionJob = jobs['version'] as YamlMap;

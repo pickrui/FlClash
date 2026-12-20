@@ -254,9 +254,16 @@ String? memberScopeFor(Profile? profile) =>
 /// What the Android Core runs from config.yaml: the YAML and the setup values
 /// it does not hold. Go keeps the live selections itself.
 @visibleForTesting
-String appliedConfigDigest(String yaml, SetupParams params) =>
-    '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n${params.networkScenes?['revision'] ?? ''}\n${params.profileKey ?? ''}\n${params.memberScope ?? ''}\n$yaml'
-        .toMd5();
+String appliedConfigDigest(
+  String yaml,
+  SetupParams params, {
+  bool managed = false,
+}) {
+  final digest =
+      '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n${params.networkScenes?['revision'] ?? ''}\n${params.profileKey ?? ''}\n${params.memberScope ?? ''}\n$yaml'
+          .toMd5();
+  return "v1:${managed ? 'm' : 'p'}:$digest";
+}
 
 /// A newer download of a profile supersedes an older one, so the automatic
 /// auto refresh skips running updates and backs off failing profiles.

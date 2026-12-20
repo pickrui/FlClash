@@ -22,6 +22,8 @@ final durableConfigStore = DurableConfigStore(
   identityProvider: ConfigKeyStore.identity,
 );
 
+enum UpdateChannel { stable, beta }
+
 class Preferences {
   static Preferences? _instance;
   var _store = ResolveOnce(_open);
@@ -213,6 +215,26 @@ class Preferences {
   Future<void> setUpgradeVersion(int version) async {
     final preferences = await _loadSharedPreferences();
     await preferences?.setInt('upgradeVersion', version);
+  }
+
+  Future<UpdateChannel> getUpdateChannel() async {
+    final value = (await _loadSharedPreferences())?.get('update_channel');
+    return value == UpdateChannel.beta.name
+        ? UpdateChannel.beta
+        : UpdateChannel.stable;
+  }
+
+  Future<void> setUpdateChannel(UpdateChannel channel) async {
+    final store = await _loadSharedPreferences();
+    if (store == null) throw StateError('Preferences unavailable');
+    try {
+      if (!await store.setString('update_channel', channel.name)) {
+        throw StateError('Failed to persist the update channel');
+      }
+    } catch (_) {
+      await store.reload();
+      rethrow;
+    }
   }
 
   /// The Linux package format the user picked when detection came up empty.

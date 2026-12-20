@@ -11,6 +11,52 @@ import 'package:fl_clash/common/request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a rollback requires a beta binary, an explicit check and the paired stable build', () {
+    const beta = 'v0.9.6-pre.1';
+    const build = 2026122018;
+    AppUpdateInfo? offer({
+      String label = beta,
+      bool manual = true,
+      String candidate = '0.9.5+2026122018',
+      int paired = build,
+    }) => stableUpdateOffer(
+      AppUpdateInfo.fromVersionData(candidate),
+      currentBuild: build + 1,
+      installedVersion: '0.9.6',
+      manual: manual,
+      betaTag: label,
+      stableBuild: paired,
+      stableTag: 'v0.9.5',
+    );
+    final rollback = offer()!;
+    expect(rollback.returnToStable, isTrue);
+    expect(rollback.releaseTag, 'v0.9.5');
+    expect(rollback.betaTag, isNull);
+    expect(offer(manual: false), isNull);
+    expect(offer(label: ''), isNull);
+    expect(offer(label: 'v0.9.7-pre.1'), isNull);
+    expect(offer(paired: 0), isNull);
+    expect(offer(candidate: '0.9.4+2026122018'), isNull);
+    for (final alias in ['0.9.4+2026122018', '0.9.5+2026122017']) {
+      expect(
+        () => AppUpdateInfo.fromVersionData({
+          'full_version': alias,
+          'version': '0.9.5+2026122018',
+        }),
+        throwsFormatException,
+      );
+    }
+    expect(offer(candidate: '0.9.5+2026122017'), isNull);
+    expect(offer(candidate: '0.9.6-pre.2+2026122018'), isNull);
+    expect(offer(candidate: '2026122018'), isNull);
+    expect(offer(candidate: '0.9.6-rc.1+2026122020'), isNull);
+    expect(
+      offer(candidate: '0.9.6+2026122020', manual: false)?.returnToStable,
+      isFalse,
+    );
+    expect(offer(candidate: '0.9.5+2026122020')?.remoteBuildNumber, 2026122020);
+  });
+
   test(
     'normalizing release text removes hidden metadata and unfinished comments',
     () {
@@ -78,6 +124,82 @@ void main() {
 
   ResponseBody changelog(String body) => ResponseBody.fromString(body, 200);
   ResponseBody unavailable() => ResponseBody.fromString('unavailable', 503);
+
+  test('beta discovery keeps the exact tag and compares real builds', () async {
+    const tag = 'v0.9.7-pre.1+7';
+    const apk = 'flclash-android-arm64-v8a.apk';
+    const assets = [
+      {'name': apk, 'state': 'uploaded', 'size': 2048},
+      {'name': '$apk.update.json', 'state': 'uploaded', 'size': 512},
+    ];
+    Map<String, dynamic> releaseRow(String tag, int build) => {
+      'tag_name': tag,
+      'name': '$tag (build $build)',
+      'prerelease': true,
+      'draft': false,
+      'body': '- Preview change',
+      'assets': assets,
+    };
+    final data = [
+      {...releaseRow(tag, 2026122219), 'assets': []},
+      {...releaseRow(tag, 2026122218), 'assets': assets.take(1).toList()},
+      {
+        ...releaseRow(tag, 2026122217),
+        'assets': [
+          assets.first,
+          {...assets.last, 'state': 'new'},
+        ],
+      },
+      {
+        ...releaseRow(tag, 2026122216),
+        'assets': [
+          assets.first,
+          {...assets.last, 'size': 0},
+        ],
+      },
+      {...releaseRow(tag, 2026122215), 'draft': true},
+      {...releaseRow(tag, 2026122214), 'prerelease': false},
+      releaseRow('v0.9.7-pre.2/other', 2026122213),
+      releaseRow('v0.9.8', 2026122212),
+      {...releaseRow(tag, 2026122211), 'name': 'not a published build'},
+      releaseRow('v0.9.7-pre.2', 2026122018),
+      releaseRow(tag, 2026122111),
+      releaseRow('v0.9.7-pre.1', 2026122019),
+    ];
+    final api = client((options) {
+      expect(
+        options.uri.toString(),
+        'https://api.github.com/repos/pickrui/FlClash/releases',
+      );
+      return ResponseBody.fromString(
+        jsonEncode(data),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+    final info = await api.checkForBetaUpdate(
+      2026122110,
+      packages: const {apk},
+    );
+    expect(info?.betaTag, tag);
+    expect(info?.releaseTag, tag);
+    expect(info?.releaseNotes, '- Preview change');
+    expect(info?.remoteBuildNumber, 2026122111);
+    expect(
+      await api.checkForBetaUpdate(2026122111, packages: const {apk}),
+      isNull,
+    );
+    expect(
+      await api.checkForBetaUpdate(2026122112, packages: const {apk}),
+      isNull,
+    );
+    expect(
+      extractReleaseNotesFromChangelog('## $tag\n- Test\n## v0.9.6\nOld', tag),
+      '- Test',
+    );
+  });
 
   test('release notes use the offered tag for both public sources', () async {
     final request = client(

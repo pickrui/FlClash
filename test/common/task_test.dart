@@ -69,6 +69,29 @@ bool _covers(String cidr, String address) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('stable cannot implicitly enable subscription listeners on a channel switch', () {
+    final original = {
+      'listeners': [
+        {'type': 'http', 'port': 8081},
+      ],
+      'tunnels': ['example'],
+      'tuic-server': {'enable': true},
+      'ntp': {'write-to-system': true},
+      'tls': {
+        'custom-certificates': ['test'],
+      },
+      'mode': 'rule',
+    };
+    final cleaned = stableSubscriptionConfig(original);
+    expect(cleaned['listeners'], isEmpty);
+    expect(cleaned['tunnels'], isEmpty);
+    expect(cleaned['tuic-server'], {'enable': false});
+    expect(cleaned['ntp'], {'write-to-system': false});
+    expect(cleaned['tls'], isNull);
+    expect(cleaned['mode'], 'rule');
+    expect(original['listeners'], isNotEmpty);
+  });
+
   late Directory pathProviderDir;
 
   setUpAll(() async {

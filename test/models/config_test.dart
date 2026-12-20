@@ -22,6 +22,20 @@ T roundTrip<T>(
 }
 
 void main() {
+  test('beta request view filters stay local on a stable save', () {
+    const prefs = AppSettingProps(
+      requestViews: {
+        '2': {'filter': 'private.example'},
+      },
+    );
+    expect(
+      prefs.withProfileLocals(const AppSettingProps()).requestViews,
+      isEmpty,
+    );
+    expect(prefs.forgetNodes(2).requestViews, isEmpty);
+    expect(prefs.forgetNodes(3).requestViews, prefs.requestViews);
+  });
+
   test('bad app preferences do not discard the rest of the configuration', () {
     for (final value in [
       42,
