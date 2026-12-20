@@ -99,14 +99,23 @@ void main() {
         inputs['name'],
         r'${{ github.ref_name }} (build ${{ needs.version.outputs.build_number }})',
       );
-      final api = steps.singleWhere(
-        (step) => step['name'] == 'Update Version via oixCloud API',
-      );
-      expect(api['if'], contains("env.IS_STABLE == 'true'"));
+      final recommend = jobs['recommend'] as YamlMap;
+      expect(recommend['if'], contains("!contains(github.ref, '-')"));
+      expect(recommend['needs'], unorderedEquals(['version', 'upload']));
+      expect(recommend['concurrency'], jobs['upload']['concurrency']);
+      final publishSteps = (recommend['steps'] as YamlList).cast<YamlMap>();
+      expect(publishSteps.first['run'], contains('releases/latest'));
+      expect(publishSteps.first['run'], contains('Stable release has changed'));
+      final api = publishSteps.last;
+      expect(api['name'], 'Update Version via oixCloud API');
       expect(api['continue-on-error'], isNull);
       expect(api['run'], contains('Confirmed stable recommendation'));
       for (final key in ['aur', 'docker']) {
         expect(jobs[key]['if'], contains("!contains(github.ref, '-')"));
+        expect(
+          jobs[key]['if'],
+          contains("needs.recommend.result == 'success'"),
+        );
       }
       final sign = (jobs['build']['steps'] as YamlList)
           .cast<YamlMap>()

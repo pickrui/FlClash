@@ -41,6 +41,7 @@ void main() {
         throwsFormatException,
       );
       expect(task.value.phase, AppUpdateDownloadPhase.failed);
+      expect(dir.existsSync(), isFalse);
       expect(task.reuseOnCheck(), isFalse);
       await task.retry();
       expect(calls, 1);

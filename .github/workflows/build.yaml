@@ -841,6 +841,7 @@ jobs:
     outputs:
       amd64: ${{ steps.checksums.outputs.amd64 }}
       arm64: ${{ steps.checksums.outputs.arm64 }}
+      manifest: ${{ steps.checksums.outputs.manifest }}
     needs: [version, build, test, go-test, android-core-test, android-test, windows-helper-test]
     if: >-
       ${{ !cancelled() &&
@@ -870,6 +871,8 @@ jobs:
         id: checksums
         run: |
           python3 tool/release_checksums.py dist
+          manifest=$(sha256sum dist/SHA256SUMS)
+          echo "manifest=${manifest%% *}" >> "$GITHUB_OUTPUT"
           for arch in amd64 arm64; do
             digest=$(sha256sum "dist/flclash-linux-${arch}.deb")
             echo "$arch=${digest%% *}" >> "$GITHUB_OUTPUT"
@@ -959,8 +962,35 @@ jobs:
           gh api --method PATCH "$ref" -F draft=false -F prerelease=true -f make_latest=false |
             jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .prerelease and .tag_name == $tag'
 
+  recommend:
+    name: Confirm stable channel
+    concurrency: stable-update-service
+    needs: [version, upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Verify current stable packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
+          MANIFEST: ${{ needs.upload.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$MANIFEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          actual=$(gh api "$repo/releases/latest" | jq -er --arg tag "$GITHUB_REF_NAME" --arg build "$RELEASE_BUILD" --arg manifest "$MANIFEST" '
+            select(.draft == false and .prerelease == false and .tag_name == $tag and .name == ($tag + " (build " + $build + ")"))
+            | .assets | select(any(.[]; .name == "SHA256SUMS" and .state == "uploaded" and .digest == ("sha256:" + $manifest)))
+            | sort_by(.name)[] | select(.name != "SHA256SUMS" and .name != "flclash-oixcloud-bin-aur.tar.gz")
+            | if .state != "uploaded" or .size < 1 then error("Incomplete release asset") else . end
+            | (.digest | ltrimstr("sha256:")) + "  " + .name' | sha256sum)
+          [[ "${actual%% *}" == "$MANIFEST" ]] || { echo "::error::Stable release has changed"; exit 1; }
+
       - name: Update Version via oixCloud API
-        if: success() && env.IS_STABLE == 'true'
         env:
           DOMAIN: ${{ secrets.API_DOMAIN }}
           UPDATE_KEY: ${{ secrets.FLCLASH_KEY }}
@@ -974,9 +1004,11 @@ jobs:
           for _ in 1 2 3 4 5; do
             if curl -fsS --max-time 15 "$url/get?t=$(date +%s%3N)" |
               jq -e --arg expected "$VERSION" '
-                .ret == 200 and (.data |
-                [if type == "object" then .version, (.full_version // empty) else . end] |
-                all(. == $expected or . == ($expected | split("+") | last)))'; then
+                ($expected | split("+")) as [$name, $build] |
+                .ret == 200 and (.data | if type == "object" then . else {version: .} end |
+                (.version == $expected or .version == ("v" + $expected) or .version == $build) and
+                all((.full_version | select(. != $build)), .tag_name, .tagName, .version_name, .versionName;
+                    . == null or . == $name or . == ("v" + $name) or . == $expected or . == ("v" + $expected)))'; then
               echo "Confirmed stable recommendation $VERSION"
               exit 0
             fi
@@ -987,8 +1019,8 @@ jobs:
 
   aur:
     name: Publish AUR package
-    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
-    needs: [upload]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && needs.recommend.result == 'success' && !contains(github.ref, '-') }}
+    needs: [upload, recommend]
     permissions:
       contents: write
     uses: ./.github/workflows/aur.yaml
@@ -1001,8 +1033,8 @@ jobs:
 
   docker:
     name: Build Docker (amd64/arm64)
-    needs: [version, upload]
-    if: ${{ !cancelled() && needs.upload.result == 'success' && !contains(github.ref, '-') }}
+    needs: [version, upload, recommend]
+    if: ${{ !cancelled() && needs.upload.result == 'success' && needs.recommend.result == 'success' && !contains(github.ref, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

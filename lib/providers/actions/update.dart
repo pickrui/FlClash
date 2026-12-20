@@ -753,7 +753,7 @@ extension InitControllerExt on AppController {
             );
             return;
           } on FormatException catch (error) {
-            task.rejectPackage(file, error);
+            await task.rejectPackage(file, error);
             rethrow;
           } catch (error) {
             commonPrint.log(

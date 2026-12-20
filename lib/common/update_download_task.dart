@@ -84,15 +84,15 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
     try {
       await verify();
     } catch (error) {
-      rejectPackage(file, error);
+      await rejectPackage(file, error);
       rethrow;
     }
   }
 
-  void rejectPackage(File file, Object error) {
+  Future<void> rejectPackage(File file, Object error) async {
     if (_disposed || value.file != file) return;
     value = AppUpdateDownloadState(AppUpdateDownloadPhase.failed, error: error);
-    if (file != _handedOff) unawaited(_discard(file));
+    if (file != _handedOff) await _discard(file);
   }
 
   Future<void> start(
