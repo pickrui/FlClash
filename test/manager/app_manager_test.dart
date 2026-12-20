@@ -24,6 +24,36 @@ void main() {
   final binding = _AppManagerTestBinding();
   const contentKey = ValueKey('app-state-content');
 
+  testWidgets('preview banner keeps the system status bar clear', (
+    tester,
+  ) async {
+    final previous = globalState.isPre;
+    addTearDown(() => globalState.isPre = previous);
+    Future<void> renderEnv(bool preview, double top) async {
+      globalState.isPre = preview;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(viewPadding: EdgeInsets.only(top: top)),
+            child: AppEnvManager(
+              key: ValueKey(preview),
+              child: const SizedBox.expand(key: contentKey),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(contentKey), findsOneWidget);
+    }
+
+    await renderEnv(true, 24);
+    expect(find.byType(Banner), findsNothing);
+    await renderEnv(true, 0);
+    expect(find.byType(Banner), findsOneWidget);
+    await renderEnv(false, 0);
+    expect(find.byType(Banner), findsNothing);
+  });
+
   Future<void> withManager(
     WidgetTester tester, {
     bool windowVisible = true,

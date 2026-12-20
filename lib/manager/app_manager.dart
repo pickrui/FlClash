@@ -292,23 +292,14 @@ class AppEnvManager extends StatelessWidget {
         child: child,
       );
     }
-    if (kDebugMode) {
-      if (globalState.isPre) {
-        return Banner(
-          message: 'DEBUG',
-          location: BannerLocation.topEnd,
-          child: child,
-        );
-      }
+    if (!globalState.isPre || MediaQuery.viewPaddingOf(context).top > 0) {
+      return child;
     }
-    if (globalState.isPre) {
-      return Banner(
-        message: 'PRE',
-        location: BannerLocation.topEnd,
-        child: child,
-      );
-    }
-    return child;
+    return Banner(
+      message: kDebugMode ? 'DEBUG' : 'PRE',
+      location: BannerLocation.topEnd,
+      child: child,
+    );
   }
 }
 
