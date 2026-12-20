@@ -43,7 +43,8 @@ jobs:
           job=$(gh api "$run/jobs?per_page=100" | jq -er '
             [.jobs[] | select(.name == "Generate Version" and .conclusion == "success")]
             | select(length == 1) | .[0].id')
-          gh api "$repo/actions/jobs/$job/logs" | tr -d '\r' | grep -F "Generated version: " | cut -d' ' -f2- |
+          curl -fsSL --proto '=https' --max-time 45 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/$repo/actions/jobs/$job/logs" | tr -d '\r' | cut -d' ' -f2- |
             grep -Fx "Generated version: $VERSION"
           gh api "$repo/releases/latest" | jq -e --arg tag "$tag" --arg built "$built" '
             .tag_name == $tag and .draft == false and .prerelease == false and
