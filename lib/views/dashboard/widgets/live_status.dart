@@ -15,7 +15,6 @@ import 'package:fl_clash/providers/live_tailnets.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/update_download.dart';
-import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/progress_ring.dart';
 import 'package:flutter/widgets.dart';
@@ -356,42 +355,44 @@ class _LiveStatusPill extends StatelessWidget {
       ConfigWarningsStatus() => appLocalizations.configWarnings,
       MitmConsentStatus() => appLocalizations.mitmModulesTurnedOff,
     };
-    final iconSize = globalState.measure.textHeight(AppTextStyle.subheadline);
-    final icon = SizedBox.square(
-      dimension: _isRunningCore(status) ? 24 : iconSize,
-      child: switch (status) {
-        CoreLiveStatus(phase: CoreStatus.connected) => const GlyphIcon(
-          AppGlyphs.check,
-          fill: 1,
-        ),
-        CoreLiveStatus(phase: CoreStatus.disconnected) => const GlyphIcon(
-          AppGlyphs.error,
-          fill: 1,
-        ),
-        CoreLiveStatus() => Builder(
-          builder: (context) =>
-              ActivityIndicator(color: IconTheme.of(context).color),
-        ),
-        UpdateStatus(isReady: true) => const GlyphIcon(
-          AppGlyphs.checkCircle,
-          fill: 1,
-        ),
-        UpdateStatus(:final progress) => ProgressRing(
+    final duration = context.motionDuration(commonDuration);
+    final iconSize = _isRunningCore(status)
+        ? TonalButtonSize.bar.icon
+        : TonalButtonSize.section.icon;
+    final icon = switch (status) {
+      CoreLiveStatus(phase: CoreStatus.connected) => const GlyphIcon(
+        AppGlyphs.check,
+        fill: 1,
+      ),
+      CoreLiveStatus(phase: CoreStatus.disconnected) => const GlyphIcon(
+        AppGlyphs.error,
+        fill: 1,
+      ),
+      CoreLiveStatus() => Builder(
+        builder: (context) =>
+            ActivityIndicator(color: IconTheme.of(context).color),
+      ),
+      UpdateStatus(isReady: true) => const GlyphIcon(
+        AppGlyphs.checkCircle,
+        fill: 1,
+      ),
+      UpdateStatus(:final progress) => Builder(
+        builder: (context) => ProgressRing(
           value: progress,
           color: IconTheme.of(context).color ?? colorScheme.onPrimary,
         ),
-        TailnetLiveStatus(:final summary) => Stack(
-          fit: StackFit.expand,
-          children: [
-            const GlyphIcon(AppGlyphs.devices),
-            TailnetBadge(phase: summary.phase, ring: colorScheme.surface),
-          ],
-        ),
-        ServiceFaultStatus() => const GlyphIcon(AppGlyphs.error, fill: 1),
-        ConfigWarningsStatus() => const GlyphIcon(AppGlyphs.warning, fill: 1),
-        MitmConsentStatus() => const GlyphIcon(AppGlyphs.puzzle, fill: 1),
-      },
-    );
+      ),
+      TailnetLiveStatus(:final summary) => Stack(
+        fit: StackFit.expand,
+        children: [
+          const GlyphIcon(AppGlyphs.devices),
+          TailnetBadge(phase: summary.phase, ring: colorScheme.surface),
+        ],
+      ),
+      ServiceFaultStatus() => const GlyphIcon(AppGlyphs.error, fill: 1),
+      ConfigWarningsStatus() => const GlyphIcon(AppGlyphs.warning, fill: 1),
+      MitmConsentStatus() => const GlyphIcon(AppGlyphs.puzzle, fill: 1),
+    };
     final shown = switch (status) {
       UpdateStatus(:final progress?) => '${(progress * 100).floor()}%',
       _ when count > 1 => '$count',
@@ -404,6 +405,8 @@ class _LiveStatusPill extends StatelessWidget {
         ? LiquidGlass.buttonBackground(colorScheme, (_) => fill)
         : null;
     final style = ButtonStyle.from(
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
       backgroundColor: pane == null ? fill : Colors.transparent,
       foregroundColor: content,
       backgroundLayer: pane,
@@ -415,27 +418,49 @@ class _LiveStatusPill extends StatelessWidget {
       excludeSemantics: true,
       button: true,
       onTap: onPressed,
-      child: IconButton.filled(
-        tooltip: appLocalizations.liveStatus,
-        style: style,
-        onPressed: onPressed,
-        icon: FadeScaleBox(
-          alignment: Alignment.centerRight,
-          child: Row(
-            key: ValueKey(_pillKindOf(status)),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon,
-              if (shown != null) ...[
-                const SizedBox(width: 6),
-                Text(
-                  shown,
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
+      child: Tooltip(
+        message: appLocalizations.liveStatus,
+        child: FilledButton(
+          style: style,
+          onPressed: onPressed,
+          child: AnimatedSize(
+            duration: duration,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: shown == null
+                    ? (TonalButtonSize.bar.button - iconSize) / 2
+                    : TonalButtonTheme.filledHorizontalPadding,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.square(
+                    dimension: iconSize,
+                    child: AnimatedSwitcher(
+                      duration: duration,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.center,
+                        fit: StackFit.expand,
+                        children: [...previous, ?current],
+                      ),
+                      child: KeyedSubtree(
+                        key: ValueKey(_pillKindOf(status)),
+                        child: icon,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ],
+                  if (shown != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      shown,
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

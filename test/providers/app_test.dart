@@ -663,7 +663,7 @@ void main() {
           await _waitForIpRequests(adapter, count: 2);
           adapter.pending[1].complete(
             ResponseBody.fromString(
-              '{"ip":"2606:4700:4700::1111","cc":"US"}',
+              '{"ip":"2606:4700:4700::1111","country_code":"US"}',
               200,
               headers: {
                 Headers.contentTypeHeader: ['application/json'],
@@ -687,7 +687,7 @@ void main() {
       await _waitForIpRequests(adapter);
       adapter.pending.first.complete(
         ResponseBody.fromString(
-          '{"ip":"9.9.9.9","country_code":"US","padding":"${'x' * 4096}"}',
+          'ip=9.9.9.9\nloc=US\npadding=${'x' * 4096}',
           200,
           headers: {
             Headers.contentTypeHeader: ['application/json'],
@@ -697,7 +697,7 @@ void main() {
       await _waitForIpRequests(adapter, count: 2);
       adapter.pending[1].complete(
         ResponseBody.fromString(
-          '{"ip":"1.1.1.1","cc":"US"}',
+          '{"ip":"1.1.1.1","country_code":"US"}',
           200,
           headers: {
             Headers.contentTypeHeader: ['application/json'],
@@ -705,6 +705,42 @@ void main() {
         ),
       );
       expect((await checking).data?.ip, '1.1.1.1');
+    });
+
+    test('each upstream IP service can win after earlier failures', () async {
+      const samples = {
+        'https://www.cloudflare.com/cdn-cgi/trace':
+            'h=www.cloudflare.com\r\nip=1.1.1.1\r\nloc=AU\r\n',
+        'https://api.ip.sb/geoip': '{"ip":"1.1.1.1","country_code":"AU"}',
+        'https://ipinfo.io/json': '{"ip":"1.1.1.1","country":"AU"}',
+        'https://ipwho.is': '{"ip":"1.1.1.1","country_code":"AU"}',
+        'https://get.geojs.io/v1/ip/geo.json':
+            '{"ip":"1.1.1.1","country_code":"AU"}',
+        'https://api.country.is': '{"ip":"1.1.1.1","country":"AU"}',
+        'https://api.ipquery.io/?format=json':
+            '{"ip":"1.1.1.1","location":{"country_code":"AU"}}',
+        'https://ident.me/json': '{"ip":"1.1.1.1","cc":"AU"}',
+      };
+      expect(request.ipProbeUrls, samples.keys.toList());
+      expect(
+        request.ipProbeHosts,
+        samples.keys.map((url) => Uri.parse(url).host),
+      );
+      for (final (winner, entry) in samples.entries.indexed) {
+        final adapter = _ControlledIpAdapter();
+        request.dio.httpClientAdapter = adapter;
+        final checking = request.checkIp();
+        for (var i = 0; i <= winner; i++) {
+          await _waitForIpRequests(adapter, count: i + 1);
+          adapter.pending[i].complete(
+            ResponseBody.fromString(i == winner ? entry.value : 'invalid', 200),
+          );
+        }
+        final answer = (await checking).data;
+        expect(answer?.ip, '1.1.1.1', reason: entry.key);
+        expect(answer?.countryCode, 'AU', reason: entry.key);
+        expect(adapter.pending, hasLength(winner + 1));
+      }
     });
 
     test('IP sources stagger, stay bounded and stop after a winner', () async {
@@ -750,22 +786,24 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(adapter.pending, hasLength(3));
       expect(adapter.cancellations, 0);
-      await tester.pump(const Duration(seconds: 5));
-      expect(adapter.pending, hasLength(6));
-      expect(adapter.cancellations, 3);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(adapter.pending, hasLength(8));
+      expect(adapter.cancellations, 5);
       adapter.pending.last.complete(
         ResponseBody.fromString(
-          '{"ip":"1.1.1.1","country":"AU"}',
+          '{"ip":"1.1.1.1","cc":"AU"}',
           200,
           headers: {
             Headers.contentTypeHeader: ['application/json'],
           },
         ),
       );
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 250));
       expect(measured, '1.1.1.1');
       await checking;
-      expect(adapter.cancellations, 6);
+      expect(adapter.cancellations, 8);
     });
 
     test(
@@ -818,7 +856,7 @@ void main() {
             expect(container.read(networkDetectionProvider).ipInfo, isNull);
             adapter.pending[1].complete(
               ResponseBody.fromString(
-                '{"ip":"2.2.2.2","country_code":"US"}',
+                'ip=2.2.2.2\nloc=US',
                 200,
                 headers: {
                   Headers.contentTypeHeader: ['application/json'],
@@ -881,7 +919,7 @@ class _ControlledIpAdapter implements HttpClientAdapter {
   void succeed(String ip) {
     pending.first.complete(
       ResponseBody.fromString(
-        '{"ip":"$ip","country_code":"US"}',
+        'ip=$ip\nloc=US\n',
         200,
         headers: {
           Headers.contentTypeHeader: ['application/json'],

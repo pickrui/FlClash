@@ -73,6 +73,16 @@ void main() {
   });
 
   group('exit IP information', () {
+    test('trace requires one address and one location', () {
+      for (final trace in [
+        'ip=1.1.1.1',
+        'ip=1.1.1.1\nloc=AU\nip=1.0.0.1',
+        'ip=1.1.1.1\nloc=AU\nloc=US',
+      ]) {
+        expect(() => IpInfo.fromCloudflareTrace(trace), throwsFormatException);
+      }
+    });
+
     test('keeps organization and ASN from each detailed response shape', () {
       final responses = [
         IpInfo.fromIpSbJson({
@@ -92,6 +102,18 @@ void main() {
             'org': 'Example Network',
             'isp': 'fallback',
           },
+        }),
+        IpInfo.fromGeoJsJson({
+          'ip': '203.0.113.9',
+          'country_code': 'GB',
+          'country': 'United Kingdom',
+          'organization_name': 'Example Network',
+          'asn': 64500,
+        }),
+        IpInfo.fromIpQueryJson({
+          'ip': '203.0.113.9',
+          'location': {'country_code': 'GB', 'country': 'United Kingdom'},
+          'isp': {'org': 'Example Network', 'asn': 'AS64500'},
         }),
         IpInfo.fromIpApiCoJson({
           'ip': '203.0.113.9',

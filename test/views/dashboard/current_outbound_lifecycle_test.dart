@@ -35,10 +35,10 @@ class _IpAdapter implements HttpClientAdapter {
   ) async {
     requests++;
     return ResponseBody.fromString(
-      '{"ip":"1.1.1.1","country_code":"US"}',
+      'ip=1.1.1.1\nloc=US\n',
       200,
       headers: {
-        Headers.contentTypeHeader: ['application/json'],
+        Headers.contentTypeHeader: ['text/plain'],
       },
     );
   }

@@ -311,6 +311,17 @@ func routeStamp() (uint64, uint64) {
 	return concord.routeStampLocked()
 }
 
+func TestOutboundProbeTraceFields(t *testing.T) {
+	for _, invalid := range []string{
+		"ip=1.1.1.1", "ip=invalid\nloc=US", "ip=1.1.1.1\nloc=1?",
+		"ip=1.1.1.1\nloc=US\nloc=CA", "ip=1.1.1.1\nip=1.0.0.1\nloc=US",
+	} {
+		if ipTraceFields(invalid) != "" {
+			t.Fatal("malformed trace reached the app")
+		}
+	}
+}
+
 func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 	live := concordRoute{Epoch: 4, Version: 9, Running: true}
 	var published atomic.Value
@@ -320,7 +331,9 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 	c.streams.Store(s)
 	defer c.streams.Store(nil)
 	c.session.Store(1)
-	const source = "https://api.myip.com"
+	source := "https://ident.me/json"
+	requested := []string{source}
+	const cf = "https://www.cloudflare.com/cdn-cgi/trace"
 	const privateRoute = "internal-test-route"
 	var calls int
 	var reuse, stale, invalid bool
@@ -334,7 +347,7 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 				Reuse, Proxy string
 			}
 		}
-		if json.Unmarshal(data, &msg) != nil || msg.Method != "probe.outboundIp" || !slices.Equal(msg.Params.URLs, []string{source}) || msg.Params.Proxy != "" {
+		if json.Unmarshal(data, &msg) != nil || msg.Method != "probe.outboundIp" || !slices.Equal(msg.Params.URLs, requested) || msg.Params.Proxy != "" {
 			t.Fatal("unexpected probe")
 		}
 		if (msg.Params.Reuse == privateRoute) != reuse {
@@ -345,6 +358,8 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 			body = ""
 		} else if invalid {
 			body = "<html>1.1.1.1</html>"
+		} else if source == cf {
+			body = "ts=123\r\nip=2606:4700:4700::1111\r\nloc=US\r\n"
 		}
 		result := map[string]any{"epoch": live.Epoch, "version": live.Version, "url": source, "reused": reuse, "body": body, "route": privateRoute, "chains": []string{"private-test-hop"}}
 		if stale {
@@ -354,8 +369,10 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 		frame, _ := json.Marshal(map[string]any{"id": msg.ID, "result": result})
 		return c.receive(frame)
 	}
-	if got := c.probeOutboundIP([]string{"https://other.invalid/"}, "", ""); got != nil || calls != 0 {
-		t.Fatal("accepted unknown source")
+	for _, urls := range [][]string{{"https://other.invalid/"}, {"https://api.myip.com"}, {"https://ipapi.co/json"}, {cf, cf}} {
+		if got := c.probeOutboundIP(urls, "", ""); got != nil || calls != 0 {
+			t.Fatal("accepted unknown or repeated source")
+		}
 	}
 	probe := func(ticket string) map[string]any { return c.probeOutboundIP([]string{source}, ticket, "test") }
 	published.Store(concordRoute{Epoch: live.Epoch, Version: live.Version - 1})
@@ -388,6 +405,17 @@ func TestOutboundProbeKeepsRoutingInsideCore(t *testing.T) {
 	invalid = true
 	if got := probe(""); got["url"] != source || got["body"] != nil || got["ticket"] != nil {
 		t.Fatal("malformed answer must allow another source without issuing a proof")
+	}
+	invalid = false
+	source = cf
+	requested = []string{cf, "https://api.ip.sb/geoip", "https://ipinfo.io/json", "https://ipwho.is", "https://get.geojs.io/v1/ip/geo.json", "https://api.country.is", "https://api.ipquery.io/?format=json", "https://ident.me/json"}
+	if got := c.probeOutboundIP(requested, "", "test"); got["body"] != "ip=2606:4700:4700::1111\nloc=US" || got["ticket"] == nil {
+		t.Fatal("the eight upstream sources must allow only the IP and location from trace")
+	}
+	requested = []string{cf}
+	invalid = true
+	if got := probe(""); got["body"] != nil || got["ticket"] != nil {
+		t.Fatal("malformed trace must not claim a route proof")
 	}
 	stale = true
 	if got := probe("invalid"); got != nil {

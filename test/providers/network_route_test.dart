@@ -35,10 +35,7 @@ class _Probe extends Fake implements CoreController {
       'picks-version': tickets.length,
       'url': urls.first,
       'ticket': 'known',
-      if (ticket != null)
-        'reused': true
-      else
-        'body': '{"ip":"1.1.1.1","country_code":"AU"}',
+      if (ticket != null) 'reused': true else 'body': 'ip=1.1.1.1\nloc=AU\n',
     };
   }
 }

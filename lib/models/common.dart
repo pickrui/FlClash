@@ -521,6 +521,45 @@ abstract class IpInfo with _$IpInfo {
     );
   }
 
+  static IpInfo fromCloudflareTrace(String body) {
+    final fields = <String, String>{};
+    for (final line in const LineSplitter().convert(body)) {
+      final separator = line.indexOf('=');
+      if (separator <= 0) continue;
+      final key = line.substring(0, separator);
+      if (key != 'ip' && key != 'loc') continue;
+      if (fields.containsKey(key)) {
+        throw const FormatException('ambiguous trace');
+      }
+      fields[key] = line.substring(separator + 1);
+    }
+    return _fromFields(fields, countryKey: 'loc');
+  }
+
+  static IpInfo fromGeoJsJson(Map<String, dynamic> json) => _fromFields(
+    json,
+    countryKey: 'country_code',
+    country: json['country'],
+    organization: json['organization_name'],
+    asn: json['asn'],
+  );
+
+  static IpInfo fromCountryIsJson(Map<String, dynamic> json) =>
+      _fromFields(json, countryKey: 'country');
+
+  static IpInfo fromIpQueryJson(Map<String, dynamic> json) {
+    final location = json['location'];
+    if (location is! Map) throw const FormatException('invalid location');
+    final isp = json['isp'];
+    return _fromFields(
+      {'ip': json['ip'], 'country_code': location['country_code']},
+      countryKey: 'country_code',
+      country: location['country'],
+      organization: isp is Map ? _text(isp['org']) ?? _text(isp['isp']) : null,
+      asn: isp is Map ? isp['asn'] : null,
+    );
+  }
+
   static IpInfo fromIpInfoIoJson(Map<String, dynamic> json) => _fromFields(
     json,
     countryKey: 'country',

@@ -9,7 +9,6 @@ import 'package:flutter/widgets.dart'
     show WidgetsBinding, AppLifecycleState, AppLifecycleListener;
 
 import 'dart:async';
-import 'dart:convert' show jsonDecode;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart'
     show AsyncLoading, AsyncValue, Notifier, NotifierProvider, StreamProvider;
@@ -879,10 +878,7 @@ class NetworkDetection extends _$NetworkDetection
             return;
           }
           try {
-            final body = jsonDecode(result['body'] as String);
-            if (body is Map<String, dynamic>) {
-              ipInfo = request.parseIpResponse(url, body);
-            }
+            ipInfo = request.parseIpResponse(url, result['body'] as String);
           } catch (_) {
             continue;
           }

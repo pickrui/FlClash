@@ -15,6 +15,7 @@ import 'package:fl_clash/providers/tailscale.dart';
 import 'package:fl_clash/views/dashboard/widgets/live_status_deck.dart';
 import 'package:fl_clash/views/dashboard/widgets/live_status_focus.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
+import 'package:fl_clash/ui/progress_ring.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/services.dart';
 
@@ -87,7 +88,10 @@ void main() {
             padding: EdgeInsets.only(left: 400, top: 40),
             child: Align(
               alignment: Alignment.topLeft,
-              child: SizedBox(height: 44, child: LiveStatusButton()),
+              child: SizedBox(
+                height: 44,
+                child: TonalButtonTheme(child: LiveStatusButton()),
+              ),
             ),
           ),
         ),
@@ -145,6 +149,20 @@ void main() {
     expect(find.textContaining('2 proxies'), findsOneWidget);
   });
 
+  testWidgets('the running check is centered in the live status button', (
+    tester,
+  ) async {
+    await pumpButton(tester);
+    expect(
+      tester.getSize(find.byType(LiveStatusButton)),
+      const Size.square(44),
+    );
+    expect(
+      tester.getCenter(find.byGlyph(AppGlyphs.check)),
+      tester.getCenter(find.byType(LiveStatusButton)),
+    );
+  });
+
   testWidgets('status changes keep the focused button and never claim focus', (
     tester,
   ) async {
@@ -179,6 +197,11 @@ void main() {
     await pumpButton(tester);
 
     expect(badge('Downloading update, 25%'), findsOneWidget);
+    expect(tester.getSize(find.byType(ProgressRing)), const Size.square(20));
+    expect(
+      tester.getSize(find.byType(LiveStatusButton)).width,
+      greaterThan(44),
+    );
 
     container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
     await settle(tester);
@@ -263,6 +286,10 @@ void main() {
     await tester.pump(step);
     expect(badge('Connecting...'), findsNothing);
     expect(find.byGlyph(AppGlyphs.check), findsOneWidget);
+    expect(
+      tester.getCenter(find.byGlyph(AppGlyphs.check)),
+      tester.getCenter(find.byType(LiveStatusButton)),
+    );
   });
   group('keyboard and TV remote', () {
     Future<void> openDeck(
