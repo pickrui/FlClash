@@ -1,0 +1,73 @@
+name: Restore stable update
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Successful build run for the current GitHub Latest release
+        type: string
+        required: true
+      version:
+        description: Exact published version including the build number
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: stable-update-service
+
+jobs:
+  restore:
+    if: github.repository == 'pickrui/FlClash' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Verify published build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]{10}$ ]]
+          tag="v${VERSION%+*}"
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$RUN_ID"
+          sha=$(gh api "$repo/commits/$tag" --jq .sha)
+          built=$(gh api "$run" | jq -er --arg tag "$tag" --arg sha "$sha" '
+            select(.event == "push" and .path == ".github/workflows/build.yaml" and
+              .conclusion == "success" and .head_branch == $tag and .head_sha == $sha) | .updated_at')
+          job=$(gh api "$run/jobs?per_page=100" | jq -er '
+            [.jobs[] | select(.name == "Generate Version" and .conclusion == "success")]
+            | select(length == 1) | .[0].id')
+          gh api "$repo/actions/jobs/$job/logs" | tr -d '\r' | grep -F "Generated version: " | cut -d' ' -f2- |
+            grep -Fx "Generated version: $VERSION"
+          gh api "$repo/releases/latest" | jq -e --arg tag "$tag" --arg built "$built" '
+            .tag_name == $tag and .draft == false and .prerelease == false and
+            (.assets | length > 0 and all(.state == "uploaded" and .updated_at <= $built))'
+
+      - name: Restore and verify the stable recommendation
+        env:
+          DOMAIN: ${{ secrets.API_DOMAIN }}
+          UPDATE_KEY: ${{ secrets.FLCLASH_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$UPDATE_KEY" && -n "$DOMAIN" ]]
+          url="https://$DOMAIN/api/v1/version"
+          printf '%s' "$UPDATE_KEY" | curl -fsS --max-time 30 --data-urlencode key@- \
+            --data-urlencode "version=$VERSION" "$url/update" | jq -e '.ret == 200'
+          for _ in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "$url/get?t=$(date +%s%3N)" |
+              jq -e --arg version "$VERSION" '
+                .ret == 200 and (.data | if type == "object" then .full_version // .version else . end
+                | . == $version or tostring == ($version | split("+") | last))'; then
+              echo "Confirmed stable recommendation $VERSION"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo '::error::Could not confirm the stable recommendation'
+          exit 1
