@@ -20,6 +20,10 @@ class ConcordBuildTests(unittest.TestCase):
         workflow = (root / ".github/workflows/build.yaml").read_text()
         self.assertIn(f"CONCORD_RUST_VERSION: '{concord.TOOLCHAIN}'", workflow)
         self.assertIn("make test-concord", workflow)
+        installs = re.findall(r'rustup toolchain install "\$CONCORD_RUST_VERSION" (--profile .*)', workflow)
+        self.assertEqual(len(installs), 3)
+        for args in installs:
+            self.assertIn("--component rustfmt", args)
         archive = (root / "core/concord_archive.go").read_text()
         self.assertRegex(concord.REVISION, r"^[0-9a-f]{40}$")
         targets = dict(re.findall(r"#cgo ([^ ]+) LDFLAGS: -L\$\{SRCDIR\}/\.\./build/concord/target/([^/]+)/release -lconcord", archive))
@@ -54,7 +58,7 @@ class ConcordBuildTests(unittest.TestCase):
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    expected = ["toolchain", "install", concord.TOOLCHAIN, "--profile", "minimal"]
+                    expected = ["toolchain", "install", concord.TOOLCHAIN, "--profile", "minimal", "--component", "rustfmt"]
                     if triple:
                         expected.extend(["--target", triple])
                     self.assertEqual(result.stdout.splitlines(), expected)

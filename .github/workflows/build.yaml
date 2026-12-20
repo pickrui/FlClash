@@ -123,7 +123,7 @@ jobs:
       - name: Build and exercise the native routing engine
         run: |
           sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
-          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --component rustfmt
           make test-concord
 
       - name: Build routing test tools
@@ -251,7 +251,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
-          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --target aarch64-linux-android
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --component rustfmt --target aarch64-linux-android
 
       - name: Vet and bind the Android core with gomobile
         env:
@@ -331,7 +331,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
-          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --target aarch64-linux-android
+          rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --component rustfmt --target aarch64-linux-android
 
       - name: Run Android unit tests
         working-directory: android
@@ -474,7 +474,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
           fi
-          options=(--profile minimal)
+          # bindgen needs formatted enum declarations to resolve the generated error type.
+          options=(--profile minimal --component rustfmt)
           case "$TARGET_PLATFORM/$TARGET_ARCH" in
             android/arm64) options+=(--target aarch64-linux-android) ;;
             android/arm) options+=(--target armv7-linux-androideabi) ;;
