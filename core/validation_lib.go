@@ -8,6 +8,8 @@
 
 package core
 
+import "errors"
+
 func isolatedValidateConfigData(data []byte) (message string, unchecked bool) {
 	// Android routes validation RPCs to the separate :validator service process,
 	// while forwarding runs in :remote. Its temporary General settings and Geo
@@ -17,6 +19,9 @@ func isolatedValidateConfigData(data []byte) (message string, unchecked bool) {
 	runLock.Lock()
 	defer runLock.Unlock()
 	err := parseAndValidateConfigData(data)
+	if errors.Is(err, errValidatorUnavailable) {
+		return errValidatorUnavailable.Error(), true
+	}
 	if err != nil {
 		return "Parse Error: " + err.Error(), false
 	}

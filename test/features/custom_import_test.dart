@@ -191,11 +191,12 @@ proxy-providers:
   removed:
     type: inline
     payload: [{name: old, type: easytier}]
+  encrypted: {type: http, url: https://example.com/nodes, age-secret-key: placeholder}
 rule-providers:
   policy: {type: inline, behavior: domain, payload: ["example.invalid"]}
 ''');
         expect(result.report.unsupported, 2);
-        expect(result.report.providers, ['removed']);
+        expect(result.report.providers, ['removed', 'encrypted']);
         expect(result.providers.map((item) => item.label), [
           'source',
           'policy',

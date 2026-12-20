@@ -14,6 +14,7 @@ extension PageLabelL10n on PageLabel {
       PageLabel.profiles => l.profiles,
       PageLabel.tools => l.tools,
       PageLabel.logs => l.logs,
+      PageLabel.usage => l.trafficUsage,
       PageLabel.requests => l.requests,
       PageLabel.dnsQueries => l.dnsQueries,
       PageLabel.resources => l.resources,
@@ -32,6 +33,7 @@ extension PageLabelL10n on PageLabel {
       PageLabel.proxies ||
       PageLabel.profiles ||
       PageLabel.tools ||
+      PageLabel.usage ||
       PageLabel.oixCloud => null,
     };
   }

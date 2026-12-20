@@ -447,7 +447,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateChannelHint =>
-      'ベータ版は動作が不安定な場合があります。チャンネルを変更しても旧バージョンには戻りません。';
+      'ベータ版は動作が不安定な場合があります。正式版を選ぶと、端末のデータを残したまま戻せます。';
+
+  @override
+  String get stableSettingsWarning =>
+      '以下の設定では正式版でプロファイルが起動できなくなる場合があります。先にベータ版で設定を変更してください。';
+
+  @override
+  String get configValidationUnavailable => '設定を検証できません。しばらくしてから再試行してください';
+
+  @override
+  String get returnToStable => '正式版に戻す';
+
+  @override
+  String get returnToStableHint => 'ベータ版専用の機能や設定が一時的に使えなくなる場合があります。';
 
   @override
   String get updateChannelCurrent => 'このチャンネルに新しいバージョンはありません。';

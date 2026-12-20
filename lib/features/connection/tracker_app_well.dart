@@ -9,7 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
-class TrackerAppWell extends StatelessWidget {
+class TrackerAppWell extends StatelessWidget implements ListLeadingSpace {
   final TrackerInfo trackerInfo;
   final double size;
   final bool showsState;
@@ -25,7 +25,11 @@ class TrackerAppWell extends StatelessWidget {
     this.iconBody,
   });
 
-  double get _body => (size * (iconBody ?? hostAppIconBody)).roundToDouble();
+  double get _body => appIconBodyOf(size, iconBody);
+
+  @override
+  ListLeadingFit leadingFitIn(BuildContext context) =>
+      ListLeadingFit.ink(appIconMarginOf(size, iconBody));
 
   Widget _buildWell(BuildContext context, Widget? icon) {
     if (icon != null) {

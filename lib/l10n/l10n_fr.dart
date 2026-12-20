@@ -467,7 +467,22 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get updateChannelHint =>
-      'Les versions bêta peuvent être instables. Changer de canal ne réinstalle pas une version antérieure.';
+      'Les versions bêta peuvent être instables. Choisissez Stable pour revenir à la version stable en conservant vos données locales.';
+
+  @override
+  String get stableSettingsWarning =>
+      'Ces réglages peuvent empêcher les profils de démarrer en version stable. Modifiez-les dans la bêta avant de revenir.';
+
+  @override
+  String get configValidationUnavailable =>
+      'La vérification de la configuration est indisponible. Réessayez plus tard.';
+
+  @override
+  String get returnToStable => 'Revenir à la version stable';
+
+  @override
+  String get returnToStableHint =>
+      'Certaines fonctions et certains réglages de la bêta pourront être indisponibles.';
 
   @override
   String get updateChannelCurrent =>

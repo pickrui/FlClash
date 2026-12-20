@@ -348,15 +348,17 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
             'interface-name': ?source,
           },
         );
-        final result = await makeRealProfileTask(
-          state.copyWith(
-            realPatchConfig: state.realPatchConfig.copyWith(
-              interfaceName: override,
-              tun: state.realPatchConfig.tun.copyWith(enable: true),
+        for (final enabled in [true, false]) {
+          final result = await makeRealProfileTask(
+            state.copyWith(
+              realPatchConfig: state.realPatchConfig.copyWith(
+                interfaceName: override,
+                tun: state.realPatchConfig.tun.copyWith(enable: enabled),
+              ),
             ),
-          ),
-        );
-        expect(result['tun']['auto-detect-interface'], expected);
+          );
+          expect(result['tun']['auto-detect-interface'], expected);
+        }
       }
     },
   );

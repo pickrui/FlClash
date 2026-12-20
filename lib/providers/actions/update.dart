@@ -90,6 +90,28 @@ List<String> appUpdateSources(
   ];
 }
 
+bool needsPreviewNetwork(TailscaleNetwork network) =>
+    !network.magicDnsShortName ||
+    network.derpOnly ||
+    network.listenPort != 0 ||
+    network.mtu != 1280 ||
+    network.idleKeepalive != 0 ||
+    network.preferIpv6 ||
+    network.underlyingProxy.isNotEmpty ||
+    network.bindInterface.isNotEmpty ||
+    network.dnsServers.isNotEmpty ||
+    network.exitNode.trim().toLowerCase() == 'none';
+
+({bool dialer, bool smart, bool script}) previewProfileSettings(
+  Profile profile,
+) => (
+  dialer: profile.overrides.tailscaleDialers.isNotEmpty,
+  smart: profile.customProxyGroups.any(
+    (group) => group.type == GroupType.Smart,
+  ),
+  script: profile.overrides.pendingSubscriptionScript,
+);
+
 enum AppUpdateOffer { prompt, notice, ignore }
 
 AppUpdateOffer resolveAppUpdateOffer({
@@ -154,7 +176,7 @@ class UpdateAction extends _$UpdateAction {
 
   Future<bool> setChannel(UpdateChannel channel) async {
     if (!await _controller.setUpdateChannel(channel)) return false;
-    unawaited(checkUpdate());
+    unawaited(checkUpdate(isUser: true));
     return true;
   }
 
@@ -378,6 +400,7 @@ extension InitControllerExt on AppController {
     }
     _switchingUpdateChannel = true;
     try {
+      if (await preferences.getUpdateChannel() == channel) return true;
       await preferences.setUpdateChannel(channel);
       _appUpdateCheck.reset();
       _ref.read(appUpdateNoticeProvider).value = null;
@@ -401,7 +424,10 @@ extension InitControllerExt on AppController {
       return true;
     }
     final task = _ref.read(appUpdateDownloadProvider);
-    if (_startUpdateDownloadFuture == null && !task.hasDownload) return false;
+    if (_startUpdateDownloadFuture == null && !task.reuseOnCheck()) {
+      _appUpdateDownloadInfo = null;
+      return false;
+    }
     final info = _appUpdateDownloadInfo;
     if (isUser && info != null) await showAppUpdateDetails(info);
     return true;
@@ -428,7 +454,7 @@ extension InitControllerExt on AppController {
               int.tryParse(globalState.packageInfo.buildNumber) ?? 0,
               packages: betaUpdatePackages(Abi.current()),
             )
-          : await request.checkForUpdate();
+          : await request.checkForUpdate(manual: isUser);
     } catch (error) {
       if (!current()) return;
       commonPrint.log(
@@ -496,18 +522,26 @@ extension InitControllerExt on AppController {
     _ref.read(appUpdateNoticeProvider).value = null;
     _appUpdateDownloadInfo = info;
     final task = _ref.read(appUpdateDownloadProvider);
-    final action = await promptForAppUpdate(
-      showWindow: window?.show,
-      prompt: () => navigation.showUpdate(
-        _context,
-        info,
-        task,
-        () => request.fetchReleaseNotes(info.releaseTag),
-        () => _startAppUpdateDownload(info),
-        () => installAppUpdate(expected: info),
-      ),
-    );
-    if (action == UpdateDownloadAction.browser) {
+    UpdateDownloadAction? action;
+    try {
+      action = await promptForAppUpdate(
+        showWindow: window?.show,
+        prompt: () => navigation.showUpdate(
+          _context,
+          info,
+          task,
+          () => request.fetchReleaseNotes(info.releaseTag),
+          () => _startAppUpdateDownload(info),
+          () => installAppUpdate(expected: info),
+        ),
+      );
+    } finally {
+      if (!task.hasDownload && identical(_appUpdateDownloadInfo, info)) {
+        _appUpdateDownloadInfo = null;
+        _startUpdateDownloadFuture = null;
+      }
+    }
+    if (!info.returnToStable && action == UpdateDownloadAction.browser) {
       await safeRun(
         () => _openUpdateDownloadUrl(task.downloadUrl!),
         title: appLocalizations.checkUpdate,
@@ -536,8 +570,10 @@ extension InitControllerExt on AppController {
       () async {
         var linuxFormat = LinuxPackageFormat.deb;
         if (system.isLinux) {
-          final format = await _resolveLinuxPackageFormat();
-          if (format == null) return;
+          final format = await _resolveLinuxPackageFormat(info);
+          if (format == null || !identical(_appUpdateDownloadInfo, info)) {
+            return;
+          }
           if (format.managed) {
             await _showManagedUpdateTip();
             return;
@@ -556,7 +592,9 @@ extension InitControllerExt on AppController {
   }
 
   /// Asks the user only when nothing else answers, and returns null until then.
-  Future<LinuxPackageFormat?> _resolveLinuxPackageFormat() async {
+  Future<LinuxPackageFormat?> _resolveLinuxPackageFormat(
+    AppUpdateInfo info,
+  ) async {
     final formats = linuxPackageFormatsFor(Abi.current());
     final resolved = resolveLinuxUpdateFormat(
       published: formats,
@@ -565,12 +603,16 @@ extension InitControllerExt on AppController {
         await preferences.getLinuxPackageFormat(),
       ),
     );
+    if (!identical(_appUpdateDownloadInfo, info)) return null;
     if (resolved != null) return resolved;
     await window?.show();
+    if (!identical(_appUpdateDownloadInfo, info)) return null;
     final picked = await globalState.showCommonDialog<LinuxPackageFormat>(
       child: LinuxPackageFormatDialog(formats: formats),
     );
-    if (picked != null) await preferences.setLinuxPackageFormat(picked.name);
+    if (picked != null && identical(_appUpdateDownloadInfo, info)) {
+      await preferences.setLinuxPackageFormat(picked.name);
+    }
     return picked;
   }
 
@@ -580,6 +622,7 @@ extension InitControllerExt on AppController {
   ) async {
     final betaTag = info.betaTag;
     if (downloadUrl == null) {
+      if (info.returnToStable) throw StateError('No compatible stable package');
       await _openUpdateDownloadUrl(
         betaTag == null
             ? 'https://dl.dler.io'
@@ -611,13 +654,13 @@ extension InitControllerExt on AppController {
           try {
             final verifier = system.isDesktop
                 ? desktopUpdateInstaller
-                : betaTag != null
+                : system.isAndroid
                 ? androidUpdateVerifier
                 : null;
-            if ((system.isDesktop || betaTag != null) && verifier == null) {
+            if (verifier == null) {
               throw StateError('Update verification is unavailable');
             }
-            final verify = await verifier?.loadManifest(
+            final verify = await verifier.loadManifest(
               betaTag: betaTag,
               client: client,
               name: Uri.parse(downloadUrl).pathSegments.last,
@@ -666,6 +709,37 @@ extension InitControllerExt on AppController {
     _openingUpdateInstaller = true;
     try {
       await safeRun(() async {
+        if (info.returnToStable && info.releaseTag == 'v0.9.5') {
+          final l = appLocalizations;
+          final issues = [
+            for (final network
+                in _ref
+                    .read(tailscaleNetworksProvider)
+                    .where(needsPreviewNetwork))
+              'Tailscale · ${network.name}',
+          ];
+          for (final profile in _ref.read(profilesProvider)) {
+            final fields = previewProfileSettings(profile);
+            final settings = [
+              if (fields.dialer) l.tailscaleDialerProxy,
+              if (fields.smart) 'Smart',
+              if (fields.script) l.script,
+            ];
+            if (settings.isNotEmpty) {
+              issues.add('${profile.realLabel} · ${settings.join(', ')}');
+            }
+          }
+          if (issues.isNotEmpty) {
+            await globalState.showMessage(
+              title: l.returnToStable,
+              message: TextSpan(
+                text: '${l.stableSettingsWarning}\n\n${issues.join('\n')}',
+              ),
+              cancelable: false,
+            );
+            return;
+          }
+        }
         final installer = desktopUpdateInstaller;
         final build = info.remoteBuildNumber;
         if (installer != null && installer.appliesInPlace(file)) {
@@ -678,8 +752,8 @@ extension InitControllerExt on AppController {
               onProgress: task.reportInstallPhase,
             );
             return;
-          } on FormatException {
-            // A package that no longer matches its signature is never opened.
+          } on FormatException catch (error) {
+            task.rejectPackage(file, error);
             rethrow;
           } catch (error) {
             commonPrint.log(
@@ -693,7 +767,10 @@ extension InitControllerExt on AppController {
             throw StateError('Desktop updater is unavailable');
           }
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await installer.verifyPackage(file, build, betaTag: info.betaTag);
+          await task.recheckPackage(
+            file,
+            () => installer.verifyPackage(file, build, betaTag: info.betaTag),
+          );
         }
         if (isAppImageInstaller(file)) {
           await _revealAppImageUpdate(file);
@@ -717,12 +794,15 @@ extension InitControllerExt on AppController {
             )) {
           return;
         }
-        if (system.isAndroid && info.betaTag != null) {
+        if (system.isAndroid) {
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await androidUpdateVerifier!.verifyPackage(
+          await task.recheckPackage(
             file,
-            build,
-            betaTag: info.betaTag,
+            () => androidUpdateVerifier!.verifyPackage(
+              file,
+              build,
+              betaTag: info.betaTag,
+            ),
           );
         }
         task.reportInstallPhase(AppUpdateInstallPhase.waiting);
@@ -738,7 +818,12 @@ extension InitControllerExt on AppController {
             if (opened) task.handedOff(file);
             return opened;
           },
-          openBrowser: () => _openUpdateDownloadUrl(task.downloadUrl!),
+          openBrowser: () async {
+            if (info.returnToStable) {
+              throw StateError('Unable to open stable installer');
+            }
+            await _openUpdateDownloadUrl(task.downloadUrl!);
+          },
           onError: (_) => commonPrint.log(
             'Unable to open downloaded update',
             logLevel: LogLevel.warning,

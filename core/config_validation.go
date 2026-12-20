@@ -8,6 +8,7 @@ package core
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go.yaml.in/yaml/v3"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 
 	adapterProvider "github.com/metacubex/mihomo/adapter/provider"
 	mihomoYaml "github.com/metacubex/mihomo/common/yaml"
@@ -34,6 +36,7 @@ import (
 )
 
 var (
+	errValidatorUnavailable    = errors.New("configuration validator unavailable")
 	configValidationMutex      sync.Mutex
 	configValidationInProgress atomic.Bool
 )
@@ -53,6 +56,9 @@ func parseAndValidateConfigData(data []byte) error {
 	data, sealed := bytes.CutPrefix(data, sealedValidationPrefix)
 	rawConfig, err := prepareValidationConfig(data)
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EIO) || errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.EROFS) {
+			return errValidatorUnavailable
+		}
 		return err
 	}
 	// Parsing a candidate must not open or initialize the live fake-IP cache.
@@ -73,7 +79,7 @@ func parseAndValidateConfigData(data []byte) error {
 			return err
 		}
 		if err = concord.initialize(constant.Path.HomeDir(), version); err != nil {
-			return err
+			return errValidatorUnavailable
 		}
 		if err = concord.validate(content, managed); err != nil {
 			return err
@@ -163,7 +169,7 @@ func prepareValidationConfig(data []byte) (*config.RawConfig, error) {
 	paths := map[string]struct{}{}
 	sourceRoot, err := os.OpenRoot(sourceHome)
 	if err != nil {
-		return nil, err
+		return nil, errValidatorUnavailable
 	}
 	defer sourceRoot.Close()
 	if err := collectValidationGeoPaths(sourceHome, paths); err != nil {

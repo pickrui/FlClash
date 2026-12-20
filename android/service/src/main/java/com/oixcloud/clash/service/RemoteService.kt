@@ -164,7 +164,8 @@ class RemoteService : Service(),
         launch {
             runLock.withLock {
                 if (State.runTime != 0L) {
-                    result.deliver(State.runTime)
+                    val active = delegate?.serviceState?.value?.first as? VpnService
+                    result.deliver(if (active?.revoked == true) 0L else State.runTime)
                     return@withLock
                 }
                 var startingService: IBaseService? = null
@@ -206,6 +207,7 @@ class RemoteService : Service(),
                         startingService = service
                         service.start()
                     }.getOrThrow()
+                    (startingService as? VpnService)?.checkAuthorization()
                     when (runTime != 0L) {
                         true -> runTime
                         false -> System.currentTimeMillis()

@@ -486,6 +486,7 @@ enum PageLabel {
   dnsQueries,
   resources,
   oixCloud,
+  usage,
 }
 
 enum RuleAction {

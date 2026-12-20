@@ -18,6 +18,7 @@ Glyph navigationGlyphOf(PageLabel label) => switch (label) {
   PageLabel.dnsQueries => AppGlyphs.dns,
   PageLabel.resources => AppGlyphs.resources,
   PageLabel.logs => AppGlyphs.logs,
+  PageLabel.usage => AppGlyphs.dataUsage,
   PageLabel.tools => AppGlyphs.tools,
   PageLabel.oixCloud => AppGlyphs.cloudSync,
 };

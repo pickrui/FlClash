@@ -120,6 +120,7 @@ void main() {
             body: SizedBox(
               width: 320,
               child: UpdateChannelPicker(
+                installedBeta: true,
                 onChanged: (value) async {
                   choices.add(value);
                   return true;
@@ -148,6 +149,13 @@ void main() {
         );
       }
       expect(choices, [UpdateChannel.beta, UpdateChannel.stable]);
+      await tester.tap(find.text(l.returnToStable).hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(choices, [
+        UpdateChannel.beta,
+        UpdateChannel.stable,
+        UpdateChannel.stable,
+      ]);
       expect(tester.takeException(), isNull);
     });
   }

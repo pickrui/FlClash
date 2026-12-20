@@ -14,12 +14,70 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/linux_package_format.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/models/models.dart'
+    show Profile, ProfileOverrides, ProxyGroup, TailscaleNetwork;
+import 'package:fl_clash/enum/enum.dart' show GroupType;
 import 'package:fl_clash/providers/update_download.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/preferences.dart';
 
 void main() {
+  test('stable compatibility mirrors profile admission for all three preview settings', () {
+    const base = Profile(id: 1, autoUpdateDuration: Duration.zero);
+    expect(previewProfileSettings(base), (
+      dialer: false,
+      smart: false,
+      script: false,
+    ));
+    expect(
+      previewProfileSettings(
+        base.copyWith(
+          overrides: const ProfileOverrides(tailscaleDialers: {'a': 'b'}),
+        ),
+      ).dialer,
+      isTrue,
+    );
+    expect(
+      previewProfileSettings(
+        base.copyWith(
+          overrides: const ProfileOverrides(pendingSubscriptionScript: true),
+        ),
+      ).script,
+      isTrue,
+    );
+    expect(
+      previewProfileSettings(
+        base.copyWith(
+          customProxyGroups: const [
+            ProxyGroup(name: 'group', type: GroupType.Smart),
+          ],
+        ),
+      ).smart,
+      isTrue,
+    );
+  });
+  test(
+    'rollback avoids enabling unsupported network options or widening routing',
+    () {
+      const legacy = TailscaleNetwork(
+        id: '1',
+        name: 'test',
+        stateId: 'local',
+        magicDnsShortName: true,
+      );
+      expect(needsPreviewNetwork(legacy), isFalse);
+      for (final network in [
+        legacy.copyWith(magicDnsShortName: false),
+        legacy.copyWith(derpOnly: true),
+        legacy.copyWith(listenPort: 55000),
+        legacy.copyWith(underlyingProxy: 'private'),
+        legacy.copyWith(exitNode: 'none'),
+      ]) {
+        expect(needsPreviewNetwork(network), isTrue);
+      }
+    },
+  );
   test('beta package discovery requires the local platform files', () {
     expect(betaUpdatePackages(Abi.linuxX64), {
       'flclash-linux-amd64.deb',

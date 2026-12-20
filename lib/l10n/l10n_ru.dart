@@ -457,7 +457,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get updateChannelHint =>
-      'Бета-версии могут работать нестабильно. При смене канала более ранняя версия не устанавливается.';
+      'Бета-версия может работать нестабильно. Выберите стабильную версию, чтобы вернуться к ней с сохранением локальных данных.';
+
+  @override
+  String get stableSettingsWarning =>
+      'Из-за этих настроек профили могут не запускаться в стабильной версии. Измените настройки в бета-версии перед возвратом.';
+
+  @override
+  String get configValidationUnavailable =>
+      'Не удалось проверить конфигурацию. Повторите попытку позже.';
+
+  @override
+  String get returnToStable => 'Вернуться к стабильной версии';
+
+  @override
+  String get returnToStableHint =>
+      'Функции и настройки бета-версии могут стать временно недоступны.';
 
   @override
   String get updateChannelCurrent => 'В этом канале нет более новой версии.';

@@ -329,3 +329,39 @@ func clearVerifiedSpills() {
 		}
 	}
 }
+
+func validationWorkerHome(dir string) (string, error) {
+	if !isElevated() {
+		return dir, nil
+	}
+	return createOwnedValidationHome(dir, os.Getuid(), os.Getgid(), nativeReclaimFileOps())
+}
+
+// Concord checks the real UID. Keep its home inside the root-only verdict directory.
+func createOwnedValidationHome(dir string, uid, gid int, ops reclaimFileOps) (string, error) {
+	const flags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	parent, err := unix.Open(dir, flags, 0)
+	if err != nil {
+		return "", err
+	}
+	defer unix.Close(parent)
+	var st unix.Stat_t
+	if err = ops.stat(parent, &st); err != nil {
+		return "", err
+	}
+	if uid <= 0 || st.Uid != 0 || st.Mode&0o077 != 0 {
+		return "", unix.EPERM
+	}
+	if err = unix.Mkdirat(parent, "home", 0o700); err != nil {
+		return "", err
+	}
+	child, err := unix.Openat(parent, "home", flags, 0)
+	if err != nil {
+		return "", err
+	}
+	defer unix.Close(child)
+	if err = ops.chown(child, uid, gid); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "home"), nil
+}

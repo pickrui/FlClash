@@ -391,17 +391,23 @@ class DesktopUpdater extends SignedUpdateVerifier
       await _checked('/usr/bin/ditto', ['--noqtn', source, next]);
       await _checked('/usr/bin/hdiutil', ['detach', mount.path]);
       mounted = false;
-      await _checked('/usr/bin/codesign', [
-        '--verify',
-        '--deep',
-        '--strict',
-        '-R',
-        '=$identity',
-        next,
-      ]);
-      if (await _plist(next, 'CFBundleVersion') != '${update.build}') {
+      try {
+        await _checked('/usr/bin/codesign', [
+          '--verify',
+          '--deep',
+          '--strict',
+          '-R',
+          '=$identity',
+          next,
+        ]);
+        if (await _plist(next, 'CFBundleVersion') != '${update.build}') {
+          throw const FormatException(
+            'App bundle build does not match signed release',
+          );
+        }
+      } on ProcessException {
         throw const FormatException(
-          'App bundle build does not match signed release',
+          'Cannot verify the macOS update identity or build',
         );
       }
       return await _unixWorker('macos', target, stage, result, identity);

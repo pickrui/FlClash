@@ -306,3 +306,42 @@ func TestElevatedSpillNeverFollowsAResponsesLink(t *testing.T) {
 		t.Fatalf("entries after clear = %v", entries)
 	}
 }
+
+func TestElevatedValidationSeparatesHomeFromVerdict(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ops := nativeReclaimFileOps()
+	ops.stat = func(fd int, st *unix.Stat_t) error {
+		if err := unix.Fstat(fd, st); err != nil {
+			return err
+		}
+		st.Uid = 0
+		return nil
+	}
+	var owned unix.Stat_t
+	ops.chown = func(fd, uid, gid int) error {
+		if uid != 501 || gid != 20 {
+			t.Fatalf("wrong owner %d:%d", uid, gid)
+		}
+		return unix.Fstat(fd, &owned)
+	}
+	child, err := createOwnedValidationHome(dir, 501, 20, ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if child != filepath.Join(dir, "home") || unix.Lstat(child, &st) != nil || st.Ino != owned.Ino || st.Mode&0777 != 0700 {
+		t.Fatal("wrong validation home")
+	}
+	if _, err := createOwnedValidationHome(dir, 501, 20, ops); err == nil {
+		t.Fatal("reused an existing child")
+	}
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createOwnedValidationHome(dir, 501, 20, ops); err != unix.EPERM {
+		t.Fatalf("unsafe parent accepted: %v", err)
+	}
+}

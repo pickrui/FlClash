@@ -18,6 +18,41 @@ void main() {
   late AppUpdateDownloadTask task;
   setUp(() => task = AppUpdateDownloadTask());
   tearDown(() => task.dispose());
+  test(
+    'only live transfers and verified installers survive another check',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('flclash-update-test-');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final file = File('${dir.path}/app.apk');
+      var calls = 0;
+      Future<File> transfer(CancelToken token, ProgressCallback progress) {
+        calls++;
+        return file.create();
+      }
+
+      final pending = task.start(transfer, url: 'stable');
+      expect(task.reuseOnCheck(), isTrue);
+      await pending;
+      expect(task.reuseOnCheck(), isTrue);
+      await expectLater(
+        task.recheckPackage(file, () async => throw const FormatException()),
+        throwsFormatException,
+      );
+      expect(task.value.phase, AppUpdateDownloadPhase.failed);
+      expect(task.reuseOnCheck(), isFalse);
+      await task.retry();
+      expect(calls, 1);
+      expect(task.downloadUrl, isNull);
+      await task.start(
+        (_, _) async => throw StateError('failed'),
+        url: 'withdrawn',
+      );
+      expect(task.reuseOnCheck(), isFalse);
+      expect(task.value.phase, AppUpdateDownloadPhase.idle);
+    },
+  );
 
   test(
     'a channel change forgets previous retries and late completions',

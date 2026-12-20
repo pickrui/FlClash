@@ -443,7 +443,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateChannelBeta => '测试版';
 
   @override
-  String get updateChannelHint => '测试版可能不稳定，切换通道不会自动降级';
+  String get updateChannelHint => '测试版可能不稳定。选择正式版后，可确认回退并保留本机数据';
+
+  @override
+  String get stableSettingsWarning => '以下设置与正式版不兼容，可能导致配置无法启动。请先在测试版中调整，再回退';
+
+  @override
+  String get configValidationUnavailable => '暂时无法校验配置，请稍后重试';
+
+  @override
+  String get returnToStable => '回退到正式版';
+
+  @override
+  String get returnToStableHint => '回退后，测试版专有的功能和设置可能暂时不可用';
 
   @override
   String get updateChannelCurrent => '当前通道没有更新的版本';

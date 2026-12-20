@@ -11,6 +11,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,8 +33,12 @@ var validatorExecutable = os.Executable
 func RunConfigValidator(home, resultPath string, input io.Reader) int {
 	constant.SetHomeDir(home)
 	data, err := io.ReadAll(input)
-	if err == nil {
-		err = parseConfigData(data)
+	if err != nil {
+		return 2
+	}
+	err = parseConfigData(data)
+	if errors.Is(err, errValidatorUnavailable) {
+		return 2
 	}
 	if err != nil {
 		_ = os.WriteFile(resultPath, []byte(err.Error()), 0o600)
@@ -60,10 +65,14 @@ func isolatedValidateConfigData(data []byte) (message string, unchecked bool) {
 	if err != nil {
 		return "Parse Error: " + err.Error(), true
 	}
+	workerHome, err := validationWorkerHome(tempDir)
+	if err != nil {
+		return errValidatorUnavailable.Error(), true
+	}
 	resultPath := filepath.Join(tempDir, "result")
 	ctx, cancel := context.WithTimeout(context.Background(), validationTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, "--validate-config", tempDir, resultPath)
+	cmd := exec.CommandContext(ctx, executable, "--validate-config", workerHome, resultPath)
 	environment := make([]string, 0, len(os.Environ())+3)
 	for _, entry := range os.Environ() {
 		if strings.HasPrefix(entry, "SAFE_PATHS=") ||
@@ -97,6 +106,9 @@ func isolatedValidateConfigData(data []byte) (message string, unchecked bool) {
 }
 
 func createValidationHome() (string, error) {
+	if isElevated() {
+		return os.MkdirTemp("/tmp", validationHomePrefix)
+	}
 	systemTemp := os.TempDir()
 	dir, systemErr := os.MkdirTemp(systemTemp, validationHomePrefix)
 	if systemErr == nil {

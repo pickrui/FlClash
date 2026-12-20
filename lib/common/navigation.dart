@@ -105,6 +105,11 @@ class Navigation {
         modes: openLogs ? [NavigationItemMode.more] : [],
       ),
       NavigationItem(
+        label: PageLabel.usage,
+        builder: (context) => _buildPage(context, PageLabel.usage),
+        modes: [NavigationItemMode.desktop, NavigationItemMode.more],
+      ),
+      NavigationItem(
         label: PageLabel.tools,
         builder: (context) => _buildPage(context, PageLabel.tools),
         modes: [NavigationItemMode.desktop, NavigationItemMode.mobile],

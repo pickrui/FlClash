@@ -591,9 +591,7 @@ void main() {
       );
       await expectLater(
         installer.install(file, build, () => throw StateError('Must not exit')),
-        failure == 'build'
-            ? throwsFormatException
-            : throwsA(isA<ProcessException>()),
+        throwsFormatException,
       );
       expect(await binary.readAsString(), 'old application');
       expect(await stages(), isEmpty);

@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/views/android_quick_panel.dart';
 import 'package:fl_clash/views/network_diagnostics.dart';
+import 'package:fl_clash/views/usage/usage.dart' show UsageView;
 import 'package:fl_clash/features/connection/connection_filters.dart';
 import 'package:fl_clash/views/proxies/tab.dart';
 import 'package:fl_clash/views/cloud/cloud_login_page.dart';
@@ -297,5 +298,6 @@ Widget buildNavigationPage(BuildContext context, PageLabel label) =>
       PageLabel.dnsQueries => const RequestsView(segment: RequestsSegment.dns),
       PageLabel.resources => const ResourcesView(),
       PageLabel.logs => const LogsView(),
+      PageLabel.usage => const UsageView(),
       PageLabel.tools => const ToolsView(),
     };

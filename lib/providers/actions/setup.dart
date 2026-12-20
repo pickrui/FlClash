@@ -665,6 +665,7 @@ extension SetupControllerExt on AppController {
         }
         final realTunEnable =
             system.isDesktop && !safeModeBuild && updateParams.tun.enable;
+        _checkTunSession(realTunEnable);
         if (updateParams.externalController.isNotEmpty) {
           _ref.read(appliedRulesProvider.notifier).value = null;
         }
@@ -1375,7 +1376,7 @@ extension SetupControllerExt on AppController {
         : await core.validateConfigWithBytes(data);
     if (validationMessage.isNotEmpty) {
       throw CandidateConfigValidationException(
-        managed ? appLocalizations.profileParseErrorDesc : validationMessage,
+        managed ? managedValidationError(validationMessage) : validationMessage,
       );
     }
   }
@@ -1512,6 +1513,8 @@ extension SetupControllerExt on AppController {
     }
     final realTunEnable =
         system.isDesktop && !safeModeBuild && patchConfig.tun.enable;
+    if (!isCurrentApply()) return false;
+    _checkTunSession(realTunEnable);
     final realPatchConfig = patchConfig.copyWith.tun(enable: realTunEnable);
     final setupState = await _ref.readSetupState(profile?.id);
     RuleLayout? appliedLayout;
@@ -1576,7 +1579,14 @@ extension SetupControllerExt on AppController {
       }
     }
     if (!adopted) {
-      await _validateConfigYaml(yamlString, setupState);
+      try {
+        await _validateConfigYaml(yamlString, setupState);
+      } catch (error) {
+        if (isCurrentApply() && configGeneration == _configUpdateGeneration) {
+          _restoreTunAfterFailure(error, realTunEnable);
+        }
+        rethrow;
+      }
       if (!isCurrentApply()) return false;
       onPrepared();
       if (!isoixCloud || system.isAndroid) {

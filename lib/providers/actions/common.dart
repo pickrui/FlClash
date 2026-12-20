@@ -221,7 +221,9 @@ extension CommonControllerExt on AppController {
         globalState.showNotifier(message, level: MessageLevel.error);
       } else {
         globalState.showMessage(
-          title: isConfigValidationError
+          title:
+              isConfigValidationError &&
+                  message != appLocalizations.configValidationUnavailable
               ? appLocalizations.profileParseErrorDesc
               : title ?? appLocalizations.tip,
           message: TextSpan(text: message),

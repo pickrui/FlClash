@@ -39,6 +39,11 @@ import android.net.VpnService as SystemVpnService
 class VpnService : SystemVpnService(), IBaseService {
 
     private val lifecycleLock = Any()
+    @Volatile
+    internal var revoked = false
+        private set
+
+    internal fun checkAuthorization() = check(!revoked) { "VPN permission was revoked" }
     private var activeTunnel: Any? = null
     private val destroySent = java.util.concurrent.atomic.AtomicBoolean()
     private fun publishDestroy() {
@@ -163,6 +168,7 @@ class VpnService : SystemVpnService(), IBaseService {
         )
         val peerRoutes = mutableListOf<String>()
         var withIPv6 = false
+        checkAuthorization()
         val fd = with(Builder()) {
             val cidr = IPV4_ADDRESS.toCIDR()
             addAddress(cidr.address, cidr.prefixLength)
@@ -230,8 +236,12 @@ class VpnService : SystemVpnService(), IBaseService {
                     )
                 )
             }
-            establish()?.detachFd()
-                ?: throw NullPointerException("Establish VPN rejected by system")
+            checkAuthorization()
+            val descriptor = checkNotNull(establish()) { "Establish VPN rejected by system" }
+            descriptor.use {
+                checkAuthorization()
+                it.detachFd()
+            }
         }
         val token = Any()
         check(Core.startTun(
@@ -247,6 +257,12 @@ class VpnService : SystemVpnService(), IBaseService {
             options.tunOptions(resuming = started, peerRoutes = peerRoutes),
             onTunFailed = { startupHandler.post { endTunnel(token) } },
         )) { "Core TUN initialization failed" }
+        tunStarted = true
+        if (revoked) {
+            tunStarted = false
+            Core.stopTun()
+            error("VPN permission was revoked during startup")
+        }
         activeTunnel = token
     }
 
@@ -259,13 +275,14 @@ class VpnService : SystemVpnService(), IBaseService {
     }
 
     override fun start(): Unit = synchronized(lifecycleLock) {
+        checkAuthorization()
         if (started) return
         startWithCleanup(start = {
             loader.load()
             if (!State.networkExcluded) {
                 handleStart(checkNotNull(State.options) { "VPN options are missing" })
-                tunStarted = true
             }
+            checkAuthorization()
             started = true
         }, cleanup = ::stop)
     }
@@ -284,7 +301,6 @@ class VpnService : SystemVpnService(), IBaseService {
                 error("VPN permission lost during resume")
             }
             handleStart(checkNotNull(State.options) { "VPN options are missing" })
-            tunStarted = true
         }
     }
 
@@ -308,10 +324,13 @@ class VpnService : SystemVpnService(), IBaseService {
         }
     }
 
-    override fun onRevoke() = endTunnel(null)
+    override fun onRevoke() {
+        revoked = true
+        endTunnel(null)
+    }
 
     internal fun isCurrentTunnel(token: Any): Boolean = synchronized(lifecycleLock) {
-        started && tunStarted && activeTunnel === token
+        !revoked && started && tunStarted && activeTunnel === token
     }
 
     private fun endTunnel(token: Any?) {

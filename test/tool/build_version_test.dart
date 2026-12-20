@@ -6,11 +6,60 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:fl_clash/state.dart' show androidReleaseInfo;
 import 'package:yaml/yaml.dart';
 
 import '../../setup.dart' as setup;
 
 void main() {
+  test('tagged previews must include a matching, earlier stable pair', () {
+    const env = {
+      'FLCLASH_BETA_TAG': 'v0.9.6-pre.1+2',
+      'FLCLASH_VERSION_NUMBER': '0.9.6',
+      'FLCLASH_BUILD_NUMBER': '2026122118',
+      'FLCLASH_STABLE_BUILD': '2026122117',
+      'FLCLASH_STABLE_TAG': 'v0.9.5',
+    };
+    setup.checkReleasePair('pre', env);
+    setup.checkReleasePair('pre', {});
+    for (final key in env.keys.where((k) => k != 'FLCLASH_BETA_TAG')) {
+      expect(
+        () => setup.checkReleasePair('pre', {...env}..remove(key)),
+        throwsFormatException,
+      );
+    }
+    expect(() => setup.checkReleasePair('stable', env), throwsFormatException);
+    expect(
+      () => setup.checkReleasePair('pre', {
+        ...env,
+        'FLCLASH_STABLE_BUILD': env['FLCLASH_BUILD_NUMBER']!,
+      }),
+      throwsFormatException,
+    );
+  });
+  test('only a matching Android preview uses its own release number', () {
+    final apk = PackageInfo(
+      appName: 'Test',
+      packageName: 'test',
+      version: '0.9.6',
+      buildNumber: '2026122018',
+      buildSignature: 'test',
+    );
+    PackageInfo run({
+      String tag = 'v0.9.6-pre.1',
+      String code = '2026122018',
+      String build = '2026122020',
+    }) =>
+        androidReleaseInfo(apk, betaTag: tag, stableBuild: code, build: build);
+    expect(run().buildNumber, '2026122020');
+    expect(run().buildSignature, apk.buildSignature);
+    expect(run(tag: ''), same(apk));
+    expect(run(tag: 'v0.9.5-pre.1'), same(apk));
+    expect(run(build: '2026122017'), same(apk));
+    expect(run(code: '2026122017'), same(apk));
+  });
+
   group('release build dates', () {
     test('uses the requested compilation date in Beijing time', () {
       expect(
@@ -159,7 +208,8 @@ void main() {
         includeParentEnvironment: false,
       );
       for (final (tag, version) in [
-        ('v0.8.98-pre.2+1', '0.8.98'),
+        ('v0.8.97-pre.2+1', '0.8.97'),
+        ('v0.8.98-pre.2+1', null),
         ('v0.8.97-debug', null),
         ('ci-windows', null),
       ]) {

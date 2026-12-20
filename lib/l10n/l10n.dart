@@ -966,8 +966,32 @@ abstract class AppLocalizations {
   /// No description provided for @updateChannelHint.
   ///
   /// In en, this message translates to:
-  /// **'Beta builds may be unstable. Changing channels won’t downgrade the app.'**
+  /// **'Beta builds may be unstable. Choose Stable to switch back and keep your local data.'**
   String get updateChannelHint;
+
+  /// No description provided for @stableSettingsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings can prevent profiles from starting on Stable. Adjust them in Beta before returning.'**
+  String get stableSettingsWarning;
+
+  /// No description provided for @configValidationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration validation is unavailable. Please try again.'**
+  String get configValidationUnavailable;
+
+  /// No description provided for @returnToStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to Stable'**
+  String get returnToStable;
+
+  /// No description provided for @returnToStableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta-only features and settings may be unavailable until you switch back to Beta.'**
+  String get returnToStableHint;
 
   /// No description provided for @updateChannelCurrent.
   ///

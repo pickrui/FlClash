@@ -459,7 +459,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateChannelHint =>
-      'Beta builds may be unstable. Changing channels won’t downgrade the app.';
+      'Beta builds may be unstable. Choose Stable to switch back and keep your local data.';
+
+  @override
+  String get stableSettingsWarning =>
+      'These settings can prevent profiles from starting on Stable. Adjust them in Beta before returning.';
+
+  @override
+  String get configValidationUnavailable =>
+      'Configuration validation is unavailable. Please try again.';
+
+  @override
+  String get returnToStable => 'Return to Stable';
+
+  @override
+  String get returnToStableHint =>
+      'Beta-only features and settings may be unavailable until you switch back to Beta.';
 
   @override
   String get updateChannelCurrent =>

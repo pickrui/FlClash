@@ -11,6 +11,58 @@ import 'package:fl_clash/common/request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a rollback requires a beta binary, an explicit check and the paired stable build', () {
+    const beta = 'v0.9.6-pre.1';
+    const build = 2026122018;
+    AppUpdateInfo? offer({
+      String label = beta,
+      bool manual = true,
+      String candidate = '0.9.5+2026122018',
+      int paired = build,
+    }) => stableUpdateOffer(
+      AppUpdateInfo.fromVersionData(candidate),
+      currentBuild: build + 1,
+      installedVersion: '0.9.6',
+      manual: manual,
+      betaTag: label,
+      stableBuild: paired,
+      stableTag: 'v0.9.5',
+    );
+    final rollback = offer()!;
+    expect(rollback.returnToStable, isTrue);
+    expect(rollback.releaseTag, 'v0.9.5');
+    expect(rollback.betaTag, isNull);
+    expect(offer(manual: false), isNull);
+    expect(offer(label: ''), isNull);
+    expect(offer(label: 'v0.9.7-pre.1'), isNull);
+    expect(offer(paired: 0), isNull);
+    expect(offer(candidate: '0.9.4+2026122018'), isNull);
+    for (final alias in ['0.9.4+2026122018', '0.9.5+2026122017']) {
+      expect(
+        () => AppUpdateInfo.fromVersionData({
+          'full_version': alias,
+          'version': '0.9.5+2026122018',
+        }),
+        throwsFormatException,
+      );
+    }
+    expect(offer(candidate: '0.9.5+2026122017'), isNull);
+    expect(offer(candidate: '0.9.6-pre.2+2026122018'), isNull);
+    expect(offer(candidate: '2026122018'), isNull);
+    expect(offer(candidate: '0.9.6-rc.1+2026122020'), isNull);
+    expect(
+      offer(candidate: '0.9.6+2026122020', manual: false)?.returnToStable,
+      isFalse,
+    );
+    expect(offer(candidate: '0.9.5+2026122020')?.remoteBuildNumber, 2026122020);
+    expect(offer(candidate: '0.9.5+2026122020')?.returnToStable, isTrue);
+    expect(offer(candidate: '0.9.5+2026122020', manual: false), isNull);
+    expect(
+      offer(candidate: '0.9.5+2026122020', label: '')?.returnToStable,
+      isFalse,
+    );
+  });
+
   test(
     'normalizing release text removes hidden metadata and unfinished comments',
     () {
@@ -45,6 +97,38 @@ void main() {
       }
     },
   );
+
+  test('stable metadata rejects invalid or mixed identifiers', () {
+    for (final input in [
+      'abc',
+      '0',
+      '+2026122018',
+      '0.9.5+wrong+2026122018',
+      'v0.9.5+',
+      '1.0.0--+0',
+      {'version': '2026122018', 'tag_name': 'bogus'},
+      {'version': '2026122018', 'full_version': 42},
+      {'version': '2026122018', 'versionName': 'v0.9.5', 'tagName': 'v0.9.6'},
+    ]) {
+      expect(() => AppUpdateInfo.fromVersionData(input), throwsFormatException);
+    }
+    const release = {
+      'draft': false,
+      'prerelease': false,
+      'tag_name': 'v0.9.5',
+      'name': 'v0.9.5 (build 2026122018)',
+    };
+    expect(matchesStableRelease(release, 'v0.9.5', 2026122018), isTrue);
+    expect(matchesStableRelease(release, 'v0.9.5', 2026122019), isFalse);
+    expect(
+      matchesStableRelease(
+        {...release, 'prerelease': true},
+        'v0.9.5',
+        2026122018,
+      ),
+      isFalse,
+    );
+  });
 
   late List<RequestOptions> requests;
   late int closed;

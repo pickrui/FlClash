@@ -448,7 +448,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get updateChannelHint =>
-      '베타 버전은 불안정할 수 있습니다. 채널을 변경해도 이전 버전이 설치되지 않습니다.';
+      '베타 버전은 불안정할 수 있습니다. 정식 버전을 선택하면 기기 데이터를 유지한 채 돌아갈 수 있습니다.';
+
+  @override
+  String get stableSettingsWarning =>
+      '아래 설정으로 인해 정식 버전에서 프로필을 실행할 수 없을 수 있습니다. 베타 버전에서 먼저 해당 설정을 변경하세요.';
+
+  @override
+  String get configValidationUnavailable =>
+      '지금은 설정을 확인할 수 없습니다. 잠시 후 다시 시도하세요.';
+
+  @override
+  String get returnToStable => '정식 버전으로 돌아가기';
+
+  @override
+  String get returnToStableHint => '베타 전용 기능 및 설정은 일시적으로 사용할 수 없을 수 있습니다.';
 
   @override
   String get updateChannelCurrent => '이 채널에 더 새로운 버전이 없습니다.';

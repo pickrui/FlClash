@@ -264,7 +264,7 @@ Future<String> validateCustomRoutingDraft(
       return appLocalizations.routingChanged;
     }
     return state.managedProfile && result.isNotEmpty
-        ? appLocalizations.profileParseErrorDesc
+        ? managedValidationError(result)
         : result;
   } catch (error) {
     return error.toString();

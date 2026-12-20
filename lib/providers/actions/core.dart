@@ -388,6 +388,16 @@ extension CoreControllerExt on AppController {
     }
   }
 
+  void _checkTunSession(bool enabled) {
+    if (enabled &&
+        system.usesPrivilegedHelper &&
+        coreService?.directSession == true) {
+      _ref.read(realTunEnableProvider.notifier).value = false;
+      _setPatchTunEnable(false);
+      throw appLocalizations.tunAuthorizationFailed;
+    }
+  }
+
   void _restoreTunAfterFailure(Object error, bool target) {
     if (!system.isDesktop || safeModeBuild) return;
     if (error is CoreMethodException && error.code == 'tun_start_failed') {

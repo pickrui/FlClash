@@ -19,7 +19,9 @@ void main() {
 
   test('native attestation and a fresh Windows install precede signing', () {
     final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
-    final sign = steps.indexWhere((s) => s['name'] == 'Sign desktop updates');
+    final sign = steps.indexWhere(
+      (s) => s['name'] == 'Sign application updates',
+    );
     expect(sign, greaterThan(0));
     for (final os in ['windows', 'linux']) {
       final gate = steps.indexWhere(
@@ -56,6 +58,31 @@ void main() {
     'beta releases publish signed packages without updating stable channels',
     () {
       final steps = (jobs['upload']['steps'] as YamlList).cast<YamlMap>();
+      final buildSteps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
+      final prepare = buildSteps.singleWhere(
+        (s) => s['name'] == 'Build Application',
+      );
+      expect(
+        prepare['env']['FLCLASH_STABLE_TAG'],
+        contains('outputs.stable_tag'),
+      );
+      expect(
+        prepare['env']['FLCLASH_STABLE_BUILD'],
+        contains('outputs.stable_build'),
+      );
+      final apk = buildSteps.singleWhere(
+        (s) => s['name'] == 'Verify final Android APK version and alignment',
+      );
+      expect(
+        apk['env']['RELEASE_BUILD'],
+        contains('stable_build || needs.version.outputs.build_number'),
+      );
+      final gate = steps.singleWhere(
+        (s) => s['name'] == 'Verify channel and build before publication',
+      );
+      expect(gate['run'], contains('tool/release_pair.py'));
+      expect(gate['run'], contains('STABLE_BUILD'));
+
       final release = steps.singleWhere((step) => step['name'] == 'Release');
       final inputs = release['with'] as YamlMap;
       expect(release['if'], isNull);
@@ -76,13 +103,15 @@ void main() {
         (step) => step['name'] == 'Update Version via oixCloud API',
       );
       expect(api['if'], contains("env.IS_STABLE == 'true'"));
+      expect(api['continue-on-error'], isNull);
+      expect(api['run'], contains('Confirmed stable recommendation'));
       for (final key in ['aur', 'docker']) {
         expect(jobs[key]['if'], contains("!contains(github.ref, '-')"));
       }
       final sign = (jobs['build']['steps'] as YamlList)
           .cast<YamlMap>()
-          .singleWhere((step) => step['name'] == 'Sign desktop updates');
-      expect(sign['if'], contains("env.IS_STABLE == 'false'"));
+          .singleWhere((step) => step['name'] == 'Sign application updates');
+      expect(sign['if'], isNull);
       expect(sign['env']['FLCLASH_BETA_TAG'], contains('github.ref_name'));
       expect(sign['run'], contains('exit 1'));
     },

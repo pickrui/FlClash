@@ -21,3 +21,6 @@ func createSpillFile(name string) (*os.File, error) {
 }
 
 func clearSpilledResponses() { clearSpilledResponsesIn(spilledResponseDir()) }
+
+func isElevated() bool                                { return false }
+func validationWorkerHome(dir string) (string, error) { return dir, nil }

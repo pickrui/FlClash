@@ -60,8 +60,7 @@ Future<void> main(List<String> args) async {
   }
   var count = 0;
   for (final entry in await Directory(args[0]).list().toList()) {
-    if (entry is! File ||
-        !isUpdatePackage(p.basename(entry.path), beta: betaTag.isNotEmpty)) {
+    if (entry is! File || !isUpdatePackage(p.basename(entry.path))) {
       continue;
     }
     final name = releaseAssetName(p.basename(entry.path));
@@ -97,13 +96,12 @@ Future<void> main(List<String> args) async {
   stdout.writeln('Signed $count update packages');
 }
 
-bool isUpdatePackage(String name, {required bool beta}) =>
+bool isUpdatePackage(String name) =>
     RegExp(
       r'^flclash-(?:windows|macos|linux)-[\w-]+\.(?:exe|dmg|deb|rpm|AppImage|appimage)$',
     ).hasMatch(name) ||
-    (beta &&
-        RegExp(r'^flclash-android-(?:arm64-v8a|armeabi-v7a|x86_64)\.apk$')
-            .hasMatch(name));
+    RegExp(r'^flclash-android-(?:arm64-v8a|armeabi-v7a|x86_64)\.apk$')
+        .hasMatch(name);
 
 String releaseAssetName(String name) {
   if (name.endsWith('.exe') && !name.endsWith('-setup.exe')) {

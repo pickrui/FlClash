@@ -862,7 +862,11 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     }
   }
   final isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
-  if (isDesktop && tun['enable'] == true) {
+  if (Platform.isAndroid) {
+    rawConfig.remove('interface-name');
+    rawConfig.remove('routing-mark');
+  }
+  if (isDesktop) {
     final interfaceName = rawConfig['interface-name'];
     tun['auto-detect-interface'] =
         interfaceName is! String || interfaceName.trim().isEmpty;

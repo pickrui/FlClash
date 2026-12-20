@@ -10,6 +10,7 @@ package core
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -770,6 +771,9 @@ func TestManagedSnapshotWithoutVerdictIsNotInvalid(t *testing.T) {
 	initialized := isInit.Load()
 	t.Cleanup(func() { isInit.Store(initialized) })
 	isInit.Store(false)
+	if handleValidateSealedConfig("", valid) != verdicts.Unchecked || handleValidateComposedConfig("", valid) != verdicts.Unchecked {
+		t.Fatal("a stopped validator gave a definitive verdict")
+	}
 	for _, path := range []string{valid, invalid} {
 		if message := handleValidateConfig(path); message != verdicts.Unchecked {
 			t.Fatalf("an uninitialized Core answered %q for %s", message, filepath.Base(path))
@@ -785,7 +789,30 @@ func TestManagedSnapshotWithoutVerdictIsNotInvalid(t *testing.T) {
 	if message := handleValidateConfig(invalid); message != verdicts.Unchecked {
 		t.Fatalf("a validator that never ran answered %q", message)
 	}
+	sealed, err := os.ReadFile(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message := handleValidateSealedConfig(base64.StdEncoding.EncodeToString(sealed), valid); message != verdicts.Unchecked {
+		t.Fatalf("unchecked sealed config got %q", message)
+	}
+	composed := base64.StdEncoding.EncodeToString([]byte("rules: []\n"))
+	if message := handleValidateComposedConfig(composed, valid); message != verdicts.Unchecked {
+		t.Fatalf("unchecked composed config got %q", message)
+	}
 	if message := validateConfigData([]byte("rules: []\n")); !strings.Contains(message, "validator process failed") {
 		t.Fatalf("an ordinary config lost the validator failure: %q", message)
+	}
+}
+
+func TestValidatorMissingSourceDoesNotRejectSnapshot(t *testing.T) {
+	setValidationTestHome(t)
+	GlobalValidationSourceHome = filepath.Join(t.TempDir(), "missing")
+	result := filepath.Join(t.TempDir(), "result")
+	if status := RunConfigValidator(t.TempDir(), result, strings.NewReader("rules: []\n")); status == 0 {
+		t.Fatal("accepted without source home")
+	}
+	if _, err := os.Stat(result); !os.IsNotExist(err) {
+		t.Fatalf("wrote a verdict without validation: %v", err)
 	}
 }

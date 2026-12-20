@@ -49,6 +49,12 @@ void main() {
     ];
 
     final all = labels();
+    expect(
+      labels(mode: NavigationItemMode.mobile),
+      isNot(contains(PageLabel.usage)),
+    );
+    expect(labels(mode: NavigationItemMode.desktop), contains(PageLabel.usage));
+    expect(labels(mode: NavigationItemMode.more), contains(PageLabel.usage));
     expect(all.indexOf(PageLabel.requests), all.indexOf(PageLabel.proxies) + 1);
     expect(all, isNot(contains(PageLabel.dnsQueries)));
     expect(

@@ -539,6 +539,7 @@ class _Importer {
       };
       final usable =
           provider != null &&
+          !provider.containsKey('age-secret-key') &&
           key.trim().isNotEmpty &&
           behavior != null &&
           format != null &&
