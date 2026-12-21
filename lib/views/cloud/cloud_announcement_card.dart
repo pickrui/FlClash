@@ -14,7 +14,9 @@ import 'package:fl_clash/widgets/sheet_scaffold.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:markdown/markdown.dart' as md;
 
 import 'cloud_layout.dart';
 
@@ -30,21 +32,49 @@ class CloudAnnouncementCard extends StatefulWidget {
 
 class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
   var _index = 0;
+  ({GlobalKey key, CloudNotification notice})? _detail;
 
   @override
   void didUpdateWidget(CloudAnnouncementCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(oldWidget.notices, widget.notices)) _index = 0;
+    if (_detail case final detail?
+        when !widget.notices.contains(detail.notice)) {
+      _dismissDetail();
+    }
+  }
+
+  @override
+  void dispose() {
+    _dismissDetail();
+    super.dispose();
+  }
+
+  void _dismissDetail() {
+    final detail = _detail;
+    if (detail == null) return;
+    _detail = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = detail.key.currentContext;
+      if (context != null) closePage(context);
+    });
   }
 
   void _move(int offset) {
     setState(() => _index = (_index + offset) % widget.notices.length);
   }
 
-  void _openDetail(BuildContext context, CloudNotification notice) {
-    showSheet<void>(
+  Future<void> _openDetail(
+    BuildContext context,
+    CloudNotification notice,
+  ) async {
+    if (_detail != null) return;
+    final key = GlobalKey();
+    _detail = (key: key, notice: notice);
+    await showSheet<void>(
       context: context,
       builder: (context) => AdaptiveSheetScaffold(
+        key: key,
         title: context.appLocalizations.announcement,
         body: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + context.bottomInset),
@@ -52,8 +82,10 @@ class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _AnnouncementDate(notice: notice),
-                const SizedBox(height: 12),
+                if (notice.publishTime case final date?) ...[
+                  _AnnouncementDate(date: date),
+                  const SizedBox(height: 12),
+                ],
                 SelectionArea(
                   child: _AnnouncementBody(notice: notice, selectable: true),
                 ),
@@ -63,6 +95,7 @@ class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
         ),
       ),
     );
+    if (_detail?.key == key) _detail = null;
   }
 
   Widget _pager(BuildContext context) {
@@ -115,7 +148,7 @@ class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
         ),
       ],
     );
-    final date = _AnnouncementDate(notice: notice);
+    final date = notice.publishTime;
     return Card(
       radius: AppCorner.xl,
       onPressed: () => _openDetail(context, notice),
@@ -134,17 +167,24 @@ class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 2,
-                    children: [title, date],
+                    children: [
+                      title,
+                      if (date != null) _AnnouncementDate(date: date),
+                    ],
                   ),
                   _pager(context),
                 ] else ...[
                   title,
-                  date,
+                  if (date != null) _AnnouncementDate(date: date),
                 ],
               ],
             ),
             const SizedBox(height: 10),
-            _AnnouncementPreview(key: ValueKey(notice), notice: notice),
+            _AnnouncementPreview(
+              key: ValueKey(notice),
+              notice: notice,
+              onOpen: () => _openDetail(context, notice),
+            ),
           ],
         ),
       ),
@@ -153,7 +193,12 @@ class _CloudAnnouncementCardState extends State<CloudAnnouncementCard> {
 }
 
 class _AnnouncementPreview extends StatefulWidget {
-  const _AnnouncementPreview({super.key, required this.notice});
+  const _AnnouncementPreview({
+    super.key,
+    required this.notice,
+    required this.onOpen,
+  });
+  final VoidCallback onOpen;
 
   final CloudNotification notice;
 
@@ -181,7 +226,7 @@ class _AnnouncementPreviewState extends State<_AnnouncementPreview> {
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-    stops: [0.7, 1],
+    stops: [0.82, 1],
   ).createShader(bounds);
 
   Widget _buildPreview(BuildContext context, BoxConstraints constraints) {
@@ -190,7 +235,12 @@ class _AnnouncementPreviewState extends State<_AnnouncementPreview> {
         .of(context, emphasized: true)
         .copyWith(color: colorScheme.primary);
     final scaler = MediaQuery.textScalerOf(context);
-    final previewHeight = scaler.scale(68);
+    final height = scaler.scale(68);
+    final previewHeight =
+        widget.notice.contentFormat == 'markdown' &&
+            widget.notice.cleanMessage.contains('`')
+        ? math.max(height, Card.tapTargetOf(context).height + scaler.scale(40))
+        : height;
     final label = context.appLocalizations.readFullAnnouncement;
     // On a narrow card the link itself can wrap and cost more than the text.
     final painter =
@@ -219,7 +269,10 @@ class _AnnouncementPreviewState extends State<_AnnouncementPreview> {
         child: SingleChildScrollView(
           primary: false,
           physics: const NeverScrollableScrollPhysics(),
-          child: _AnnouncementBody(notice: widget.notice),
+          child: _AnnouncementBody(
+            notice: widget.notice,
+            onPreviewLink: widget.onOpen,
+          ),
         ),
       ),
     );
@@ -228,15 +281,15 @@ class _AnnouncementPreviewState extends State<_AnnouncementPreview> {
       children: [
         ExcludeSemantics(
           excluding: truncated,
-          child: IgnorePointer(
-            child: truncated
-                ? ShaderMask(
+          child: truncated
+              ? ExcludeFocus(
+                  child: ShaderMask(
                     shaderCallback: _fade,
                     blendMode: BlendMode.dstIn,
                     child: preview,
-                  )
-                : preview,
-          ),
+                  ),
+                )
+              : preview,
         ),
         if (truncated) ...[
           const SizedBox(height: _linkGap),
@@ -261,13 +314,13 @@ class _AnnouncementPreviewState extends State<_AnnouncementPreview> {
 }
 
 class _AnnouncementDate extends StatelessWidget {
-  const _AnnouncementDate({required this.notice});
+  const _AnnouncementDate({required this.date});
 
-  final CloudNotification notice;
+  final DateTime date;
 
   @override
   Widget build(BuildContext context) => Text(
-    DateFormat('yyyy-MM-dd').format(notice.publishTime.toLocal()),
+    DateFormat('yyyy-MM-dd').format(date.toLocal()),
     style: AppTextStyle.footnote
         .of(context)
         .toTabular
@@ -276,7 +329,13 @@ class _AnnouncementDate extends StatelessWidget {
 }
 
 class _AnnouncementBody extends StatelessWidget {
-  const _AnnouncementBody({required this.notice, this.selectable = false});
+  const _AnnouncementBody({
+    required this.notice,
+    this.selectable = false,
+    this.onPreviewLink,
+  });
+
+  final VoidCallback? onPreviewLink;
 
   final CloudNotification notice;
   final bool selectable;
@@ -285,14 +344,56 @@ class _AnnouncementBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final body = AppTextStyle.subheadline.of(context);
     if (notice.contentFormat == 'markdown') {
+      final colors = context.colorScheme;
+      final text = body.copyWith(color: colors.onSurface);
+      final code = _CodeBuilder();
+      TextStyle title(AppTextStyle style) =>
+          style.of(context, emphasized: true).copyWith(color: colors.onSurface);
       return MarkdownBody(
         data: notice.cleanMessage,
         selectable: selectable,
+        builders: {'code': code},
+        paddingBuilders: {'pre': code, 'a': code},
         styleSheet: MarkdownStyleSheet(
-          p: body.copyWith(color: context.colorScheme.onSurface),
-          a: body.copyWith(color: context.colorScheme.primary),
+          p: text,
+          a: text.copyWith(
+            color: colors.primary,
+            decoration: TextDecoration.underline,
+          ),
+          code: text.copyWith(fontFamily: 'monospace'),
+          h1: title(AppTextStyle.title2),
+          h2: title(AppTextStyle.title3),
+          h3: title(AppTextStyle.headline),
+          h4: title(AppTextStyle.callout),
+          h5: title(AppTextStyle.subheadline),
+          h6: title(AppTextStyle.footnote),
+          listBullet: text,
+          checkbox: text.copyWith(color: colors.primary),
+          tableHead: title(AppTextStyle.subheadline),
+          tableBody: text,
+          tableBorder: TableBorder.all(color: colors.outlineVariant),
+          tableCellsPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 6,
+          ),
+          blockquote: text.copyWith(color: colors.onSurfaceVariant),
+          blockquoteDecoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            border: Border(left: BorderSide(color: colors.primary, width: 3)),
+          ),
+          codeblockDecoration: ShapeDecoration(
+            color: colors.surfaceContainerHighest,
+            shape: AppShape.sm,
+          ),
+          horizontalRuleDecoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.outlineVariant)),
+          ),
         ),
         onTapLink: (_, href, _) {
+          if (onPreviewLink case final open?) {
+            open();
+            return;
+          }
           final uri = Uri.tryParse(href ?? '');
           if (uri != null &&
               uri.host.isNotEmpty &&
@@ -316,6 +417,90 @@ class _AnnouncementBody extends StatelessWidget {
     return Text(
       selectable ? notice.cleanMessage : notice.cleanMessage.trimRight(),
       style: body,
+    );
+  }
+}
+
+class _CodeBuilder extends MarkdownElementBuilder
+    implements MarkdownPaddingBuilder {
+  final _excluded = <md.Element>{};
+
+  // The padding hook sees enclosing links and blocks before their code spans.
+  @override
+  void visitElementBefore(md.Element element) {
+    if (element.tag == 'code') return;
+    for (final child
+        in element.children?.whereType<md.Element>() ?? const <md.Element>[]) {
+      if (child.tag == 'code') {
+        _excluded.add(child);
+      } else {
+        visitElementBefore(child);
+      }
+    }
+  }
+
+  @override
+  EdgeInsets getPadding() => EdgeInsets.zero;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    if (_excluded.remove(element)) return null;
+    final code = element.textContent;
+    if (code.trim().isEmpty) return null;
+    return _InlineCode(code: code);
+  }
+}
+
+class _InlineCode extends StatelessWidget {
+  const _InlineCode({required this.code});
+
+  final String code;
+
+  Future<void> _copy(BuildContext context) async {
+    final l = context.appLocalizations;
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } on PlatformException {
+      if (context.mounted) context.showNotifier(l.clipboardWriteFailed);
+      return;
+    }
+    if (context.mounted) context.showNotifier(l.copySuccess);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colorScheme.primary;
+    return Tooltip(
+      message: context.appLocalizations.copy,
+      child: PressSurface(
+        onPressed: () => _copy(context),
+        tapTarget: Card.tapTargetOf(context),
+        minimum: const BoxConstraints(minHeight: 32),
+        fill: color.withValues(alpha: 0.08),
+        side: BorderSide(color: color.withValues(alpha: 0.18)),
+        shape: AppShape.sm,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Flexible(
+              child: Text(
+                code,
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(color: color, fontFamily: 'monospace'),
+              ),
+            ),
+            GlyphIcon(AppGlyphs.copy, size: 14, color: color),
+          ],
+        ),
+      ),
     );
   }
 }

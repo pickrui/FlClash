@@ -2445,7 +2445,7 @@ final class CurrentProfileProvider
   }
 }
 
-String _$currentProfileHash() => r'55f3cb9570a0aa6b9e0b83a36693b69d52e753ab';
+String _$currentProfileHash() => r'22f9ba88f081a8b0911765eb9e3fe56bf0e2de1b';
 
 @ProviderFor(currentSetupState)
 final currentSetupStateProvider = CurrentSetupStateProvider._();

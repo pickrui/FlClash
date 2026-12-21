@@ -58,6 +58,7 @@ dependencies:
   drift: ^2.35.3
   sqlite3: ^3.9.0
   flutter_markdown_plus: ^1.0.12
+  markdown: ^7.3.1
   flutter_secure_storage: ^10.3.4
 dev_dependencies:
   material_color_utilities: ^0.13.0

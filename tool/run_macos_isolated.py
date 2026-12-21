@@ -136,6 +136,8 @@ def request_stop(_signal, _frame):
 def main():
     parser = argparse.ArgumentParser(description='Run a SAFE_MODE macOS app offline in a disposable write sandbox')
     parser.add_argument('--app', type=Path, help='Built SAFE_MODE .app bundle')
+    parser.add_argument('--preserve-runtime', action='store_true',
+                        help='Re-sign the isolated copy with the original Developer ID and Hardened Runtime')
     parser.add_argument('--check', action='store_true', help='Check isolation without starting an app')
     parser.add_argument('--seconds', type=int, default=30, help='Stop the app and its Core after this many seconds')
     args = parser.parse_args()
@@ -159,6 +161,22 @@ def main():
                 shutil.rmtree(path)
 
 
+def runtime_signing_identity(bundle, root):
+    codesign = '/usr/bin/codesign'
+    subprocess.run([codesign, '--verify', '--strict', '--deep', str(bundle)], check=True)
+    with tempfile.TemporaryDirectory(dir=root) as directory:
+        prefix = str(Path(directory) / 'cert-')
+        description = subprocess.run(
+            [codesign, '--display', '--verbose=3', '--extract-certificates=' + prefix, str(bundle)],
+            check=True, capture_output=True, text=True,
+        ).stderr
+        if ('Identifier=com.oixcloud.clash\n' not in description or
+                'Authority=Developer ID Application:' not in description or
+                not any('runtime' in line for line in description.splitlines() if line.startswith('CodeDirectory '))):
+            raise RuntimeError('Expected a hardened Developer ID build of FlClash')
+        return hashlib.sha1(Path(prefix + '0').read_bytes()).hexdigest().upper()
+
+
 def run_session(args, root):
     session = root / 's'
     session.mkdir(mode=0o700)
@@ -174,6 +192,7 @@ def run_session(args, root):
         for binary in (executable, executable.parent / 'FlClashCore'):
             if not binary.is_file() or binary.stat().st_mode & 0o6000:
                 raise RuntimeError(f'Missing or privileged executable: {binary}')
+        identity = runtime_signing_identity(bundle, root) if args.preserve_runtime else '-'
         if not args.check:
             isolated_bundle = root / 'FlClash Offline Test.app'
             shutil.copytree(bundle, isolated_bundle, symlinks=True)
@@ -183,9 +202,12 @@ def run_session(args, root):
             info['CFBundleName'] = 'FlClash Offline Test'
             (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps(info))
             subprocess.run([
-                '/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none',
-                '--preserve-metadata=entitlements', '--identifier', identifier, str(bundle),
+                '/usr/bin/codesign', '--force', '--sign', identity, '--timestamp=none',
+                '--preserve-metadata=entitlements,flags,runtime' if args.preserve_runtime else '--preserve-metadata=entitlements',
+                '--identifier', identifier, str(bundle),
             ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            if args.preserve_runtime:
+                subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '--deep', str(bundle)], check=True)
             executable = bundle / 'Contents/MacOS' / info['CFBundleExecutable']
 
     profile = root / 'offline.sb'
