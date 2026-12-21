@@ -12,18 +12,29 @@ class AndroidSetupPersistence {
     required this.readState,
     required this.saveState,
     required this.saveDigest,
+    this.saveController,
   });
 
   final Future<SharedState> Function() readState;
   final Future<void> Function(SharedState) saveState;
   final Future<void> Function(String) saveDigest;
+  final Future<void> Function(String)? saveController;
   String? _pendingDigest;
   bool _needsRuntimeSetup = false;
+  bool _controllerPending = false;
+  bool get controllerPending => _controllerPending;
+
+  Future<void> beginControllerChange() async {
+    invalidateRuntime();
+    _controllerPending = true;
+    await saveDigest('pending');
+  }
 
   bool get isPending => _pendingDigest != null;
   bool get needsRuntimeSetup => _needsRuntimeSetup;
 
   void invalidateRuntime() {
+    _controllerPending = false;
     _pendingDigest = null;
     _needsRuntimeSetup = true;
   }
@@ -34,6 +45,7 @@ class AndroidSetupPersistence {
   }
 
   void clear() {
+    _controllerPending = false;
     _pendingDigest = null;
     _needsRuntimeSetup = false;
   }
@@ -46,9 +58,14 @@ class AndroidSetupPersistence {
     if (!current()) return false;
     await saveState(state);
     if (!current()) return false;
+    if (saveController != null) {
+      await saveController!(digest);
+      if (!current()) return false;
+    }
     await saveDigest(digest);
     if (!current()) return false;
     _pendingDigest = null;
+    _controllerPending = false;
     return true;
   }
 }
@@ -121,6 +138,30 @@ Profile mergeProfileMetadata(Profile current, Profile edited) {
     autoUpdate: edited.autoUpdate,
     autoUpdateDuration: edited.autoUpdateDuration,
   );
+}
+
+/// A cold start can restore only a grant for the exact accepted runtime file.
+const androidControllerStorageKey = 'android_managed_controller_v1';
+
+Map<String, Object?>? androidControllerRecord(
+  SetupParams params,
+  String digest,
+  String? file,
+) {
+  final grant = params.controllerGrant;
+  if (grant == null ||
+      '${grant.profileId}' != params.profileKey ||
+      !digest.startsWith('v1c:m:') ||
+      file == null ||
+      file.length != 64) {
+    return null;
+  }
+  return {
+    'profileKey': params.profileKey,
+    'digest': digest,
+    'file': file,
+    'grant': grant.toJson(),
+  };
 }
 
 /// Preserve runtime and personal settings even when an explicit metadata edit
@@ -259,6 +300,17 @@ String appliedConfigDigest(
   SetupParams params, {
   bool managed = false,
 }) {
+  if (managed && params.controllerGrant != null) {
+    final record = jsonEncode([
+      params.profileKey,
+      params.options,
+      params.suspendOnIdle,
+      params.networkScenes?['revision'],
+      params.controllerGrant,
+      yaml,
+    ]);
+    return 'v1c:m:${sha256.convert(utf8.encode(record))}';
+  }
   final digest =
       '${params.options.testUrl}\n${params.suspendOnIdle}\n${params.options.delayTestTimeout}\n${params.networkScenes?['revision'] ?? ''}\n${params.profileKey ?? ''}\n${params.memberScope ?? ''}\n$yaml'
           .toMd5();

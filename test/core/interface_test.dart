@@ -557,6 +557,16 @@ void main() {
     },
   );
 
+  test('mixed port recovery only sends the selected port', () async {
+    final handler = _FakeCoreHandler();
+    await handler.updateMixedPort(7894);
+    expect(handler.methods.single, CoreMethod.updateConfig);
+    expect(handler.arguments, {'mixed-port': 7894});
+    handler.response = true;
+    expect(await handler.revokeManagedController('5'), isTrue);
+    expect(handler.arguments, {'revoke-managed-controller': '5'});
+  });
+
   test(
     'commands accept null replies and propagate structured failures',
     () async {

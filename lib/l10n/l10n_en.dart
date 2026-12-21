@@ -508,6 +508,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'The external controller lets you control the core on the configured address';
 
   @override
+  String get managedControllerDesc =>
+      'Enable access for this profile with a separate password. The controller listens on this device only by default.';
+
+  @override
+  String get controllerUnavailable =>
+      'The external controller could not start. Change the address or port in General → Inbound.';
+
+  @override
+  String get externalControllerCors => 'Allow cross-origin access';
+
+  @override
+  String get externalControllerCorsDesc =>
+      'Web dashboards can connect from other sites.';
+
+  @override
   String get openDashboard => 'Open dashboard';
 
   @override

@@ -26,28 +26,51 @@ CoreOptions coreOptions(Ref ref) => CoreOptions(
   ),
 );
 
+final controllerProfileIdProvider = Provider.autoDispose<int?>(
+  (ref) => ref.watch(
+    currentProfileProvider.select(
+      (profile) => profile?.isoixCloudProfile == true ? profile?.id : null,
+    ),
+  ),
+);
+
+final externalControllerAllowedProvider = Provider.autoDispose<bool>((ref) {
+  if (safeModeBuild) return false;
+  return ref.watch(
+        currentProfileProvider.select((profile) => profile != null),
+      ) ||
+      ref.watch(currentProfileIdProvider) == null;
+});
+
+final controllerEndpointProvider = Provider.autoDispose<ControllerEndpoint?>((
+  ref,
+) {
+  if (!ref.watch(externalControllerAllowedProvider)) return null;
+  final id = ref.watch(controllerProfileIdProvider);
+  return ref.watch(
+    patchClashConfigProvider.select(
+      (state) => controllerEndpoint(state, managedId: id),
+    ),
+  );
+});
+
+final externalControllerEnabledProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(controllerEndpointProvider.select((v) => v != null)),
+);
+
 @riverpod
 UpdateParams updateParams(Ref ref) {
   final findProcessMode = ref.watch(effectiveFindProcessModeProvider);
-  final controllerDisabled =
-      safeModeBuild ||
-      !ref.watch(
-        patchClashConfigProvider.select(
-          (state) => state.externalController == ExternalControllerStatus.open,
-        ),
-      ) ||
-      (ref.watch(currentProfileIdProvider) != null &&
-          ref.watch(
-                currentProfileProvider.select(
-                  (profile) => profile?.isoixCloudProfile,
-                ),
-              ) !=
-              false);
   final authentication = ref.watch(
     networkSettingProvider.select((state) => state.authentication),
   );
   final suspendOnIdle = ref.watch(
     networkSettingProvider.select((state) => state.suspendOnIdle),
+  );
+  final endpoint = ref.watch(controllerEndpointProvider);
+  final profileId = ref.watch(controllerProfileIdProvider);
+  final expires = ref.watch(
+    currentProfileProvider.select(managedControllerExpiry),
   );
   final options = ref.watch(coreOptionsProvider);
   return ref.watch(
@@ -65,17 +88,14 @@ UpdateParams updateParams(Ref ref) {
             state.generalOverrideKeys.contains(GeneralOverrideKey.tcpConcurrent)
             ? state.tcpConcurrent
             : null,
-        externalController:
-            controllerDisabled ||
-                resolveExternalControllerSecret(state.secret).isEmpty
-            ? ''
-            : resolveExternalController(
-                state.externalController,
-                state.externalControllerAddress,
-              ),
-        secret: controllerDisabled
-            ? ''
-            : resolveExternalControllerSecret(state.secret),
+        managedController: profileId == null ? null : endpoint != null,
+        controllerProfileKey: profileId?.toString(),
+        controllerExpiry: profileId != null && endpoint != null
+            ? expires
+            : null,
+        externalControllerCors: endpoint?.cors ?? false,
+        externalController: endpoint?.address ?? '',
+        secret: endpoint?.secret ?? '',
         unifiedDelay: true,
         mixedPort: safeModeBuild ? 0 : state.mixedPort,
         geoXUrl: state.geoXUrl.toJson().cast<String, String>(),

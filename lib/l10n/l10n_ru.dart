@@ -505,6 +505,21 @@ class AppLocalizationsRu extends AppLocalizations {
       'Внешний контроллер позволяет управлять ядром по заданному адресу';
 
   @override
+  String get managedControllerDesc =>
+      'Разрешить доступ к этому профилю по отдельному паролю. По умолчанию контроллер доступен только на этом устройстве.';
+
+  @override
+  String get controllerUnavailable =>
+      'Не удалось запустить внешний контроллер. Измените адрес или порт в разделе «Общие → Входящие».';
+
+  @override
+  String get externalControllerCors => 'Разрешить кросс-доменный доступ';
+
+  @override
+  String get externalControllerCorsDesc =>
+      'Веб-панели смогут подключаться с других сайтов.';
+
+  @override
   String get openDashboard => 'Открыть панель';
 
   @override

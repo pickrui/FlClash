@@ -289,6 +289,8 @@ class Preferences {
     if (decoded is! Map) {
       throw const FormatException('stored config must be a JSON object');
     }
+    final patch = decoded['patchClashConfig'];
+    if (patch is Map) patch.remove('managed-controller');
     return Map<String, Object?>.from(decoded);
   }
 
@@ -297,7 +299,9 @@ class Preferences {
       final preferences = await _loadSharedPreferences();
       final clashConfigString = preferences?.getString(clashConfigKey);
       if (clashConfigString == null) return null;
-      return json.decode(clashConfigString);
+      final patch = json.decode(clashConfigString) as Map<String, dynamic>;
+      patch.remove('managed-controller');
+      return patch;
     } catch (_) {
       return null;
     }
@@ -354,7 +358,10 @@ Config sanitizeConfigForPreferences(Config config) {
     appSettingProps: config.appSettingProps.withProfileLocals(
       defaultAppSettingProps,
     ),
-    patchClashConfig: config.patchClashConfig.copyWith(secret: ''),
+    patchClashConfig: config.patchClashConfig.copyWith(
+      secret: '',
+      managedController: null,
+    ),
     networkProps: networkProps.copyWith(
       authentication: networkProps.authentication.copyWith(password: ''),
     ),

@@ -86,6 +86,7 @@ func handleShutdown() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isInit.Store(false)
+	quickEpoch.Add(1)
 	if protectedDirect != nil {
 		protectedDirect.Close()
 		protectedDirect = nil
@@ -93,6 +94,7 @@ func handleShutdown() bool {
 	// An apply that held runLock may have restarted the scheduler after stopGeoLifecycle.
 	stopGeoScheduler()
 	handleStopLog()
+	closeControllersLocked()
 	endListenerSessionLocked()
 	listener.StopListener()
 	// Port forwards outlive a stop, as upstream, but not an in-process reinit.
@@ -112,9 +114,10 @@ func handleCrash() {
 	panic("handle invoke crash")
 }
 
+var quickEpoch atomic.Uint64
 var quickSetupConfig = setupWithScenes
 
-func runQuickSetup(initParamsString, setupParamsString string, answer func(string)) {
+func runQuickSetup(initParamsString, setupParamsString string, answer func(string), id uint64) {
 	answered := false
 	reply := func(message string) {
 		answered = true
@@ -144,15 +147,23 @@ func runQuickSetup(initParamsString, setupParamsString string, answer func(strin
 		return
 	}
 	runLock.Lock()
+	if id != quickEpoch.Load() {
+		runLock.Unlock()
+		reply("start cancelled")
+		return
+	}
 	isRunning = true
 	runLock.Unlock()
+	setupParams.quickID = id
 	message := quickSetupConfig(setupParams)
-	if message != "" {
-		handleStopListener()
+	runLock.Lock()
+	if id != quickEpoch.Load() {
+		message = "start cancelled"
+	} else if message != "" {
+		stopListenersLocked()
 	} else {
-		runLock.Lock()
 		notifyListenerLocked("")
-		runLock.Unlock()
 	}
+	runLock.Unlock()
 	reply(message)
 }

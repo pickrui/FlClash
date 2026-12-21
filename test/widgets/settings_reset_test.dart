@@ -5,11 +5,16 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/features/form/form_page.dart';
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/views/config/general.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +23,8 @@ import '../helpers/test_app.dart';
 
 const _original = ClashConfig(
   mixedPort: 1089,
+  externalController: ExternalControllerStatus.open,
+  externalControllerCors: true,
   externalControllerAddress: '127.0.0.1:9280',
   secret: 'fixture-reset',
 );
@@ -35,6 +42,7 @@ Future<ProviderContainer> _openSettings(
     TestApp(
       overrides: [
         viewSizeProvider.overrideWithBuild((_, _) => const Size(800, 1200)),
+        currentProfileProvider.overrideWith((_) => null),
         patchClashConfigProvider.overrideWithBuild((_, _) => _original),
       ],
       child: Scaffold(body: item),
@@ -48,6 +56,139 @@ Future<ProviderContainer> _openSettings(
 }
 
 void main() {
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.linux,
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+  ]) {
+    testWidgets(
+      'managed controller is opt-in and tied to this profile on $platform',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        await tester.binding.setSurfaceSize(const Size(800, 1200));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const managed = Profile(
+          id: 42,
+          url: 'oixcloud://managed',
+          autoUpdateDuration: Duration(hours: 1),
+        );
+        var selected = managed;
+        await tester.pumpWidget(
+          TestApp(
+            overrides: [
+              viewSizeProvider.overrideWithBuild(
+                (_, _) => const Size(800, 1200),
+              ),
+              patchClashConfigProvider.overrideWithBuild((_, _) => _original),
+              currentProfileIdProvider.overrideWithBuild((_, _) => 42),
+              currentProfileProvider.overrideWith((_) => selected),
+            ],
+            child: const GeneralView(section: GeneralSection.inbound),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final scope = ProviderScope.containerOf(
+          tester.element(find.byType(GeneralView)),
+        );
+        UpdateParams params() => scope.read(updateParamsProvider);
+        expect(params().externalController, isEmpty);
+        expect(params().secret, isEmpty);
+        expect(find.text('External controller'), findsOneWidget);
+        await tester.tap(find.text('External controller'));
+        await tester.pumpAndSettle();
+        final password = params().secret;
+        expect(password, hasLength(32));
+        expect(password, isNot(_original.secret));
+        expect(params().externalController, defaultExternalControllerAddress);
+        expect(params().toJson()['managed-controller'], true);
+        expect(params().toJson()['controller-profile-key'], '42');
+        expect(params().externalControllerCors, isFalse);
+        expect(find.byTooltip('Open dashboard'), findsNothing);
+        final label = tester
+            .element(find.byType(GeneralView))
+            .appLocalizations
+            .externalControllerCors;
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(params().externalControllerCors, isTrue);
+        expect(find.byTooltip('Open dashboard'), findsOneWidget);
+        await tester.tap(find.byType(ExternalControllerConfigItem));
+        await tester.pumpAndSettle();
+        expect(find.byType(FormPage), findsOneWidget);
+        selected = managed.copyWith(id: 43);
+        scope.invalidate(currentProfileProvider);
+        await tester.pumpAndSettle();
+        expect(find.byType(FormPage), findsNothing);
+        expect(params().secret, isEmpty);
+        expect(params().externalController, isEmpty);
+        selected = managed;
+        scope.invalidate(currentProfileProvider);
+        await tester.pumpAndSettle();
+        expect(params().secret, password);
+        await tester.tap(find.text('External controller'));
+        await tester.pumpAndSettle();
+        expect(params().externalController, isEmpty);
+        expect(params().secret, isEmpty);
+        expect(params().externalControllerCors, isFalse);
+        expect(scope.read(patchClashConfigProvider).secret, _original.secret);
+      },
+    );
+  }
+
+  testWidgets(
+    'a managed profile withdraws controller actions from an open editor',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const ordinary = Profile(id: 42, autoUpdateDuration: Duration(hours: 1));
+      final managed = ordinary.copyWith(url: 'oixcloud://managed');
+      var selected = managed;
+      await tester.pumpWidget(
+        TestApp(
+          overrides: [
+            viewSizeProvider.overrideWithBuild((_, _) => const Size(800, 1200)),
+            patchClashConfigProvider.overrideWithBuild((_, _) => _original),
+            currentProfileProvider.overrideWith((_) => selected),
+          ],
+          child: const GeneralView(section: GeneralSection.inbound),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(GeneralView)),
+      );
+      void expectHidden() {
+        expect(find.text('External controller'), findsOneWidget);
+        expect(find.byType(ExternalControllerConfigItem), findsNothing);
+        expect(find.byTooltip('Open dashboard'), findsNothing);
+        expect(scope.read(updateParamsProvider).externalController, isEmpty);
+        expect(
+          scope.read(updateParamsProvider).externalControllerCors,
+          isFalse,
+        );
+      }
+
+      expectHidden();
+      selected = ordinary;
+      scope.invalidate(currentProfileProvider);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Open dashboard'), findsOneWidget);
+      await tester.tap(find.byType(ExternalControllerConfigItem));
+      await tester.pumpAndSettle();
+      expect(find.byType(FormPage), findsOneWidget);
+      selected = managed;
+      scope.invalidate(currentProfileProvider);
+      await tester.pumpAndSettle();
+      expectHidden();
+      expect(find.byType(FormPage), findsNothing);
+      expect(scope.read(patchClashConfigProvider), _original);
+    },
+  );
+
   for (final external in [false, true]) {
     for (final disposed in [false, true]) {
       testWidgets(

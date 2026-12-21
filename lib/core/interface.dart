@@ -653,6 +653,16 @@ abstract class CoreHandlerInterface with CoreInterface {
     return _getConfig(CoreMethod.getConfig, path);
   }
 
+  Future<void> updateMixedPort(int port) =>
+      _command(CoreMethod.updateConfig, arguments: {'mixed-port': port});
+
+  Future<bool> revokeManagedController(String profileKey) =>
+      _invokeRequiredMethod<bool>(
+        method: CoreMethod.updateConfig,
+        arguments: {'revoke-managed-controller': profileKey},
+        timeout: coreShutdownTimeout,
+      );
+
   @override
   Future<void> updateConfig(UpdateParams updateParams) async {
     await _command(CoreMethod.updateConfig, arguments: updateParams.toJson());

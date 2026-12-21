@@ -1050,6 +1050,30 @@ abstract class AppLocalizations {
   /// **'The external controller lets you control the core on the configured address'**
   String get externalControllerDesc;
 
+  /// No description provided for @managedControllerDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable access for this profile with a separate password. The controller listens on this device only by default.'**
+  String get managedControllerDesc;
+
+  /// No description provided for @controllerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The external controller could not start. Change the address or port in General → Inbound.'**
+  String get controllerUnavailable;
+
+  /// No description provided for @externalControllerCors.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow cross-origin access'**
+  String get externalControllerCors;
+
+  /// No description provided for @externalControllerCorsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Web dashboards can connect from other sites.'**
+  String get externalControllerCorsDesc;
+
   /// No description provided for @openDashboard.
   ///
   /// In en, this message translates to:

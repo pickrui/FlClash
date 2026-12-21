@@ -492,6 +492,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get externalControllerDesc => '外部コントローラーを有効にすると、設定したアドレスでコアを制御できます';
 
   @override
+  String get managedControllerDesc =>
+      'このプロファイル専用のパスワードで接続を許可します。初期設定ではこの端末からのみ接続できます。';
+
+  @override
+  String get controllerUnavailable =>
+      '外部コントローラーを起動できません。「一般」→「インバウンド」でアドレスまたはポートを変更してください。';
+
+  @override
+  String get externalControllerCors => 'クロスオリジンアクセスを許可';
+
+  @override
+  String get externalControllerCorsDesc => 'Web パネルが他のサイトから接続できるようにします。';
+
+  @override
   String get openDashboard => 'ダッシュボードを開く';
 
   @override

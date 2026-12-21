@@ -39,7 +39,7 @@ val Application.sharedState: SharedState
                 stored["flutter.__safe_storage_deleted_cloud_token"] == true
             return if (expired || signedOut || digest == "pending" || digest?.startsWith("v2:") == true) {
                 state.copy(vpnOptions = null)
-            } else state
+            } else state.copy(acceptedDigest = digest)
         } catch (_: Exception) {
             return SharedState()
         }

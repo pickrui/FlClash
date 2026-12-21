@@ -8,6 +8,11 @@ part of '../core.dart';
 
 _SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
   profileKey: json['profile-key'] as String?,
+  controllerGrant: json['controller-grant'] == null
+      ? null
+      : ManagedController.fromJson(
+          json['controller-grant'] as Map<String, dynamic>,
+        ),
   memberScope: json['member-scope'] as String?,
   networkScenes: json['network-scenes'] as Map<String, dynamic>?,
   selectedMap: Map<String, String>.from(json['selected-map'] as Map),
@@ -20,6 +25,7 @@ _SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
 Map<String, dynamic> _$SetupParamsToJson(_SetupParams instance) =>
     <String, dynamic>{
       'profile-key': ?instance.profileKey,
+      'controller-grant': ?instance.controllerGrant,
       'member-scope': ?instance.memberScope,
       'network-scenes': ?instance.networkScenes,
       'selected-map': instance.selectedMap,
@@ -497,6 +503,11 @@ _UpdateParams _$UpdateParamsFromJson(Map<String, dynamic> json) =>
       logLevel: $enumDecode(_$LogLevelEnumMap, json['log-level']),
       ipv6: json['ipv6'] as bool?,
       tcpConcurrent: json['tcp-concurrent'] as bool?,
+      externalControllerCors:
+          json['external-controller-cors'] as bool? ?? false,
+      managedController: json['managed-controller'] as bool?,
+      controllerProfileKey: json['controller-profile-key'] as String?,
+      controllerExpiry: (json['controller-expiry'] as num?)?.toInt(),
       externalController: json['external-controller'] as String,
       secret: json['secret'] as String,
       unifiedDelay: json['unified-delay'] as bool?,
@@ -528,6 +539,10 @@ Map<String, dynamic> _$UpdateParamsToJson(_UpdateParams instance) =>
       'log-level': _$LogLevelEnumMap[instance.logLevel]!,
       'ipv6': instance.ipv6,
       'tcp-concurrent': instance.tcpConcurrent,
+      'external-controller-cors': instance.externalControllerCors,
+      'managed-controller': ?instance.managedController,
+      'controller-profile-key': ?instance.controllerProfileKey,
+      'controller-expiry': ?instance.controllerExpiry,
       'external-controller': instance.externalController,
       'secret': instance.secret,
       'unified-delay': instance.unifiedDelay,

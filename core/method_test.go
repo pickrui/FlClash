@@ -126,7 +126,7 @@ func TestQuickSetupAnswersOnceWhenSetupPanics(t *testing.T) {
 	}
 
 	var answers []string
-	runQuickSetup(string(initParams), "{}", func(message string) { answers = append(answers, message) })
+	runQuickSetup(string(initParams), "{}", func(message string) { answers = append(answers, message) }, quickEpoch.Add(1))
 
 	if len(answers) != 1 || !strings.Contains(answers[0], "internal panic: setup exploded") {
 		t.Fatalf("answers = %q, want one internal panic answer", answers)

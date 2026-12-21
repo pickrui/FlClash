@@ -486,6 +486,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalControllerDesc => '外部控制器开启后，可通过指定地址控制内核';
 
   @override
+  String get managedControllerDesc => '此开关只对当前配置生效，开启后可用独立密码连接控制器，默认仅监听本机';
+
+  @override
+  String get controllerUnavailable => '外部控制器无法监听，请在「常规 → 入站」中修改地址或端口';
+
+  @override
+  String get externalControllerCors => '允许跨域访问';
+
+  @override
+  String get externalControllerCorsDesc => '允许网页面板从其他网址连接';
+
+  @override
   String get openDashboard => '打开面板';
 
   @override

@@ -116,6 +116,12 @@ extension ProfilesControllerExt on AppController {
           ]);
         }
       }
+      if (_ref.read(patchClashConfigProvider).controllerGrant(id) != null) {
+        _ref
+            .read(patchClashConfigProvider.notifier)
+            .update((c) => c.copyWith(managedController: null));
+        await retireManagedRuntime({id}, _ref.read(currentProfileIdProvider));
+      }
       await _ref.read(profilesProvider.notifier).del(id, reportOnWait: false);
       try {
         final currentProfileId = _ref.read(currentProfileIdProvider);

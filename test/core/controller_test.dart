@@ -550,6 +550,93 @@ void main() {
     verifyNever(() => handler.validateConfigWithBytes(any()));
   });
 
+  for (final granted in [true, false]) {
+    test(
+      'Android preload respects pending controller grant ($granted)',
+      () async {
+        final android = CoreController.forTesting(
+          handler: handler,
+          parallelPreload: true,
+        );
+        final params = setupParams.copyWith(
+          profileKey: '91',
+          controllerGrant: granted
+              ? const ManagedController(profileId: 91, secret: 'fixture')
+              : null,
+        );
+        final pending = Completer<void>();
+        final events = <String>[];
+        when(() => handler.setupConfig(params)).thenAnswer((_) async {
+          await pending.future;
+          events.add('applied');
+        });
+        final result = expectLater(
+          android.setupConfig(
+            params: params,
+            preloadInvoke: () async {
+              events.add('preload');
+              if (granted) throw StateError('preload failed');
+            },
+          ),
+          granted ? throwsStateError : completes,
+        );
+        await Future<void>.delayed(Duration.zero);
+        final early = [...events];
+        pending.complete();
+        await result;
+        expect(early, granted ? isEmpty : ['preload']);
+        expect(
+          events,
+          granted ? ['applied', 'preload'] : ['preload', 'applied'],
+        );
+      },
+    );
+  }
+
+  test(
+    'a busy controller does not stop the proxy or retry a denied grant',
+    () async {
+      final requested = setupParams.copyWith(
+        profileKey: '91',
+        controllerGrant: const ManagedController(
+          profileId: 91,
+          secret: 'fixture',
+        ),
+      );
+      final without = requested.copyWith(controllerGrant: null);
+      final events = <String>[];
+      when(() => handler.setupConfig(requested)).thenAnswer(
+        (_) async => throw const CoreMethodException(
+          code: 'controller_unavailable',
+          message: 'busy',
+        ),
+      );
+      when(() => handler.setupConfig(without)).thenAnswer((_) async {
+        events.add('proxy');
+      });
+      await controller.setupConfig(
+        params: requested,
+        onControllerUnavailable: () => events.add('warn'),
+        preloadInvoke: () => events.add('listen'),
+      );
+      expect(events, ['warn', 'proxy', 'listen']);
+      when(() => handler.setupConfig(requested)).thenAnswer(
+        (_) async => throw const CoreMethodException(
+          code: 'core_error',
+          message: 'denied',
+        ),
+      );
+      await expectLater(
+        controller.setupConfig(
+          params: requested,
+          onControllerUnavailable: () => fail('must not retry'),
+        ),
+        throwsA(isA<CoreMethodException>()),
+      );
+      verify(() => handler.setupConfig(without)).called(1);
+    },
+  );
+
   test('rejected configuration does not open listeners', () async {
     when(() => handler.setupConfig(setupParams))
         .thenAnswer((_) async => throw 'invalid profile');

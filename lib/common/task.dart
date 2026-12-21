@@ -35,6 +35,48 @@ Future<String> _encodeYaml<T>(T content) async {
   return writeYaml(content);
 }
 
+typedef ControllerEndpoint = ({String address, String secret, bool cors});
+
+int? managedControllerExpiry(Profile? profile) =>
+    profile?.isTeamProfile == true ? profile?.subscriptionInfo?.expire : null;
+
+ManagedController? managedControllerGrant(ClashConfig state, int? profileId) {
+  if (safeModeBuild) return null;
+  final grant = state.controllerGrant(profileId);
+  if (grant == null) return null;
+  final address = managedControllerAddress(grant.address);
+  final secret = resolveExternalControllerSecret(grant.secret);
+  if (address == null || secret.isEmpty) return null;
+  return grant.copyWith(address: address, secret: secret);
+}
+
+ControllerEndpoint? controllerEndpoint(
+  ClashConfig state, {
+  required int? managedId,
+}) {
+  if (safeModeBuild) return null;
+  if (managedId != null) {
+    final grant = managedControllerGrant(state, managedId);
+    if (grant == null) return null;
+    return (address: grant.address, secret: grant.secret, cors: grant.cors);
+  }
+  final secret = resolveExternalControllerSecret(state.secret);
+  if (state.externalController != ExternalControllerStatus.open ||
+      secret.isEmpty) {
+    return null;
+  }
+  return (
+    address: resolveExternalControllerAddress(state.externalControllerAddress),
+    secret: secret,
+    cors: state.externalControllerCors,
+  );
+}
+
+Map<String, dynamic> _controllerCors(bool enabled) => {
+  'allow-origins': <String>[if (enabled) '*'],
+  'allow-private-network': enabled,
+};
+
 Map<String, dynamic> safeModeProfile(Map<String, dynamic> config) => {
   ...config,
   for (final key in [
@@ -54,6 +96,8 @@ Map<String, dynamic> safeModeProfile(Map<String, dynamic> config) => {
     'external-controller-pipe',
   ])
     key: '',
+  'external-controller-cors': _controllerCors(false),
+  'secret': '',
   'tun': {if (config['tun'] is Map) ...config['tun'] as Map, 'enable': false},
   'dns': {if (config['dns'] is Map) ...config['dns'] as Map, 'listen': ''},
   'ntp': {
@@ -623,10 +667,15 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     );
   }
 
+  rawConfig.remove('controller-grant');
+  rawConfig.remove('managed-controller');
+  rawConfig.remove('managedController');
   final controllerSecret = data.managedProfile
       ? ''
       : resolveExternalControllerSecret(realPatchConfig.secret);
-  if (data.managedProfile) rawConfig.remove('external-controller-cors');
+  rawConfig['external-controller-cors'] = _controllerCors(
+    !data.managedProfile && realPatchConfig.allowControllerCors,
+  );
   rawConfig['external-controller'] = controllerSecret.isEmpty
       ? ''
       : resolveExternalController(

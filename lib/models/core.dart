@@ -20,6 +20,8 @@ part 'generated/core.g.dart';
 abstract class SetupParams with _$SetupParams {
   const factory SetupParams({
     @JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,
+    @JsonKey(name: 'controller-grant', includeIfNull: false)
+    ManagedController? controllerGrant,
     @JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,
     @JsonKey(name: 'network-scenes', includeIfNull: false)
     Map<String, dynamic>? networkScenes,
@@ -337,6 +339,15 @@ abstract class UpdateParams with _$UpdateParams {
     @JsonKey(name: 'log-level') required LogLevel logLevel,
     required bool? ipv6,
     @JsonKey(name: 'tcp-concurrent') required bool? tcpConcurrent,
+    @Default(false)
+    @JsonKey(name: 'external-controller-cors')
+    bool externalControllerCors,
+    @JsonKey(name: 'managed-controller', includeIfNull: false)
+    bool? managedController,
+    @JsonKey(name: 'controller-profile-key', includeIfNull: false)
+    String? controllerProfileKey,
+    @JsonKey(name: 'controller-expiry', includeIfNull: false)
+    int? controllerExpiry,
     @JsonKey(name: 'external-controller') required String externalController,
     required String secret,
     @JsonKey(name: 'unified-delay') required bool? unifiedDelay,

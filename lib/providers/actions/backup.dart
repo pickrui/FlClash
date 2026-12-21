@@ -413,12 +413,10 @@ extension BackupControllerExt on AppController {
                         appSettingProps: restoredConfig.appSettingProps
                             .withProfileLocals(local),
                         currentProfileId: currentProfileId,
-                        patchClashConfig:
-                            restoredConfig.patchClashConfig.secret.isEmpty
-                            ? restoredConfig.patchClashConfig.copyWith(
-                                secret: previousConfig.patchClashConfig.secret,
-                              )
-                            : restoredConfig.patchClashConfig,
+                        patchClashConfig: restoredConfig.patchClashConfig
+                            .withLocalControllersFrom(
+                              previousConfig.patchClashConfig,
+                            ),
                         davProps: mergeRestoredDavProps(
                           restoredConfig.davProps,
                           previousConfig.davProps,

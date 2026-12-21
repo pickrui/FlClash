@@ -11,6 +11,7 @@ Future<Set<String>> prepareUserPreferencesClear(
   final credentialKeys = {
     'cloud_token',
     SafeStorage.managedDeviceStorageKey,
+    if (system.isAndroid) androidControllerStorageKey,
     for (final network in networks)
       if (network.loginMethod == TailscaleLoginMethod.authKey)
         network.authKeyStorageKey,

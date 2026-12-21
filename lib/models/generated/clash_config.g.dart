@@ -504,6 +504,24 @@ Map<String, dynamic> _$ClashConfigSnippetToJson(_ClashConfigSnippet instance) =>
       'sub-rules': instance.subRules,
     };
 
+_ManagedController _$ManagedControllerFromJson(Map<String, dynamic> json) =>
+    _ManagedController(
+      profileId: (json['profileId'] as num).toInt(),
+      secret: json['secret'] as String,
+      expires: (json['expires'] as num?)?.toInt(),
+      address: json['address'] as String? ?? defaultExternalControllerAddress,
+      cors: json['cors'] as bool? ?? false,
+    );
+
+Map<String, dynamic> _$ManagedControllerToJson(_ManagedController instance) =>
+    <String, dynamic>{
+      'profileId': instance.profileId,
+      'secret': instance.secret,
+      'expires': ?instance.expires,
+      'address': instance.address,
+      'cors': instance.cors,
+    };
+
 _ClashConfig _$ClashConfigFromJson(Map<String, dynamic> json) => _ClashConfig(
   globalUa: json['global-ua'] as String?,
   mixedPort: json['mixed-port'] == null
@@ -576,9 +594,15 @@ _ClashConfig _$ClashConfigFromJson(Map<String, dynamic> json) => _ClashConfig(
         json['external-controller'],
       ) ??
       ExternalControllerStatus.close,
+  managedController: json['managed-controller'] == null
+      ? null
+      : ManagedController.fromJson(
+          json['managed-controller'] as Map<String, dynamic>,
+        ),
   externalControllerAddress:
       json['external-controller-address'] as String? ??
       defaultExternalControllerAddress,
+  externalControllerCors: json['external-controller-cors'] as bool? ?? false,
   secret: json['secret'] as String? ?? '',
   hosts:
       (json['hosts'] as Map<String, dynamic>?)?.map(
@@ -636,7 +660,9 @@ Map<String, dynamic> _$ClashConfigToJson(_ClashConfig instance) =>
       'interface-name': instance.interfaceName,
       'external-controller':
           _$ExternalControllerStatusEnumMap[instance.externalController]!,
+      'managed-controller': ?instance.managedController,
       'external-controller-address': instance.externalControllerAddress,
+      'external-controller-cors': instance.externalControllerCors,
       'secret': instance.secret,
       'hosts': instance.hosts,
       'geo-auto-update': instance.geoAutoUpdate,

@@ -492,6 +492,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get externalControllerDesc => '외부 컨트롤러를 통해 설정된 주소에서 코어를 제어할 수 있습니다';
 
   @override
+  String get managedControllerDesc =>
+      '이 프로필에 별도 비밀번호로 접근할 수 있습니다. 기본적으로 이 기기에서만 연결할 수 있습니다.';
+
+  @override
+  String get controllerUnavailable =>
+      '외부 컨트롤러를 시작할 수 없습니다. 일반 → 인바운드에서 주소 또는 포트를 변경하세요.';
+
+  @override
+  String get externalControllerCors => '교차 출처 접근 허용';
+
+  @override
+  String get externalControllerCorsDesc => '웹 대시보드가 다른 사이트에서 연결할 수 있습니다.';
+
+  @override
   String get openDashboard => '대시보드 열기';
 
   @override

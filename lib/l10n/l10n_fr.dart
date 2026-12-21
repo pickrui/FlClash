@@ -515,6 +515,21 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le contrôleur externe permet de piloter le cœur à l’adresse configurée';
 
   @override
+  String get managedControllerDesc =>
+      'Activez l’accès à ce profil avec un mot de passe distinct. Par défaut, le contrôleur n’écoute que sur cet appareil.';
+
+  @override
+  String get controllerUnavailable =>
+      'Le contrôleur externe ne peut pas démarrer. Modifiez l’adresse ou le port dans Général → Entrant.';
+
+  @override
+  String get externalControllerCors => 'Autoriser l’accès cross-origin';
+
+  @override
+  String get externalControllerCorsDesc =>
+      'Les tableaux de bord web peuvent se connecter depuis d’autres sites.';
+
+  @override
   String get openDashboard => 'Ouvrir le tableau de bord';
 
   @override

@@ -519,7 +519,15 @@ void main() {
   test('persistent config excludes controller credentials', () {
     const config = Config(
       themeProps: defaultThemeProps,
-      patchClashConfig: ClashConfig(secret: 'controller-secret'),
+      patchClashConfig: ClashConfig(
+        secret: 'controller-secret',
+        managedController: ManagedController(
+          profileId: 7,
+          address: '[::1]:9912',
+          secret: 'managed-secret',
+          cors: true,
+        ),
+      ),
     );
 
     final backup = createBackupConfigMap(config, 3);
@@ -527,7 +535,30 @@ void main() {
 
     expect(backup.toString(), isNot(contains('controller-secret')));
     expect(cached.toString(), isNot(contains('controller-secret')));
-    expect(((backup['patchClashConfig'] as Map)['secret'] as String), isEmpty);
+    expect(jsonEncode(cached), isNot(contains('managed-secret')));
+    for (final key in [
+      'managed-controller',
+      'secret',
+      'external-controller',
+      'external-controller-address',
+      'external-controller-cors',
+    ]) {
+      expect(backup['patchClashConfig'] as Map, isNot(contains(key)));
+    }
+    const incoming = ClashConfig(
+      secret: 'not-local',
+      externalController: ExternalControllerStatus.open,
+      externalControllerCors: true,
+      managedController: ManagedController(profileId: 9, secret: 'untrusted'),
+    );
+    expect(
+      incoming.withLocalControllersFrom(const ClashConfig()),
+      const ClashConfig(),
+    );
+    expect(
+      incoming.withLocalControllersFrom(config.patchClashConfig),
+      config.patchClashConfig,
+    );
   });
 
   test('persistent config excludes the local proxy password', () {

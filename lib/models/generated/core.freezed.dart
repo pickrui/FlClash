@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SetupParams {
 
-@JsonKey(name: 'profile-key', includeIfNull: false) String? get profileKey;@JsonKey(name: 'member-scope', includeIfNull: false) String? get memberScope;@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? get networkScenes;@JsonKey(name: 'selected-map') Map<String, String> get selectedMap; CoreOptions get options;@JsonKey(name: 'raw-config') String get rawConfig;@JsonKey(name: 'managed-snapshot') String get managedSnapshot;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle;
+@JsonKey(name: 'profile-key', includeIfNull: false) String? get profileKey;@JsonKey(name: 'controller-grant', includeIfNull: false) ManagedController? get controllerGrant;@JsonKey(name: 'member-scope', includeIfNull: false) String? get memberScope;@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? get networkScenes;@JsonKey(name: 'selected-map') Map<String, String> get selectedMap; CoreOptions get options;@JsonKey(name: 'raw-config') String get rawConfig;@JsonKey(name: 'managed-snapshot') String get managedSnapshot;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle;
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $SetupParamsCopyWith<SetupParams> get copyWith => _$SetupParamsCopyWithImpl<Setu
 @override
 bool operator ==(Object other) {
   final _this = this as SetupParams;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SetupParams&&(identical(other.profileKey, _this.profileKey) || other.profileKey == _this.profileKey)&&(identical(other.memberScope, _this.memberScope) || other.memberScope == _this.memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _this.networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _this.selectedMap)&&(identical(other.options, _this.options) || other.options == _this.options)&&(identical(other.rawConfig, _this.rawConfig) || other.rawConfig == _this.rawConfig)&&(identical(other.managedSnapshot, _this.managedSnapshot) || other.managedSnapshot == _this.managedSnapshot)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SetupParams&&(identical(other.profileKey, _this.profileKey) || other.profileKey == _this.profileKey)&&(identical(other.controllerGrant, _this.controllerGrant) || other.controllerGrant == _this.controllerGrant)&&(identical(other.memberScope, _this.memberScope) || other.memberScope == _this.memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _this.networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _this.selectedMap)&&(identical(other.options, _this.options) || other.options == _this.options)&&(identical(other.rawConfig, _this.rawConfig) || other.rawConfig == _this.rawConfig)&&(identical(other.managedSnapshot, _this.managedSnapshot) || other.managedSnapshot == _this.managedSnapshot)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as SetupParams;
-  return Object.hash(runtimeType,_this.profileKey,_this.memberScope,const DeepCollectionEquality().hash(_this.networkScenes),const DeepCollectionEquality().hash(_this.selectedMap),_this.options,_this.rawConfig,_this.managedSnapshot,_this.suspendOnIdle);
+  return Object.hash(runtimeType,_this.profileKey,_this.controllerGrant,_this.memberScope,const DeepCollectionEquality().hash(_this.networkScenes),const DeepCollectionEquality().hash(_this.selectedMap),_this.options,_this.rawConfig,_this.managedSnapshot,_this.suspendOnIdle);
 }
 
 @override
 String toString() {
   final _this = this as SetupParams;
-  return 'SetupParams(profileKey: ${_this.profileKey}, memberScope: ${_this.memberScope}, networkScenes: ${_this.networkScenes}, selectedMap: ${_this.selectedMap}, options: ${_this.options}, rawConfig: ${_this.rawConfig}, managedSnapshot: ${_this.managedSnapshot}, suspendOnIdle: ${_this.suspendOnIdle})';
+  return 'SetupParams(profileKey: ${_this.profileKey}, controllerGrant: ${_this.controllerGrant}, memberScope: ${_this.memberScope}, networkScenes: ${_this.networkScenes}, selectedMap: ${_this.selectedMap}, options: ${_this.options}, rawConfig: ${_this.rawConfig}, managedSnapshot: ${_this.managedSnapshot}, suspendOnIdle: ${_this.suspendOnIdle})';
 }
 
 
@@ -54,11 +54,11 @@ abstract mixin class $SetupParamsCopyWith<$Res>  {
   factory $SetupParamsCopyWith(SetupParams value, $Res Function(SetupParams) _then) = _$SetupParamsCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
+@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'controller-grant', includeIfNull: false) ManagedController? controllerGrant,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
 });
 
 
-$CoreOptionsCopyWith<$Res> get options;
+$ManagedControllerCopyWith<$Res>? get controllerGrant;$CoreOptionsCopyWith<$Res> get options;
 
 }
 /// @nodoc
@@ -71,10 +71,11 @@ class _$SetupParamsCopyWithImpl<$Res>
 
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? profileKey = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? profileKey = freezed,Object? controllerGrant = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
   return _then(SetupParams(
 profileKey: freezed == profileKey ? _self.profileKey : profileKey // ignore: cast_nullable_to_non_nullable
-as String?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
+as String?,controllerGrant: freezed == controllerGrant ? _self.controllerGrant : controllerGrant // ignore: cast_nullable_to_non_nullable
+as ManagedController?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
 as String?,networkScenes: freezed == networkScenes ? _self.networkScenes : networkScenes // ignore: cast_nullable_to_non_nullable
 as Map<String, dynamic>?,selectedMap: null == selectedMap ? _self.selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,options: null == options ? _self.options : options // ignore: cast_nullable_to_non_nullable
@@ -85,6 +86,18 @@ as bool,
   ));
 }
 /// Create a copy of SetupParams
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ManagedControllerCopyWith<$Res>? get controllerGrant {
+    if (_self.controllerGrant == null) {
+    return null;
+  }
+
+  return $ManagedControllerCopyWith<$Res>(_self.controllerGrant!, (value) {
+    return _then(_self.copyWith(controllerGrant: value));
+  });
+}/// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')
@@ -175,10 +188,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'controller-grant', includeIfNull: false)  ManagedController? controllerGrant, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SetupParams() when $default != null:
-return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.controllerGrant,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   return orElse();
 
 }
@@ -196,10 +209,10 @@ return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.sel
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'controller-grant', includeIfNull: false)  ManagedController? controllerGrant, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)  $default,) {final _that = this;
 switch (_that) {
 case _SetupParams():
-return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.controllerGrant,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -216,10 +229,10 @@ return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.sel
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'profile-key', includeIfNull: false)  String? profileKey, @JsonKey(name: 'controller-grant', includeIfNull: false)  ManagedController? controllerGrant, @JsonKey(name: 'member-scope', includeIfNull: false)  String? memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map')  Map<String, String> selectedMap,  CoreOptions options, @JsonKey(name: 'raw-config')  String rawConfig, @JsonKey(name: 'managed-snapshot')  String managedSnapshot, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle)?  $default,) {final _that = this;
 switch (_that) {
 case _SetupParams() when $default != null:
-return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
+return $default(_that.profileKey,_that.controllerGrant,_that.memberScope,_that.networkScenes,_that.selectedMap,_that.options,_that.rawConfig,_that.managedSnapshot,_that.suspendOnIdle);case _:
   return null;
 
 }
@@ -231,10 +244,11 @@ return $default(_that.profileKey,_that.memberScope,_that.networkScenes,_that.sel
 @JsonSerializable()
 
 class _SetupParams implements SetupParams {
-  const _SetupParams({@JsonKey(name: 'profile-key', includeIfNull: false) this.profileKey, @JsonKey(name: 'member-scope', includeIfNull: false) this.memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map') required  Map<String, String> selectedMap, required this.options, @JsonKey(name: 'raw-config') this.rawConfig = '', @JsonKey(name: 'managed-snapshot') this.managedSnapshot = '', @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false}): _networkScenes = networkScenes,_selectedMap = selectedMap;
+  const _SetupParams({@JsonKey(name: 'profile-key', includeIfNull: false) this.profileKey, @JsonKey(name: 'controller-grant', includeIfNull: false) this.controllerGrant, @JsonKey(name: 'member-scope', includeIfNull: false) this.memberScope, @JsonKey(name: 'network-scenes', includeIfNull: false)  Map<String, dynamic>? networkScenes, @JsonKey(name: 'selected-map') required  Map<String, String> selectedMap, required this.options, @JsonKey(name: 'raw-config') this.rawConfig = '', @JsonKey(name: 'managed-snapshot') this.managedSnapshot = '', @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false}): _networkScenes = networkScenes,_selectedMap = selectedMap;
   factory _SetupParams.fromJson(Map<String, dynamic> json) => _$SetupParamsFromJson(json);
 
 @override@JsonKey(name: 'profile-key', includeIfNull: false) final  String? profileKey;
+@override@JsonKey(name: 'controller-grant', includeIfNull: false) final  ManagedController? controllerGrant;
 @override@JsonKey(name: 'member-scope', includeIfNull: false) final  String? memberScope;
  final  Map<String, dynamic>? _networkScenes;
 @override@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? get networkScenes {
@@ -270,18 +284,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SetupParams&&(identical(other.profileKey, profileKey) || other.profileKey == profileKey)&&(identical(other.memberScope, memberScope) || other.memberScope == memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _selectedMap)&&(identical(other.options, options) || other.options == options)&&(identical(other.rawConfig, rawConfig) || other.rawConfig == rawConfig)&&(identical(other.managedSnapshot, managedSnapshot) || other.managedSnapshot == managedSnapshot)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SetupParams&&(identical(other.profileKey, profileKey) || other.profileKey == profileKey)&&(identical(other.controllerGrant, controllerGrant) || other.controllerGrant == controllerGrant)&&(identical(other.memberScope, memberScope) || other.memberScope == memberScope)&&const DeepCollectionEquality().equals(other.networkScenes, _networkScenes)&&const DeepCollectionEquality().equals(other.selectedMap, _selectedMap)&&(identical(other.options, options) || other.options == options)&&(identical(other.rawConfig, rawConfig) || other.rawConfig == rawConfig)&&(identical(other.managedSnapshot, managedSnapshot) || other.managedSnapshot == managedSnapshot)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,profileKey,memberScope,const DeepCollectionEquality().hash(_networkScenes),const DeepCollectionEquality().hash(_selectedMap),options,rawConfig,managedSnapshot,suspendOnIdle);
+    return Object.hash(runtimeType,profileKey,controllerGrant,memberScope,const DeepCollectionEquality().hash(_networkScenes),const DeepCollectionEquality().hash(_selectedMap),options,rawConfig,managedSnapshot,suspendOnIdle);
 }
 
 @override
 String toString() {
-    return 'SetupParams(profileKey: $profileKey, memberScope: $memberScope, networkScenes: $networkScenes, selectedMap: $selectedMap, options: $options, rawConfig: $rawConfig, managedSnapshot: $managedSnapshot, suspendOnIdle: $suspendOnIdle)';
+    return 'SetupParams(profileKey: $profileKey, controllerGrant: $controllerGrant, memberScope: $memberScope, networkScenes: $networkScenes, selectedMap: $selectedMap, options: $options, rawConfig: $rawConfig, managedSnapshot: $managedSnapshot, suspendOnIdle: $suspendOnIdle)';
 }
 
 
@@ -292,11 +306,11 @@ abstract mixin class _$SetupParamsCopyWith<$Res> implements $SetupParamsCopyWith
   factory _$SetupParamsCopyWith(_SetupParams value, $Res Function(_SetupParams) _then) = __$SetupParamsCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
+@JsonKey(name: 'profile-key', includeIfNull: false) String? profileKey,@JsonKey(name: 'controller-grant', includeIfNull: false) ManagedController? controllerGrant,@JsonKey(name: 'member-scope', includeIfNull: false) String? memberScope,@JsonKey(name: 'network-scenes', includeIfNull: false) Map<String, dynamic>? networkScenes,@JsonKey(name: 'selected-map') Map<String, String> selectedMap, CoreOptions options,@JsonKey(name: 'raw-config') String rawConfig,@JsonKey(name: 'managed-snapshot') String managedSnapshot,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle
 });
 
 
-@override $CoreOptionsCopyWith<$Res> get options;
+@override $ManagedControllerCopyWith<$Res>? get controllerGrant;@override $CoreOptionsCopyWith<$Res> get options;
 
 }
 /// @nodoc
@@ -309,10 +323,11 @@ class __$SetupParamsCopyWithImpl<$Res>
 
 /// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? profileKey = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? profileKey = freezed,Object? controllerGrant = freezed,Object? memberScope = freezed,Object? networkScenes = freezed,Object? selectedMap = null,Object? options = null,Object? rawConfig = null,Object? managedSnapshot = null,Object? suspendOnIdle = null,}) {
   return _then(_SetupParams(
 profileKey: freezed == profileKey ? _self.profileKey : profileKey // ignore: cast_nullable_to_non_nullable
-as String?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
+as String?,controllerGrant: freezed == controllerGrant ? _self.controllerGrant : controllerGrant // ignore: cast_nullable_to_non_nullable
+as ManagedController?,memberScope: freezed == memberScope ? _self.memberScope : memberScope // ignore: cast_nullable_to_non_nullable
 as String?,networkScenes: freezed == networkScenes ? _self._networkScenes : networkScenes // ignore: cast_nullable_to_non_nullable
 as Map<String, dynamic>?,selectedMap: null == selectedMap ? _self._selectedMap : selectedMap // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,options: null == options ? _self.options : options // ignore: cast_nullable_to_non_nullable
@@ -324,6 +339,18 @@ as bool,
 }
 
 /// Create a copy of SetupParams
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ManagedControllerCopyWith<$Res>? get controllerGrant {
+    if (_self.controllerGrant == null) {
+    return null;
+  }
+
+  return $ManagedControllerCopyWith<$Res>(_self.controllerGrant!, (value) {
+    return _then(_self.copyWith(controllerGrant: value));
+  });
+}/// Create a copy of SetupParams
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')
@@ -5257,7 +5284,7 @@ as String,
 /// @nodoc
 mixin _$UpdateParams {
 
-@JsonKey(toJson: _tunCoreJson) Tun get tun;@JsonKey(name: 'mixed-port') int get mixedPort;@JsonKey(name: 'allow-lan') bool get allowLan;@JsonKey(name: 'find-process-mode') FindProcessMode get findProcessMode; Mode get mode;@JsonKey(name: 'log-level') LogLevel get logLevel; bool? get ipv6;@JsonKey(name: 'tcp-concurrent') bool? get tcpConcurrent;@JsonKey(name: 'external-controller') String get externalController; String get secret;@JsonKey(name: 'unified-delay') bool? get unifiedDelay;@JsonKey(name: 'geo-auto-update') bool get geoAutoUpdate;@JsonKey(name: 'geo-update-interval') int get geoUpdateInterval;@JsonKey(name: 'geox-url') Map<String, String> get geoXUrl;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle; CoreOptions get options; List<String> get authentication;
+@JsonKey(toJson: _tunCoreJson) Tun get tun;@JsonKey(name: 'mixed-port') int get mixedPort;@JsonKey(name: 'allow-lan') bool get allowLan;@JsonKey(name: 'find-process-mode') FindProcessMode get findProcessMode; Mode get mode;@JsonKey(name: 'log-level') LogLevel get logLevel; bool? get ipv6;@JsonKey(name: 'tcp-concurrent') bool? get tcpConcurrent;@JsonKey(name: 'external-controller-cors') bool get externalControllerCors;@JsonKey(name: 'managed-controller', includeIfNull: false) bool? get managedController;@JsonKey(name: 'controller-profile-key', includeIfNull: false) String? get controllerProfileKey;@JsonKey(name: 'controller-expiry', includeIfNull: false) int? get controllerExpiry;@JsonKey(name: 'external-controller') String get externalController; String get secret;@JsonKey(name: 'unified-delay') bool? get unifiedDelay;@JsonKey(name: 'geo-auto-update') bool get geoAutoUpdate;@JsonKey(name: 'geo-update-interval') int get geoUpdateInterval;@JsonKey(name: 'geox-url') Map<String, String> get geoXUrl;@JsonKey(name: 'suspend-on-idle') bool get suspendOnIdle; CoreOptions get options; List<String> get authentication;
 /// Create a copy of UpdateParams
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -5271,20 +5298,20 @@ $UpdateParamsCopyWith<UpdateParams> get copyWith => _$UpdateParamsCopyWithImpl<U
 @override
 bool operator ==(Object other) {
   final _this = this as UpdateParams;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateParams&&(identical(other.tun, _this.tun) || other.tun == _this.tun)&&(identical(other.mixedPort, _this.mixedPort) || other.mixedPort == _this.mixedPort)&&(identical(other.allowLan, _this.allowLan) || other.allowLan == _this.allowLan)&&(identical(other.findProcessMode, _this.findProcessMode) || other.findProcessMode == _this.findProcessMode)&&(identical(other.mode, _this.mode) || other.mode == _this.mode)&&(identical(other.logLevel, _this.logLevel) || other.logLevel == _this.logLevel)&&(identical(other.ipv6, _this.ipv6) || other.ipv6 == _this.ipv6)&&(identical(other.tcpConcurrent, _this.tcpConcurrent) || other.tcpConcurrent == _this.tcpConcurrent)&&(identical(other.externalController, _this.externalController) || other.externalController == _this.externalController)&&(identical(other.secret, _this.secret) || other.secret == _this.secret)&&(identical(other.unifiedDelay, _this.unifiedDelay) || other.unifiedDelay == _this.unifiedDelay)&&(identical(other.geoAutoUpdate, _this.geoAutoUpdate) || other.geoAutoUpdate == _this.geoAutoUpdate)&&(identical(other.geoUpdateInterval, _this.geoUpdateInterval) || other.geoUpdateInterval == _this.geoUpdateInterval)&&const DeepCollectionEquality().equals(other.geoXUrl, _this.geoXUrl)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle)&&(identical(other.options, _this.options) || other.options == _this.options)&&const DeepCollectionEquality().equals(other.authentication, _this.authentication));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateParams&&(identical(other.tun, _this.tun) || other.tun == _this.tun)&&(identical(other.mixedPort, _this.mixedPort) || other.mixedPort == _this.mixedPort)&&(identical(other.allowLan, _this.allowLan) || other.allowLan == _this.allowLan)&&(identical(other.findProcessMode, _this.findProcessMode) || other.findProcessMode == _this.findProcessMode)&&(identical(other.mode, _this.mode) || other.mode == _this.mode)&&(identical(other.logLevel, _this.logLevel) || other.logLevel == _this.logLevel)&&(identical(other.ipv6, _this.ipv6) || other.ipv6 == _this.ipv6)&&(identical(other.tcpConcurrent, _this.tcpConcurrent) || other.tcpConcurrent == _this.tcpConcurrent)&&(identical(other.externalControllerCors, _this.externalControllerCors) || other.externalControllerCors == _this.externalControllerCors)&&(identical(other.managedController, _this.managedController) || other.managedController == _this.managedController)&&(identical(other.controllerProfileKey, _this.controllerProfileKey) || other.controllerProfileKey == _this.controllerProfileKey)&&(identical(other.controllerExpiry, _this.controllerExpiry) || other.controllerExpiry == _this.controllerExpiry)&&(identical(other.externalController, _this.externalController) || other.externalController == _this.externalController)&&(identical(other.secret, _this.secret) || other.secret == _this.secret)&&(identical(other.unifiedDelay, _this.unifiedDelay) || other.unifiedDelay == _this.unifiedDelay)&&(identical(other.geoAutoUpdate, _this.geoAutoUpdate) || other.geoAutoUpdate == _this.geoAutoUpdate)&&(identical(other.geoUpdateInterval, _this.geoUpdateInterval) || other.geoUpdateInterval == _this.geoUpdateInterval)&&const DeepCollectionEquality().equals(other.geoXUrl, _this.geoXUrl)&&(identical(other.suspendOnIdle, _this.suspendOnIdle) || other.suspendOnIdle == _this.suspendOnIdle)&&(identical(other.options, _this.options) || other.options == _this.options)&&const DeepCollectionEquality().equals(other.authentication, _this.authentication));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as UpdateParams;
-  return Object.hash(runtimeType,_this.tun,_this.mixedPort,_this.allowLan,_this.findProcessMode,_this.mode,_this.logLevel,_this.ipv6,_this.tcpConcurrent,_this.externalController,_this.secret,_this.unifiedDelay,_this.geoAutoUpdate,_this.geoUpdateInterval,const DeepCollectionEquality().hash(_this.geoXUrl),_this.suspendOnIdle,_this.options,const DeepCollectionEquality().hash(_this.authentication));
+  return Object.hashAll([runtimeType,_this.tun,_this.mixedPort,_this.allowLan,_this.findProcessMode,_this.mode,_this.logLevel,_this.ipv6,_this.tcpConcurrent,_this.externalControllerCors,_this.managedController,_this.controllerProfileKey,_this.controllerExpiry,_this.externalController,_this.secret,_this.unifiedDelay,_this.geoAutoUpdate,_this.geoUpdateInterval,const DeepCollectionEquality().hash(_this.geoXUrl),_this.suspendOnIdle,_this.options,const DeepCollectionEquality().hash(_this.authentication)]);
 }
 
 @override
 String toString() {
   final _this = this as UpdateParams;
-  return 'UpdateParams(tun: ${_this.tun}, mixedPort: ${_this.mixedPort}, allowLan: ${_this.allowLan}, findProcessMode: ${_this.findProcessMode}, mode: ${_this.mode}, logLevel: ${_this.logLevel}, ipv6: ${_this.ipv6}, tcpConcurrent: ${_this.tcpConcurrent}, externalController: ${_this.externalController}, secret: ${_this.secret}, unifiedDelay: ${_this.unifiedDelay}, geoAutoUpdate: ${_this.geoAutoUpdate}, geoUpdateInterval: ${_this.geoUpdateInterval}, geoXUrl: ${_this.geoXUrl}, suspendOnIdle: ${_this.suspendOnIdle}, options: ${_this.options}, authentication: ${_this.authentication})';
+  return 'UpdateParams(tun: ${_this.tun}, mixedPort: ${_this.mixedPort}, allowLan: ${_this.allowLan}, findProcessMode: ${_this.findProcessMode}, mode: ${_this.mode}, logLevel: ${_this.logLevel}, ipv6: ${_this.ipv6}, tcpConcurrent: ${_this.tcpConcurrent}, externalControllerCors: ${_this.externalControllerCors}, managedController: ${_this.managedController}, controllerProfileKey: ${_this.controllerProfileKey}, controllerExpiry: ${_this.controllerExpiry}, externalController: ${_this.externalController}, secret: ${_this.secret}, unifiedDelay: ${_this.unifiedDelay}, geoAutoUpdate: ${_this.geoAutoUpdate}, geoUpdateInterval: ${_this.geoUpdateInterval}, geoXUrl: ${_this.geoXUrl}, suspendOnIdle: ${_this.suspendOnIdle}, options: ${_this.options}, authentication: ${_this.authentication})';
 }
 
 
@@ -5295,7 +5322,7 @@ abstract mixin class $UpdateParamsCopyWith<$Res>  {
   factory $UpdateParamsCopyWith(UpdateParams value, $Res Function(UpdateParams) _then) = _$UpdateParamsCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(toJson: _tunCoreJson) Tun tun,@JsonKey(name: 'mixed-port') int mixedPort,@JsonKey(name: 'allow-lan') bool allowLan,@JsonKey(name: 'find-process-mode') FindProcessMode findProcessMode, Mode mode,@JsonKey(name: 'log-level') LogLevel logLevel, bool? ipv6,@JsonKey(name: 'tcp-concurrent') bool? tcpConcurrent,@JsonKey(name: 'external-controller') String externalController, String secret,@JsonKey(name: 'unified-delay') bool? unifiedDelay,@JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,@JsonKey(name: 'geo-update-interval') int geoUpdateInterval,@JsonKey(name: 'geox-url') Map<String, String> geoXUrl,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle, CoreOptions options, List<String> authentication
+@JsonKey(toJson: _tunCoreJson) Tun tun,@JsonKey(name: 'mixed-port') int mixedPort,@JsonKey(name: 'allow-lan') bool allowLan,@JsonKey(name: 'find-process-mode') FindProcessMode findProcessMode, Mode mode,@JsonKey(name: 'log-level') LogLevel logLevel, bool? ipv6,@JsonKey(name: 'tcp-concurrent') bool? tcpConcurrent,@JsonKey(name: 'external-controller-cors') bool externalControllerCors,@JsonKey(name: 'managed-controller', includeIfNull: false) bool? managedController,@JsonKey(name: 'controller-profile-key', includeIfNull: false) String? controllerProfileKey,@JsonKey(name: 'controller-expiry', includeIfNull: false) int? controllerExpiry,@JsonKey(name: 'external-controller') String externalController, String secret,@JsonKey(name: 'unified-delay') bool? unifiedDelay,@JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,@JsonKey(name: 'geo-update-interval') int geoUpdateInterval,@JsonKey(name: 'geox-url') Map<String, String> geoXUrl,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle, CoreOptions options, List<String> authentication
 });
 
 
@@ -5312,7 +5339,7 @@ class _$UpdateParamsCopyWithImpl<$Res>
 
 /// Create a copy of UpdateParams
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? tun = null,Object? mixedPort = null,Object? allowLan = null,Object? findProcessMode = null,Object? mode = null,Object? logLevel = null,Object? ipv6 = freezed,Object? tcpConcurrent = freezed,Object? externalController = null,Object? secret = null,Object? unifiedDelay = freezed,Object? geoAutoUpdate = null,Object? geoUpdateInterval = null,Object? geoXUrl = null,Object? suspendOnIdle = null,Object? options = null,Object? authentication = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? tun = null,Object? mixedPort = null,Object? allowLan = null,Object? findProcessMode = null,Object? mode = null,Object? logLevel = null,Object? ipv6 = freezed,Object? tcpConcurrent = freezed,Object? externalControllerCors = null,Object? managedController = freezed,Object? controllerProfileKey = freezed,Object? controllerExpiry = freezed,Object? externalController = null,Object? secret = null,Object? unifiedDelay = freezed,Object? geoAutoUpdate = null,Object? geoUpdateInterval = null,Object? geoXUrl = null,Object? suspendOnIdle = null,Object? options = null,Object? authentication = null,}) {
   return _then(UpdateParams(
 tun: null == tun ? _self.tun : tun // ignore: cast_nullable_to_non_nullable
 as Tun,mixedPort: null == mixedPort ? _self.mixedPort : mixedPort // ignore: cast_nullable_to_non_nullable
@@ -5322,7 +5349,11 @@ as FindProcessMode,mode: null == mode ? _self.mode : mode // ignore: cast_nullab
 as Mode,logLevel: null == logLevel ? _self.logLevel : logLevel // ignore: cast_nullable_to_non_nullable
 as LogLevel,ipv6: freezed == ipv6 ? _self.ipv6 : ipv6 // ignore: cast_nullable_to_non_nullable
 as bool?,tcpConcurrent: freezed == tcpConcurrent ? _self.tcpConcurrent : tcpConcurrent // ignore: cast_nullable_to_non_nullable
-as bool?,externalController: null == externalController ? _self.externalController : externalController // ignore: cast_nullable_to_non_nullable
+as bool?,externalControllerCors: null == externalControllerCors ? _self.externalControllerCors : externalControllerCors // ignore: cast_nullable_to_non_nullable
+as bool,managedController: freezed == managedController ? _self.managedController : managedController // ignore: cast_nullable_to_non_nullable
+as bool?,controllerProfileKey: freezed == controllerProfileKey ? _self.controllerProfileKey : controllerProfileKey // ignore: cast_nullable_to_non_nullable
+as String?,controllerExpiry: freezed == controllerExpiry ? _self.controllerExpiry : controllerExpiry // ignore: cast_nullable_to_non_nullable
+as int?,externalController: null == externalController ? _self.externalController : externalController // ignore: cast_nullable_to_non_nullable
 as String,secret: null == secret ? _self.secret : secret // ignore: cast_nullable_to_non_nullable
 as String,unifiedDelay: freezed == unifiedDelay ? _self.unifiedDelay : unifiedDelay // ignore: cast_nullable_to_non_nullable
 as bool?,geoAutoUpdate: null == geoAutoUpdate ? _self.geoAutoUpdate : geoAutoUpdate // ignore: cast_nullable_to_non_nullable
@@ -5434,10 +5465,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller-cors')  bool externalControllerCors, @JsonKey(name: 'managed-controller', includeIfNull: false)  bool? managedController, @JsonKey(name: 'controller-profile-key', includeIfNull: false)  String? controllerProfileKey, @JsonKey(name: 'controller-expiry', includeIfNull: false)  int? controllerExpiry, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _UpdateParams() when $default != null:
-return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
+return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalControllerCors,_that.managedController,_that.controllerProfileKey,_that.controllerExpiry,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
   return orElse();
 
 }
@@ -5455,10 +5486,10 @@ return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller-cors')  bool externalControllerCors, @JsonKey(name: 'managed-controller', includeIfNull: false)  bool? managedController, @JsonKey(name: 'controller-profile-key', includeIfNull: false)  String? controllerProfileKey, @JsonKey(name: 'controller-expiry', includeIfNull: false)  int? controllerExpiry, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)  $default,) {final _that = this;
 switch (_that) {
 case _UpdateParams():
-return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
+return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalControllerCors,_that.managedController,_that.controllerProfileKey,_that.controllerExpiry,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -5475,10 +5506,10 @@ return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(toJson: _tunCoreJson)  Tun tun, @JsonKey(name: 'mixed-port')  int mixedPort, @JsonKey(name: 'allow-lan')  bool allowLan, @JsonKey(name: 'find-process-mode')  FindProcessMode findProcessMode,  Mode mode, @JsonKey(name: 'log-level')  LogLevel logLevel,  bool? ipv6, @JsonKey(name: 'tcp-concurrent')  bool? tcpConcurrent, @JsonKey(name: 'external-controller-cors')  bool externalControllerCors, @JsonKey(name: 'managed-controller', includeIfNull: false)  bool? managedController, @JsonKey(name: 'controller-profile-key', includeIfNull: false)  String? controllerProfileKey, @JsonKey(name: 'controller-expiry', includeIfNull: false)  int? controllerExpiry, @JsonKey(name: 'external-controller')  String externalController,  String secret, @JsonKey(name: 'unified-delay')  bool? unifiedDelay, @JsonKey(name: 'geo-auto-update')  bool geoAutoUpdate, @JsonKey(name: 'geo-update-interval')  int geoUpdateInterval, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl, @JsonKey(name: 'suspend-on-idle')  bool suspendOnIdle,  CoreOptions options,  List<String> authentication)?  $default,) {final _that = this;
 switch (_that) {
 case _UpdateParams() when $default != null:
-return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
+return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_that.mode,_that.logLevel,_that.ipv6,_that.tcpConcurrent,_that.externalControllerCors,_that.managedController,_that.controllerProfileKey,_that.controllerExpiry,_that.externalController,_that.secret,_that.unifiedDelay,_that.geoAutoUpdate,_that.geoUpdateInterval,_that.geoXUrl,_that.suspendOnIdle,_that.options,_that.authentication);case _:
   return null;
 
 }
@@ -5490,7 +5521,7 @@ return $default(_that.tun,_that.mixedPort,_that.allowLan,_that.findProcessMode,_
 @JsonSerializable()
 
 class _UpdateParams implements UpdateParams {
-  const _UpdateParams({@JsonKey(toJson: _tunCoreJson) required this.tun, @JsonKey(name: 'mixed-port') required this.mixedPort, @JsonKey(name: 'allow-lan') required this.allowLan, @JsonKey(name: 'find-process-mode') required this.findProcessMode, required this.mode, @JsonKey(name: 'log-level') required this.logLevel, required this.ipv6, @JsonKey(name: 'tcp-concurrent') required this.tcpConcurrent, @JsonKey(name: 'external-controller') required this.externalController, required this.secret, @JsonKey(name: 'unified-delay') required this.unifiedDelay, @JsonKey(name: 'geo-auto-update') this.geoAutoUpdate = true, @JsonKey(name: 'geo-update-interval') this.geoUpdateInterval = 24, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl = const {}, @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false, this.options = const CoreOptions(testUrl: defaultTestUrl),  List<String> authentication = const []}): _geoXUrl = geoXUrl,_authentication = authentication;
+  const _UpdateParams({@JsonKey(toJson: _tunCoreJson) required this.tun, @JsonKey(name: 'mixed-port') required this.mixedPort, @JsonKey(name: 'allow-lan') required this.allowLan, @JsonKey(name: 'find-process-mode') required this.findProcessMode, required this.mode, @JsonKey(name: 'log-level') required this.logLevel, required this.ipv6, @JsonKey(name: 'tcp-concurrent') required this.tcpConcurrent, @JsonKey(name: 'external-controller-cors') this.externalControllerCors = false, @JsonKey(name: 'managed-controller', includeIfNull: false) this.managedController, @JsonKey(name: 'controller-profile-key', includeIfNull: false) this.controllerProfileKey, @JsonKey(name: 'controller-expiry', includeIfNull: false) this.controllerExpiry, @JsonKey(name: 'external-controller') required this.externalController, required this.secret, @JsonKey(name: 'unified-delay') required this.unifiedDelay, @JsonKey(name: 'geo-auto-update') this.geoAutoUpdate = true, @JsonKey(name: 'geo-update-interval') this.geoUpdateInterval = 24, @JsonKey(name: 'geox-url')  Map<String, String> geoXUrl = const {}, @JsonKey(name: 'suspend-on-idle') this.suspendOnIdle = false, this.options = const CoreOptions(testUrl: defaultTestUrl),  List<String> authentication = const []}): _geoXUrl = geoXUrl,_authentication = authentication;
   factory _UpdateParams.fromJson(Map<String, dynamic> json) => _$UpdateParamsFromJson(json);
 
 @override@JsonKey(toJson: _tunCoreJson) final  Tun tun;
@@ -5501,6 +5532,10 @@ class _UpdateParams implements UpdateParams {
 @override@JsonKey(name: 'log-level') final  LogLevel logLevel;
 @override final  bool? ipv6;
 @override@JsonKey(name: 'tcp-concurrent') final  bool? tcpConcurrent;
+@override@JsonKey(name: 'external-controller-cors') final  bool externalControllerCors;
+@override@JsonKey(name: 'managed-controller', includeIfNull: false) final  bool? managedController;
+@override@JsonKey(name: 'controller-profile-key', includeIfNull: false) final  String? controllerProfileKey;
+@override@JsonKey(name: 'controller-expiry', includeIfNull: false) final  int? controllerExpiry;
 @override@JsonKey(name: 'external-controller') final  String externalController;
 @override final  String secret;
 @override@JsonKey(name: 'unified-delay') final  bool? unifiedDelay;
@@ -5536,18 +5571,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateParams&&(identical(other.tun, tun) || other.tun == tun)&&(identical(other.mixedPort, mixedPort) || other.mixedPort == mixedPort)&&(identical(other.allowLan, allowLan) || other.allowLan == allowLan)&&(identical(other.findProcessMode, findProcessMode) || other.findProcessMode == findProcessMode)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.logLevel, logLevel) || other.logLevel == logLevel)&&(identical(other.ipv6, ipv6) || other.ipv6 == ipv6)&&(identical(other.tcpConcurrent, tcpConcurrent) || other.tcpConcurrent == tcpConcurrent)&&(identical(other.externalController, externalController) || other.externalController == externalController)&&(identical(other.secret, secret) || other.secret == secret)&&(identical(other.unifiedDelay, unifiedDelay) || other.unifiedDelay == unifiedDelay)&&(identical(other.geoAutoUpdate, geoAutoUpdate) || other.geoAutoUpdate == geoAutoUpdate)&&(identical(other.geoUpdateInterval, geoUpdateInterval) || other.geoUpdateInterval == geoUpdateInterval)&&const DeepCollectionEquality().equals(other.geoXUrl, _geoXUrl)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle)&&(identical(other.options, options) || other.options == options)&&const DeepCollectionEquality().equals(other.authentication, _authentication));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateParams&&(identical(other.tun, tun) || other.tun == tun)&&(identical(other.mixedPort, mixedPort) || other.mixedPort == mixedPort)&&(identical(other.allowLan, allowLan) || other.allowLan == allowLan)&&(identical(other.findProcessMode, findProcessMode) || other.findProcessMode == findProcessMode)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.logLevel, logLevel) || other.logLevel == logLevel)&&(identical(other.ipv6, ipv6) || other.ipv6 == ipv6)&&(identical(other.tcpConcurrent, tcpConcurrent) || other.tcpConcurrent == tcpConcurrent)&&(identical(other.externalControllerCors, externalControllerCors) || other.externalControllerCors == externalControllerCors)&&(identical(other.managedController, managedController) || other.managedController == managedController)&&(identical(other.controllerProfileKey, controllerProfileKey) || other.controllerProfileKey == controllerProfileKey)&&(identical(other.controllerExpiry, controllerExpiry) || other.controllerExpiry == controllerExpiry)&&(identical(other.externalController, externalController) || other.externalController == externalController)&&(identical(other.secret, secret) || other.secret == secret)&&(identical(other.unifiedDelay, unifiedDelay) || other.unifiedDelay == unifiedDelay)&&(identical(other.geoAutoUpdate, geoAutoUpdate) || other.geoAutoUpdate == geoAutoUpdate)&&(identical(other.geoUpdateInterval, geoUpdateInterval) || other.geoUpdateInterval == geoUpdateInterval)&&const DeepCollectionEquality().equals(other.geoXUrl, _geoXUrl)&&(identical(other.suspendOnIdle, suspendOnIdle) || other.suspendOnIdle == suspendOnIdle)&&(identical(other.options, options) || other.options == options)&&const DeepCollectionEquality().equals(other.authentication, _authentication));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,tun,mixedPort,allowLan,findProcessMode,mode,logLevel,ipv6,tcpConcurrent,externalController,secret,unifiedDelay,geoAutoUpdate,geoUpdateInterval,const DeepCollectionEquality().hash(_geoXUrl),suspendOnIdle,options,const DeepCollectionEquality().hash(_authentication));
+    return Object.hashAll([runtimeType,tun,mixedPort,allowLan,findProcessMode,mode,logLevel,ipv6,tcpConcurrent,externalControllerCors,managedController,controllerProfileKey,controllerExpiry,externalController,secret,unifiedDelay,geoAutoUpdate,geoUpdateInterval,const DeepCollectionEquality().hash(_geoXUrl),suspendOnIdle,options,const DeepCollectionEquality().hash(_authentication)]);
 }
 
 @override
 String toString() {
-    return 'UpdateParams(tun: $tun, mixedPort: $mixedPort, allowLan: $allowLan, findProcessMode: $findProcessMode, mode: $mode, logLevel: $logLevel, ipv6: $ipv6, tcpConcurrent: $tcpConcurrent, externalController: $externalController, secret: $secret, unifiedDelay: $unifiedDelay, geoAutoUpdate: $geoAutoUpdate, geoUpdateInterval: $geoUpdateInterval, geoXUrl: $geoXUrl, suspendOnIdle: $suspendOnIdle, options: $options, authentication: $authentication)';
+    return 'UpdateParams(tun: $tun, mixedPort: $mixedPort, allowLan: $allowLan, findProcessMode: $findProcessMode, mode: $mode, logLevel: $logLevel, ipv6: $ipv6, tcpConcurrent: $tcpConcurrent, externalControllerCors: $externalControllerCors, managedController: $managedController, controllerProfileKey: $controllerProfileKey, controllerExpiry: $controllerExpiry, externalController: $externalController, secret: $secret, unifiedDelay: $unifiedDelay, geoAutoUpdate: $geoAutoUpdate, geoUpdateInterval: $geoUpdateInterval, geoXUrl: $geoXUrl, suspendOnIdle: $suspendOnIdle, options: $options, authentication: $authentication)';
 }
 
 
@@ -5558,7 +5593,7 @@ abstract mixin class _$UpdateParamsCopyWith<$Res> implements $UpdateParamsCopyWi
   factory _$UpdateParamsCopyWith(_UpdateParams value, $Res Function(_UpdateParams) _then) = __$UpdateParamsCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(toJson: _tunCoreJson) Tun tun,@JsonKey(name: 'mixed-port') int mixedPort,@JsonKey(name: 'allow-lan') bool allowLan,@JsonKey(name: 'find-process-mode') FindProcessMode findProcessMode, Mode mode,@JsonKey(name: 'log-level') LogLevel logLevel, bool? ipv6,@JsonKey(name: 'tcp-concurrent') bool? tcpConcurrent,@JsonKey(name: 'external-controller') String externalController, String secret,@JsonKey(name: 'unified-delay') bool? unifiedDelay,@JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,@JsonKey(name: 'geo-update-interval') int geoUpdateInterval,@JsonKey(name: 'geox-url') Map<String, String> geoXUrl,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle, CoreOptions options, List<String> authentication
+@JsonKey(toJson: _tunCoreJson) Tun tun,@JsonKey(name: 'mixed-port') int mixedPort,@JsonKey(name: 'allow-lan') bool allowLan,@JsonKey(name: 'find-process-mode') FindProcessMode findProcessMode, Mode mode,@JsonKey(name: 'log-level') LogLevel logLevel, bool? ipv6,@JsonKey(name: 'tcp-concurrent') bool? tcpConcurrent,@JsonKey(name: 'external-controller-cors') bool externalControllerCors,@JsonKey(name: 'managed-controller', includeIfNull: false) bool? managedController,@JsonKey(name: 'controller-profile-key', includeIfNull: false) String? controllerProfileKey,@JsonKey(name: 'controller-expiry', includeIfNull: false) int? controllerExpiry,@JsonKey(name: 'external-controller') String externalController, String secret,@JsonKey(name: 'unified-delay') bool? unifiedDelay,@JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,@JsonKey(name: 'geo-update-interval') int geoUpdateInterval,@JsonKey(name: 'geox-url') Map<String, String> geoXUrl,@JsonKey(name: 'suspend-on-idle') bool suspendOnIdle, CoreOptions options, List<String> authentication
 });
 
 
@@ -5575,7 +5610,7 @@ class __$UpdateParamsCopyWithImpl<$Res>
 
 /// Create a copy of UpdateParams
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? tun = null,Object? mixedPort = null,Object? allowLan = null,Object? findProcessMode = null,Object? mode = null,Object? logLevel = null,Object? ipv6 = freezed,Object? tcpConcurrent = freezed,Object? externalController = null,Object? secret = null,Object? unifiedDelay = freezed,Object? geoAutoUpdate = null,Object? geoUpdateInterval = null,Object? geoXUrl = null,Object? suspendOnIdle = null,Object? options = null,Object? authentication = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? tun = null,Object? mixedPort = null,Object? allowLan = null,Object? findProcessMode = null,Object? mode = null,Object? logLevel = null,Object? ipv6 = freezed,Object? tcpConcurrent = freezed,Object? externalControllerCors = null,Object? managedController = freezed,Object? controllerProfileKey = freezed,Object? controllerExpiry = freezed,Object? externalController = null,Object? secret = null,Object? unifiedDelay = freezed,Object? geoAutoUpdate = null,Object? geoUpdateInterval = null,Object? geoXUrl = null,Object? suspendOnIdle = null,Object? options = null,Object? authentication = null,}) {
   return _then(_UpdateParams(
 tun: null == tun ? _self.tun : tun // ignore: cast_nullable_to_non_nullable
 as Tun,mixedPort: null == mixedPort ? _self.mixedPort : mixedPort // ignore: cast_nullable_to_non_nullable
@@ -5585,7 +5620,11 @@ as FindProcessMode,mode: null == mode ? _self.mode : mode // ignore: cast_nullab
 as Mode,logLevel: null == logLevel ? _self.logLevel : logLevel // ignore: cast_nullable_to_non_nullable
 as LogLevel,ipv6: freezed == ipv6 ? _self.ipv6 : ipv6 // ignore: cast_nullable_to_non_nullable
 as bool?,tcpConcurrent: freezed == tcpConcurrent ? _self.tcpConcurrent : tcpConcurrent // ignore: cast_nullable_to_non_nullable
-as bool?,externalController: null == externalController ? _self.externalController : externalController // ignore: cast_nullable_to_non_nullable
+as bool?,externalControllerCors: null == externalControllerCors ? _self.externalControllerCors : externalControllerCors // ignore: cast_nullable_to_non_nullable
+as bool,managedController: freezed == managedController ? _self.managedController : managedController // ignore: cast_nullable_to_non_nullable
+as bool?,controllerProfileKey: freezed == controllerProfileKey ? _self.controllerProfileKey : controllerProfileKey // ignore: cast_nullable_to_non_nullable
+as String?,controllerExpiry: freezed == controllerExpiry ? _self.controllerExpiry : controllerExpiry // ignore: cast_nullable_to_non_nullable
+as int?,externalController: null == externalController ? _self.externalController : externalController // ignore: cast_nullable_to_non_nullable
 as String,secret: null == secret ? _self.secret : secret // ignore: cast_nullable_to_non_nullable
 as String,unifiedDelay: freezed == unifiedDelay ? _self.unifiedDelay : unifiedDelay // ignore: cast_nullable_to_non_nullable
 as bool?,geoAutoUpdate: null == geoAutoUpdate ? _self.geoAutoUpdate : geoAutoUpdate // ignore: cast_nullable_to_non_nullable

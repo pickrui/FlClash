@@ -22,6 +22,15 @@ Map<String, dynamic> createBackupConfigMap(Config config, int version) {
   final settings = configMap['appSettingProps'] as Map<String, dynamic>;
   _stripProfileLocals(settings);
   final patch = configMap['patchClashConfig'] as Map<String, dynamic>;
+  for (final key in const [
+    'managed-controller',
+    'external-controller',
+    'external-controller-address',
+    'external-controller-cors',
+    'secret',
+  ]) {
+    patch.remove(key);
+  }
   (patch['mitm'] as Map<String, dynamic>)['trusted-fingerprint'] = null;
   configMap['version'] = version;
   return configMap;

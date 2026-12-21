@@ -161,7 +161,7 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
   );
   final aliases = {
     'authentication': [l.password, l.account],
-    'externalController': [l.address, l.password],
+    'externalController': [l.address, l.password, l.externalControllerCors],
     'closeConnections': [l.connectionCloseScope],
     'interfaceName': [l.interfaceName],
     'sidebar': [l.sidebar],
@@ -221,7 +221,8 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
           {
             'port': l.port,
             'allowLan': l.allowLan,
-            'externalController': l.externalController,
+            if (ref.watch(externalControllerAllowedProvider))
+              'externalController': l.externalController,
             'authentication': l.authentication,
           },
           AppGlyphs.key,

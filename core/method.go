@@ -86,7 +86,9 @@ func (response MethodResponse) failure(code, message string, details any) {
 }
 
 func (response MethodResponse) commandResult(message string) {
-	if message != "" {
+	if message == errControllerUnavailable.Error() {
+		response.failure("controller_unavailable", message, nil)
+	} else if message != "" {
 		response.failure("core_error", message, nil)
 	} else {
 		response.success(nil)
@@ -388,6 +390,10 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 	case updateConfigMethod:
 		params := UpdateParams{}
 		if !decodeMethodArguments(call, response, &params) {
+			return
+		}
+		if params.RevokeController != nil {
+			response.success(revokeController(*params.RevokeController))
 			return
 		}
 		response.commandResult(handleUpdateConfig(&params))

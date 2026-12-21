@@ -144,6 +144,7 @@ void main() {
               options: CoreOptions(testUrl: 'https://example.invalid/'),
             ),
           );
+          expect(await core.revokeManagedController('42'), isTrue);
           for (final entry in [
             ('DIRECT', false),
             ('REJECT', true),

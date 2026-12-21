@@ -203,8 +203,16 @@ func temporarySessionID() string {
 func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
+	stopListenersLocked()
+	return true
+}
+
+func stopListenersLocked() {
+	quickEpoch.Add(1)
+	if activeController != nil && activeController.quick {
+		stopControllerLocked()
+	}
 	endListenerSessionLocked()
 	listener.StopListener()
 	resetDNSConnections()
-	return true
 }

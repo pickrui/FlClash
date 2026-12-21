@@ -25,6 +25,8 @@ type InitParams struct {
 }
 
 type SetupParams struct {
+	quickID         uint64
+	ControllerGrant *controllerGrant  `json:"controller-grant,omitempty"`
 	ProfileKey      string            `json:"profile-key,omitempty"`
 	MemberScope     string            `json:"member-scope,omitempty"`
 	Scenes          scenePlan         `json:"network-scenes"`
@@ -41,25 +43,30 @@ type CoreOptions struct {
 }
 
 type UpdateParams struct {
-	Authentication     *[]string          `json:"authentication"`
-	Tun                *tunSchema         `json:"tun"`
-	AllowLan           *bool              `json:"allow-lan"`
-	MixedPort          *int               `json:"mixed-port"`
-	FindProcessMode    *P.FindProcessMode `json:"find-process-mode"`
-	Mode               *tunnel.TunnelMode `json:"mode"`
-	LogLevel           *log.LogLevel      `json:"log-level"`
-	IPv6               *bool              `json:"ipv6"`
-	Sniffing           *bool              `json:"sniffing"`
-	TCPConcurrent      *bool              `json:"tcp-concurrent"`
-	ExternalController *string            `json:"external-controller"`
-	Secret             *string            `json:"secret"`
-	Interface          *string            `json:"interface-name"`
-	UnifiedDelay       *bool              `json:"unified-delay"`
-	GeoAutoUpdate      *bool              `json:"geo-auto-update"`
-	GeoUpdateInterval  *int               `json:"geo-update-interval"`
-	GeoXUrl            map[string]string  `json:"geox-url"`
-	SuspendOnIdle      *bool              `json:"suspend-on-idle"`
-	Options            *CoreOptions       `json:"options"`
+	ControllerExpiry       int64              `json:"controller-expiry"`
+	ManagedController      *bool              `json:"managed-controller"`
+	ControllerProfileKey   string             `json:"controller-profile-key"`
+	ExternalControllerCors *bool              `json:"external-controller-cors"`
+	RevokeController       *string            `json:"revoke-managed-controller"`
+	Authentication         *[]string          `json:"authentication"`
+	Tun                    *tunSchema         `json:"tun"`
+	AllowLan               *bool              `json:"allow-lan"`
+	MixedPort              *int               `json:"mixed-port"`
+	FindProcessMode        *P.FindProcessMode `json:"find-process-mode"`
+	Mode                   *tunnel.TunnelMode `json:"mode"`
+	LogLevel               *log.LogLevel      `json:"log-level"`
+	IPv6                   *bool              `json:"ipv6"`
+	Sniffing               *bool              `json:"sniffing"`
+	TCPConcurrent          *bool              `json:"tcp-concurrent"`
+	ExternalController     *string            `json:"external-controller"`
+	Secret                 *string            `json:"secret"`
+	Interface              *string            `json:"interface-name"`
+	UnifiedDelay           *bool              `json:"unified-delay"`
+	GeoAutoUpdate          *bool              `json:"geo-auto-update"`
+	GeoUpdateInterval      *int               `json:"geo-update-interval"`
+	GeoXUrl                map[string]string  `json:"geox-url"`
+	SuspendOnIdle          *bool              `json:"suspend-on-idle"`
+	Options                *CoreOptions       `json:"options"`
 }
 
 // Only the TUN keys the app owns on every profile; the rest come from the

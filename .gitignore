@@ -166,3 +166,8 @@ devtools_options.yaml
 /tool/check_commit_trailers.sh
 /test/tool/check_commit_trailers_test.dart
 /test/ci/test_build_records.py
+/core/controller_access_test.go
+/core/controller_access.go
+/core/controller_nodes.go
+/core/controller_runtime.go
+/core/controller_streams.go

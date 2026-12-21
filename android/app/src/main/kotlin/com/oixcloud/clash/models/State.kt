@@ -19,4 +19,5 @@ data class SharedState(
     val mitm: Boolean = false,
     val vpnOptions: VpnOptions? = null,
     val setupParams: JsonObject? = null,
+    @Transient val acceptedDigest: String? = null,
 )

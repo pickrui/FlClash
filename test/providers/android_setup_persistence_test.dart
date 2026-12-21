@@ -108,6 +108,108 @@ void main() {
     },
   );
 
+  test('managed controller credentials never enter the shared setup', () {
+    const local = ManagedController(
+      profileId: 7,
+      secret: 'local-secret',
+      cors: true,
+    );
+    const params = SetupParams(
+      profileKey: '7',
+      controllerGrant: local,
+      selectedMap: {},
+      options: CoreOptions(testUrl: 'example'),
+    );
+    final sharedSetup = androidServiceStateForProfile(
+      shared,
+      params,
+      null,
+      null,
+    );
+    expect(jsonEncode(sharedSetup), isNot(contains('controller-grant')));
+    expect(jsonEncode(sharedSetup), isNot(contains('local-secret')));
+    final digest = appliedConfigDigest('same', params, managed: true);
+    expect(digest, startsWith('v1c:m:'));
+    expect(digest, isNot(contains('local-secret')));
+    final file = 'f' * 64;
+    final grant = androidControllerRecord(params, digest, file)!;
+    expect(grant['grant'], local.toJson());
+    expect(grant['file'], file);
+    expect(
+      androidControllerRecord(params.copyWith(profileKey: '9'), digest, file),
+      isNull,
+    );
+    expect(androidControllerRecord(params, digest, null), isNull);
+    expect(androidControllerRecord(params, 'v1:m:original', file), isNull);
+    for (final changed in [
+      params.copyWith(profileKey: '8'),
+      params.copyWith(controllerGrant: null),
+      params.copyWith(controllerGrant: local.copyWith(secret: 'new-secret')),
+      params.copyWith(controllerGrant: local.copyWith(cors: false)),
+      params.copyWith(
+        controllerGrant: local.copyWith(address: '127.0.0.1:9142'),
+      ),
+    ]) {
+      expect(
+        appliedConfigDigest('same', changed, managed: true),
+        isNot(digest),
+      );
+    }
+  });
+
+  test(
+    'a failed or superseded device grant does not publish its digest',
+    () async {
+      final saved = <String>[];
+      var active = true;
+      final persistence = AndroidSetupPersistence(
+        readState: () async => shared,
+        saveState: (_) async => saved.add('state'),
+        saveDigest: (digest) async => saved.add(digest),
+        saveController: (digest) async {
+          if (digest == 'failed') throw StateError('unavailable');
+          if (digest == 'superseded') active = false;
+          saved.add('local');
+        },
+      );
+      persistence.stage('failed');
+      await expectLater(
+        persistence.save(isCurrent: () => active),
+        throwsStateError,
+      );
+      expect(persistence.isPending, isTrue);
+      persistence.stage('superseded');
+      expect(await persistence.save(isCurrent: () => active), isFalse);
+      active = true;
+      persistence.stage('current');
+      expect(await persistence.save(isCurrent: () => active), isTrue);
+      expect(saved, ['state', 'state', 'local', 'state', 'local', 'current']);
+    },
+  );
+
+  test(
+    'a superseded controller edit still seals the original settings',
+    () async {
+      final writes = <String>[];
+      final persistence = AndroidSetupPersistence(
+        readState: () async => shared,
+        saveState: (_) async => writes.add('state'),
+        saveDigest: (digest) async => writes.add(digest),
+        saveController: (digest) async => writes.add('private'),
+      );
+      await persistence.beginControllerChange();
+      expect(persistence.controllerPending, isTrue);
+      persistence.stage('changed');
+      expect(await persistence.save(isCurrent: () => false), isFalse);
+      expect(persistence.controllerPending, isTrue);
+      await persistence.beginControllerChange();
+      persistence.stage('original');
+      expect(await persistence.save(isCurrent: () => true), isTrue);
+      expect(persistence.controllerPending, isFalse);
+      expect(writes, ['pending', 'pending', 'state', 'private', 'original']);
+    },
+  );
+
   test(
     'replacing runtime bytes cancels a pending acceptance of the old file',
     () async {

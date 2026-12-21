@@ -513,6 +513,21 @@ class AppLocalizationsEs extends AppLocalizations {
       'El controlador externo permite controlar el núcleo en la dirección configurada';
 
   @override
+  String get managedControllerDesc =>
+      'Activa el acceso para este perfil con una contraseña independiente. Por defecto, el controlador solo escucha en este dispositivo.';
+
+  @override
+  String get controllerUnavailable =>
+      'No se pudo iniciar el controlador externo. Cambia la dirección o el puerto en General → Entrada.';
+
+  @override
+  String get externalControllerCors => 'Permitir acceso de origen cruzado';
+
+  @override
+  String get externalControllerCorsDesc =>
+      'Los paneles web pueden conectarse desde otros sitios.';
+
+  @override
   String get openDashboard => 'Abrir el panel';
 
   @override

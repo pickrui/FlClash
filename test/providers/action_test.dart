@@ -16,6 +16,7 @@ import 'package:fl_clash/models/connection.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/cloud_account_provider.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/requests.dart';
@@ -62,6 +63,49 @@ class _RawSetupAction extends SetupAction {
   @override
   void applyProfileDebounce({bool silence = false, bool force = false}) =>
       applies++;
+}
+
+class _ControllerAccount extends CloudAccountNotifier {
+  @override
+  CloudAccountState build() =>
+      const CloudAccountState(isLoggedIn: true, selectedMemberId: 9);
+
+  void switchSeat() => state = state.copyWith(selectedMemberId: 10);
+}
+
+class _ControllerCore implements CoreController {
+  final requests = <String>[];
+  final gate = Completer<void>();
+
+  bool revokeFails = false;
+
+  @override
+  bool isCompleted = true;
+
+  @override
+  Future<bool> shutdown() async {
+    requests.add('shutdown');
+    isCompleted = false;
+    return true;
+  }
+
+  @override
+  Future<bool> get isInit async => true;
+
+  @override
+  Future<void> updateConfig(UpdateParams updateParams) async {
+    requests.add(updateParams.externalController.isEmpty ? 'closed' : 'grant');
+    await gate.future;
+  }
+
+  @override
+  Future<void> revokeManagedController(String profileKey) async {
+    requests.add('revoke $profileKey');
+    if (revokeFails) throw StateError('controller disconnected');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _WindowPort implements WindowPort {
@@ -176,6 +220,193 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       },
       skip: !Platform.isMacOS || safeModeBuild,
+    );
+  }
+
+  for (final action in [
+    'expire',
+    'switch',
+    'close',
+    'cancel',
+    'allow',
+    'replace',
+  ]) {
+    testWidgets('managed hot grant handles $action', (tester) async {
+      loadAppLocalizations(const Locale('en'));
+      final account = _ControllerAccount();
+      final core = _ControllerCore();
+      const profile = Profile(
+        id: 7,
+        url: '$oixCloudManagedProfileUrl/team/9',
+        subscriptionInfo: SubscriptionInfo(expire: 4102444800),
+        autoUpdateDuration: Duration(days: 1),
+      );
+      final selected = action == 'expire'
+          ? profile.copyWith(
+              subscriptionInfo: const SubscriptionInfo(expire: 1),
+            )
+          : profile;
+      final initial = ClashConfig(
+        managedController: action == 'close' || action == 'replace'
+            ? null
+            : const ManagedController(profileId: 7, secret: 'new-credential'),
+      );
+      final scope = ProviderContainer(
+        overrides: [
+          cloudAccountProvider.overrideWith(() => account),
+          coreHandlerProvider.overrideWithValue(core),
+          currentProfileIdProvider.overrideWithBuild((_, _) => 7),
+          profilesProvider.overrideWith(
+            () => TestProfiles([
+              selected,
+              const Profile(id: 8, autoUpdateDuration: Duration(days: 1)),
+            ]),
+          ),
+          patchClashConfigProvider.overrideWithBuild((_, _) => initial),
+        ],
+      );
+      addTearDown(scope.dispose);
+      addTearDown(() => debouncer.cancel(FunctionTag.updateConfig));
+      scope.listen(patchClashConfigProvider, (_, _) {});
+      late AppController controller;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scope,
+          child: Consumer(
+            builder: (context, ref, child) {
+              controller = AppController.forTesting(
+                context,
+                ref,
+                appliedSetupParams: SetupParams(
+                  profileKey: '7',
+                  selectedMap: const {},
+                  options: const CoreOptions(testUrl: defaultTestUrl),
+                  rawConfig: 'managed',
+                  controllerGrant:
+                      ['expire', 'close', 'replace'].contains(action)
+                      ? const ManagedController(
+                          profileId: 7,
+                          secret: 'old-credential',
+                        )
+                      : null,
+                ),
+              );
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      scope.listen(cloudAccountProvider, (_, _) {});
+      scope.listen(currentProfileIdProvider, (_, _) {});
+      final update = scope.read(updateParamsProvider);
+      expect(update.controllerProfileKey, '7');
+      if (action == 'allow') {
+        expect(update.toJson()['controller-expiry'], 4102444800);
+      }
+      await controller.updateConfigDebounce();
+      if (action == 'replace') {
+        // The candidate fails validation, so the previous profile stays applied.
+        scope.read(currentProfileIdProvider.notifier).value = 8;
+        expect(scope.read(updateParamsProvider).controllerProfileKey, isNull);
+        await controller.updateConfigDebounce();
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      if (action == 'switch') {
+        expect(core.requests, ['grant']);
+        account.switchSeat();
+      }
+      if (action == 'cancel') {
+        expect(core.requests, ['grant']);
+        scope
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith(managedController: null));
+        await controller.updateConfigDebounce();
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      if (action == 'close') {
+        core.gate.completeError(StateError('unsaved settings'));
+      } else {
+        core.gate.complete();
+      }
+      await tester.pump();
+      if (action == 'switch') {
+        expect(core.requests, ['grant', 'revoke 7']);
+      } else if (action == 'cancel') {
+        expect(core.requests, ['grant', 'revoke 7', 'closed']);
+      } else if (action == 'allow') {
+        expect(core.requests, ['grant']);
+      } else if (action == 'replace') {
+        expect(core.requests, ['revoke 7']);
+        await controller.updateConfigDebounce();
+        await tester.pump(const Duration(milliseconds: 600));
+        await controller.retireManagedRuntime({7}, 7);
+        expect(core.requests, ['revoke 7']);
+      } else {
+        expect(core.requests.first, 'revoke 7');
+        expect(core.requests, isNot(contains('grant')));
+      }
+      expect(
+        scope.read(patchClashConfigProvider).managedController,
+        action == 'allow' ? initial.managedController : isNull,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final active in [false, true]) {
+    testWidgets(
+      'profile retirement finishes after controller shutdown (active: $active)',
+      (tester) async {
+        loadAppLocalizations(const Locale('en'));
+        final previous = globalState.lastSetupState;
+        globalState.lastSetupState = null;
+        addTearDown(() => globalState.lastSetupState = previous);
+        final core = _ControllerCore()..revokeFails = true;
+        final scope = ProviderContainer(
+          overrides: [coreHandlerProvider.overrideWithValue(core)],
+        );
+        globalState.container = scope;
+        addTearDown(scope.dispose);
+        late AppController controller;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: Consumer(
+              builder: (context, ref, child) {
+                controller = AppController.forTesting(
+                  context,
+                  ref,
+                  stopProxy: () async {
+                    core.requests.add('proxy');
+                    return true;
+                  },
+                  appliedSetupParams: SetupParams(
+                    profileKey: '7',
+                    selectedMap: const {},
+                    options: const CoreOptions(testUrl: defaultTestUrl),
+                    rawConfig: 'managed',
+                    controllerGrant: active
+                        ? const ManagedController(
+                            profileId: 7,
+                            secret: 'granted',
+                          )
+                        : null,
+                  ),
+                )..isAttach = true;
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        await controller.retireManagedRuntime({7}, 7);
+        expect(
+          core.requests,
+          active ? ['revoke 7', 'proxy', 'shutdown'] : isEmpty,
+        );
+        expect(core.isCompleted, !active);
+        await tester.pumpWidget(const SizedBox());
+      },
     );
   }
 

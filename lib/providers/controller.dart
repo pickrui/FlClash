@@ -15,16 +15,32 @@ class AppController {
   Map<String, dynamic>? _appliedProfileConfig;
   List<String> _reportedRefusedHops = const [];
   SetupParams? _appliedSetupParams;
+  String? _unconfirmedController;
+  Future<bool> Function() _stopProxy = stopSystemProxyIfNeeded;
   Profile? _appliedAndroidProfile;
   String? _appliedRuntimeConfigDigest;
-  late AndroidSetupPersistence _androidSetupPersistence =
-      AndroidSetupPersistence(
-        readState: () async =>
-            await androidServiceState ??
-            (throw StateError('No applied Android configuration')),
-        saveState: preferences.saveShareState,
-        saveDigest: preferences.saveAppliedConfigMd5,
+  late AndroidSetupPersistence
+  _androidSetupPersistence = AndroidSetupPersistence(
+    readState: () async =>
+        await androidServiceState ??
+        (throw StateError('No applied Android configuration')),
+    saveState: preferences.saveShareState,
+    saveDigest: preferences.saveAppliedConfigMd5,
+    saveController: (digest) async {
+      final params = _appliedSetupParams;
+      if (params == null || params.controllerGrant == null) {
+        await SafeStorage.delete(androidControllerStorageKey);
+        return;
+      }
+      final record = androidControllerRecord(
+        params,
+        digest,
+        _appliedRuntimeConfigDigest,
       );
+      if (record == null) throw StateError('Missing Android controller scope');
+      await SafeStorage.write(androidControllerStorageKey, jsonEncode(record));
+    },
+  );
   // Returned previews can outlive their database revision and be validated later.
   final _providerCacheKeysInUse = <String>{};
   late final BuildContext _context;
@@ -97,7 +113,11 @@ class AppController {
     BuildContext context,
     WidgetRef ref, {
     AndroidSetupPersistence? androidSetupPersistence,
+    SetupParams? appliedSetupParams,
+    Future<bool> Function()? stopProxy,
   }) {
+    if (stopProxy != null) _stopProxy = stopProxy;
+    _appliedSetupParams = appliedSetupParams;
     _context = context;
     _ref = ref;
     if (androidSetupPersistence != null) {
@@ -154,6 +174,7 @@ class AppController {
       _ref.read(appliedRulesProvider.notifier).value = null;
       _appliedProfileConfig = null;
       _appliedSetupParams = null;
+      _unconfirmedController = null;
       _appliedAndroidProfile = null;
       _appliedRuntimeConfigDigest = null;
       _androidSetupPersistence.clear();

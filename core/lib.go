@@ -236,7 +236,7 @@ func StartTun(callbacks TunCallbacks, fd int, stack, address, dns, options strin
 }
 
 func QuickSetup(initParams, setupParams string, answer func(string)) {
-	go runQuickSetup(initParams, setupParams, answer)
+	go runQuickSetup(initParams, setupParams, answer, quickEpoch.Add(1))
 }
 
 func SetEventListener(listener func([]byte)) {
