@@ -25,7 +25,7 @@ A multi-platform proxy client based on [Concord](https://github.com/concord-net/
 
 Preview images from [upstream FlClash](https://github.com/chen08209/FlClash/tree/03f955382409a4a7ac1f3f92e46d9fcc6d39f106/snapshots), showing the shared desktop and mobile interface.
 
-After updating to 0.9.6, check the dashboard for configuration warnings. Concord may skip unsupported proxies or ignore some options. See the [compatibility guide](https://github.com/concord-net/concord/blob/1a5fa60285bc2a864a5cd539c55a81f13b31eba0/docs/compatibility.md) and [third-party notices](tool/concord/THIRD_PARTY_NOTICES.md).
+After updating to 0.9.7, check the dashboard for configuration warnings. Concord may skip unsupported proxies or ignore some options. See the [compatibility guide](https://github.com/concord-net/concord/blob/75f4014f32e149732979cf167485820199263400/docs/compatibility.md) and [third-party notices](tool/concord/THIRD_PARTY_NOTICES.md).
 
 ## Features
 
@@ -45,7 +45,7 @@ After updating to 0.9.6, check the dashboard for configuration warnings. Concord
 
 Download the [stable release](https://github.com/pickrui/FlClash/releases/latest) or choose a build marked **Pre-release** on the [releases page](https://github.com/pickrui/FlClash/releases).
 
-In **About → Update channel**, choose **Stable** (default) or **Beta** on each device. Switching channels cancels pending downloads. To return from a beta, choose **Return to Stable** and confirm the signed update. Some beta features may be unavailable on Stable.
+In **About → Update channel**, choose **Stable** (default) or **Beta** on each device. Switching channels cancels pending downloads. For [macOS 0.9.5](#macos), install the DMG manually. To return from a beta on platforms that support automatic installation, choose **Return to Stable** and confirm the signed update. Some beta features may be unavailable on Stable.
 
 | Platform | Packages | Notes |
 | --- | --- | --- |
@@ -57,6 +57,14 @@ In **About → Update channel**, choose **Stable** (default) or **Beta** on each
 <p>
   <a href="https://github.com/pickrui/FlClash/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
+
+### macOS
+
+To install [0.9.5 Stable](https://github.com/pickrui/FlClash/releases/tag/v0.9.5) on macOS 13 or later, **download the DMG manually**. This build uses an ad hoc signature and has not been notarized by Apple. Older builds cannot install it automatically, even if they also show 0.9.5.
+
+1. Choose `arm64` for Apple silicon or `amd64` for Intel. Check the new DMG against `SHA256SUMS` on the release page.
+2. Quit FlClash for oixCloud, drag the app to **Applications** and choose **Replace** if asked. Open the installed app and check for `v0.9.5+2026122223` in **About**.
+3. If macOS cannot verify the developer, [check the alert and follow the first launch guide](https://docs.dler.io/en/flclash/macos.html#blocked). If it reports malware or damage, or automatically moves the app to the Trash, stop and [contact support](https://oixcloud.com/user/ticket).
 
 ### Linux
 

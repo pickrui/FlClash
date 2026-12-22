@@ -25,7 +25,7 @@
 
 预览图来自 [上游 FlClash](https://github.com/chen08209/FlClash/tree/03f955382409a4a7ac1f3f92e46d9fcc6d39f106/snapshots)，展示桌面与移动端的通用界面
 
-升级至 0.9.6 后，Concord 可能跳过不支持的节点或忽略部分选项。请检查首页的配置提醒，并参阅[内核兼容说明](https://github.com/concord-net/concord/blob/1a5fa60285bc2a864a5cd539c55a81f13b31eba0/docs/compatibility.md)和[第三方声明](tool/concord/THIRD_PARTY_NOTICES.md)
+升级至 0.9.7 后，Concord 可能跳过不支持的节点或忽略部分选项。请检查首页的配置提醒，并参阅[内核兼容说明](https://github.com/concord-net/concord/blob/75f4014f32e149732979cf167485820199263400/docs/compatibility.md)和[第三方声明](tool/concord/THIRD_PARTY_NOTICES.md)
 
 ## 功能
 
@@ -42,7 +42,7 @@
 
 下载[最新正式版](https://github.com/pickrui/FlClash/releases/latest)，或在[版本列表](https://github.com/pickrui/FlClash/releases)选择标有 **Pre-release** 的测试版
 
-在「关于 → 更新通道」选择正式版（默认）或测试版，每台设备单独设置。切换通道会取消待处理的下载。使用测试版时，选择「回退到正式版」并确认安装即可返回正式版，部分测试版功能可能暂时不可用
+在「关于 → 更新通道」选择正式版（默认）或测试版，每台设备单独设置。切换通道会取消待处理的下载。[macOS 0.9.5](#macos) 需要手动安装 DMG。支持自动安装的平台上，使用测试版时选择「回退到正式版」并确认安装即可返回正式版，部分测试版功能可能暂时不可用
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
@@ -54,6 +54,14 @@
 <p>
   <a href="https://github.com/pickrui/FlClash/releases/latest"><img alt="从 GitHub 下载" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
+
+### macOS
+
+在 macOS 13 及以上安装 [0.9.5 正式版](https://github.com/pickrui/FlClash/releases/tag/v0.9.5) 时，请**手动下载 DMG**。此版改用 Ad-hoc 签名，未经 Apple 公证。旧版无法自动替换为此版本，即使同样显示 0.9.5 也需要核对构建号
+
+1. Apple 芯片选 `arm64`，Intel 选 `amd64`。用发行页的 `SHA256SUMS` 核对新下载的 DMG
+2. 退出 FlClash for oixCloud，将新应用拖到「应用程序」，如有提示请选择「替换」。从「应用程序」打开后，在「关于」确认显示 `v0.9.5+2026122223`
+3. 若 macOS 无法验证开发者，请[对照提示查看首次打开步骤](https://docs.dler.io/flclash/macos.html#blocked)。若系统明确报告恶意软件、应用已损坏、将损坏电脑或已自动移到废纸篓，请停止安装并[提交服务单](https://oixcloud.com/user/ticket)
 
 ### Linux
 
