@@ -11,7 +11,7 @@ void main() {
     for (var attempt = 0; attempt < 16; attempt++) {
       expect(
         createUnixSocketPath(safeMode: false),
-        matches(RegExp(r'^/tmp/FlClashSocket_\d{1,10}\.sock$')),
+        matches(RegExp(r'^/tmp/oixcloud_[0-9a-f]{32}/core\.sock$')),
       );
     }
     expect(

@@ -50,6 +50,7 @@ final class Command extends Step {
     await Future.wait([
       stdout.addStream(process.stdout),
       stderr.addStream(process.stderr),
+      process.exitCode,
     ]);
     final code = await process.exitCode;
     if (code != 0) {

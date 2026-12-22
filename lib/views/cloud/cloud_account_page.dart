@@ -531,7 +531,10 @@ class _CloudAccountPageState extends ConsumerState<CloudAccountPage>
                   ),
                 if (state.announcements.isNotEmpty) ...[
                   const SizedBox(height: cloudSectionGap),
-                  CloudAnnouncementCard(notices: state.announcements),
+                  CloudAnnouncementCard(
+                    key: ValueKey(CloudApiService().sessionRevision),
+                    notices: state.announcements,
+                  ),
                 ],
                 if (!profile.isTeamToken) _buildStoreEntry(profile),
                 generateSection(

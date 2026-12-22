@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:fl_clash/services/desktop_update.dart';
 
+import 'package:fl_clash/widgets/linux_package_format_dialog.dart';
 import 'package:fl_clash/widgets/app_update.dart';
 
 import 'dart:io';
@@ -96,6 +97,10 @@ class ApplicationState extends ConsumerState<Application> {
           ),
         );
     navigation.pageBuilder = buildNavigationPage;
+    navigation.linuxPackageFormatPresenter = (formats) =>
+        globalState.showCommonDialog<LinuxPackageFormat>(
+          child: LinuxPackageFormatDialog(formats: formats),
+        );
     navigation.updatePresenter =
         (context, info, task, loadNotes, download, install) =>
             BaseNavigator.push<UpdateDownloadAction>(

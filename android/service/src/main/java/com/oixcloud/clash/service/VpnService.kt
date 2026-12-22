@@ -25,16 +25,32 @@ import com.oixcloud.clash.common.sendBroadcast
 import com.oixcloud.clash.common.ensureNotificationChannel
 import com.oixcloud.clash.common.startForeground
 import com.oixcloud.clash.core.Core
-import com.oixcloud.clash.service.models.normalizeTunMtu
+import com.oixcloud.clash.core.SESSION_REOPEN_DELAY_MILLIS
 import com.oixcloud.clash.service.models.tunOptions
+import com.oixcloud.clash.service.models.normalizeTunMtu
 import com.oixcloud.clash.service.models.VpnOptions
 import com.oixcloud.clash.service.models.addRoutes
 import com.oixcloud.clash.service.models.toCIDR
 import com.oixcloud.clash.service.modules.serviceModules
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.net.InetSocketAddress
 import android.net.VpnService as SystemVpnService
+
+internal suspend fun awaitTunFault(watch: (() -> Unit, () -> Unit) -> AutoCloseable) {
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val fault = CompletableDeferred<Boolean>()
+        val failed = watch({ fault.complete(false) }, { fault.complete(true) }).use { fault.await() }
+        if (failed) return
+        delay(SESSION_REOPEN_DELAY_MILLIS)
+    }
+}
 
 class VpnService : SystemVpnService(), IBaseService {
 
@@ -45,6 +61,7 @@ class VpnService : SystemVpnService(), IBaseService {
 
     internal fun checkAuthorization() = check(!revoked) { "VPN permission was revoked" }
     private var activeTunnel: Any? = null
+    private var tunWatch: Job? = null
     private val destroySent = java.util.concurrent.atomic.AtomicBoolean()
     private fun publishDestroy() {
         if (destroySent.compareAndSet(false, true)) handleDestroy()
@@ -163,11 +180,10 @@ class VpnService : SystemVpnService(), IBaseService {
     }
 
     private fun handleStart(requested: VpnOptions) {
-        val options = requested.copy(
+        var options = requested.copy(
             systemProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && requested.systemProxy,
         )
         val peerRoutes = mutableListOf<String>()
-        var withIPv6 = false
         checkAuthorization()
         val fd = with(Builder()) {
             val cidr = IPV4_ADDRESS.toCIDR()
@@ -182,8 +198,8 @@ class VpnService : SystemVpnService(), IBaseService {
                         "addAddress6", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
                     )
                     addAddress(cidr.address, cidr.prefixLength)
-                    withIPv6 = true
                 } catch (_: Exception) {
+                    options = options.copy(ipv6 = false)
                     Log.d(
                         "addAddress6", "IPv6 is not supported."
                     )
@@ -191,7 +207,7 @@ class VpnService : SystemVpnService(), IBaseService {
             }
             val exactRoutes = options.addRoutes { address, prefix ->
                 addRoute(address, prefix)
-                if (address.address.size == 4 || withIPv6) {
+                if (address.address.size == 4 || options.ipv6) {
                     peerRoutes.add("${address.hostAddress}/$prefix")
                 }
             }
@@ -249,13 +265,7 @@ class VpnService : SystemVpnService(), IBaseService {
             protect = this::protect,
             resolveUid = this::resolveUid,
             resolvePackage = uidPackages::resolve,
-            options.stack,
-            options.address,
-            options.dns,
-            // A cold start overlaps setupConfig, but a resumed tunnel must
-            // not publish an HTTP proxy unless the Core owns its port.
-            options.tunOptions(resuming = started, peerRoutes = peerRoutes),
-            onTunFailed = { startupHandler.post { endTunnel(token) } },
+            options = options.tunOptions(options.address.split(","), options.dns.split(","), peerRoutes),
         )) { "Core TUN initialization failed" }
         tunStarted = true
         if (revoked) {
@@ -264,6 +274,10 @@ class VpnService : SystemVpnService(), IBaseService {
             error("VPN permission was revoked during startup")
         }
         activeTunnel = token
+        tunWatch = GlobalState.launch {
+            awaitTunFault(Core::watchTunFault)
+            endTunnel(token)
+        }
     }
 
     private fun addSelectedApplication(name: String, add: (String) -> Unit) {
@@ -287,12 +301,18 @@ class VpnService : SystemVpnService(), IBaseService {
         }, cleanup = ::stop)
     }
 
+    private fun stopTunnel() {
+        activeTunnel = null
+        tunWatch?.cancel()
+        tunWatch = null
+        tunStarted = false
+        Core.stopTun()
+    }
+
     override fun setNetworkExcluded(excluded: Boolean): Unit = synchronized(lifecycleLock) {
         if (!started) return
         if (excluded && tunStarted) {
-            activeTunnel = null
-            Core.stopTun()
-            tunStarted = false
+            stopTunnel()
         } else if (!excluded && !tunStarted) {
             // Another VPN app can take the slot while this one holds no
             // tunnel, and the system sends no onRevoke for that.
@@ -312,10 +332,7 @@ class VpnService : SystemVpnService(), IBaseService {
             loader.cancel()
         } finally {
             try {
-                if (tunStarted) {
-                    tunStarted = false
-                    Core.stopTun()
-                }
+                if (tunStarted) stopTunnel()
             } finally {
                 uidPackages.clear()
                 stopForeground(STOP_FOREGROUND_REMOVE)

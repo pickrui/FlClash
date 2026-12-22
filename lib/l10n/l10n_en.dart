@@ -504,6 +504,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get externalController => 'External controller';
 
   @override
+  String get localSelection => 'Local selection only';
+
+  @override
+  String get localSelectionDesc =>
+      'Local apps can list and switch proxies with a password. Enabling the controller replaces this access with a separate password.';
+
+  @override
+  String get managedControllerDesc =>
+      'Enable access for this profile with a separate password. The controller listens on this device only by default.';
+
+  @override
+  String get controllerListenFailed =>
+      'The controller could not start listening. Check its address and port. The app will retry automatically.';
+
+  @override
   String get externalControllerDesc =>
       'The external controller lets you control the core on the configured address';
 
@@ -1781,6 +1796,57 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreAllData => 'Restore all data';
+
+  @override
+  String get backupIncludeAccount => 'Include oixCloud account';
+
+  @override
+  String get backupAccountHint =>
+      'Only the next backup includes encrypted sign-in credentials. Other contents remain unencrypted.';
+
+  @override
+  String get backupAccountUnavailable =>
+      'Account backup unavailable. Check your sign-in status and try again.';
+
+  @override
+  String get backupPassphrase => 'Backup passphrase';
+
+  @override
+  String get backupPassphraseHint =>
+      'Choose a separate passphrase of 12–256 characters. You need it to restore the account.';
+
+  @override
+  String get backupPassphraseInvalid => 'Use 12–256 characters';
+
+  @override
+  String get restoreAccount => 'Restore oixCloud account';
+
+  @override
+  String get restoreAccountHint =>
+      'Enter the backup passphrase to verify your sign-in and register this device.';
+
+  @override
+  String get restoreAccountKeep =>
+      'Your current account will be kept. Sign out first to restore the account in the backup.';
+
+  @override
+  String get restoreAccountInvalid =>
+      'Incorrect passphrase or damaged account data';
+
+  @override
+  String get restoreAccountFailed =>
+      'Could not restore the account. Sign in to oixCloud again.';
+
+  @override
+  String get restoreAccountDenied =>
+      'Device registration was denied. The account was not restored.';
+
+  @override
+  String get restoreOtherDataDone => 'Other selected data was restored';
+
+  @override
+  String get restoreManagedConflict =>
+      'Use a compatible or selective restore to keep your current oixCloud profile.';
 
   @override
   String get backupRetention => 'Backups to keep';

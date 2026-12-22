@@ -61,50 +61,61 @@ class ApkVersionTest(unittest.TestCase):
 
 
 class NativeAbiTest(unittest.TestCase):
-    core_digest = hashlib.sha256(elf(0x4000)).hexdigest()
+    runtime = ("libconcord.so", "libconcord_tsnet.so", "libcore_jni.so")
+
+    def digests(self, libs, abi="arm64-v8a"):
+        return {name: hashlib.sha256(libs[f"lib__{abi}__{name}"]).hexdigest() for name in self.runtime}
 
     def libraries(self, abi):
         bits, machine = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}[abi]
         return {f"lib__{abi}__{name}": elf(0x4000, bits, machine) for name in
-                ("libapp.so", "libflutter.so", "librust_api.so", "libclash.so", "libsqlite3.so")}
+                ("libapp.so", "libflutter.so", "librust_api.so", *self.runtime, "libsqlite3.so")}
 
     def test_accepts_complete_single_abi_apks(self):
         for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
             with self.subTest(abi=abi):
                 libs = self.libraries(abi)
-                digest = hashlib.sha256(libs[f"lib__{abi}__libclash.so"]).hexdigest()
+                digest = self.digests(libs, abi)
                 verify_native_abi(apk(**libs), abi, digest)
 
     def test_rejects_mislabeled_libraries_even_with_matching_digest(self):
-        for name in ("libclash.so", "libsqlite3.so", "librust_api.so"):
+        for name in (*self.runtime, "libsqlite3.so", "librust_api.so"):
             for invalid in (b"invalid", elf(0x4000, 1), elf(0x4000, 2, 62)):
                 libs = self.libraries("arm64-v8a")
                 libs[f"lib__arm64-v8a__{name}"] = invalid
-                digest = hashlib.sha256(libs["lib__arm64-v8a__libclash.so"]).hexdigest()
+                digest = self.digests(libs)
                 with self.subTest(name=name), self.assertRaisesRegex(ValueError, "architecture"):
                     verify_native_abi(apk(**libs), "arm64-v8a", digest)
 
-    def test_rejects_core_rewritten_after_hardening(self):
-        libraries = self.libraries("arm64-v8a")
-        libraries["lib__arm64-v8a__libclash.so"] += b"changed"
-        with self.assertRaisesRegex(ValueError, "differs from the recorded release library"):
-            verify_native_abi(apk(**libraries), "arm64-v8a", self.core_digest)
+    def test_rejects_native_libraries_rewritten_after_packaging(self):
+        for name in self.runtime:
+            libs = self.libraries("arm64-v8a")
+            digests = self.digests(libs)
+            libs[f"lib__arm64-v8a__{name}"] += b"changed"
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "differs from the recorded release library"):
+                verify_native_abi(apk(**libs), "arm64-v8a", digests)
+
+    def test_rejects_a_mixed_generation_host(self):
+        libs = self.libraries("arm64-v8a")
+        libs["lib__arm64-v8a__libclash.so"] = elf(0x4000)
+        with self.assertRaisesRegex(ValueError, "legacy host"):
+            verify_native_abi(apk(**libs), "arm64-v8a", self.digests(libs))
 
     def test_rejects_extra_abis_from_dependencies_or_legacy_core(self):
         for name in ("libclash.so", "libbarhopper_v3.so"):
             libraries = self.libraries("arm64-v8a")
             libraries[f"lib__armeabi-v7a__{name}"] = elf(0x4000)
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "expected only arm64-v8a"):
-                verify_native_abi(apk(**libraries), "arm64-v8a", self.core_digest)
+                verify_native_abi(apk(**libraries), "arm64-v8a", {})
 
     def test_rejects_missing_runtime_libraries_or_all_native_assets(self):
-        for name in ("libapp.so", "libflutter.so", "librust_api.so", "libclash.so"):
+        for name in ("libapp.so", "libflutter.so", "librust_api.so", *self.runtime):
             libraries = self.libraries("arm64-v8a")
             del libraries[f"lib__arm64-v8a__{name}"]
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
-                verify_native_abi(apk(**libraries), "arm64-v8a", self.core_digest)
+                verify_native_abi(apk(**libraries), "arm64-v8a", {})
         with self.assertRaisesRegex(ValueError, "expected only arm64-v8a"):
-            verify_native_abi(apk(), "arm64-v8a", self.core_digest)
+            verify_native_abi(apk(), "arm64-v8a", {})
 
 
 class PageAlignmentTest(unittest.TestCase):

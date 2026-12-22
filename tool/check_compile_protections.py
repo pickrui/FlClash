@@ -7,6 +7,7 @@
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import stat
@@ -16,6 +17,12 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+
+if __package__:
+    from .native_inputs import ANDROID_LIBRARIES, LIBRARY, desktop_inputs, desktop_names, manifest_for, read_regular, verify_hashes
+else:
+    from native_inputs import ANDROID_LIBRARIES, LIBRARY, desktop_inputs, desktop_names, manifest_for, read_regular, verify_hashes
 
 
 def check_elf_headers(headers, executable):
@@ -166,9 +173,37 @@ def seven_zip_files(package):
     return names, lambda name: subprocess.check_output([tool, "x", "-so", "-spd", package, name])
 
 
+def check_macos_signatures(app):
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", "--all-architectures", app], check=True)
+    binaries = app / "Contents/MacOS"
+    frameworks = app / "Contents/Frameworks"
+    team = None
+    for item in (app, *(binaries / name for name in desktop_names("macos")),
+                 frameworks / "App.framework", frameworks / "rust_api.framework"):
+        report = subprocess.run(
+            ["codesign", "--display", "--verbose=3", "--entitlements", "-", "--xml", item],
+            check=True, capture_output=True,
+        )
+        entitlements = plistlib.loads(report.stdout) if report.stdout else {}
+        if entitlements.get("com.apple.security.get-task-allow"):
+            raise ValueError(f"Unexpected debugger entitlement: {item.name}")
+        info = report.stderr.decode()
+        signer = re.search(r"^TeamIdentifier=([A-Z0-9]{10})$", info, re.M)
+        if not signer or not re.search(r"^Authority=Developer ID Application:", info, re.M):
+            raise ValueError(f"Expected a Developer ID Application signature: {item.name}")
+        if team is not None and signer[1] != team:
+            raise ValueError(f"Unexpected signing team: {item.name}")
+        team = signer[1]
+        if not re.search(r"^Timestamp=.+", info, re.M):
+            raise ValueError(f"Missing secure timestamp: {item.name}")
+        if item.suffix != ".framework" and not re.search(r"^CodeDirectory .*flags=.*\bruntime\b", info, re.M):
+            raise ValueError(f"Missing Hardened Runtime: {item.name}")
+
+
 def check_macos(app, dmg=None):
     if not app.is_dir() or app.suffix != ".app":
         raise ValueError("Missing macOS application bundle")
+    check_macos_signatures(app)
     check_package_files(str(p.relative_to(app)) for p in app.rglob("*"))
     if dmg is not None:
         names, read = seven_zip_files(dmg)
@@ -177,49 +212,73 @@ def check_macos(app, dmg=None):
         if read(entry) != (app / manifest).read_bytes():
             raise ValueError("DMG Core manifest differs from the signed app")
     folder = app / "Contents/MacOS"
-    for name in (app.stem, "FlClashCore", "FlClashHelperService"):
+    pins = manifest_for(read_regular(app / "Contents/Resources/manifest.json"), "macos")
+    verify_hashes(pins, "macos", lambda name: read_regular(folder / name))
+    for name in (app.stem, *desktop_names("macos")):
         executable = folder / name
         if dmg is not None:
             entry, = [p for p in names if p.endswith(f"/{app.name}/Contents/MacOS/{name}")]
             if read(entry) != executable.read_bytes():
                 raise ValueError(f"DMG executable differs from signed app: {name}")
+        subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", executable], check=True)
         info = subprocess.check_output(["xcrun", "otool", "-arch", "all", "-h", "-l", executable], text=True)
         rows = [line.split() for line in info.splitlines() if line.lstrip().startswith("0xfeed")]
         if not rows or "segname __DWARF" in info:
             raise ValueError(f"Missing release headers or embedded debug information: {name}")
         for row in rows:
             flags = int(row[-1], 16)
-            if row[-4] != "2" or not flags & 0x200000 or flags & 0x20000:
+            if name == LIBRARY["macos"]:
+                if row[-4] != "6" or flags & 0x20000:
+                    raise ValueError(f"Expected a Mach-O dynamic library with non-executable stack: {name}")
+            elif row[-4] != "2" or not flags & 0x200000 or flags & 0x20000:
                 raise ValueError(f"Expected a PIE executable and non-executable stack: {name}")
 
 
 def check_native_inputs(read, inputs, suffix=""):
-    manifest = json.loads(read("manifest.json"))
-    for role in ("FlClashCore", "FlClashHelperService"):
-        name = role + suffix
+    platform = "windows" if suffix else "linux"
+    content = read("manifest.json")
+    if inputs is not None and content != read_regular(inputs / "manifest.json"):
+        raise ValueError("Release package differs from the built manifest")
+    manifest = manifest_for(content, platform)
+    values = {}
+    for name in desktop_names(platform):
         data = read(name)
-        if not data or (inputs is not None and data != (inputs / name).read_bytes()):
+        if not data or (inputs is not None and data != read_regular(inputs / name)):
             raise ValueError(f"Release package differs from the built {name}")
-        if role == "FlClashCore" and hashlib.sha256(data).hexdigest() != manifest["coreSha256"]:
-            raise ValueError("Core digest differs from the packaged manifest")
+        values[name] = data
+    verify_hashes(manifest, platform, values.__getitem__)
 
 
 def check_helper_binding(inputs, suffix):
     """Only run the project's native build output, never a file from an archive."""
-    core = inputs / ("FlClashCore" + suffix)
-    helper = inputs / ("FlClashHelperService" + suffix)
-    manifest = inputs / "manifest.json"
-    if _reparse(inputs) or any(_reparse(path) for path in (core, helper, manifest)):
+    platform = "windows" if suffix else "linux"
+    _, helper_name, _ = desktop_names(platform)
+    helper = inputs / helper_name
+    if _reparse(inputs) or _reparse(helper):
         raise ValueError("Unexpected link in native inputs")
-    digest = hashlib.sha256(core.read_bytes()).hexdigest()
-    if digest != json.loads(manifest.read_bytes())["coreSha256"]:
-        raise ValueError("Core digest differs from the build manifest")
-    result = subprocess.run(
-        [str(helper.resolve()), "--print-core-sha256"], check=True, timeout=10,
-        stdin=subprocess.DEVNULL, capture_output=True,
-    )
-    if result.stdout not in (digest.encode() + b"\n", digest.encode() + b"\r\n"):
-        raise ValueError("Helper is not bound to this Core")
+    manifest = manifest_for(read_regular(inputs / "manifest.json"), platform)
+    verify_hashes(manifest, platform, lambda name: read_regular(inputs / name))
+    for target in ("core", "library"):
+        result = subprocess.run(
+            [str(helper.resolve()), f"--print-{target}-sha256"],
+            check=True, timeout=10, stdin=subprocess.DEVNULL, capture_output=True,
+        )
+        digest = manifest[target + "Sha256"].encode()
+        if result.stdout not in (digest + b"\n", digest + b"\r\n"):
+            raise ValueError(f"Helper is not bound to this {target}")
+
+
+def check_library_pe(data):
+    if len(data) < 64 or data[:2] != b"MZ":
+        raise ValueError("Invalid companion image")
+    pe, = struct.unpack_from("<I", data, 0x3c)
+    if len(data) < pe + 96 or data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("Missing companion PE header")
+    if not struct.unpack_from("<H", data, pe + 22)[0] & 0x2000 or struct.unpack_from("<H", data, pe + 24)[0] != 0x20b:
+        raise ValueError("Expected a 64-bit companion DLL")
+    flags, = struct.unpack_from("<H", data, pe + 24 + 70)
+    if flags & 0x140 != 0x140:
+        raise ValueError("Companion library requires dynamic base and NX")
 
 
 def linux_runner(package, root, inputs=None):
@@ -259,13 +318,14 @@ def verify(package, installer_input=None, inputs=None, *, installed=False):
                 check_package_files(archive.namelist())
                 runner, = [item for item in archive.infolist() if Path(item.filename).name == "FlClash.exe"]
                 check_windows(archive.read(runner))
+                check_library_pe(archive.read(LIBRARY["windows"]))
                 check_native_inputs(archive.read, inputs, ".exe")
                 if installer_input is not None:
                     check_installer_input(archive, installer_input, installed=installed)
         elif package.suffix == ".apk":
             with zipfile.ZipFile(package) as archive:
                 check_package_files(archive.namelist())
-                for name in ("libclash.so", "librust_api.so"):
+                for name in (*ANDROID_LIBRARIES, "librust_api.so"):
                     library, = [item for item in archive.infolist()
                                 if re.fullmatch(r"lib/[^/]+/" + re.escape(name), item.filename)]
                     (root / name).write_bytes(archive.read(library))
@@ -276,24 +336,33 @@ def verify(package, installer_input=None, inputs=None, *, installed=False):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--macos-app"] and len(sys.argv) == 3:
+        check_macos(Path(sys.argv[2]))
+        sys.exit(0)
     if sys.argv[1:2] == ["--macos"] and len(sys.argv) == 4:
         check_macos(Path(sys.argv[2]), Path(sys.argv[3]))
         sys.exit(0)
-    if sys.argv[1:2] == ["--helper-binding"] and len(sys.argv) == 3:
+    if sys.argv[1:2] == ["--helper-binding"] and len(sys.argv) == 4:
         platform = {"win32": "windows", "linux": "linux"}.get(sys.platform)
         if platform != sys.argv[2]:
             raise SystemExit("Verify the Helper on its native platform")
-        check_helper_binding(Path("libclash") / platform, ".exe" if platform == "windows" else "")
+        check_helper_binding(desktop_inputs(Path("libclash"), platform, sys.argv[3]), ".exe" if platform == "windows" else "")
         sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] in ("--installer-input", "--windows-installed"):
         package = Path(sys.argv[3])
         if package.suffix != ".zip":
             raise SystemExit("Expected a Windows ZIP")
-        verify(package, Path(sys.argv[2]), Path("libclash/windows"), installed=sys.argv[1] == "--windows-installed")
+        match = re.fullmatch(r"flclash-windows-(amd64|arm64)\.zip", package.name, re.I)
+        if not match:
+            raise SystemExit("Expected a Windows ZIP for one architecture")
+        inputs = desktop_inputs(Path("libclash"), "windows", match.group(1).lower())
+        verify(package, Path(sys.argv[2]), inputs, installed=sys.argv[1] == "--windows-installed")
         sys.exit(0)
     if sys.argv[1:2] == ["--linux-input"] and len(sys.argv) >= 4:
         for package in sys.argv[3:]:
-            verify(Path(package), inputs=Path(sys.argv[2]))
+            inputs = desktop_inputs(Path("libclash"), "linux", sys.argv[2])
+            verify(Path(package), inputs=inputs)
+        check_elf(inputs / LIBRARY["linux"])
         sys.exit(0)
     if sys.argv[1:2] == ["--distribution"] and len(sys.argv) == 3:
         check_distribution(Path(sys.argv[2]))

@@ -213,7 +213,14 @@ extension ProxiesControllerExt on AppController {
         !_isCurrentGroupsUpdate(profileId, generation)) {
       return;
     }
-    final nextSelectedMap = <String, String>{};
+    final nextSelectedMap = <String, String>{
+      for (final group in groups)
+        if (group.hasSelection &&
+            group.savedSelection.isNotEmpty &&
+            !currentProfile.selectedMap.containsKey(group.name) &&
+            !_proxyReconciliations.containsKey((profileId, group.name)))
+          group.name: group.savedSelection,
+    };
     for (final entry in currentProfile.selectedMap.entries) {
       final group = groups.getGroup(entry.key);
       if (group == null) {

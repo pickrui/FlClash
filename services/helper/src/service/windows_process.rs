@@ -67,7 +67,7 @@ mod native {
         ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, HANDLE, HANDLE_FLAG_INHERIT,
         INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_OUTPUT_HANDLE};
     use windows_sys::Win32::System::JobObjects::{
         CreateJobObjectW, IsProcessInJob, JobObjectBasicAccountingInformation,
         JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
@@ -303,6 +303,9 @@ mod native {
     }
 
     fn stderr_pipe() -> Result<(File, OwnedHandle)> {
+        child_pipe(false)
+    }
+    fn child_pipe(input: bool) -> Result<(File, OwnedHandle)> {
         unsafe {
             let (mut read, mut write) = (std::ptr::null_mut(), std::ptr::null_mut());
             // Match the capacity of std::process::ChildStderr.
@@ -311,15 +314,16 @@ mod native {
             }
             let read = OwnedHandle::from_raw_handle(read as RawHandle);
             let write = OwnedHandle::from_raw_handle(write as RawHandle);
+            let (parent, child) = if input { (write, read) } else { (read, write) };
             if SetHandleInformation(
-                write.as_raw_handle() as HANDLE,
+                child.as_raw_handle() as HANDLE,
                 HANDLE_FLAG_INHERIT,
                 HANDLE_FLAG_INHERIT,
             ) == 0
             {
                 return Err(Error::last_os_error());
             }
-            Ok((File::from(read), write))
+            Ok((File::from(parent), child))
         }
     }
 
@@ -337,6 +341,7 @@ mod native {
         pid: u32,
         job: Option<Job>,
         descendants: Vec<(u32, OwnedHandle)>,
+        pub(crate) stdin: Option<File>,
         pub(crate) stderr: Option<File>,
     }
 
@@ -362,10 +367,10 @@ mod native {
                 .map(|argument| argument.encode_wide().collect())
                 .collect();
             let mut command = command_line(&arguments)?;
-            let stdin = duplicate_stdio(STD_INPUT_HANDLE)?;
+            let (input, stdin) = child_pipe(true)?;
             let stdout = duplicate_stdio(STD_OUTPUT_HANDLE)?;
             let (stderr, write) = stderr_pipe()?;
-            let handles: Vec<HANDLE> = [stdin.as_ref(), stdout.as_ref(), Some(&write)]
+            let handles: Vec<HANDLE> = [Some(&stdin), stdout.as_ref(), Some(&write)]
                 .into_iter()
                 .flatten()
                 .map(|handle| handle.as_raw_handle() as HANDLE)
@@ -376,10 +381,7 @@ mod native {
                 let mut startup: STARTUPINFOEXW = std::mem::zeroed();
                 startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
                 startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-                startup.StartupInfo.hStdInput =
-                    stdin.as_ref().map_or(std::ptr::null_mut(), |handle| {
-                        handle.as_raw_handle() as HANDLE
-                    });
+                startup.StartupInfo.hStdInput = stdin.as_raw_handle() as HANDLE;
                 startup.StartupInfo.hStdOutput =
                     stdout.as_ref().map_or(std::ptr::null_mut(), |handle| {
                         handle.as_raw_handle() as HANDLE
@@ -410,6 +412,7 @@ mod native {
                     pid: process.dwProcessId,
                     job: Some(job),
                     descendants: Vec::new(),
+                    stdin: Some(input),
                     stderr: Some(stderr),
                 })
             }

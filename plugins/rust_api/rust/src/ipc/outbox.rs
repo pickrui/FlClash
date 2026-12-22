@@ -5,123 +5,57 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 use std::collections::VecDeque;
 use std::io;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use tokio::sync::Notify;
 
-// Frames are control messages of a few KB, so this only fills up when the peer
-// has stopped reading or a provider sideload of up to 32 MiB is in flight.
 const MAX_PENDING_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct Queue {
     frames: VecDeque<Vec<u8>>,
     bytes: usize,
-    open: bool,
-    // Changes whenever a peer comes or goes, so a sender still waiting for
-    // room never hands a frame meant for one peer to the next.
-    epoch: u64,
-    waiting: usize,
+    connection: Option<u64>,
 }
 
-impl Queue {
-    // An empty queue takes a frame of any size: refusing one that is larger
-    // than the whole budget would refuse it forever.
-    fn has_room(&self, len: usize) -> bool {
-        self.bytes == 0 || self.bytes.saturating_add(len) <= MAX_PENDING_BYTES
-    }
-
-    fn admit(&mut self, frame: Vec<u8>) {
-        self.bytes += frame.len();
-        self.frames.push_back(frame);
-    }
-}
-
-/// Frames waiting for the connection's writer. `push` never blocks, so it can
-/// be called from the Dart thread; `push_within` waits for room off it.
+/// Nonblocking queue for frames pushed from the Dart thread.
 #[derive(Default)]
 pub struct Outbox {
     queue: Mutex<Queue>,
     ready: Notify,
-    room: Condvar,
 }
 
 impl Outbox {
-    pub fn open(&self) {
-        self.reset(true);
+    pub fn open(&self, connection: u64) {
+        *self.queue() = Queue {
+            connection: Some(connection),
+            ..Queue::default()
+        };
     }
 
     pub fn close(&self) {
-        self.reset(false);
+        *self.queue() = Queue::default();
     }
 
-    fn reset(&self, open: bool) {
+    pub fn push(&self, frame: Vec<u8>, to: Option<u64>) -> io::Result<()> {
         let mut queue = self.queue();
-        queue.frames.clear();
-        queue.bytes = 0;
-        queue.open = open;
-        queue.epoch = queue.epoch.wrapping_add(1);
-        drop(queue);
-        self.room.notify_all();
-    }
-
-    pub fn push(&self, frame: Vec<u8>) -> io::Result<()> {
-        let mut queue = self.queue();
-        if !queue.open {
-            return Err(not_connected());
+        if queue.connection.is_none() || to.is_some_and(|to| queue.connection != Some(to)) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "IPC peer is not connected",
+            ));
         }
-        // A frame may not overtake one that is waiting for room.
-        if queue.waiting > 0 || !queue.has_room(frame.len()) {
+        // A frame larger than the budget can only make progress on an empty queue.
+        if queue.bytes > 0 && queue.bytes + frame.len() > MAX_PENDING_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "IPC send queue is full",
             ));
         }
-        queue.admit(frame);
+        queue.bytes += frame.len();
+        queue.frames.push_back(frame);
         drop(queue);
         self.ready.notify_one();
         Ok(())
-    }
-
-    /// Waits up to `timeout` for the writer to make room for `frame`, and
-    /// gives up as soon as the peer it was meant for leaves.
-    pub fn push_within(&self, frame: Vec<u8>, timeout: Duration) -> io::Result<()> {
-        let deadline = Instant::now().checked_add(timeout);
-        let mut queue = self.queue();
-        if !queue.open {
-            return Err(not_connected());
-        }
-        let epoch = queue.epoch;
-        queue.waiting += 1;
-        let result = loop {
-            if !queue.open || queue.epoch != epoch {
-                break Err(not_connected());
-            }
-            if queue.has_room(frame.len()) {
-                queue.admit(frame);
-                break Ok(());
-            }
-            let left = deadline.map_or(timeout, |deadline| {
-                deadline.saturating_duration_since(Instant::now())
-            });
-            if left.is_zero() {
-                break Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "IPC send queue is full",
-                ));
-            }
-            queue = self
-                .room
-                .wait_timeout(queue, left)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        };
-        queue.waiting -= 1;
-        drop(queue);
-        if result.is_ok() {
-            self.ready.notify_one();
-        }
-        result
     }
 
     pub async fn next(&self) -> Vec<u8> {
@@ -137,11 +71,6 @@ impl Outbox {
         let mut queue = self.queue();
         let frame = queue.frames.pop_front()?;
         queue.bytes -= frame.len();
-        let waiting = queue.waiting > 0;
-        drop(queue);
-        if waiting {
-            self.room.notify_all();
-        }
         Some(frame)
     }
 
@@ -150,41 +79,23 @@ impl Outbox {
     }
 }
 
-fn not_connected() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "IPC peer is not connected")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
-    use std::thread;
+    use std::time::Duration;
 
-    const WAIT: Duration = Duration::from_secs(5);
-
-    fn open_outbox() -> Arc<Outbox> {
-        let outbox = Arc::new(Outbox::default());
-        outbox.open();
+    fn open_outbox() -> Outbox {
+        let outbox = Outbox::default();
+        outbox.open(1);
         outbox
-    }
-
-    fn wait_until(condition: impl Fn() -> bool) {
-        let deadline = Instant::now() + WAIT;
-        while !condition() {
-            assert!(Instant::now() < deadline, "condition never held");
-            thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    fn waiting(outbox: &Outbox) -> usize {
-        outbox.queue().waiting
     }
 
     #[test]
     fn frames_leave_in_the_order_they_were_pushed() {
         let outbox = open_outbox();
-        outbox.push(b"first".to_vec()).unwrap();
-        outbox.push(b"second".to_vec()).unwrap();
+        outbox.push(b"first".to_vec(), None).unwrap();
+        outbox.push(b"second".to_vec(), None).unwrap();
 
         assert_eq!(outbox.pop().unwrap(), b"first");
         assert_eq!(outbox.pop().unwrap(), b"second");
@@ -196,14 +107,7 @@ mod tests {
         let outbox = Outbox::default();
 
         assert_eq!(
-            outbox.push(b"frame".to_vec()).unwrap_err().kind(),
-            io::ErrorKind::NotConnected,
-        );
-        assert_eq!(
-            outbox
-                .push_within(b"frame".to_vec(), WAIT)
-                .unwrap_err()
-                .kind(),
+            outbox.push(b"frame".to_vec(), None).unwrap_err().kind(),
             io::ErrorKind::NotConnected,
         );
     }
@@ -211,44 +115,59 @@ mod tests {
     #[test]
     fn closing_drops_what_the_last_peer_never_read() {
         let outbox = open_outbox();
-        outbox.push(b"stale".to_vec()).unwrap();
+        outbox.push(b"stale".to_vec(), None).unwrap();
 
         outbox.close();
-        outbox.open();
+        outbox.open(2);
 
         assert!(outbox.pop().is_none());
     }
 
     #[test]
-    fn the_byte_budget_refuses_a_frame_that_does_not_fit() {
+    fn a_frame_for_a_connection_that_is_not_open_is_refused() {
         let outbox = open_outbox();
-        outbox.push(vec![0; MAX_PENDING_BYTES]).unwrap();
+        outbox.close();
+        outbox.open(2);
 
         assert_eq!(
-            outbox.push(b"overflow".to_vec()).unwrap_err().kind(),
+            outbox.push(b"stale".to_vec(), Some(1)).unwrap_err().kind(),
+            io::ErrorKind::NotConnected,
+        );
+        assert!(outbox.pop().is_none());
+        outbox.push(b"current".to_vec(), Some(2)).unwrap();
+        assert_eq!(outbox.pop().unwrap(), b"current");
+    }
+
+    #[test]
+    fn the_byte_budget_refuses_a_frame_that_does_not_fit() {
+        let outbox = open_outbox();
+        outbox.push(vec![0; MAX_PENDING_BYTES], None).unwrap();
+
+        assert_eq!(
+            outbox.push(b"overflow".to_vec(), None).unwrap_err().kind(),
             io::ErrorKind::WouldBlock,
         );
 
         outbox.pop().unwrap();
-        outbox.push(b"fits again".to_vec()).unwrap();
+        outbox.push(b"fits again".to_vec(), None).unwrap();
     }
 
     #[test]
     fn a_lone_frame_larger_than_the_budget_is_accepted() {
         let outbox = open_outbox();
 
-        outbox.push(vec![0; MAX_PENDING_BYTES + 1]).unwrap();
+        outbox.push(vec![0; MAX_PENDING_BYTES + 1], None).unwrap();
 
         assert_eq!(outbox.pop().unwrap().len(), MAX_PENDING_BYTES + 1);
     }
 
     #[test]
     fn next_wakes_for_a_frame_pushed_from_another_thread() {
-        let outbox = open_outbox();
+        let outbox = Arc::new(open_outbox());
         let producer = Arc::clone(&outbox);
-        let pushed = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(20));
-            producer.push(b"late".to_vec()).unwrap();
+        let pushed = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            producer.push(b"late".to_vec(), None).unwrap();
         });
 
         let frame = tokio::runtime::Builder::new_current_thread()
@@ -258,62 +177,5 @@ mod tests {
 
         pushed.join().unwrap();
         assert_eq!(frame, b"late");
-    }
-
-    #[test]
-    fn a_waiting_push_lands_ahead_of_later_frames_once_there_is_room() {
-        let outbox = open_outbox();
-        outbox.push(vec![0; MAX_PENDING_BYTES - 6]).unwrap();
-        let sender = Arc::clone(&outbox);
-        let waiter = thread::spawn(move || sender.push_within(b"waiting".to_vec(), WAIT));
-        wait_until(|| waiting(&outbox) == 1);
-
-        assert_eq!(
-            outbox.push(b"later".to_vec()).unwrap_err().kind(),
-            io::ErrorKind::WouldBlock,
-        );
-        outbox.pop().unwrap();
-        waiter.join().unwrap().unwrap();
-        outbox.push(b"later".to_vec()).unwrap();
-
-        assert_eq!(outbox.pop().unwrap(), b"waiting");
-        assert_eq!(outbox.pop().unwrap(), b"later");
-    }
-
-    #[test]
-    fn a_waiting_push_gives_up_at_its_deadline() {
-        let outbox = open_outbox();
-        outbox.push(b"stuck".to_vec()).unwrap();
-        let started = Instant::now();
-
-        let error = outbox
-            .push_within(vec![0; MAX_PENDING_BYTES], Duration::from_millis(50))
-            .unwrap_err();
-
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert!(started.elapsed() >= Duration::from_millis(50));
-        assert_eq!(waiting(&outbox), 0);
-    }
-
-    #[test]
-    fn a_waiting_push_never_reaches_the_next_peer() {
-        let outbox = open_outbox();
-        outbox.push(b"stuck".to_vec()).unwrap();
-        let sender = Arc::clone(&outbox);
-        let stale = thread::spawn(move || {
-            sender.push_within(vec![0; MAX_PENDING_BYTES], Duration::from_secs(30))
-        });
-        wait_until(|| waiting(&outbox) == 1);
-        let started = Instant::now();
-
-        outbox.close();
-        outbox.open();
-
-        assert_eq!(
-            stale.join().unwrap().unwrap_err().kind(),
-            io::ErrorKind::NotConnected,
-        );
-        assert!(started.elapsed() < WAIT);
-        assert!(outbox.pop().is_none());
     }
 }

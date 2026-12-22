@@ -172,6 +172,11 @@ const _noShutdownResponse = CoreMethodException(
 );
 
 abstract class CoreHandlerInterface with CoreInterface {
+  void adoptAndroidConfig(SetupParams params) =>
+      throw UnsupportedError('Only a shared Android Core can be resumed');
+
+  bool get directSession => false;
+
   bool _logStreamRequested = false;
   Future<void> _logStreamRequest = Future.value();
 

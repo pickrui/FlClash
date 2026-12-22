@@ -217,6 +217,9 @@ class SetupAction extends _$SetupAction {
 }
 
 extension SetupControllerExt on AppController {
+  bool _controllerCanEditRules(UpdateParams params) =>
+      params.externalController.isNotEmpty && params.managedController != false;
+
   Future<void> retireProfileRuntime(Set<int> profileIds, int? selected) async {
     final applied =
         globalState.lastSetupState?.profileId ??
@@ -229,7 +232,12 @@ extension SetupControllerExt on AppController {
     );
     await retireProfileIfCurrent(
       markPending: () async {
-        if (system.isAndroid) await preferences.markAndroidConfigPending();
+        final activeKey = _activeManagedController;
+        await runCleanupActions([
+          if (activeKey != null && profileIds.contains(int.tryParse(activeKey)))
+            () => _closeManagedController(activeKey, retiring: true),
+          if (system.isAndroid) preferences.markAndroidConfigPending,
+        ]);
       },
       stillActive: stillActive,
       stop: () async {
@@ -342,7 +350,7 @@ extension SetupControllerExt on AppController {
         // The normal provider listener is debounced. Apply the new port before
         // retrying, including when we are inside setupConfig's preload callback.
         final updateParams = _ref.read(updateParamsProvider);
-        if (updateParams.externalController.isNotEmpty) {
+        if (_controllerCanEditRules(updateParams)) {
           _ref.read(appliedRulesProvider.notifier).value = null;
         }
         await _ref
@@ -641,14 +649,183 @@ extension SetupControllerExt on AppController {
         }
       });
 
+  SetupParams? _managedControllerChange(SetupParams? applied) {
+    if (applied == null ||
+        applied.hostSettings['managed'] != true ||
+        applied.profileKey == null) {
+      return null;
+    }
+    final host = coreHostSettings(
+      const {},
+      managed: true,
+      profileId: int.tryParse(applied.profileKey!),
+      appConfig: _ref.read(patchClashConfigProvider),
+    );
+    final next = applied.copyWith(hostSettings: host);
+    return next == applied &&
+            _unconfirmedController != applied.profileKey &&
+            !_androidSetupPersistence.controllerPending
+        ? null
+        : next;
+  }
+
+  bool _controllerAuthorized(String key, int revision) {
+    final profile = _ref.read(currentProfileProvider);
+    if (profile == null ||
+        profile.id.toString() != key ||
+        _ref.read(currentProfileIdProvider) != profile.id) {
+      return false;
+    }
+    final account = _ref.read(cloudAccountProvider.notifier);
+    return account.isCurrentAccountSession(revision) &&
+        account.canUseManagedProfile(profile);
+  }
+
+  String? get _activeManagedController {
+    final applied = _appliedSetupParams;
+    if (applied == null || applied.hostSettings['managed'] != true) return null;
+    final key = applied.profileKey;
+    final address = applied.hostSettings['externalController'];
+    return key == _unconfirmedController ||
+            address is String && address.isNotEmpty
+        ? key
+        : null;
+  }
+
+  Future<void> _closeManagedController(
+    String key, {
+    bool retiring = false,
+  }) async {
+    final core = _ref.read(coreHandlerProvider);
+    final applied = _appliedSetupParams;
+    try {
+      await core.revokeManagedController(key);
+    } catch (error) {
+      var stopped = false;
+      await _serializeCoreLifecycle(() async {
+        if (!identical(applied, _appliedSetupParams) ||
+            applied?.profileKey != key ||
+            !core.isCompleted) {
+          return;
+        }
+        _ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+        endRunAfterCoreLoss();
+        if (retiring) _resumeRunOnCoreRestart = false;
+        try {
+          await runCleanupActions([
+            _stopProxy,
+            () async {
+              stopped = await core.shutdown();
+            },
+          ]);
+        } finally {
+          if (stopped || !core.isCompleted) _setAppliedSetupState(null);
+        }
+      });
+      if (!retiring || !stopped) rethrow;
+      _recordCoreStopReason(error);
+      commonPrint.log(
+        'Core stopped to withdraw controller access',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  Future<void> _prepareControllerChange(
+    String key, {
+    required bool opening,
+  }) async {
+    final applied = _appliedSetupParams;
+    bool sameRuntime() =>
+        _appliedSetupParams == null || identical(applied, _appliedSetupParams);
+    await runCleanupActions([
+      if (_activeManagedController == key) () => _closeManagedController(key),
+      if (system.isAndroid) ...[
+        () async {
+          if (sameRuntime()) {
+            await _androidSetupPersistence.beginControllerChange();
+          }
+        },
+        if (!opening)
+          () async {
+            if (sameRuntime()) {
+              await SafeStorage.delete(androidControllerStorageKey);
+            }
+          },
+      ],
+    ]);
+  }
+
   Future<void> updateConfigDebounce({VoidCallback? onApplied}) async =>
       _coreLifecycleOperations.detached(() => _debounceConfigUpdate(onApplied));
 
   void _debounceConfigUpdate(VoidCallback? onApplied) {
     final generation = ++_configUpdateGeneration;
+    final revision = CloudApiService().sessionRevision;
     debouncer.call(FunctionTag.updateConfig, () async {
       await safeRun(() async {
         final updateParams = _ref.read(updateParamsProvider);
+        final previous = _appliedSetupParams;
+        final key = updateParams.controllerProfileKey;
+        final appliedKey = previous?.hostSettings['managed'] == true
+            ? previous?.profileKey
+            : null;
+        if (key != appliedKey) {
+          if (previous != null &&
+              appliedKey != null &&
+              _activeManagedController == appliedKey) {
+            await _prepareControllerChange(appliedKey, opening: false);
+            if (generation == _configUpdateGeneration &&
+                identical(previous, _appliedSetupParams)) {
+              _appliedSetupParams = previous.copyWith(
+                hostSettings: coreHostSettings(
+                  const {},
+                  managed: true,
+                  profileId: null,
+                ),
+              );
+              _unconfirmedController = null;
+              if (system.isAndroid) {
+                _ref.invalidate(androidServiceStateProvider);
+              }
+            }
+          }
+          return;
+        }
+        final opening =
+            key != null && updateParams.externalController.isNotEmpty;
+        final changed = key == null ? null : _managedControllerChange(previous);
+        bool current() =>
+            generation == _configUpdateGeneration &&
+            identical(previous, _appliedSetupParams);
+        bool authorized() => !opening || _controllerAuthorized(key, revision);
+        Future<void> withdraw() async {
+          if (key == null || generation != _configUpdateGeneration) return;
+          try {
+            await _prepareControllerChange(key, opening: false);
+          } finally {
+            if (generation == _configUpdateGeneration &&
+                _ref.read(controllerProfileIdProvider)?.toString() == key) {
+              _ref
+                  .read(patchClashConfigProvider.notifier)
+                  .update(
+                    (state) => state.copyWith(
+                      managedController: null,
+                      localSelectionEnabled: null,
+                    ),
+                  );
+            }
+          }
+        }
+
+        if (!authorized()) {
+          await withdraw();
+          return;
+        }
+        if (changed != null && key != null) {
+          await _prepareControllerChange(key, opening: opening);
+          if (!current()) return;
+        }
         final authorization = await _requestAdmin(
           updateParams.tun.enable,
           shouldContinue: () => generation == _configUpdateGeneration,
@@ -666,14 +843,63 @@ extension SetupControllerExt on AppController {
         final realTunEnable =
             system.isDesktop && !safeModeBuild && updateParams.tun.enable;
         _checkTunSession(realTunEnable);
-        if (updateParams.externalController.isNotEmpty) {
+        if (_controllerCanEditRules(updateParams)) {
           _ref.read(appliedRulesProvider.notifier).value = null;
         }
+        if (!current()) return;
+        if (!authorized()) {
+          await withdraw();
+          return;
+        }
         try {
+          if (opening && changed != null) _unconfirmedController = key;
           await _ref
               .read(coreHandlerProvider)
               .updateConfig(updateParams.copyWith.tun(enable: realTunEnable));
+          if (!current()) return;
+          if (!authorized()) {
+            await withdraw();
+            return;
+          }
+          if (changed != null) {
+            if (system.isAndroid) {
+              final config = _appliedProfileConfig;
+              if (config == null) {
+                throw StateError('Missing applied configuration');
+              }
+              final yaml = await encodeYamlTask(withoutManagedMarks(config));
+              if (!current()) return;
+              _appliedSetupParams = changed;
+              _ref.invalidate(androidServiceStateProvider);
+              _androidSetupPersistence.stage(
+                appliedConfigDigest(
+                  yaml,
+                  changed,
+                  snapshotDigest: _appliedSnapshotDigest,
+                ),
+              );
+              final saved = await _androidSetupPersistence.save(
+                isCurrent: () =>
+                    generation == _configUpdateGeneration &&
+                    identical(_appliedSetupParams, changed) &&
+                    authorized(),
+              );
+              if (!authorized()) {
+                await withdraw();
+                return;
+              }
+              if (!saved) return;
+            } else {
+              _appliedSetupParams = changed;
+            }
+            _unconfirmedController = null;
+          }
         } catch (error) {
+          if (opening &&
+              changed != null &&
+              (current() || identical(_appliedSetupParams, changed))) {
+            await withdraw();
+          }
           if (generation == _configUpdateGeneration) {
             _restoreTunAfterFailure(error, realTunEnable);
           }
@@ -1540,6 +1766,13 @@ extension SetupControllerExt on AppController {
       profileKey: profileId?.toString(),
       memberScope: setupState.managedProfile ? null : memberScopeFor(profile),
       networkScenes: setupState.networkScenes.wire(profileId),
+      localTailnets: appliedLayout?.localTailnets ?? const [],
+      hostSettings: coreHostSettings(
+        config,
+        managed: isoixCloud,
+        profileId: profileId,
+        appConfig: realPatchConfig,
+      ),
       selectedMap: latestProfile?.selectedMap ?? const {},
       options: _ref.read(coreOptionsProvider),
       rawConfig: isoixCloud && !system.isAndroid ? yamlString : '',
@@ -1574,6 +1807,10 @@ extension SetupControllerExt on AppController {
             ProviderContentFiles.configLimit,
           ),
         );
+        if (!isCurrentApply()) return false;
+        adopted = await _ref
+            .read(coreHandlerProvider)
+            .matchesAndroidConfig(updatedSetupParams, runtimeConfigDigest);
       } catch (_) {
         adopted = false;
       }
@@ -1627,6 +1864,7 @@ extension SetupControllerExt on AppController {
         }
         onApply();
         if (adopted) {
+          _ref.read(coreHandlerProvider).adoptAndroidConfig(updatedSetupParams);
           await preloadInvoke?.call();
           return;
         }
@@ -1661,6 +1899,9 @@ extension SetupControllerExt on AppController {
     } catch (error) {
       if (isCurrentApply()) {
         _restoreTunAfterFailure(error, realTunEnable);
+        if (error is CoreMethodException && error.configInstalled) {
+          _setAppliedSetupState(null);
+        }
       }
       rethrow;
     }
@@ -1670,6 +1911,7 @@ extension SetupControllerExt on AppController {
     }
     _appliedProfileConfig = config;
     _appliedSetupParams = updatedSetupParams;
+    _unconfirmedController = null;
     if (!adopted && _configUpdateGeneration == configGeneration) {
       _ref.read(realTunEnableProvider.notifier).value = realTunEnable;
       _appliedConfigGeneration = configGeneration;
@@ -1678,7 +1920,9 @@ extension SetupControllerExt on AppController {
       _appliedAndroidProfile = latestProfile;
       _appliedSnapshotDigest = snapshotDigest;
     }
-    _appliedRuntimeConfigDigest = runtimeConfigDigest;
+    _runtimeConfigDigests = runtimeConfigDigest == null
+        ? null
+        : RuntimeConfigDigests.loaded(runtimeConfigDigest);
     _setAppliedSetupState(setupState);
     final notice = (profileId, ignoredInbounds);
     if (_reportedInbounds != notice && ignoredInbounds > 0 && !isoixCloud) {
@@ -1689,7 +1933,7 @@ extension SetupControllerExt on AppController {
     _reportedInbounds = notice;
     _ref.read(appliedRulesProvider.notifier).value =
         appliedLayout == null ||
-            _ref.read(updateParamsProvider).externalController.isNotEmpty
+            _controllerCanEditRules(_ref.read(updateParamsProvider))
         ? null
         : (
             layout: appliedLayout!,

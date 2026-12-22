@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 import 'dart:math';
+import 'dart:io' show InternetAddress;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -84,12 +85,24 @@ bool isExternalControllerAddress(String address) {
   final uri = Uri.tryParse('http://$value');
   return uri != null &&
       uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
       uri.hasPort &&
       uri.path.isEmpty &&
       uri.query.isEmpty &&
       uri.fragment.isEmpty &&
       uri.port >= 1024 &&
       uri.port <= 49151;
+}
+
+String? managedControllerAddress(String address) {
+  if (!isExternalControllerAddress(address)) return null;
+  final uri = Uri.parse('http://${address.trim()}');
+  if (uri.host == 'localhost') return '127.0.0.1:${uri.port}';
+  final ip = InternetAddress.tryParse(uri.host);
+  if (ip == null || uri.host.contains('%') || ip.isMulticast) return null;
+  return ip.address.contains(':')
+      ? '[${ip.address}]:${uri.port}'
+      : '${ip.address}:${uri.port}';
 }
 
 String resolveExternalControllerAddress(String address) {
@@ -1450,6 +1463,19 @@ Map<String, Object?> _withLegacyGeneralOverrides(Map<String, Object?> json) {
 }
 
 @freezed
+abstract class ManagedController with _$ManagedController {
+  const factory ManagedController({
+    required int profileId,
+    required String secret,
+    @Default(defaultExternalControllerAddress) String address,
+    @Default(false) bool cors,
+  }) = _ManagedController;
+
+  factory ManagedController.fromJson(Map<String, dynamic> json) =>
+      _$ManagedControllerFromJson(json);
+}
+
+@freezed
 abstract class ClashConfig with _$ClashConfig {
   const factory ClashConfig({
     @JsonKey(name: 'global-ua') String? globalUa,
@@ -1506,6 +1532,10 @@ abstract class ClashConfig with _$ClashConfig {
     @Default(ExternalControllerStatus.close)
     @JsonKey(name: 'external-controller')
     ExternalControllerStatus externalController,
+    @JsonKey(name: 'local-selection-enabled', includeIfNull: false)
+    bool? localSelectionEnabled,
+    @JsonKey(name: 'managed-controller', includeIfNull: false)
+    ManagedController? managedController,
     @Default(defaultExternalControllerAddress)
     @JsonKey(name: 'external-controller-address')
     String externalControllerAddress,
@@ -1553,6 +1583,20 @@ extension ClashGeneralOverrides on ClashConfig {
 }
 
 extension ClashConfigControllerSecret on ClashConfig {
+  ManagedController? controllerGrant(int? profileId) =>
+      profileId != null && managedController?.profileId == profileId
+      ? managedController
+      : null;
+
+  ClashConfig withLocalControllersFrom(ClashConfig current) => copyWith(
+    externalController: current.externalController,
+    externalControllerAddress: current.externalControllerAddress,
+    secret: current.secret,
+    externalControllerCors: current.externalControllerCors,
+    localSelectionEnabled: current.localSelectionEnabled,
+    managedController: current.managedController,
+  );
+
   bool get allowControllerCors =>
       externalControllerCors &&
       externalController == ExternalControllerStatus.open &&

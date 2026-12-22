@@ -13,6 +13,7 @@ import 'package:fl_clash/models/core.dart';
 import 'package:fl_clash/models/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'api/native_core.dart';
 import 'event.dart';
 import 'interface.dart';
 import 'method.dart';
@@ -24,15 +25,21 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
   final _operations = AsyncStorageLock();
   Future<void>? _startOperation;
   Future<bool>? _closeOperation;
-  int _methodCallId = 0;
+  late final AppCoreSession _session = AppCoreSession(
+    _service!.frames,
+    sharedEngine: true,
+  );
   bool _closed = false;
-  final Set<Completer<CoreMethodResponse?>> _pendingCalls = {};
+  bool _recovering = false;
+  int _shutdown = 0;
+  final Future<bool> Function(bool Function())? _reattach;
 
   final Service? _service;
   final FutureOr<SharedState?> Function() _readSharedState;
 
   CoreLib._internal()
     : _service = service,
+      _reattach = ((current) => appController.reattachAndroidSession(current)),
       _readSharedState = (() => appController.androidServiceState) {
     _service?.addListener(this);
   }
@@ -41,8 +48,52 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
   CoreLib.forTesting({
     required Service this._service,
     required this._readSharedState,
+    this._reattach,
   }) {
     _service?.addListener(this);
+  }
+
+  @override
+  void onServiceSessionLost() {
+    if (_closed) return;
+    const message = 'Android Core session ended';
+    final reattach = _reattach;
+    if (reattach == null ||
+        !isConnected ||
+        _startOperation != null ||
+        _recovering) {
+      onServiceCrash(message);
+      return;
+    }
+    _disconnect(cancelConnecting: true);
+    final pending = _connectedCompleter;
+    final shutdown = _shutdown;
+    bool current() =>
+        !_closed &&
+        shutdown == _shutdown &&
+        identical(pending, _connectedCompleter);
+    _recovering = true;
+    unawaited(() async {
+      try {
+        if (await reattach(current) && isConnected) return;
+      } catch (error) {
+        commonPrint.log(
+          'Android Core reattachment failed: ${errorLabel(error)}',
+        );
+      } finally {
+        _recovering = false;
+      }
+      if (!current()) return;
+      final bound = isConnected;
+      onServiceCrash(message);
+      if (bound) {
+        try {
+          await _service?.shutdown();
+        } catch (error) {
+          commonPrint.log('Android Core release failed: ${errorLabel(error)}');
+        }
+      }
+    }());
   }
 
   /// The binder never answers a call whose :remote process died, so fail it
@@ -68,18 +119,7 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
       _connectedCompleter = Completer<bool>();
       if (!previous.isCompleted) previous.complete(false);
     }
-    final pending = _pendingCalls.toList(growable: false);
-    _pendingCalls.clear();
-    for (final call in pending) {
-      if (call.isCompleted) continue;
-      call.completeError(
-        CoreMethodException(
-          code: 'transport_disconnected',
-          message: 'Android Core service disconnected',
-          details: details,
-        ),
-      );
-    }
+    _service?.frames.disconnect();
   }
 
   @override
@@ -116,12 +156,14 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
         return true;
       } finally {
         _service?.removeListener(this);
+        if (_service != null) await _session.close();
       }
     }, reentrant: false);
   }
 
   @override
   Future<bool> shutdown() {
+    _shutdown++;
     _startOperation = null;
     return _operations.synchronized(() async {
       if (!isConnected || _closed) return false;
@@ -151,13 +193,15 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
         throw StateError(initializationError);
       }
       checkConnection();
-      connection.complete(true);
+      _service?.frames.connect();
       final shared = await _readSharedState();
       checkConnection();
-      if (shared == null) return;
-      final syncError = await _service?.syncState(shared) ?? '';
-      if (syncError.isNotEmpty) throw StateError(syncError);
-      checkConnection();
+      if (shared != null) {
+        final syncError = await _service?.syncState(shared) ?? '';
+        if (syncError.isNotEmpty) throw StateError(syncError);
+        checkConnection();
+      }
+      connection.complete(true);
     } catch (_) {
       _disconnect();
       try {
@@ -179,6 +223,17 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
     if (!stopped) {
       throw StateError('Android Core service shutdown failed');
     }
+  }
+
+  @override
+  void adoptAndroidConfig(SetupParams params) {
+    if (_closed || !isConnected) {
+      throw const CoreMethodException(
+        code: 'transport_disconnected',
+        message: 'Cannot resume a detached Android Core',
+      );
+    }
+    _session.adoptConfig(params.toJson());
   }
 
   @override
@@ -223,38 +278,10 @@ class CoreLib extends CoreHandlerInterface with ServiceListener {
         message: 'Android Core service is unavailable',
       );
     }
-    final id = '${++_methodCallId}';
-    final response = Completer<CoreMethodResponse?>();
-    _pendingCalls.add(response);
-    service
-        .invokeMethod(
-          CoreMethodCall(id: id, method: method, arguments: arguments),
-          isPending: () => _pendingCalls.contains(response),
-        )
-        .then(
-          (result) {
-            if (!response.isCompleted) response.complete(result);
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            if (!response.isCompleted) {
-              response.completeError(error, stackTrace);
-            }
-          },
-        );
-    final CoreMethodResponse? result;
-    try {
-      result = await response.future.timeout(requestTimeout - elapsed.elapsed);
-    } finally {
-      _pendingCalls.remove(response);
-    }
-    if (result == null) {
-      throw CoreMethodException(
-        code: 'empty_result',
-        message: 'Android service returned no response for ${method.name}',
-      );
-    }
-    return result.unwrap<T>();
+    return _session.invoke<T>(
+      method: method,
+      arguments: arguments,
+      timeout: requestTimeout - elapsed.elapsed,
+    );
   }
 }
-
-CoreLib? get coreLib => system.isAndroid ? CoreLib() : null;

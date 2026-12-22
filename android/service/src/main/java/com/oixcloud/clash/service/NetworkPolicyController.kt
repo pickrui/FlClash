@@ -7,7 +7,6 @@ package com.oixcloud.clash.service
 
 import android.os.Build
 import android.os.SystemClock
-import com.google.gson.JsonParser
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.core.Core
 import com.oixcloud.clash.service.models.VpnOptions
@@ -162,12 +161,9 @@ internal object NetworkPolicyController {
     private suspend fun setCoreNetworkExcluded(excluded: Boolean) = withTimeout(5_000) {
         suspendCancellableCoroutine<Unit> { continuation ->
             val options = State.options
-            val required = State.runTime != 0L && options != null &&
+            val required = options != null &&
                 (!options.enable || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.systemProxy))
-            val command = """{"method":"network.setExcluded","arguments":{"excluded":$excluded,"requireMixed":$required}}"""
-            Core.invokeMethod(command) { result ->
-                val response = runCatching { JsonParser.parseString(result?.decodeToString()).asJsonObject }.getOrNull()
-                val ok = response?.get("result")?.toString() == "true" && response.get("error") == null
+            Core.setExcluded(excluded, required) { ok ->
                 val failure = if (ok) null else IllegalStateException("Core rejected Wi-Fi policy")
                 if (continuation.isActive) {
                     continuation.resumeWith(if (failure == null) Result.success(Unit) else Result.failure(failure))
@@ -214,7 +210,7 @@ internal object NetworkPolicyController {
         configure()
     }
 
-    suspend fun finishRun(invoke: (String, (ByteArray?) -> Unit) -> Unit = Core::invokeMethod) {
+    suspend fun finishRun(invoke: (String, (ByteArray?) -> Unit) -> Unit = Core::serviceCommand) {
         val wasRunning = State.runTime != 0L
         State.runTime = 0L
         stop()

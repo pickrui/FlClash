@@ -64,9 +64,7 @@ object NetworkObserver {
                 }
                 NetworkPolicyController.onTransport(kind)
                 runCatching {
-                    Core.invokeMethod(
-                        """{"method":"usage.get","arguments":{"action":"network","network":"$kind"}}"""
-                    ) { done() }
+                    Core.updateUsage(kind) { done() }
                 }.onFailure { done() }
             },
         )

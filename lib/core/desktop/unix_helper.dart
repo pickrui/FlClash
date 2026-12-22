@@ -174,6 +174,7 @@ class LinuxHelperInstaller {
     try {
       final elevated = await _withElevatableHelper(
         (helper) => _elevation.elevateResult([helper, 'install']),
+        installing: true,
       );
       switch (elevated) {
         case LinuxElevationResult.denied:
@@ -214,6 +215,7 @@ class LinuxHelperInstaller {
     try {
       return await _withElevatableHelper(
         (helper) => _elevation.elevate([helper, 'uninstall']),
+        installing: false,
       );
     } on FileSystemException {
       return false;
@@ -221,10 +223,11 @@ class LinuxHelperInstaller {
   }
 
   /// An AppImage's FUSE mount admits only the user who mounted it, not even
-  /// root, so pkexec and sudo run a private copy of the Helper and its Core.
+  /// root, so stage everything the elevated Helper needs outside the mount.
   Future<T> _withElevatableHelper<T>(
-    Future<T> Function(String helper) elevate,
-  ) async {
+    Future<T> Function(String helper) elevate, {
+    required bool installing,
+  }) async {
     final appDir = _environment['APPDIR'] ?? '';
     if ((_environment['APPIMAGE'] ?? '').isEmpty ||
         appDir.isEmpty ||
@@ -236,8 +239,12 @@ class LinuxHelperInstaller {
     try {
       final helper = p.join(stage.path, p.basename(executable));
       await File(executable).copy(helper);
-      await File(p.join(p.dirname(executable), 'FlClashCore'))
-          .copy(p.join(stage.path, 'FlClashCore'));
+      if (installing) {
+        for (final name in const ['FlClashCore', 'libconcord_tsnet.so']) {
+          await File(p.join(p.dirname(executable), name))
+              .copy(p.join(stage.path, name));
+        }
+      }
       return await elevate(helper);
     } finally {
       await stage.delete(recursive: true).catchError((_) => stage);

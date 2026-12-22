@@ -656,6 +656,8 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     );
   }
 
+  rawConfig.remove('managed-controller');
+  rawConfig.remove('managedController');
   final controllerSecret = data.managedProfile
       ? ''
       : resolveExternalControllerSecret(realPatchConfig.secret);
@@ -833,11 +835,13 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
   _keepRefusedChainTargets(rawConfig, refusedChains);
   rawConfig.remove('mesh');
   final tailnetIds = <String>{};
+  final localTailnets = <Map<String, dynamic>>[];
   final tailnetRules = _applyTailscaleNetworks(
     rawConfig,
     data.tailscaleNetworks,
     data.tailscaleHostname,
     appliedIds: tailnetIds,
+    localTailnets: localTailnets,
     dialers: data.managedProfile ? const {} : overrides.tailscaleDialers,
     selectors: selectorTargets,
   );
@@ -937,13 +941,33 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
       }, aliases),
     );
   }
+  const dnsChoices = 'oixcloud-dns-overrides';
+  rawConfig.remove(dnsChoices);
+  final explicitResolvers = <String>{
+    if (data.managedProfile) ...{
+      if (!isEnableDns) 'nameserver',
+      for (final key in dnsOverride.keys.followedBy(profileDnsOverride.keys))
+        if (const {
+          'default-nameserver',
+          'nameserver',
+          'direct-nameserver',
+          'fallback',
+          'nameserver-policy',
+        }.contains(key))
+          key,
+    },
+  };
   if (appendSystemDns) {
     final List<String> nameserver = List<String>.from(
       rawConfig['dns']['nameserver'] ?? [],
     );
     if (!nameserver.contains(systemDns)) {
       rawConfig['dns']['nameserver'] = [...nameserver, systemDns];
+      if (data.managedProfile) explicitResolvers.add('append-system');
     }
+  }
+  if (explicitResolvers.isNotEmpty) {
+    rawConfig[dnsChoices] = explicitResolvers.toList();
   }
   _applyTailscaleDnsPolicy(rawConfig, data.tailscaleNetworks, tailnetRules);
   final personal = [
@@ -1094,6 +1118,7 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
       ],
       modules: modules,
       tailnetIds: tailnetIds,
+      localTailnets: localTailnets,
     ),
   );
 }
@@ -1220,11 +1245,86 @@ Map<String, dynamic> withProfileProviders(
   return (groups: groups, nodes: nodes);
 }
 
+String localControllerAddress(String address) {
+  final value = resolveExternalControllerAddress(address);
+  final uri = Uri.parse('http://$value');
+  return uri.host == '::1' ? '[::1]:${uri.port}' : '127.0.0.1:${uri.port}';
+}
+
+typedef ControllerEndpoint = ({
+  String address,
+  String secret,
+  bool cors,
+  bool localOnly,
+});
+
+ControllerEndpoint? controllerEndpoint(
+  ClashConfig state, {
+  required int? managedId,
+}) {
+  if (safeModeBuild) return null;
+  final grant = state.controllerGrant(managedId);
+  final limited = managedId != null && grant == null;
+  if (managedId == null &&
+          state.externalController != ExternalControllerStatus.open ||
+      limited &&
+          (!supportsLocalSelection || state.localSelectionEnabled != true)) {
+    return null;
+  }
+  final secret = resolveExternalControllerSecret(grant?.secret ?? state.secret);
+  if (secret.isEmpty) return null;
+  final address = grant != null
+      ? managedControllerAddress(grant.address)
+      : limited
+      ? localControllerAddress(state.externalControllerAddress)
+      : resolveExternalControllerAddress(state.externalControllerAddress);
+  if (address == null) return null;
+  return (
+    address: address,
+    secret: secret,
+    cors: !limited && (grant?.cors ?? state.allowControllerCors),
+    localOnly: limited,
+  );
+}
+
+Map<String, dynamic> coreHostSettings(
+  Map config, {
+  required bool managed,
+  required int? profileId,
+  ClashConfig? appConfig,
+}) {
+  final endpoint = managed && profileId != null && appConfig != null
+      ? controllerEndpoint(appConfig, managedId: profileId)
+      : null;
+  final cors = managed
+      ? _controllerCors(endpoint?.cors == true)
+      : config['external-controller-cors'];
+  return {
+    'managed': managed,
+    if (managed) ...{
+      if (endpoint != null && !endpoint.localOnly) 'managedController': true,
+      'externalController': endpoint?.address ?? '',
+      'secret': endpoint?.secret ?? '',
+    } else ...{
+      'externalController': config['external-controller'] as String? ?? '',
+      'secret': config['secret'] as String? ?? '',
+    },
+    'externalControllerCors': {
+      'allowOrigins': cors is Map
+          ? cors['allow-origins'] ?? const []
+          : const [],
+      'allowPrivateNetwork':
+          cors is Map && cors['allow-private-network'] == true,
+    },
+  };
+}
+
 List<String> _applyTailscaleNetworks(
   Map<String, dynamic> rawConfig,
   List<TailscaleNetwork> networks,
   String defaultHostname, {
   required Set<String> appliedIds,
+  required List<Map<String, dynamic>> localTailnets,
   required Map<String, String> dialers,
   Set<String> selectors = const {},
 }) {
@@ -1275,9 +1375,11 @@ List<String> _applyTailscaleNetworks(
     for (final entry in networksById.entries) {
       final target = dialers[entry.key];
       if (target == null || target.isEmpty) continue;
+      entry.value.remove('underlying-proxy');
       entry.value['dialer-proxy'] = valid.contains(target) ? target : 'REJECT';
     }
   }
+  localTailnets.addAll(networksById.values.map(Map<String, dynamic>.of));
   return [
     for (final network in applied)
       if (network.autoRoute) network.routeRule,

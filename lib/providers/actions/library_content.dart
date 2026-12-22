@@ -120,7 +120,7 @@ extension _LibraryContentActions on AppController {
         path,
         ProviderContentFiles.configLimit,
       );
-      final digest = _appliedRuntimeConfigDigest;
+      final digest = _runtimeConfigDigests?.file;
       if (digest != null && ProviderContentFiles.digest(original) != digest) {
         throw const ProviderLibraryException('changed');
       }
@@ -181,9 +181,11 @@ extension _LibraryContentActions on AppController {
         if (!isCurrent()) return;
         _appliedProfileConfig = nextConfig;
         _appliedSetupParams = nextParams;
-        _appliedRuntimeConfigDigest = file == null
+        _runtimeConfigDigests = file == null
             ? null
-            : ProviderContentFiles.digest(file.next);
+            : _runtimeConfigDigests?.withFile(
+                ProviderContentFiles.digest(file.next),
+              );
         _setAppliedSetupState(nextState);
         if (system.isAndroid) {
           try {

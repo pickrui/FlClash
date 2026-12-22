@@ -113,6 +113,7 @@ void main() {
         AppPath.supportDirectory = support;
         AppPath.temporaryDirectory = temporary;
         AppPath.downloadDirectory = download;
+        await appPath.rebind();
         await root.delete(recursive: true);
       });
       await useAppPaths(root);
@@ -292,9 +293,21 @@ void main() {
     },
   );
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Directory directory;
   setUpAll(() async {
-    directory = await Directory.systemTemp.createTemp('profile-persistence-');
+    final support = AppPath.supportDirectory;
+    final temporary = AppPath.temporaryDirectory;
+    final download = AppPath.downloadDirectory;
+    final directory = await Directory.systemTemp.createTemp(
+      'profile-persistence-',
+    );
+    addTearDown(() async {
+      AppPath.supportDirectory = support;
+      AppPath.temporaryDirectory = temporary;
+      AppPath.downloadDirectory = download;
+      await appPath.rebind();
+      await reopenDatabase();
+      await directory.delete(recursive: true);
+    });
     await useAppPaths(directory);
     // An earlier file in this isolate may have deleted the directory the
     // global database opened in.
@@ -302,9 +315,6 @@ void main() {
     await mockPreferences();
     registerEnsureCloudReady(() async {});
     registerCanFetchManagedConfig(() => true);
-  });
-  tearDownAll(() async {
-    await directory.delete(recursive: true);
   });
 
   Future<File> snapshot(int id, String contents) async {

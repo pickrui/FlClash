@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
 internal class ScenePublisher(
-    private val invoke: (String, (ByteArray?) -> Unit) -> Unit = Core::invokeMethod,
+    private val invoke: (String, (ByteArray?) -> Unit) -> Unit = Core::serviceCommand,
 ) {
     var mode = 0
         private set

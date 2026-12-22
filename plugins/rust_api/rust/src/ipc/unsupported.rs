@@ -5,7 +5,6 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 use super::EventSink;
 use std::io;
-use std::time::Duration;
 
 // Android loads the Core in-process; this keeps one set of bindings for every platform.
 pub struct Server;
@@ -24,11 +23,7 @@ impl Server {
 
     pub fn events(&self, _sink: EventSink) {}
 
-    pub fn send(&self, _payload: &[u8]) -> io::Result<()> {
-        Err(unsupported())
-    }
-
-    pub fn send_within(&self, _payload: &[u8], _timeout: Duration) -> io::Result<()> {
+    pub fn send(&self, _payload: &[u8], _to: Option<u64>) -> io::Result<()> {
         Err(unsupported())
     }
 

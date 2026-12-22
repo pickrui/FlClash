@@ -11,6 +11,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/common/dav_client.dart';
 import 'package:fl_clash/features/form/webdav_form.dart';
+import 'package:fl_clash/services/account_backup.dart';
+import 'package:fl_clash/providers/cloud_account_provider.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -18,6 +20,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/restore_review.dart';
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -124,11 +127,42 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
     }
   }
 
+  int? _accountRevision;
+
+  Future<String?> _passphrase({required bool creating}) async {
+    if (!_isCurrentPage) return null;
+    final value = await globalState.showCommonDialog<String>(
+      child: AccountPassphraseDialog(creating: creating),
+    );
+    return _isCurrentPage ? value : null;
+  }
+
+  Future<String> _createBackup() async {
+    final action = context.backupAction;
+    final revision = _accountRevision;
+    if (revision == null) return action.backup();
+    setState(() => _accountRevision = null);
+    final passphrase = await _passphrase(creating: true);
+    if (passphrase == null) return '';
+    final notifier = ref.read(cloudAccountProvider.notifier);
+    final account = await notifier.backupAccount(revision, passphrase);
+    if (!_isCurrentPage) return '';
+    final path = await action.backup(account: account);
+    if (path.isNotEmpty &&
+        (!_isCurrentPage || notifier.backupRevision != revision)) {
+      await File(path).safeDelete();
+      if (!_isCurrentPage) return '';
+      throw appLocalizations.backupAccountUnavailable;
+    }
+    return path;
+  }
+
   Future<void> _backupOnWebDAV(DAVClient client, int keep) => _runOperation(
     title: appLocalizations.backup,
     successMessage: appLocalizations.backupSuccess,
     task: () async {
-      final path = await context.backupAction.backup();
+      final revision = _accountRevision;
+      final path = await _createBackup();
       if (path.isEmpty) {
         return false;
       }
@@ -137,6 +171,11 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
         final device = await _deviceName();
         final deviceId = await preferences.getDavDeviceId();
         if (!_isCurrentPage) return false;
+        if (revision != null &&
+            ref.read(cloudAccountProvider.notifier).backupRevision !=
+                revision) {
+          throw appLocalizations.backupAccountUnavailable;
+        }
         await client.backup(
           path,
           device: device,
@@ -195,7 +234,7 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
     title: appLocalizations.backup,
     successMessage: appLocalizations.backupSuccess,
     task: () async {
-      final path = await context.backupAction.backup();
+      final path = await _createBackup();
       if (path.isEmpty) {
         return false;
       }
@@ -231,27 +270,32 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
   }) => action.reviewRestore(
     option,
     backupPath: path,
+    requestAccountPassphrase: () => _passphrase(creating: false),
     confirm: (preview) async {
       if (!_isCurrentPage) return null;
       final RestorePlan plan;
+      final keepAccount =
+          preview.hasAccount && ref.read(cloudAccountProvider).isLoggedIn;
       if (option == RestoreOption.selected) {
         final selection = await showNestedSheet<RestoreSelection>(
           context,
-          builder: (_) => RestoreSelectionSheet(preview: preview),
+          builder: (_) =>
+              RestoreSelectionSheet(preview: preview, keepAccount: keepAccount),
         );
         if (!_isCurrentPage || selection == null) return null;
         plan = preview.plan(profileIds: selection.ids, parts: selection.parts);
       } else {
         plan = preview.plan();
       }
-      final confirmed = await globalState.showCommonDialog<bool>(
+      final confirmed = await globalState.showCommonDialog<RestorePlan>(
         child: RestoreReviewDialog(
+          keepAccount: keepAccount,
           preview: preview,
           plan: plan,
           device: device,
         ),
       );
-      return _isCurrentPage && confirmed == true ? plan : null;
+      return _isCurrentPage ? confirmed : null;
     },
   );
 
@@ -261,6 +305,17 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
   @override
   Widget build(BuildContext context) {
     final dav = ref.watch(davSettingProvider);
+    final signedIn = ref.watch(
+      cloudAccountProvider.select((account) => account.isLoggedIn),
+    );
+    ref.listen(cloudAccountProvider.select((account) => account.isLoggedIn), (
+      _,
+      ready,
+    ) {
+      if (!ready && _accountRevision != null) {
+        setState(() => _accountRevision = null);
+      }
+    });
     final isLoading = ref.watch(loadingProvider(LoadingTag.backup_restore));
     final davError = dav == null ? null : _davSettingError(dav);
     final client = _davConnection.client;
@@ -407,6 +462,32 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
             generateSection(
               title: appLocalizations.options,
               items: [
+                ListItem.toggle(
+                  title: Text(appLocalizations.backupIncludeAccount),
+                  subtitle: Text(
+                    signedIn
+                        ? appLocalizations.backupAccountHint
+                        : appLocalizations.notSignedIn,
+                  ),
+                  value: _accountRevision != null,
+                  onChanged: !signedIn || isLoading
+                      ? null
+                      : (enabled) {
+                          if (!_canUpdateOptions) return;
+                          final revision = ref
+                              .read(cloudAccountProvider.notifier)
+                              .backupRevision;
+                          if (enabled && revision == null) {
+                            globalState.showNotifier(
+                              appLocalizations.backupAccountUnavailable,
+                            );
+                            return;
+                          }
+                          setState(
+                            () => _accountRevision = enabled ? revision : null,
+                          );
+                        },
+                ),
                 Consumer(
                   builder: (_, ref, _) {
                     final restoreStrategy = ref.watch(
@@ -435,6 +516,86 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AccountPassphraseDialog extends StatefulWidget {
+  const AccountPassphraseDialog({super.key, required this.creating});
+  final bool creating;
+
+  @override
+  State<AccountPassphraseDialog> createState() =>
+      _AccountPassphraseDialogState();
+}
+
+class _AccountPassphraseDialogState extends State<AccountPassphraseDialog> {
+  final _form = GlobalKey<FormState>();
+  final _passphrase = TextEditingController();
+  final _confirmation = TextEditingController();
+
+  @override
+  void dispose() {
+    _confirmation.dispose();
+    _passphrase.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_form.currentState?.validate() == true) {
+      closePage(context, _passphrase.text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    return AlertDialog(
+      title: widget.creating ? l.backupIncludeAccount : l.restoreAccount,
+      actions: [
+        TextButton(
+          onPressed: () => closePage<String>(context),
+          child: Text(l.cancel),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: Text(widget.creating ? l.backup : l.restore),
+        ),
+      ],
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text(
+              widget.creating ? l.backupPassphraseHint : l.restoreAccountHint,
+            ),
+            SecretTextFormField(
+              controller: _passphrase,
+              autofocus: true,
+              decoration: InputDecoration(hintText: l.backupPassphrase),
+              textInputAction: widget.creating
+                  ? TextInputAction.next
+                  : TextInputAction.done,
+              validator: (text) => AccountBackup.validPassphrase(text ?? '')
+                  ? null
+                  : l.backupPassphraseInvalid,
+              onFieldSubmitted: widget.creating ? null : (_) => _submit(),
+            ),
+            if (widget.creating)
+              SecretTextFormField(
+                controller: _confirmation,
+                decoration: InputDecoration(hintText: l.confirmPasswordLabel),
+                textInputAction: TextInputAction.done,
+                validator: (text) =>
+                    text == _passphrase.text ? null : l.passwordMismatch,
+                onFieldSubmitted: (_) => _submit(),
+              ),
           ],
         ),
       ),

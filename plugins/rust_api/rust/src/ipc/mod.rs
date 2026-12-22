@@ -22,9 +22,15 @@ pub use unsupported::Server;
 #[cfg_attr(target_os = "android", allow(dead_code))]
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
-    Connected { pid: Option<u32> },
+    /// `connection` is never reused within the process.
+    Connected {
+        pid: Option<u32>,
+        connection: u64,
+    },
     Message(Vec<u8>),
-    Disconnected { error: Option<String> },
+    Disconnected {
+        error: Option<String>,
+    },
     Failed(String),
 }
 

@@ -41,7 +41,7 @@ void main() {
   setUpAll(() async {
     root = Directory.systemTemp.createTempSync('dav-race-');
     await useAppPaths(root);
-    directory = await appPath.tempDir;
+    directory = await appPath.workDirectory;
   });
   setUp(readClients.clear);
   tearDown(() async {

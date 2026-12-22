@@ -31,6 +31,7 @@ const
   HelperRecoveryKey = 'SYSTEM\CurrentControlSet\Control\FlClashOixCloudHelperMaintenance';
 #emit "  PackagedHelperSHA256 = '" + GetSHA256OfFile("{{SOURCE_DIR}}\FlClashHelperService.exe") + "';"
 #emit "  PackagedCoreSHA256 = '" + GetSHA256OfFile("{{SOURCE_DIR}}\FlClashCore.exe") + "';"
+#emit "  PackagedLibrarySHA256 = '" + GetSHA256OfFile("{{SOURCE_DIR}}\concord_tsnet.dll") + "';"
 
 type
   { Pointer-sized slots include the SECURITY_ATTRIBUTES padding on 64-bit Setup. }
@@ -89,7 +90,7 @@ var
   HelperRecoveryPending, HelperRestoreFailed: Boolean;
   LegacyHelperService, LegacyHelperRecovery: Boolean;
   PortableHelperService, PortableHelperRecovery: Boolean;
-  OldHelperSHA256, OldCoreSHA256: String;
+  OldHelperSHA256, OldCoreSHA256, OldLibrarySHA256: String;
   RestoreHelperService: Boolean;
   HelperOwnerSid: String;
   HelperInstallLock: THandle;
@@ -157,15 +158,21 @@ begin
   Source := ExpandConstant('{srcexe}');
   StringChangeEx(Source, '''', '''''', True);
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Start-Process -Wait -ErrorAction Stop -FilePath ' +
+    '-NoProfile -NonInteractive -Command "$setup = Start-Process -Wait -PassThru -ErrorAction Stop -FilePath ' +
     '''' + Source + '''' + ' -ArgumentList ' +
-    '''/SILENT /SP- /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTARTAPPLICATIONS''"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    '''/SILENT /SP- /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTARTAPPLICATIONS''; ' +
+    'if ($setup.ExitCode -ne 0) { exit 2 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or ((ResultCode <> 0) and (ResultCode <> 2)) then
   begin
     Log('The silent upgrade did not start: ' + IntToStr(ResultCode));
     Exit;
   end;
   Result := False;
+  if ResultCode <> 0 then
+  begin
+    Log('The silent upgrade was cancelled or failed');
+    Exit;
+  end;
   ExecAsOriginalUser(AddBackslash(Directory) + 'FlClash.exe', '', Directory, SW_SHOW, ewNoWait, ResultCode);
 end;
 
@@ -291,13 +298,14 @@ end;
 
 procedure LoadHelperRecovery;
 var
-  Value, LegacyFlag: String;
+  Value, LegacyFlag, RecoveryVersion: String;
   i: Integer;
 begin
   HelperRecoveryPending := False;
   PortableHelperRecovery := False;
   if not ReadHelperRegistryString(HelperRecoveryKey, 'Upgrade', 2, Value) then Exit;
-  if TakeRecoveryField(Value) <> '2' then RaiseException('Unsupported FlClash helper recovery record');
+  RecoveryVersion := TakeRecoveryField(Value);
+  if (RecoveryVersion <> '2') and (RecoveryVersion <> '3') then RaiseException('Unsupported FlClash helper recovery record');
   LegacyFlag := TakeRecoveryField(Value);
   if (LegacyFlag <> '0') and (LegacyFlag <> '1') and (LegacyFlag <> '2') then
     RaiseException('Invalid FlClash helper recovery service');
@@ -310,7 +318,10 @@ begin
     if Pos(HelperOwnerSid[i], '0123456789-') = 0 then RaiseException('Invalid FlClash helper recovery account');
   OldHelperSHA256 := TakeRecoveryField(Value);
   OldCoreSHA256 := TakeRecoveryField(Value);
-  if not ValidSHA256(OldHelperSHA256) or not ValidSHA256(OldCoreSHA256) then
+  OldLibrarySHA256 := '';
+  if RecoveryVersion = '3' then OldLibrarySHA256 := TakeRecoveryField(Value);
+  if not ValidSHA256(OldHelperSHA256) or not ValidSHA256(OldCoreSHA256) or
+     not ValidSHA256(OldLibrarySHA256) then
     RaiseException('Invalid FlClash helper recovery hash');
   if CompareText(Value, ExpandConstant('{app}')) <> 0 then
     RaiseException('An interrupted FlClash installation must be repaired in its original directory');
@@ -333,19 +344,20 @@ begin
   LegacyHelperRecovery := LegacyHelperService;
   PortableHelperRecovery := PortableHelperService;
   Directory := ExpandConstant('{app}');
-  RecordPrefix := '2|0|';
-  if LegacyHelperRecovery then RecordPrefix := '2|1|';
+  RecordPrefix := '3|0|';
+  if LegacyHelperRecovery then RecordPrefix := '3|1|';
   if PortableHelperRecovery then
   begin
-    RecordPrefix := '2|2|';
+    RecordPrefix := '3|2|';
     Directory := PortableHelperDir;
   end;
   OldHelperSHA256 := InstalledHash(Directory, 'FlClashHelperService.exe');
   OldCoreSHA256 := InstalledHash(Directory, 'FlClashCore.exe');
+  OldLibrarySHA256 := InstalledHash(Directory, 'concord_tsnet.dll');
   if PortableHelperRecovery and ((OldHelperSHA256 = '') or (OldCoreSHA256 = '')) then
     RaiseException('The installed portable Helper or Core is missing');
   if not RegWriteStringValue(HKLM, HelperRecoveryKey, 'Upgrade',
-    RecordPrefix + HelperOwnerSid + '|' + OldHelperSHA256 + '|' + OldCoreSHA256 + '|' + ExpandConstant('{app}')) then
+    RecordPrefix + HelperOwnerSid + '|' + OldHelperSHA256 + '|' + OldCoreSHA256 + '|' + OldLibrarySHA256 + '|' + ExpandConstant('{app}')) then
     RaiseException('The FlClash helper recovery record could not be saved');
   HelperRecoveryPending := True;
 end;
@@ -363,7 +375,7 @@ end;
 procedure RegisterHelperService(AllowUnchangedFiles: Boolean);
 var
   ResultCode: Integer;
-  HelperHash, CoreHash, HelperPath, Arguments, Directory: String;
+  HelperHash, CoreHash, LibraryHash, HelperPath, Arguments, Directory: String;
   FilesComplete, RestoreLegacy: Boolean;
 begin
   RestoreHelperService := False;
@@ -375,11 +387,13 @@ begin
       if AllowUnchangedFiles and PortableHelperRecovery then Directory := PortableHelperDir;
       HelperHash := InstalledHash(Directory, 'FlClashHelperService.exe');
       CoreHash := InstalledHash(Directory, 'FlClashCore.exe');
+      LibraryHash := InstalledHash(Directory, 'concord_tsnet.dll');
       FilesComplete := not (AllowUnchangedFiles and PortableHelperRecovery) and
         (HelperHash = Lowercase(PackagedHelperSHA256)) and
-        (CoreHash = Lowercase(PackagedCoreSHA256));
+        (CoreHash = Lowercase(PackagedCoreSHA256)) and (LibraryHash = Lowercase(PackagedLibrarySHA256));
       RestoreLegacy := False;
-      if AllowUnchangedFiles and (OldHelperSHA256 <> '') and (OldCoreSHA256 <> '') then
+      if AllowUnchangedFiles and (OldHelperSHA256 <> '') and (OldCoreSHA256 <> '') and
+         (LibraryHash = OldLibrarySHA256) then
       begin
         RestoreLegacy := LegacyHelperRecovery and not FilesComplete and
           (HelperHash = OldHelperSHA256) and (CoreHash = OldCoreSHA256);
@@ -761,6 +775,7 @@ english.UninstallHelperFailed=The FlClash helper could not be removed. Uninstall
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [InstallDelete]
+Type: files; Name: "{app}\data\flutter_assets\assets\update\apply_unix.sh"
 Type: files; Name: "{app}\window_plugin.dll"
 Type: files; Name: "{app}\tray_plugin.dll"
 Type: files; Name: "{app}\wifi_ssid_plugin.dll"

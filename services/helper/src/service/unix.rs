@@ -41,6 +41,16 @@ pub(super) fn core_owner() -> Result<(u32, u32), Error> {
 
 pub(super) fn ensure_owner_socket(address: &str) -> Result<(), Error> {
     let owner = owner_from_env().map_err(Error::other)?;
+    let parent = Path::new(address)
+        .parent()
+        .context("missing socket parent")
+        .map_err(Error::other)?;
+    let directory = fs::symlink_metadata(parent)?;
+    if !directory.is_dir() || directory.uid() != owner.uid || directory.mode() & 0o077 != 0 {
+        return Err(Error::other(
+            "Core address needs a private socket directory",
+        ));
+    }
     let metadata = fs::symlink_metadata(address)?;
     if !metadata.file_type().is_socket() || metadata.uid() != owner.uid {
         return Err(Error::other(
@@ -208,7 +218,7 @@ impl Drop for InstalledFiles {
     fn drop(&mut self) {
         let destination = self.executable.parent().unwrap();
         if !self.committed {
-            for name in ["FlClashCore", "FlClashHelperService"] {
+            for name in ["FlClashCore", env!("CORE_LIBRARY"), "FlClashHelperService"] {
                 if self.previous.contains(&name) {
                     // Replacing the inode also works while the old service runs.
                     if let Err(error) = fs::rename(self.backup.join(name), destination.join(name)) {
@@ -325,6 +335,18 @@ pub(super) fn stage_installation(root: &Path, executable: &Path) -> Result<Insta
         output.sync_all()?;
         verify_installation_core(&core)?;
         fs::set_permissions(&core, fs::Permissions::from_mode(0o755))?;
+        let library = stage.join(env!("CORE_LIBRARY"));
+        let mut input = super::hub::open_verified_core(
+            &source_core.with_file_name(env!("CORE_LIBRARY")),
+            super::hub::LIBRARY_SHA256,
+        )?;
+        input.seek(SeekFrom::Start(0))?;
+        let mut output = fs::File::create_new(&library)?;
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()?;
+        drop(output);
+        super::hub::open_verified_core(&library, super::hub::LIBRARY_SHA256)?;
+        fs::set_permissions(&library, fs::Permissions::from_mode(0o755))?;
         let helper = stage.join("FlClashHelperService");
         // fs::copy clones on APFS, keeping the bundle owner and quarantine flag.
         let mut output = fs::File::create(&helper)?;
@@ -334,7 +356,7 @@ pub(super) fn stage_installation(root: &Path, executable: &Path) -> Result<Insta
         )?;
         output.sync_all()?;
         fs::set_permissions(&helper, fs::Permissions::from_mode(0o755))?;
-        for name in ["FlClashCore", "FlClashHelperService"] {
+        for name in ["FlClashCore", env!("CORE_LIBRARY"), "FlClashHelperService"] {
             let path = destination.join(name);
             if path.try_exists()? {
                 ensure_root_owned(&path)?;
@@ -344,6 +366,7 @@ pub(super) fn stage_installation(root: &Path, executable: &Path) -> Result<Insta
         }
         installed.committed = false;
         fs::rename(&core, destination.join("FlClashCore"))?;
+        fs::rename(&library, destination.join(env!("CORE_LIBRARY")))?;
         fs::rename(&helper, destination.join("FlClashHelperService"))?;
         fs::File::open(&destination)?.sync_all()?;
         let installed = destination.join("FlClashHelperService");
@@ -682,18 +705,22 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         let backup = directory.join("backup");
         fs::create_dir(&backup).unwrap();
-        for name in ["FlClashCore", "FlClashHelperService"] {
+        for name in ["FlClashCore", env!("CORE_LIBRARY"), "FlClashHelperService"] {
             fs::write(backup.join(name), b"previous version").unwrap();
             fs::write(directory.join(name), b"new version").unwrap();
         }
         drop(InstalledFiles {
             executable: directory.join("FlClashHelperService"),
             backup,
-            previous: vec!["FlClashCore", "FlClashHelperService"],
+            previous: vec!["FlClashCore", env!("CORE_LIBRARY"), "FlClashHelperService"],
             committed: false,
         });
         assert_eq!(
             fs::read(directory.join("FlClashHelperService")).unwrap(),
+            b"previous version"
+        );
+        assert_eq!(
+            fs::read(directory.join(env!("CORE_LIBRARY"))).unwrap(),
             b"previous version"
         );
         assert_eq!(

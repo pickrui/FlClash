@@ -15,6 +15,7 @@ import 'package:fl_clash/core/controller.dart' show ConfigValidationException;
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/services/account_backup.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,65 @@ void main() {
     current: await db.restoreState(),
     home: '/home',
   );
+
+  test(
+    'account is independent and missing by default even on full restore',
+    () async {
+      final current = await db.restoreState();
+      for (final option in RestoreOption.values) {
+        RestorePreview preview(bool hasAccount) => RestorePreview(
+          option: option,
+          strategy: RestoreStrategy.compatible,
+          backup: const MigrationData(configMap: {'version': 1}),
+          current: current,
+          home: '/fixture',
+          hasAccount: hasAccount,
+        );
+        final legacy = preview(false);
+        expect(legacy.available, isNot(contains(RestorePart.account)));
+        expect(
+          () => legacy.plan(parts: {RestorePart.account}),
+          throwsA(isA<BackupException>()),
+        );
+        final available = preview(true);
+        expect(available.plan().account, isFalse);
+        final explicit = available.plan(parts: {RestorePart.account});
+        expect(explicit.account, isTrue);
+        expect(explicit.empty, isFalse);
+      }
+    },
+  );
+
+  test('an overwrite cannot drop a managed profile', () {
+    RestorePreview preview(RestoreOption option, RestoreStrategy strategy) =>
+        RestorePreview(
+          option: option,
+          strategy: strategy,
+          backup: const MigrationData(),
+          current: MigrationData(
+            profiles: [a.copyWith(url: 'oixcloud://managed')],
+          ),
+          home: '/fixture',
+        );
+    expect(
+      () => preview(RestoreOption.all, RestoreStrategy.override),
+      throwsA(
+        isA<BackupException>().having(
+          (e) => e.failure,
+          'reason',
+          BackupFailure.managedProfile,
+        ),
+      ),
+    );
+    expect(
+      preview(RestoreOption.all, RestoreStrategy.compatible).overwrite,
+      isFalse,
+    );
+    expect(
+      preview(RestoreOption.selected, RestoreStrategy.override).overwrite,
+      isFalse,
+    );
+  });
 
   test(
     'only selected URL snapshots with their own script can await relinking',
@@ -1008,6 +1068,12 @@ void main() {
         )
         ..add(ArchiveFile.string('profiles/1.yaml', 'valid: 1'))
         ..add(ArchiveFile.string('profiles/2.yaml', 'valid: 2'))
+        ..add(
+          ArchiveFile.bytes(AccountBackup.entryName, [
+            1,
+            ...List.filled(45, 9),
+          ]),
+        )
         ..add(ArchiveFile.string('scripts/9.js', 'opaque'));
       final zip = File(p.join(root.path, 'backup.zip'));
       final bytes = ZipEncoder().encode(archive);
@@ -1069,9 +1135,21 @@ void main() {
         isFalse,
       );
       await zip.writeAsBytes(bytes);
+      final changed = await prepare();
+      final account = changed.preview.plan(parts: {RestorePart.account});
+      final original = await changed.readAccount();
+      expect(original.bytes.last, 9);
+      await File(p.join(root.path, 'stage$i', AccountBackup.entryName))
+          .writeAsBytes([...original.bytes.take(45), 8]);
+      await expectLater(
+        changed.readAccount(),
+        throwsA(isA<RestoreInvalidated>()),
+      );
+      expect(await changed.consume(account, current, () => config), isFalse);
       final last = await prepare();
       final valid = last.preview.plan(profileIds: {1});
       expect(await last.consume(valid, current, () => config), isTrue);
+      await expectLater(last.readAccount(), throwsA(isA<RestoreInvalidated>()));
       expect(await last.consume(valid, current, () => config), isFalse);
       final source = File(p.join(root.path, 'stage$i', 'profiles', '1.yaml'));
       var commits = 0;

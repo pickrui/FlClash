@@ -58,6 +58,7 @@ object Service {
     private var eventListenerOwner: Any? = null
     @Volatile
     private var validatorInitAction: String? = null
+    private var validatorHome: JsonObject? = null
 
     private val delegate by lazy {
         ServiceDelegate<IRemoteInterface>(
@@ -80,6 +81,19 @@ object Service {
         delegate.bind()
     }
 
+    @Synchronized
+    fun bind(listener: (String) -> Unit) {
+        onServiceDisconnected = listener
+        bind()
+    }
+
+    @Synchronized
+    fun release(listener: ((String) -> Unit)?, unbindService: Boolean) {
+        if (listener == null || onServiceDisconnected !== listener) return
+        onServiceDisconnected = null
+        if (unbindService) unbind()
+    }
+
     fun unbind() {
         delegate.unbind()
     }
@@ -97,52 +111,50 @@ object Service {
         }
     }.getOrNull()
 
-    suspend fun invokeMethod(data: String, cb: ((result: ByteArray) -> Unit)?): Result<Unit> {
-        val method = methodOf(data)
-        if (method in validationMethods) {
-            return validationMutex.withLock {
-                invokeValidatorMethod(data, cb)
-            }
+    suspend fun sendFrame(
+        owner: Any,
+        current: () -> Boolean,
+        data: ByteArray,
+        validate: (String, String) -> Unit,
+    ): Result<Unit> = eventListenerMutex.withLock {
+        if (eventListenerOwner !== owner || !current()) {
+            return@withLock Result.failure(IllegalStateException("Core session closed"))
         }
-        val res = mutableListOf<ByteArray>()
-        return delegate.useService {
-            val callback = object : ICallbackInterface.Stub() {
-                override fun onResult(
-                    result: ByteArray?, isSuccess: Boolean, ack: IAckInterface?
-                ) {
-                    res.add(result ?: byteArrayOf())
-                    ack?.onAck()
-                    if (isSuccess) {
-                        val output = res.concatBytes()
-                        if (method == INIT_METHOD && isSuccessfulCommand(output.decodeToString())) {
-                            validatorInitAction = data
-                        }
-                        cb?.let { cb ->
-                            cb(output)
-                        }
-                    }
-                }
+        val frame = data.decodeToString()
+        val method = methodOf(frame)
+        if (method in validationMethods) {
+            val init = validatorInitAction ?: return@withLock Result.failure(IllegalStateException("validator not initialized"))
+            validate(init, frame)
+            return@withLock Result.success(Unit)
+        }
+        val id = UUID.randomUUID().toString()
+        val chunks = data.chunkedForAidl(maxTotalBytes = maxValidationMessageBytes)
+        delegate.useService { remote ->
+            for ((index, chunk) in chunks.withIndex()) remote.sendFrame(id, chunk, index == chunks.lastIndex)
+        }.onSuccess {
+            if (method == INIT_METHOD) {
+                validatorInitAction = null
+                validatorHome = JsonParser.parseString(frame).asJsonObject.getAsJsonObject("params")
             }
-            // Binder caps a transaction near 1 MB; rule sets and provider files exceed it.
-            val chunks = data.chunkedForAidl(maxTotalBytes = maxValidationMessageBytes)
-            if (chunks.size == 1) {
-                it.invokeMethod(data, callback)
-            } else {
-                val requestId = UUID.randomUUID().toString()
-                for ((index, chunk) in chunks.withIndex()) {
-                    val isLast = index == chunks.lastIndex
-                    it.invokeMethodChunk(requestId, chunk, isLast, callback.takeIf { isLast })
+            if (method == "config.protect") {
+                validatorInitAction = validatorHome?.let { home ->
+                    JsonObject().apply {
+                        add("init", home)
+                        add("protect", JsonParser.parseString(frame).asJsonObject.getAsJsonObject("params"))
+                    }.toString()
                 }
             }
         }
     }
 
+    suspend fun validate(init: String, frame: String, reply: (ByteArray) -> Unit) =
+        validationMutex.withLock { invokeValidatorMethod(init, frame, reply) }
+
     private suspend fun invokeValidatorMethod(
+        initAction: String,
         data: String,
         cb: ((result: ByteArray) -> Unit)?,
     ): Result<Unit> {
-        val initAction = validatorInitAction
-            ?: return Result.failure(IllegalStateException("validator is not initialized"))
         val validator = ServiceDelegate<IValidatorInterface>(
             ValidatorService::class.intent,
             interfaceCreator = { IValidatorInterface.Stub.asInterface(it) },
@@ -263,23 +275,11 @@ object Service {
         }
     }
 
-    private fun isSuccessfulCommand(result: String): Boolean {
-        return runCatching {
-            val response = JsonParser.parseString(result).asJsonObject
-            !response.has("error") && response.get("result")?.isJsonNull == true
-        }.getOrDefault(false)
-    }
-
     suspend fun quickSetup(
         initParamsString: String,
         setupParamsString: String,
         onResult: (result: String) -> Unit,
     ): Result<Unit> {
-        validatorInitAction = JsonObject().apply {
-            addProperty("id", "validator-init")
-            addProperty("method", INIT_METHOD)
-            add("arguments", JsonParser.parseString(initParamsString))
-        }.toString()
         val res = mutableListOf<ByteArray>()
         return delegate.useService {
             it.quickSetup(
@@ -301,15 +301,10 @@ object Service {
     }
 
     suspend fun stopListener() {
-        val completion = CompletableDeferred<ByteArray>()
-        val request = JsonObject().apply {
-            addProperty("id", "shortcut-stop-listener")
-            addProperty("method", "listener.stop")
-        }
-        invokeMethod(request.toString()) { completion.complete(it) }.getOrThrow()
-        check(isSuccessfulCommand(completion.await().decodeToString())) {
-            "Core listener cleanup failed"
-        }
+        val stopped = delegate.useService {
+            awaitIResultInterface { callback -> it.stopListener(callback) }
+        }.getOrThrow()
+        check(stopped == 1L) { "Core listener cleanup failed" }
     }
 
     suspend fun setEventListener(
@@ -317,6 +312,9 @@ object Service {
         isCurrent: () -> Boolean,
         cb: (result: ByteArray) -> Unit,
     ): Result<Unit> = eventListenerMutex.withLock {
+        if (!isCurrent()) return@withLock Result.failure(
+            IllegalStateException("Flutter event owner was detached"),
+        )
         val results = HashMap<String, MutableList<ByteArray>>()
         delegate.useService {
             check(isCurrent()) { "Flutter event owner was detached" }
@@ -338,11 +336,17 @@ object Service {
                     }
                 },
             )
-        }.onSuccess { eventListenerOwner = owner }
+        }.onSuccess {
+            validatorHome = null
+            validatorInitAction = null
+            eventListenerOwner = owner
+        }
     }
 
     suspend fun clearEventListener(owner: Any): Result<Unit> = eventListenerMutex.withLock {
         if (eventListenerOwner !== owner) return@withLock Result.success(Unit)
+        validatorHome = null
+        validatorInitAction = null
         delegate.useService { it.setEventListener(null) }
             .onSuccess { eventListenerOwner = null }
     }

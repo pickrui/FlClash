@@ -14,6 +14,7 @@ enum RestorePart {
   icons,
   modules,
   settings,
+  account,
 }
 
 class RestoreImpact {
@@ -147,6 +148,8 @@ class RestorePlan {
   );
 
   bool get settings => parts.contains(RestorePart.settings);
+  bool get account => parts.contains(RestorePart.account);
+  bool get accountOnly => account && impacts.length == 1;
   bool get modules => parts.contains(RestorePart.modules);
   Map<String, int> get scriptedSnapshots => {
     for (final profile in _data.profiles)
@@ -176,6 +179,7 @@ class RestorePreview {
     required RestoreStrategy strategy,
     required MigrationData backup,
     required MigrationData current,
+    this.hasAccount = false,
     required String home,
   }) : _home = home,
        _before = current,
@@ -190,6 +194,9 @@ class RestorePreview {
       (v) => !v.includeInPortableBackup || protected.contains(v.id),
     )) {
       throw const BackupException(BackupFailure.invalid);
+    }
+    if (overwrite && protected.isNotEmpty) {
+      throw const BackupException(BackupFailure.managedProfile);
     }
     if (backup.profiles.any((v) => v.profileProxies.isNotEmpty)) {
       _originalAliases = {
@@ -243,6 +250,7 @@ class RestorePreview {
   }
 
   final RestoreOption option;
+  final bool hasAccount;
   final bool overwrite;
   final String _home;
   final MigrationData _before;
@@ -275,6 +283,7 @@ class RestorePreview {
     RestorePart.icons: _incoming.iconSets.length,
     if (mitmFeature) RestorePart.modules: _incoming.mitmModules.length,
     RestorePart.settings: _incoming.configMap == null ? 0 : 1,
+    if (hasAccount) RestorePart.account: 1,
   };
 
   Set<T> _collisions<T extends Object>(
@@ -300,9 +309,15 @@ class RestorePreview {
     final chosen = selected
         ? {...parts}
         : {
-            ...RestorePart.values.where((v) => v != RestorePart.settings),
+            ...RestorePart.values.where(
+              (v) => v != RestorePart.settings && v != RestorePart.account,
+            ),
+            if (parts.contains(RestorePart.account)) RestorePart.account,
             if (option == RestoreOption.all) RestorePart.settings,
           };
+    if (chosen.contains(RestorePart.account) && !hasAccount) {
+      throw const BackupException(BackupFailure.invalid);
+    }
     if (selected &&
         (!profiles.keys.toSet().containsAll(profileIds) ||
             parts.any((part) => (available[part] ?? 0) == 0))) {
@@ -562,6 +577,8 @@ class RestorePreview {
       ),
       if (chosen.contains(RestorePart.settings) && data.configMap != null)
         RestorePart.settings: const RestoreImpact(replaced: 1),
+      if (chosen.contains(RestorePart.account))
+        RestorePart.account: const RestoreImpact(added: 1),
     };
     result.removeWhere((_, impact) => impact.empty);
     return result;
@@ -589,7 +606,8 @@ class RestoreInvalidated implements Exception {
 }
 
 class RestoreReview {
-  RestoreReview._(this.preview, this._config, this._digests);
+  RestoreReview._(this.preview, this._config, this._digests, this._accountPath);
+  final String? _accountPath;
 
   final RestorePreview preview;
   final Config _config;
@@ -615,7 +633,12 @@ class RestoreReview {
       homeDirPath: home,
     );
     final current = await runExclusiveDatabaseOperation(db.restoreState);
+    final accountPath = p.join(staging, AccountBackup.entryName);
+    final hasAccount =
+        await FileSystemEntity.type(accountPath, followLinks: false) ==
+        FileSystemEntityType.file;
     final preview = RestorePreview(
+      hasAccount: hasAccount,
       option: option,
       strategy: config.appSettingProps.restoreStrategy,
       backup: data,
@@ -624,6 +647,7 @@ class RestoreReview {
     );
     final paths = {
       path,
+      if (hasAccount) accountPath,
       for (final entry in preview._incoming.fileMigrations) ...[
         entry.a,
         entry.b,
@@ -644,7 +668,28 @@ class RestoreReview {
         data.fileMigrations.any((m) => digests[m.a] == null)) {
       throw const BackupException(BackupFailure.invalid);
     }
-    return RestoreReview._(preview, config, digests);
+    return RestoreReview._(
+      preview,
+      config,
+      digests,
+      hasAccount ? accountPath : null,
+    );
+  }
+
+  Future<AccountBackup> readAccount() async {
+    final path = _accountPath;
+    if (path == null || _used) throw const RestoreInvalidated();
+    final file = File(path);
+    if (await FileSystemEntity.type(path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        await file.length() > AccountBackup.maxBytes) {
+      throw const RestoreInvalidated();
+    }
+    final bytes = await file.readAsBytes();
+    if (sha256.convert(bytes).toString() != _digests[path]) {
+      throw const RestoreInvalidated();
+    }
+    return AccountBackup.read(bytes);
   }
 
   Future<void> verifyFile(String path, {String? copy}) async {

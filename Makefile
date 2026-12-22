@@ -1,6 +1,11 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-include tool/go_build_tags.env
+CONCORD := .private-build/concord
+CONCORD_ENV := cd $(CONCORD) && CARGO_TARGET_DIR="$(CURDIR)/build/concord/target"
+TSNET_FIXTURE := $(CURDIR)/build/concord/ts-fixture
+TSNET := $(CONCORD)/crates/tsnet/go
+TSNET_TEST_PKGS := ./... github.com/metacubex/tailscale/wgengine/magicsock
+TSNET_TAGS = $(shell tr '\n' ' ' < $(TSNET)/omit-tags.txt)
 # The release harness builds with this toolchain; GOTOOLCHAIN=local overrides it.
 GOTOOLCHAIN ?= go1.27.5
 
@@ -24,7 +29,7 @@ package_platform = $(if $(filter 1,$(DRY)),dart tool/package.dart $(1) --dry-run
 .PHONY: help setup submodules pub-get doctor hooks \
 	gen gen-watch l10n status-icons frb \
 	analyze format format-check lint notices plugins-check setup-hooks-test ci-test coverage check \
-	test test-safe test-macos-isolated test-go test-concord vet-go android-core-check test-tailscale test-rust rust-check test-all \
+	test test-safe test-macos-isolated test-go test-concord vet-go android-core-check tailscale-fixture test-tailscale test-rust rust-check test-all \
 	package-android package-linux package-macos package-windows \
 	clean clean-core
 
@@ -39,7 +44,7 @@ help: ## List every target and variable
 
 setup: submodules pub-get ## Fetch submodules and Dart packages
 
-submodules: ## Update git submodules (Clash.Meta core, prism_ui)
+submodules: ## Update git submodules (Clash.Meta test fixtures, prism_ui)
 	git submodule update --init --recursive
 
 pub-get: ## flutter pub get
@@ -112,27 +117,33 @@ test-safe: ## Isolated desktop safe-mode checks
 test-macos-isolated: ## Offline macOS GUI smoke test of a SAFE_MODE build; APP=/path/to/safe.app
 	python3 tool/run_macos_isolated.py --app "$(APP)" $(MACOS_TEST_ARGS)
 
-test-go: ## Go core tests
-	cd core && GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=0 go test -tags $(GO_TAGS) ./...
+test-go: ## Go library tests with the distribution feature set
+	cd $(TSNET) && GOTOOLCHAIN=$(GOTOOLCHAIN) go test -mod=readonly -tags "$(TSNET_TAGS)" $(TSNET_TEST_PKGS)
 
-vet-go: ## go vet the core with the release build tags, as CI does
-	cd core && GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=0 go vet -tags $(GO_TAGS) ./...
+vet-go: ## Check the library with its release tags
+	cd $(TSNET) && GOTOOLCHAIN=$(GOTOOLCHAIN) go vet -mod=readonly -tags "$(TSNET_TAGS)" $(TSNET_TEST_PKGS)
 
-test-concord: ## Build the pinned native engine and run the linked host integration suite
-	set -e; \
-	case "$$(go env GOOS)/$$(go env GOARCH)" in \
-		windows/amd64) host=x86_64-pc-windows-gnullvm; export CC=x86_64-w64-mingw32-clang ;; \
-		windows/arm64) host=aarch64-pc-windows-gnullvm; export CC=aarch64-w64-mingw32-clang ;; \
-		*) host=$$(rustup run 1.100.0 rustc --print host-tuple) ;; \
-	esac; \
-	python3 tool/concord.py build --release --target "$$host"; \
-	cd core && GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=1 go test -count=1 -timeout 300s -tags $(GO_TAGS) ./...
+test-concord: tailscale-fixture ## Build the native distribution and test its host API
+	python3 tool/concord.py build
+	$(CONCORD_ENV) $(CARGO) test --locked -p xtask
+	$(CONCORD_ENV) $(CARGO) run --locked --target host-tuple -p xtask -- schema --check
+	$(CONCORD_ENV) $(CARGO) run --locked --target host-tuple -p xtask -- check-go
+	$(CONCORD_ENV) $(CARGO) test --locked --lib -p concord-api -p concord-engine -p concord-rpc -p concord-proto -p concord-ffi -p concord-config -p concord-rules -p concord-tsnet
+	$(CONCORD_ENV) $(CARGO) test --locked -p concord-engine --lib native_group_roundtrip -- --ignored --test-threads=1
+	$(CONCORD_ENV) $(CARGO) test --locked -p concord-api --lib app_profile_transition_roundtrip -- --ignored --test-threads=1
+	$(CONCORD_ENV) $(CARGO) test --locked -p concord-controller --test selection
+	$(CONCORD_ENV) $(CARGO) test --locked -p concord-api --lib isolated_profile_validation_reads_source_resources -- --ignored --test-threads=1
+	$(CONCORD_ENV) FLCLASH_TS_FIXTURE="$(TSNET_FIXTURE)" $(CARGO) test --locked -p concord-engine --lib native_peer_roundtrip -- --ignored --test-threads=1
 
-android-core-check: ## Vet and bind the arm64 Android core, check its secret symbol and alignment
+android-core-check: ## Verify Android runtime libraries, settings and alignment
 	bash tool/check_android_core.sh arm64
 
-test-tailscale: ## Tailscale outbound against the official test control server
-	cd core/Clash.Meta && GOTOOLCHAIN=$(GOTOOLCHAIN) MIHOMO_TAILSCALE_FIXTURE=1 go test -count=1 -timeout=300s -tags $(GO_TAGS) -run '^TestTailscaleFixture' ./adapter/outbound/
+tailscale-fixture: ## Build the local Tailscale control and DERP fixture
+	mkdir -p build/concord
+	cd core/Clash.Meta/test/tailscale/fixture && GOTOOLCHAIN=$(GOTOOLCHAIN) go build -mod=readonly -o "$(TSNET_FIXTURE)" .
+
+test-tailscale: tailscale-fixture ## Exercise the library against local testcontrol and DERP
+	cd $(TSNET) && GOTOOLCHAIN=$(GOTOOLCHAIN) CONCORD_TAILSCALE_FIXTURE="$(TSNET_FIXTURE)" go test -mod=readonly -race -timeout=10m -count=1 -tags "$(TSNET_TAGS) ctstest" $(TSNET_TEST_PKGS)
 
 test-rust: ## rust_api and Helper tests
 	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
@@ -144,7 +155,7 @@ rust-check: ## Format check and test both Rust crates, as CI does
 	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
 	$(CARGO) test --manifest-path services/helper/Cargo.toml
 
-test-all: test test-go test-concord test-rust ## Flutter, Go adapter, native routing and Rust tests
+test-all: test test-go test-concord test-rust ## Flutter, Tailscale, native routing and Rust tests
 
 ##@ Package
 

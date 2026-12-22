@@ -113,15 +113,54 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-set(CLASH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/linux")
-install(PROGRAMS
-  "${CLASH_DIR}/FlClashCore"
-  "${CLASH_DIR}/FlClashHelperService"
-  DESTINATION "${CMAKE_INSTALL_PREFIX}"
-  COMPONENT Runtime)
-install(FILES "${CLASH_DIR}/manifest.json"
-  DESTINATION "${CMAKE_INSTALL_PREFIX}"
-  COMPONENT Runtime)
+# The setup build hook publishes one set of Core artifacts during
+# flutter_assemble and names it in `current`; read it once and copy what that
+# set's manifest lists. string(JSON) needs CMake 3.19 where this runs.
+set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/${FLUTTER_TARGET_PLATFORM}")
+install(CODE "
+  if(CMAKE_VERSION VERSION_LESS 3.19)
+    message(FATAL_ERROR \"Installing the Core reads its manifest with string(JSON), which needs CMake 3.19 or later; this is CMake \${CMAKE_VERSION}\")
+  endif()
+  if(IS_SYMLINK \"${CORE_ARTIFACTS_DIR}/current\")
+    message(FATAL_ERROR \"Unexpected link in Core inputs\")
+  endif()
+  file(READ \"${CORE_ARTIFACTS_DIR}/current\" core_set)
+  string(STRIP \"\${core_set}\" core_set)
+  string(LENGTH \"\${core_set}\" core_set_length)
+  if(NOT core_set_length EQUAL 16 OR NOT core_set MATCHES \"^[0-9a-f]+$\")
+    message(FATAL_ERROR \"Invalid Core artifact set\")
+  endif()
+  set(core_set_dir \"${CORE_ARTIFACTS_DIR}/\${core_set}\")
+  set(core_manifest_file \"\${core_set_dir}/manifest.json\")
+  if(IS_SYMLINK \"\${core_set_dir}\" OR IS_SYMLINK \"\${core_manifest_file}\" OR NOT EXISTS \"\${core_manifest_file}\")
+    message(FATAL_ERROR \"Missing or linked Core manifest\")
+  endif()
+  file(READ \"\${core_manifest_file}\" core_manifest)
+  string(JSON core_count LENGTH \"\${core_manifest}\" files)
+  if(NOT core_count EQUAL 4)
+    message(FATAL_ERROR \"Incomplete Core inputs\")
+  endif()
+  set(required FlClashCore FlClashHelperService libconcord_tsnet.so manifest.json)
+  set(core_set_files)
+  foreach(core_index RANGE 3)
+    string(JSON core_name GET \"\${core_manifest}\" files \${core_index})
+    list(FIND required \"\${core_name}\" required_index)
+    if(required_index LESS 0 OR IS_SYMLINK \"\${core_set_dir}/\${core_name}\" OR
+        NOT EXISTS \"\${core_set_dir}/\${core_name}\" OR IS_DIRECTORY \"\${core_set_dir}/\${core_name}\")
+      message(FATAL_ERROR \"Missing or unexpected Core file: \${core_name}\")
+    endif()
+    list(REMOVE_ITEM required \"\${core_name}\")
+    list(APPEND core_set_files \"\${core_set_dir}/\${core_name}\")
+  endforeach()
+  string(JSON core_hash GET \"\${core_manifest}\" coreSha256)
+  string(JSON library_hash GET \"\${core_manifest}\" librarySha256)
+  file(SHA256 \"\${core_set_dir}/FlClashCore\" actual_core_hash)
+  file(SHA256 \"\${core_set_dir}/libconcord_tsnet.so\" actual_library_hash)
+  if(NOT core_hash STREQUAL actual_core_hash OR NOT library_hash STREQUAL actual_library_hash)
+    message(FATAL_ERROR \"Core or Tailscale library digest mismatch\")
+  endif()
+  file(INSTALL \${core_set_files} DESTINATION \"\${CMAKE_INSTALL_PREFIX}\" USE_SOURCE_PERMISSIONS)
+" COMPONENT Runtime)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")

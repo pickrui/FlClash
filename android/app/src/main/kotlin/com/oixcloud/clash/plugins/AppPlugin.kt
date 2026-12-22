@@ -53,6 +53,7 @@ import com.oixcloud.clash.common.quickIntent
 import com.oixcloud.clash.common.quickPanelIntent
 import com.oixcloud.clash.common.registerReceiverCompat
 import com.oixcloud.clash.common.shortcutId
+import com.oixcloud.clash.cleanRemovedPackageIcons
 import com.oixcloud.clash.getPackageIconPath
 import com.oixcloud.clash.getPackageLabel
 import com.oixcloud.clash.latestMainProcessExit
@@ -76,6 +77,7 @@ import java.util.zip.ZipFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
@@ -681,7 +683,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
-        platformCalls = PlatformCallDispatcher(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        val platformScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        platformCalls = PlatformCallDispatcher(platformScope)
         flutterAssets = flutterPluginBinding.flutterAssets
         channel =
             MethodChannel(flutterPluginBinding.binaryMessenger, "${Components.PACKAGE_NAME}/app")
@@ -699,6 +702,15 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 // Replacements send REMOVED + ADDED before REPLACED; refresh once at the end.
                 if (intent.action != Intent.ACTION_PACKAGE_REPLACED &&
                     intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                if (intent.action == Intent.ACTION_PACKAGE_REMOVED) {
+                    intent.data?.schemeSpecificPart?.let { name ->
+                        platformScope.launch {
+                            runCatching {
+                                GlobalState.application.packageManager.cleanRemovedPackageIcons(name)
+                            }
+                        }
+                    }
+                }
                 packages.invalidate()
                 attachedChannel.invokeMethod("packagesChanged", null)
             }

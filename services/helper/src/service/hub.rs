@@ -48,10 +48,11 @@ pub(super) const LISTEN_PORT: u16 = 47890;
 const CORE_PIPE_PREFIX: &str = r"\\.\pipe\FlClashCore_";
 const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 #[cfg(windows)]
-const PROTOCOL_VERSION: &str = "8";
+const PROTOCOL_VERSION: &str = "9";
 #[cfg(not(windows))]
-const PROTOCOL_VERSION: &str = "6";
+const PROTOCOL_VERSION: &str = "7";
 pub(super) const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
+pub(super) const LIBRARY_SHA256: &str = env!("CORE_LIBRARY_SHA256");
 const LOG_CAPACITY: usize = 100;
 const MAX_REQUEST_BYTES: u64 = 4096;
 #[cfg(unix_helper)]
@@ -232,6 +233,7 @@ struct VerifiedCore {
     path: PathBuf,
     directory: PathBuf,
     _handle: File,
+    _library: File,
 }
 
 impl VerifiedCore {
@@ -242,10 +244,12 @@ impl VerifiedCore {
             .ok_or_else(|| Error::other("Core executable has no parent directory"))?
             .to_path_buf();
         let handle = open_verified_core(&path, EXPECTED_CORE_SHA256)?;
+        let library = open_verified_core(&directory.join(env!("CORE_LIBRARY")), LIBRARY_SHA256)?;
         Ok(Self {
             path,
             directory,
             _handle: handle,
+            _library: library,
         })
     }
 
@@ -253,6 +257,7 @@ impl VerifiedCore {
     fn spawn(&self, address: &str) -> Result<CoreChild, Error> {
         Command::new(&self.path)
             .current_dir(&self.directory)
+            .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .arg(address)
             .spawn()
@@ -268,6 +273,7 @@ impl VerifiedCore {
         let mut command = Command::new(&self.path);
         command
             .current_dir(&self.directory)
+            .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .arg(address);
         // Only async-signal-safe credential operations run between fork/exec.
@@ -356,13 +362,10 @@ fn is_allowed_core_pipe(address: &str) -> bool {
 
 #[cfg(any(unix_helper, test))]
 fn is_allowed_unix_core_pipe(address: &str) -> bool {
-    let Some(id) = address
-        .strip_prefix("/tmp/FlClashSocket_")
-        .and_then(|s| s.strip_suffix(".sock"))
-    else {
-        return false;
-    };
-    !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit())
+    address
+        .strip_prefix("/tmp/oixcloud_")
+        .and_then(|s| s.strip_suffix("/core.sock"))
+        .is_some_and(is_valid_session_id)
 }
 
 fn is_valid_session_id(value: &str) -> bool {
@@ -492,6 +495,15 @@ fn start(start_params: StartParams) -> warp::reply::Response {
 }
 
 /// Only an admitted replacement may release the previous Core before verification.
+fn authenticate(child: &mut CoreChild, session: &str) -> Result<(), Error> {
+    use std::io::Write as _;
+    let mut input = child
+        .stdin
+        .take()
+        .ok_or_else(|| Error::other("missing Core stdin"))?;
+    writeln!(input, "{session}")
+}
+
 fn launch(start_params: StartParams) -> warp::reply::Response {
     let mut managed = MANAGED_CORE.lock().unwrap();
     if SHUTTING_DOWN.load(Ordering::Acquire) {
@@ -521,6 +533,18 @@ fn launch(start_params: StartParams) -> warp::reply::Response {
     match core.spawn(&start_params.address) {
         Ok(child) => {
             let mut owned = ManagedCore::adopt(start_params.session_id.clone(), child);
+            if let Err(error) = authenticate(&mut owned.child, &start_params.session_id) {
+                *managed = Some(owned);
+                if let Err(cleanup) = release_managed_core(&mut managed) {
+                    log_message(format!("Core launch cleanup: {cleanup}"));
+                    return error_response(
+                        "coreStopFailed",
+                        cleanup.to_string(),
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                    );
+                }
+                return launch_failure_response(&error);
+            }
             let process_id = owned.child.id();
             if let Some(stderr) = owned.child.stderr.take() {
                 owned.forward_stderr(io::BufReader::new(stderr));
@@ -997,7 +1021,7 @@ mod tests {
     #[cfg(not(unix_helper))]
     const TEST_CORE_ADDRESS: &str = r"\\.\pipe\FlClashCore_0123456789abcdef0123456789abcdef";
     #[cfg(unix_helper)]
-    const TEST_CORE_ADDRESS: &str = "/tmp/FlClashSocket_4821.sock";
+    const TEST_CORE_ADDRESS: &str = "/tmp/oixcloud_0123456789abcdef0123456789abcdef/core.sock";
 
     fn helper_request() -> warp::test::RequestBuilder {
         warp::test::request().header(
@@ -1022,6 +1046,21 @@ mod tests {
             ],
         )
         .unwrap()
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn ipc_handshake_is_delivered_once_through_stdin() {
+        let mut child = Command::new("/bin/cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let label = "0123456789abcdef0123456789abcdef";
+        super::authenticate(&mut child, label).unwrap();
+        assert!(super::authenticate(&mut child, label).is_err());
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.stdout, format!("{label}\n").as_bytes());
     }
 
     #[cfg(not(windows))]
@@ -2042,7 +2081,7 @@ mod tests {
 
     #[test]
     fn protocol_uses_lowercase_session_ownership() {
-        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "8" } else { "6" });
+        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "9" } else { "7" });
         assert!(is_valid_session_id("0123456789abcdef0123456789abcdef"));
         assert!(!is_valid_session_id("ABCDEF0123456789abcdef0123456789"));
         assert!(!is_valid_session_id("0123456789abcdef"));
@@ -2457,24 +2496,22 @@ mod tests {
     }
 
     #[test]
-    fn unix_core_pipe_accepts_only_the_decimal_namespace() {
-        for id in ["0", "123", "4294967295", "9999999999"] {
-            assert!(is_allowed_unix_core_pipe(&format!(
-                "/tmp/FlClashSocket_{id}.sock"
-            )));
-        }
+    fn unix_core_pipe_accepts_only_the_private_namespace() {
+        assert!(is_allowed_unix_core_pipe(
+            "/tmp/oixcloud_0123456789abcdef0123456789abcdef/core.sock"
+        ));
         for id in [
             "",
-            "10000000000",
-            "abcdef",
-            "0123456789abcdef0123456789abcdef",
+            "0",
+            "ABCDEF0123456789ABCDEF0123456789",
             "../123",
+            "0123456789abcdef0123456789abcdef/other",
         ] {
             assert!(!is_allowed_unix_core_pipe(&format!(
-                "/tmp/FlClashSocket_{id}.sock"
+                "/tmp/oixcloud_{id}/core.sock"
             )));
         }
-        assert!(!is_allowed_unix_core_pipe("/tmp/Other_123.sock"));
+        assert!(!is_allowed_unix_core_pipe("/tmp/FlClashSocket_4821.sock"));
     }
 
     #[test]

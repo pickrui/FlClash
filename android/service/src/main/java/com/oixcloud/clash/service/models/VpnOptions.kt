@@ -7,8 +7,7 @@ package com.oixcloud.clash.service.models
 
 import com.google.gson.annotations.SerializedName
 import android.os.Parcelable
-import com.google.gson.JsonObject
-import com.google.gson.JsonArray
+import com.oixcloud.clash.core.TunOptions
 import com.oixcloud.clash.common.AccessControlMode
 import kotlinx.parcelize.Parcelize
 import java.net.InetAddress
@@ -58,15 +57,18 @@ private val TUN_MTU_RANGE = 1280..65535
 
 fun normalizeTunMtu(value: Int): Int = if (value in TUN_MTU_RANGE) value else DEFAULT_TUN_MTU
 
-/** What the Core's TUN takes beside the builder's settings; tun/options.go reads it. */
-fun VpnOptions.tunOptions(resuming: Boolean, peerRoutes: List<String> = emptyList()): String = JsonObject().apply {
-    if (!accessControlProps.enable && peerRoutes.isNotEmpty()) {
-        add("peer-routes", JsonArray().apply { peerRoutes.forEach { add(it) } })
-    }
-    addProperty("mtu", normalizeTunMtu(mtu))
-    addProperty("congestion-controller", congestionController)
-    if (resuming && systemProxy) addProperty("system-proxy-port", port)
-}.toString()
+fun VpnOptions.tunOptions(
+    address: List<String>,
+    dns: List<String>,
+    peerRoutes: List<String>,
+): TunOptions = TunOptions(
+    mtu = normalizeTunMtu(mtu),
+    address = address,
+    dns = dns,
+    congestionController = congestionController,
+    peerRoutes = if (accessControlProps.enable) emptyList() else peerRoutes.toList(),
+    systemProxyPort = port.takeIf { systemProxy },
+)
 
 data class CIDR(val address: InetAddress, val prefixLength: Int)
 

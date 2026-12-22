@@ -155,14 +155,17 @@ class AsyncStorageLock {
       return action();
     }
     final context = _StorageLockContext(this);
+    late final Future<void> tail;
     final operation = (_tail ?? Future<void>.value()).then((_) async {
       try {
         return await runZoned(action, zoneValues: {_zoneKey: context});
       } finally {
         context.active = false;
+        if (identical(_tail, tail)) _tail = null;
       }
     });
-    _tail = operation.then<void>((_) {}, onError: (_, _) {});
+    tail = operation.then<void>((_) {}, onError: (_, _) {});
+    _tail = tail;
     return operation;
   }
 }

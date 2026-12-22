@@ -27,6 +27,7 @@ import com.oixcloud.clash.service.models.VpnOptions
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -155,12 +156,12 @@ class TempActivityTest {
     }
 
     @Test
-    fun initializationAcceptsOnlyAnExplicitNullCommandReply() {
-        val check = Service::class.java.getDeclaredMethod("isSuccessfulCommand", String::class.java).apply { isAccessible = true }
-        val receiver = Service
-        assertTrue(check.invoke(receiver, "{\"id\":\"init\",\"result\":null}") as Boolean)
-        for (reply in listOf("{}", "{\"result\":true}", "{\"result\":null,\"error\":{\"code\":\"core_error\"}}", "invalid")) {
-            assertFalse(check.invoke(receiver, reply) as Boolean)
+    fun onlyTopLevelValidationCommandsUseTheIsolatedValidator() {
+        val method = Service::class.java.getDeclaredMethod("methodOf", String::class.java).apply { isAccessible = true }
+        assertEquals("core.init", method.invoke(Service, """{"params":{"method":"config.validate"},"method":"core.init"}"""))
+        assertEquals("config.validate", method.invoke(Service, """{"id":1,"method":"config.validate","params":{}}"""))
+        for (frame in listOf("{}", """{"params":{"method":"config.validate"}}""", "invalid")) {
+            assertNull(method.invoke(Service, frame))
         }
     }
 
@@ -307,7 +308,7 @@ class TempActivityTest {
         override fun setTimedPause(runId: String, minutes: Int, result: IResultInterface) = result.onResult(0L)
         override fun stopForRestart(runId: String, result: IResultInterface) = result.onResult(-1L)
         override fun stopService(result: IResultInterface) = result.onResult(0L)
-        override fun invokeMethod(data: String, callback: ICallbackInterface) {
+        override fun stopListener(result: IResultInterface) {
             cleanupRequested = true
         }
 
@@ -323,8 +324,6 @@ class TempActivityTest {
         override fun setEventListener(event: IEventInterface?) {}
         override fun getRunTime() = 0L
         override fun updateExcludeSSIDs(ssids: Array<out String>?, networks: Array<out String>?) {}
-        override fun invokeMethodChunk(
-            requestId: String, data: ByteArray, isLast: Boolean, callback: ICallbackInterface?,
-        ) {}
+        override fun sendFrame(requestId: String, data: ByteArray, isLast: Boolean) {}
     }
 }

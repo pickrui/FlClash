@@ -1,0 +1,4 @@
+concord_dir: .private-build/concord
+core_bundle_id: com.oixcloud.clash.core
+product_name: FlClash
+helper_dir: services/helper

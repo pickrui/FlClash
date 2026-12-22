@@ -17,7 +17,6 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
 
   final List<String> sentMessages = [];
   Object? sendError;
-  Future<void>? sendGate;
   final StreamController<DesktopTransportEvent> _eventController =
       StreamController<DesktopTransportEvent>.broadcast();
   final StreamController<Uint8List> _frameController =
@@ -168,7 +167,20 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
   }
 
   @override
-  Future<void> send(List<int> message) async {
+  void expectSession(String sessionId) {
+    expectedSession = sessionId;
+  }
+
+  String? expectedSession;
+  @override
+  bool sendTo(List<int> frame, int generation) {
+    if (connection?.generation != generation) return false;
+    send(frame);
+    return true;
+  }
+
+  @override
+  void send(List<int> message) {
     if (state == DesktopTransportState.closed) {
       throw StateError('IPC transport is closed');
     }
@@ -177,7 +189,6 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
       throw error;
     }
     sentMessages.add(utf8.decode(message));
-    await sendGate;
   }
 
   @override

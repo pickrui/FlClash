@@ -118,8 +118,6 @@ jobs:
       - name: Validate release checks
         run: python3 -m unittest discover -s test/ci -v
 
-      - name: Load shared Go build tags
-        run: grep '^GO_TAGS=' tool/go_build_tags.env >> "$GITHUB_ENV"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -147,19 +145,13 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: core/go.sum
+          cache-dependency-path: .private-build/concord/crates/tsnet/go/go.sum
 
       - name: Build and exercise the native routing engine
         run: |
           sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
           rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --component rustfmt
           make test-concord
-
-      - name: Build routing test tools
-        working-directory: core
-        run: |
-          CGO_ENABLED=1 go build -tags "$GO_TAGS" -trimpath -o "$RUNNER_TEMP/FlClashCore" ./cmd/core
-          CGO_ENABLED=1 go test -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/flclash-routing-checker" .
 
       - name: Cache Rust
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -197,8 +189,7 @@ jobs:
       - name: Run tests
         env:
           FLCLASH_TEST_SCRIPT_LIB: ${{ github.workspace }}/plugins/rust_api/rust/target/debug/librust_api.so
-          FLCLASH_TEST_CORE: ${{ runner.temp }}/FlClashCore
-          FLCLASH_TEST_ROUTING_CHECKER: ${{ runner.temp }}/flclash-routing-checker
+          FLCLASH_TEST_CONCORD: ${{ github.workspace }}/build/concord/dist/x86_64-unknown-linux-gnu/concord
         run: dart tool/test.dart test plugins/proxy/test/proxy_test.dart -- --coverage --reporter expanded
 
       - name: Coverage floor
@@ -210,7 +201,7 @@ jobs:
         run: make test-safe
 
   go-test:
-    name: Go core tests
+    name: Tailscale library tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -223,32 +214,19 @@ jobs:
           source-repository: ${{ secrets.PRIVATE_SOURCE_REPOSITORY }}
           source-key: ${{ secrets.PRIVATE_SOURCE_KEY }}
 
-      - name: Load shared Go build tags
-        run: grep '^GO_TAGS=' tool/go_build_tags.env >> "$GITHUB_ENV"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: core/go.sum
-      - name: Validate Go core
-        working-directory: core
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          go vet -tags "$GO_TAGS" ./...
-          go test -tags "$GO_TAGS" ./...
-          cd Clash.Meta
-          go test -tags "$GO_TAGS" ./component/mmdb ./component/updater ./component/process ./tunnel
+          cache-dependency-path: .private-build/concord/crates/tsnet/go/go.sum
+      - name: Validate the Tailscale library and its peer callbacks
+        run: make vet-go test-go test-tailscale
+
       - name: Scan the Core for known vulnerabilities
-        working-directory: core
+        working-directory: .private-build/concord/crates/tsnet/go
         env:
-          CGO_ENABLED: '0'
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags "$GO_TAGS" ./...
-      - name: Check native callback and file ownership races
-        working-directory: core
+          CGO_ENABLED: '1'
         run: |
-          go test -race tun_callbacks.go tun_callbacks_test.go
-          go test -race -count=1 -tags "${GO_TAGS%,concord,concord_dist}" -run '^(TestReclaim|TestUnprivilegedOwnershipRecovery|TestElevatedSpill)' .
-          go test -race -count=1 -tags "$GO_TAGS" github.com/metacubex/mihomo/adapter/inbound
+          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags "$(tr '\n' ' ' < omit-tags.txt)" ./...
 
   android-core-test:
     name: Android core
@@ -267,7 +245,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: core/go.sum
+          cache-dependency-path: .private-build/concord/crates/tsnet/go/go.sum
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6
         with:
           distribution: temurin
@@ -282,7 +260,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang cmake ninja-build libclang-dev
           rustup toolchain install "$CONCORD_RUST_VERSION" --profile minimal --component rustfmt --target aarch64-linux-android
 
-      - name: Vet and bind the Android core with gomobile
+      - name: Build and verify Android Core, Tailscale and JNI
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
@@ -305,7 +283,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: core/go.sum
+          cache-dependency-path: .private-build/concord/crates/tsnet/go/go.sum
       - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
         with:
           ndk-version: r28c
@@ -374,8 +352,7 @@ jobs:
           test -d "$wrapper" || flutter precache --android
           cp -R "$wrapper/." .
           chmod +x gradlew
-          # No JVM unit test loads the Core, but :core compiles against the gomobile classes, so one ABI is bound.
-          ./gradlew --init-script gradle/ci-central.init.gradle :app:testDebugUnitTest :service:testDebugUnitTest :common:testDebugUnitTest \
+          ./gradlew --init-script gradle/ci-central.init.gradle :app:testDebugUnitTest :service:testDebugUnitTest :core:testDebugUnitTest :common:testDebugUnitTest \
             -Ptarget-platform=android-arm64 \
             -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug --no-daemon
 
@@ -509,8 +486,8 @@ jobs:
             android/arm64) options+=(--target aarch64-linux-android) ;;
             android/arm) options+=(--target armv7-linux-androideabi) ;;
             android/amd64) options+=(--target x86_64-linux-android) ;;
-            windows/arm64) options+=(--target aarch64-pc-windows-gnullvm) ;;
-            windows/amd64) options+=(--target x86_64-pc-windows-gnullvm) ;;
+            windows/arm64) options+=(--target aarch64-pc-windows-msvc) ;;
+            windows/amd64) options+=(--target x86_64-pc-windows-msvc) ;;
           esac
           rustup toolchain install "$CONCORD_RUST_VERSION" "${options[@]}"
 
@@ -529,7 +506,7 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: |
-            core/go.sum
+            .private-build/concord/crates/tsnet/go/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -618,8 +595,9 @@ jobs:
           done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
           security list-keychains -d user -s "${keychains[@]}"
           rm -f "$CERT_PATH"
-          echo "Available Developer ID signing identities:"
-          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          identity=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/"Developer ID Application:/ { print $2 }')
+          [[ "$identity" =~ ^[A-Fa-f0-9]{40}$ ]] || { echo 'Expected one Developer ID Application identity' >&2; exit 1; }
+          echo "CONCORD_TSNET_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       - name: Test macOS Helper
         if: matrix.platform == 'macos' && matrix.arch == 'arm64'
@@ -629,18 +607,16 @@ jobs:
         if: matrix.platform == 'android'
         run: sudo apt-get update && sudo apt-get install -y libclang-dev
 
-      # Keep Concord, the Go adapter and Flutter on the same reviewed root bundle.
       - name: Stage CA certificates
         shell: bash
         env:
           CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
         run: |
-          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
-          cp .private-build/concord/assets/ca-certificates.crt "$bundle"
+          bundle=.private-build/concord/assets/ca-certificates.crt
           echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
 
-      - name: Download Go modules with retries
-        working-directory: core
+      - name: Download Tailscale library dependencies with retries
+        working-directory: .private-build/concord/crates/tsnet/go
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -738,7 +714,7 @@ jobs:
           RELEASE_ARCH: ${{ matrix.arch }}
         run: |
           python3 tool/check_apk_version.py --version "$RELEASE_VERSION" --build "$RELEASE_BUILD" \
-            --arch "$RELEASE_ARCH" --core-digests build/core/gomobile/release/metadata/core-sha256.json dist/*.apk
+            --arch "$RELEASE_ARCH" --native-input build/core/cargo/jniLibs dist/*.apk
           python3 tool/check_compile_protections.py dist/*.apk
           test -s build/app/outputs/mapping/release/mapping.txt
           cp build/app/outputs/mapping/release/mapping.txt build/debug-symbols/android/mapping.txt
@@ -748,22 +724,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libarchive-tools p7zip-full
-          python3 tool/check_compile_protections.py --linux-input libclash/linux dist/*.deb dist/*.rpm dist/*.AppImage
-          python3 tool/check_compile_protections.py --helper-binding linux
+          python3 tool/check_compile_protections.py --linux-input ${{ matrix.arch }} dist/*.deb dist/*.rpm dist/*.AppImage
+          python3 tool/check_compile_protections.py --helper-binding linux ${{ matrix.arch }}
 
       - name: Verify the Windows ZIP CA bundle
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
           $asset = 'data/flutter_assets/assets/data/ca-certificates.crt'
-          $expected = (Get-FileHash -LiteralPath 'core/Clash.Meta/component/ca/ca-certificates.crt').Hash
+          $expected = (Get-FileHash -LiteralPath '.private-build/concord/assets/ca-certificates.crt').Hash
           $packages = @(Get-ChildItem -LiteralPath dist -Recurse -File -Filter 'flclash-windows-${{ matrix.arch }}.zip')
           if ($packages.Count -ne 1) { throw 'Expected one Windows ZIP package' }
           $flutterArch = if ('${{ matrix.arch }}' -eq 'arm64') { 'arm64' } else { 'x64' }
           $stage = "build/windows/$flutterArch/runner/Release"
           python3 tool/check_compile_protections.py --installer-input $stage $packages[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python3 tool/check_compile_protections.py --helper-binding windows
+          python3 tool/check_compile_protections.py --helper-binding windows ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = [System.IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
           try {

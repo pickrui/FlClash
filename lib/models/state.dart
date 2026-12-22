@@ -215,10 +215,12 @@ class RuleLayout {
   final List<({RuleLayer layer, int length})> spans;
   final List<RoutingModule> modules;
   final Set<String> tailnetIds;
+  final List<Map<String, dynamic>> localTailnets;
   const RuleLayout(
     this.spans, {
     this.modules = const [],
     this.tailnetIds = const {},
+    this.localTailnets = const [],
   });
 
   int? firstIndex(RuleLayer layer) {

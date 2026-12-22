@@ -9,6 +9,8 @@ import 'dart:io';
 import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;
 import 'package:test/test.dart';
 
@@ -113,6 +115,123 @@ void main() {
       expect(safeModeProfile({key: wide})[key], closed);
     },
   );
+
+  test(
+    'the local selection address and password come only from the Windows app',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const app = ClashConfig(
+        externalController: ExternalControllerStatus.open,
+        externalControllerCors: true,
+        externalControllerAddress: '0.0.0.0:9090',
+        localSelectionEnabled: true,
+        secret: 'chosen',
+      );
+      const raw = {
+        'external-controller': '0.0.0.0:4567',
+        'secret': 'from-profile',
+        'external-controller-cors': {
+          'allow-origins': ['*'],
+          'allow-private-network': true,
+        },
+      };
+      Map host(ClashConfig config) =>
+          coreHostSettings(raw, managed: true, profileId: 1, appConfig: config);
+      expect(host(app), {
+        'managed': true,
+        'externalController': '127.0.0.1:9090',
+        'secret': 'chosen',
+        'externalControllerCors': {
+          'allowOrigins': [],
+          'allowPrivateNetwork': false,
+        },
+      });
+      expect(
+        host(
+          app.copyWith(externalControllerAddress: '[::1]:9123'),
+        )['externalController'],
+        '[::1]:9123',
+      );
+      for (final config in [
+        app.copyWith(secret: ' '),
+        app.copyWith(localSelectionEnabled: false),
+        app.copyWith(localSelectionEnabled: null),
+      ]) {
+        expect(host(config)['externalController'], '');
+        expect(host(config)['secret'], '');
+      }
+      final localOnly = app.copyWith(
+        localSelectionEnabled: true,
+        externalController: ExternalControllerStatus.close,
+      );
+      final restored = ClashConfig.fromJson(jsonDecode(jsonEncode(localOnly)));
+      expect(host(restored)['externalController'], '127.0.0.1:9090');
+      expect(restored.externalController, ExternalControllerStatus.close);
+      final yaml = await _make(raw, patch: app, managed: true);
+      expect(yaml['external-controller'], '');
+      expect(yaml['secret'], '');
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      expect(host(app)['externalController'], '');
+      expect(host(app)['secret'], '');
+    },
+  );
+
+  test('managed full access belongs to this device and profile only', () async {
+    const grant = ManagedController(
+      profileId: 1,
+      secret: 'app-password',
+      address: '[::1]:9142',
+      cors: true,
+    );
+    final settings = ClashConfig.fromJson(
+      jsonDecode(jsonEncode(const ClashConfig(managedController: grant))),
+    );
+    const raw = {
+      'external-controller': '0.0.0.0:9141',
+      'secret': 'not-local',
+      'managed-controller': true,
+      'managedController': true,
+    };
+    Map host(int? id, ClashConfig config) =>
+        coreHostSettings(raw, managed: true, profileId: id, appConfig: config);
+    expect(host(1, settings), {
+      'managed': true,
+      'managedController': true,
+      'externalController': '[::1]:9142',
+      'secret': 'app-password',
+      'externalControllerCors': {
+        'allowOrigins': ['*'],
+        'allowPrivateNetwork': true,
+      },
+    });
+    for (final refused in [
+      host(2, settings),
+      host(null, settings),
+      host(1, const ClashConfig()),
+      host(1, settings.copyWith.managedController!(secret: '  ')),
+      host(
+        1,
+        settings.copyWith.managedController!(address: 'name@localhost:9142'),
+      ),
+      host(
+        1,
+        settings.copyWith.managedController!(address: 'unknown.invalid:9142'),
+      ),
+    ]) {
+      expect(refused['externalController'], '');
+      expect(refused['secret'], '');
+      expect(refused['managedController'], isNot(true));
+    }
+    expect(managedControllerAddress('localhost:9142'), '127.0.0.1:9142');
+    expect(managedControllerAddress('0.0.0.0:9142'), '0.0.0.0:9142');
+    final yaml = await _make(raw, patch: settings, managed: true);
+    expect(yaml['external-controller'], '');
+    expect(yaml['secret'], '');
+    expect(jsonEncode(yaml), isNot(contains('app-password')));
+    expect(yaml, isNot(contains('managed-controller')));
+    expect(yaml, isNot(contains('managedController')));
+  });
 
   test('an iptables interface cannot smuggle in arguments', () async {
     final kept = await _make({

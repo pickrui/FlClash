@@ -63,7 +63,10 @@ extension TailscaleNetworkExt on TailscaleNetwork {
 
   String get authKeyStorageKey => 'tailscale_auth_key_$id';
 
-  bool get hasExitNode => exitNode.trim().isNotEmpty;
+  bool get hasExitNode {
+    final value = exitNode.trim();
+    return value.isNotEmpty && value.toLowerCase() != 'none';
+  }
 
   /// The control server that owns this network's node identity.
   String get effectiveControlUrl {
@@ -75,6 +78,12 @@ extension TailscaleNetworkExt on TailscaleNetwork {
   }
 
   String get routeRule => 'TAILNET,$name,$name';
+
+  Map<String, String> get coreScope => {
+    'name': name,
+    'stateDir': stateDir,
+    'controlUrl': controlUrl.trim(),
+  };
 
   Map<String, dynamic> toProxy({required String defaultHostname}) {
     final host = hostname.trim().isEmpty ? defaultHostname : hostname.trim();
@@ -101,7 +110,7 @@ extension TailscaleNetworkExt on TailscaleNetwork {
       if (derpOnly) 'derp-only': true,
       if (!derpOnly && listenPort > 0 && listenPort <= 65535)
         'listen-port': listenPort,
-      if (exit.isNotEmpty) ...{
+      if (hasExitNode) ...{
         'exit-node': exit,
         'exit-node-allow-lan-access': exitNodeAllowLanAccess,
       },

@@ -95,11 +95,47 @@ void main() {
     expect(lease.pid, 42);
     expect(executable, 'FlClashCore');
     expect(arguments, ['test-address']);
+    expect(process.stdinText, '0123456789abcdef0123456789abcdef\n');
+    expect(process.stdinClosed, isTrue);
     expect(process.killed, isTrue);
-    expect(
-      result,
-      const CoreProcessStopResult(stopped: true, exitConfirmed: true),
+    expect(result.exitConfirmed, isTrue);
+  });
+
+  test(
+    'the session token goes to stdin only, never argv or a log line',
+    () async {
+      const sessionId = '0123456789abcdef0123456789abcdef';
+      final process = _FakeProcess(pid: 42, exitCode: Future.value(0));
+      List<String>? arguments;
+      final launcher = DirectCoreLauncher(
+        startProcess: (_, valueArguments) async {
+          arguments = valueArguments;
+          return process;
+        },
+        corePath: 'FlClashCore',
+      );
+
+      await launcher.start(sessionId: sessionId, address: 'test-address');
+
+      expect(arguments!.join(' '), isNot(contains(sessionId)));
+      expect(process.stdinText, '$sessionId\n');
+    },
+  );
+
+  test('a Core that closed stdin early does not fail the launch', () async {
+    final process = _FakeProcess(pid: 42, exitCode: Future.value(1))
+      .._stdin.failOnClose = true;
+    final launcher = DirectCoreLauncher(
+      startProcess: (_, _) async => process,
+      corePath: 'FlClashCore',
     );
+
+    final lease = await launcher.start(
+      sessionId: '0123456789abcdef0123456789abcdef',
+      address: 'test-address',
+    );
+
+    expect(lease.pid, 42);
   });
 
   test('direct lease reports an unconfirmed exit after timeout', () async {
@@ -239,23 +275,53 @@ void main() {
       expect(started, 0);
     });
 
-    test('other Helper failures keep their direct start', () async {
+    test('unconfirmed cleanup never starts a second Core', () async {
       var started = 0;
       final launcher = FallbackCoreLauncher(
-        primary: const _RefusingHelper('processLaunchFailed'),
+        primary: const _RefusingHelper('coreStopFailed'),
         fallback: DirectCoreLauncher(
           startProcess: (_, _) async {
             started++;
-            return _FakeProcess(pid: 42, exitCode: Future.value(0));
+            throw StateError('unexpected second Core');
           },
           corePath: core.path,
           readCoreSha256: () async => digest,
           requireCoreSha256: false,
         ),
       );
-      await launcher.start(sessionId: 'test', address: 'test-address');
-      expect(started, 1);
+      await expectLater(
+        launcher.start(sessionId: 'test', address: 'test-address'),
+        throwsA(
+          isA<HelperException>().having(
+            (e) => e.code,
+            'code',
+            'coreStopFailed',
+          ),
+        ),
+      );
+      expect(started, 0);
     });
+
+    test(
+      'a confirmed launch failure can fall back to a direct start',
+      () async {
+        var started = 0;
+        final launcher = FallbackCoreLauncher(
+          primary: const _RefusingHelper('processLaunchFailed'),
+          fallback: DirectCoreLauncher(
+            startProcess: (_, _) async {
+              started++;
+              return _FakeProcess(pid: 42, exitCode: Future.value(0));
+            },
+            corePath: core.path,
+            readCoreSha256: () async => digest,
+            requireCoreSha256: false,
+          ),
+        );
+        await launcher.start(sessionId: 'test', address: 'test-address');
+        expect(started, 1);
+      },
+    );
   });
 }
 
@@ -286,6 +352,15 @@ class _FakeProcess implements Process {
 
   bool killed = false;
 
+  final _stdin = _RecordingSink();
+
+  @override
+  IOSink get stdin => _stdin;
+
+  String get stdinText => _stdin.text;
+
+  bool get stdinClosed => _stdin.closed;
+
   _FakeProcess({
     required this.pid,
     required this.exitCode,
@@ -297,6 +372,33 @@ class _FakeProcess implements Process {
     killed = true;
     return true;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    return super.noSuchMethod(invocation);
+  }
+}
+
+class _RecordingSink implements IOSink {
+  final StringBuffer _text = StringBuffer();
+  bool closed = false;
+  bool failOnClose = false;
+
+  String get text => _text.toString();
+
+  @override
+  void writeln([Object? object = '']) => _text.writeln(object);
+
+  @override
+  Future<void> close() async {
+    if (failOnClose) {
+      throw const SocketException('Broken pipe');
+    }
+    closed = true;
+  }
+
+  @override
+  Future<void> get done => Future.value();
 
   @override
   dynamic noSuchMethod(Invocation invocation) {

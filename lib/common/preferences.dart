@@ -353,7 +353,11 @@ Config sanitizeConfigForPreferences(Config config) {
     appSettingProps: config.appSettingProps.withProfileLocals(
       defaultAppSettingProps,
     ),
-    patchClashConfig: config.patchClashConfig.copyWith(secret: ''),
+    patchClashConfig: config.patchClashConfig.copyWith(
+      secret: '',
+      managedController: null,
+      localSelectionEnabled: null,
+    ),
     networkProps: networkProps.copyWith(
       authentication: networkProps.authentication.copyWith(password: ''),
     ),

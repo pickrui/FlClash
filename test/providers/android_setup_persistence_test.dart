@@ -108,6 +108,165 @@ void main() {
     },
   );
 
+  test('provider commits retain the identity of the running Android Core', () {
+    const loaded = RuntimeConfigDigests.loaded('sealed-1');
+    final updated = loaded.withFile('sealed-2');
+    expect(updated.loaded, 'sealed-1');
+    expect(updated.file, 'sealed-2');
+    final pending = updated.withFile('sealed-3');
+    expect(pending.loaded, 'sealed-1');
+    expect(pending.file, 'sealed-3');
+    expect(updated.file, 'sealed-2');
+    final restarted = RuntimeConfigDigests.loaded(updated.file);
+    expect(restarted.loaded, 'sealed-2');
+    expect(restarted.file, 'sealed-2');
+  });
+
+  test('only the protected store gets the applied managed controller', () {
+    const params = SetupParams(
+      profileKey: '7',
+      selectedMap: {},
+      options: CoreOptions(testUrl: 'example'),
+      hostSettings: {
+        'managed': true,
+        'managedController': true,
+        'externalController': '[::1]:9280',
+        'secret': 'test-password',
+        'externalControllerCors': {'allowPrivateNetwork': true},
+        'other': 'not-shared',
+      },
+    );
+    final digest = appliedConfigDigest(
+      'same',
+      params,
+      snapshotDigest: 'snapshot',
+    );
+    final hidden = androidServiceStateForProfile(shared, params, null, null);
+    expect(hidden.setupParams!.hostSettings, {
+      'managed': true,
+      'requiresControllerKey': true,
+    });
+    expect(jsonEncode(hidden), isNot(contains('test-password')));
+    expect(jsonEncode(hidden), isNot(contains('9280')));
+    expect(androidControllerRecord(params, digest), {
+      'profileKey': '7',
+      'digest': digest,
+      'externalController': '[::1]:9280',
+      'secret': 'test-password',
+      'cors': true,
+    });
+    expect(androidControllerRecord(params, 'v2:p:other'), isNull);
+    expect(
+      androidControllerRecord(params.copyWith(profileKey: null), digest),
+      isNull,
+    );
+    for (final edit in [
+      {'secret': 'changed'},
+      {'externalController': '127.0.0.1:9876'},
+      {'managedController': false},
+      {'externalControllerCors': {}},
+    ]) {
+      final next = params.copyWith(
+        hostSettings: {...params.hostSettings, ...edit},
+      );
+      expect(
+        appliedConfigDigest('same', next, snapshotDigest: 'snapshot'),
+        isNot(digest),
+      );
+    }
+  });
+
+  test(
+    'a failed or superseded device grant does not publish its digest',
+    () async {
+      final saved = <String>[];
+      var active = true;
+      final persistence = AndroidSetupPersistence(
+        readState: () async => shared,
+        saveState: (_) async => saved.add('state'),
+        saveDigest: (digest) async => saved.add(digest),
+        saveController: (digest) async {
+          if (digest == 'failed') throw StateError('unavailable');
+          if (digest == 'superseded') active = false;
+          saved.add('local');
+        },
+      );
+      persistence.stage('failed');
+      await expectLater(
+        persistence.save(isCurrent: () => active),
+        throwsStateError,
+      );
+      expect(persistence.isPending, isTrue);
+      persistence.stage('superseded');
+      expect(await persistence.save(isCurrent: () => active), isFalse);
+      active = true;
+      persistence.stage('current');
+      expect(await persistence.save(isCurrent: () => active), isTrue);
+      expect(saved, ['state', 'state', 'local', 'state', 'local', 'current']);
+    },
+  );
+
+  test(
+    'a superseded controller edit still seals the original settings',
+    () async {
+      final writes = <String>[];
+      final persistence = AndroidSetupPersistence(
+        readState: () async => shared,
+        saveState: (_) async => writes.add('state'),
+        saveDigest: (digest) async => writes.add(digest),
+        saveController: (digest) async => writes.add('private'),
+      );
+      await persistence.beginControllerChange();
+      expect(persistence.controllerPending, isTrue);
+      persistence.stage('changed');
+      expect(await persistence.save(isCurrent: () => false), isFalse);
+      expect(persistence.controllerPending, isTrue);
+      await persistence.beginControllerChange();
+      persistence.stage('original');
+      expect(await persistence.save(isCurrent: () => true), isTrue);
+      expect(persistence.controllerPending, isFalse);
+      expect(writes, ['pending', 'pending', 'state', 'private', 'original']);
+    },
+  );
+
+  test('cold start retains only approved local network digests and flags', () {
+    const params = SetupParams(
+      selectedMap: {},
+      options: CoreOptions(testUrl: 'example'),
+      hostSettings: {
+        'managed': true,
+        'externalController': '',
+        'secret': 'test-secret',
+      },
+      localTailnets: [
+        {'type': 'tailscale', 'name': 'local', 'auth-key': 'test-local'},
+      ],
+    );
+    final state = androidServiceStateForProfile(shared, params, null, null);
+    final persisted = state.setupParams!;
+    expect(persisted.hostSettings, {
+      'managed': true,
+      'externalController': '',
+      'localTailnetDigests': [
+        '49ed3d63d4b726f9dee38865e568c56dd8d081d17fc9f95c49e8982a6e9de8e2',
+      ],
+    });
+    expect(persisted.localTailnets, isEmpty);
+    for (final secret in ['test-local', 'test-secret', 'auth-key']) {
+      expect(jsonEncode(state), isNot(contains(secret)));
+    }
+    final controller = androidServiceStateForProfile(
+      shared,
+      params.copyWith(
+        hostSettings: {'externalController': 'localhost:9090'},
+        localTailnets: const [],
+      ),
+      null,
+      null,
+    );
+    expect(controller.setupParams!.hostSettings, isEmpty);
+  });
+
   test(
     'replacing runtime bytes cancels a pending acceptance of the old file',
     () async {

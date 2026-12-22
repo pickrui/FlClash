@@ -65,7 +65,8 @@ class BackupAction extends _$BackupAction {
 
   Future<void> shakingStore() => _controller.shakingStore();
 
-  Future<String> backup() => _controller.backup(
+  Future<String> backup({AccountBackup? account}) => _controller.backup(
+    account: account,
     appVersion:
         '${globalState.packageInfo.version}+${globalState.packageInfo.buildNumber}',
   );
@@ -77,10 +78,12 @@ class BackupAction extends _$BackupAction {
     RestoreOption option, {
     required String backupPath,
     required Future<RestorePlan?> Function(RestorePreview) confirm,
+    Future<String?> Function()? requestAccountPassphrase,
   }) => _controller.reviewRestore(
     option,
     backupPath: backupPath,
     confirm: confirm,
+    requestAccountPassphrase: requestAccountPassphrase,
   );
 }
 
@@ -119,7 +122,7 @@ extension BackupControllerExt on AppController {
     ),
   );
 
-  Future<String> backup({String? appVersion}) async {
+  Future<String> backup({String? appVersion, AccountBackup? account}) async {
     final backupData = await storageLock.synchronized(() async {
       final currentConfig = _ref.read(configProvider);
       final configMap = createBackupConfigMap(
@@ -179,6 +182,7 @@ extension BackupControllerExt on AppController {
       return (configMap: configMap, storageSnapshotPath: storageSnapshotPath);
     });
     return backupTask(
+      account: account,
       configMap: backupData.configMap,
       storageSnapshotPath: backupData.storageSnapshotPath,
     );
@@ -197,6 +201,7 @@ extension BackupControllerExt on AppController {
     RestoreOption option, {
     required String backupPath,
     required Future<RestorePlan?> Function(RestorePreview) confirm,
+    Future<String?> Function()? requestAccountPassphrase,
   }) async {
     _requireStorageAvailable();
     final staging = Directory(await appPath.tempFilePath);
@@ -211,12 +216,51 @@ extension BackupControllerExt on AppController {
       );
       final plan = await confirm(review.preview);
       if (plan == null || plan.empty) return false;
-      await _serializeCoreLifecycle(() => _restoreUnlocked(review, plan));
+      if (!review.accepts(plan, config)) throw const RestoreInvalidated();
+      Future<void> Function()? login;
+      if (plan.account) {
+        final passphrase = await requestAccountPassphrase?.call();
+        if (passphrase == null) return false;
+        try {
+          final account = await review.readAccount();
+          login = await _ref
+              .read(cloudAccountProvider.notifier)
+              .prepareAccountRestore(account, passphrase);
+        } on FormatException {
+          throw appLocalizations.restoreAccountInvalid;
+        }
+      }
+      if (plan.accountOnly) {
+        _requireStorageAvailable();
+        final current = await runExclusiveDatabaseOperation(
+          database.restoreState,
+        );
+        if (!await review.consume(plan, current, () => config)) {
+          throw const RestoreInvalidated();
+        }
+      } else {
+        await _serializeCoreLifecycle(() => _restoreUnlocked(review, plan));
+      }
+      if (login != null) {
+        try {
+          await login();
+        } catch (error) {
+          final message = error is String
+              ? error
+              : appLocalizations.restoreAccountFailed;
+          if (plan.accountOnly) throw message;
+          throw '${appLocalizations.restoreOtherDataDone}\n$message';
+        }
+      }
       return true;
+    } on RestoreInvalidated {
+      throw appLocalizations.restoreInvalidated;
     } on BackupException catch (error) {
-      throw error.failure == BackupFailure.newerVersion
-          ? appLocalizations.backupFromNewerVersion
-          : appLocalizations.invalidBackupFile;
+      throw switch (error.failure) {
+        BackupFailure.newerVersion => appLocalizations.backupFromNewerVersion,
+        BackupFailure.managedProfile => appLocalizations.restoreManagedConflict,
+        BackupFailure.invalid => appLocalizations.invalidBackupFile,
+      };
     } finally {
       await staging.safeDelete(recursive: true);
     }
@@ -419,12 +463,10 @@ extension BackupControllerExt on AppController {
                         appSettingProps: restoredConfig.appSettingProps
                             .withProfileLocals(local),
                         currentProfileId: currentProfileId,
-                        patchClashConfig:
-                            restoredConfig.patchClashConfig.secret.isEmpty
-                            ? restoredConfig.patchClashConfig.copyWith(
-                                secret: previousConfig.patchClashConfig.secret,
-                              )
-                            : restoredConfig.patchClashConfig,
+                        patchClashConfig: restoredConfig.patchClashConfig
+                            .withLocalControllersFrom(
+                              previousConfig.patchClashConfig,
+                            ),
                         davProps: mergeRestoredDavProps(
                           restoredConfig.davProps,
                           previousConfig.davProps,

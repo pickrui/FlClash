@@ -101,26 +101,26 @@ class VpnRouteAddressTest {
         )
     }
 
-    @Test fun handsTheCoreItsTunOptionsAsJson() {
-        val json = JsonParser.parseString(
-            options().copy(mtu = 1480, congestionController = "bbr").tunOptions(resuming = true),
-        ).asJsonObject
-        assertEquals(1480, json["mtu"].asInt)
-        assertEquals("bbr", json["congestion-controller"].asString)
-        assertEquals(false, json.has("system-proxy-port"))
-        val enabled = options().copy(systemProxy = true)
-        val cold = JsonParser.parseString(enabled.tunOptions(resuming = false)).asJsonObject
-        assertEquals(false, cold.has("system-proxy-port"))
+    @Test fun initialAndResumedTunnelsUseTheActualSystemProxyAndRouteOptions() {
         val routes = listOf("100.64.0.0/10")
-        val peer = JsonParser.parseString(enabled.tunOptions(false, routes)).asJsonObject
-        assertEquals("100.64.0.0/10", peer.getAsJsonArray("peer-routes")[0].asString)
+        val addresses = listOf("10.0.0.1/30")
+        val dns = listOf("10.0.0.2")
+        fun VpnOptions.params() = tunOptions(addresses, dns, routes).params(1)
+        val params = options().copy(mtu = 1480, congestionController = "bbr").params()
+        assertEquals(1480, params["mtu"])
+        assertEquals("bbr", params["congestionController"])
+        assertEquals(addresses, params["address"])
+        assertEquals(dns, params["dns"])
+        assertEquals(false, params.containsKey("systemProxyPort"))
+        val enabled = options().copy(systemProxy = true)
+        assertEquals(7890, enabled.params()["systemProxyPort"])
+        assertEquals(7891, enabled.copy(port = 7891).params()["systemProxyPort"])
+        assertEquals(routes, enabled.params()["peerRoutes"])
         val restricted = enabled.copy(accessControlProps = enabled.accessControlProps.copy(enable = true))
-        assertEquals(false, JsonParser.parseString(restricted.tunOptions(false, routes)).asJsonObject.has("peer-routes"))
-        val proxy = JsonParser.parseString(enabled.tunOptions(resuming = true)).asJsonObject
-        assertEquals(7890, proxy["system-proxy-port"].asInt)
-        val fallback = JsonParser.parseString(options().copy(mtu = 0).tunOptions(resuming = false)).asJsonObject
-        assertEquals(9000, fallback["mtu"].asInt)
-        assertEquals("", fallback["congestion-controller"].asString)
+        assertEquals(emptyList<String>(), restricted.params()["peerRoutes"])
+        val fallback = options().copy(mtu = 0).params()
+        assertEquals(9000, fallback["mtu"])
+        assertEquals(false, fallback.containsKey("congestionController"))
     }
 
     @Test fun rejectsEntriesThatAreNotIpLiterals() {

@@ -7,6 +7,7 @@
 import argparse
 import hashlib
 import mmap
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -43,10 +44,10 @@ def prepare():
     return roots
 
 
-def verify_archive(archive, roots):
-    with archive.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+def verify_binary(binary, roots):
+    with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
         if data.find(roots) < 0:
-            raise ValueError("Concord archive does not contain the pinned CA bundle")
+            raise ValueError("Concord binary does not contain the pinned CA bundle")
 
 
 ANDROID = {
@@ -83,87 +84,68 @@ def android_env(env, target, api):
     })
 
 
-def windows_env(env, target):
-    arch = target.split("-")[0]
-    suffix = target.replace("-", "_")
-    prefix = f"{arch}-w64-mingw32-"
-    clang = prefix + "clang"
-    cmake = TARGET / f"{target}.cmake"
-    cmake.parent.mkdir(parents=True, exist_ok=True)
-    options = {
-        "CMAKE_SYSTEM_NAME": "Windows",
-        "CMAKE_SYSTEM_PROCESSOR": "ARM64" if arch == "aarch64" else "AMD64",
-        "CMAKE_C_COMPILER": clang,
-        "CMAKE_CXX_COMPILER": clang + "++",
-        "CMAKE_ASM_COMPILER": clang,
-        "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
+def dist_files(directory, target, roots):
+    dist = json.loads((directory / "dist.json").read_text(encoding="utf-8"))
+    android = target in ANDROID.values()
+    windows = target.endswith("-windows-msvc")
+    if dist["schema"] != 1 or dist["target"] != target:
+        raise ValueError("wrong distribution target")
+    if dist["tsnet"]["pinned"] is not (not android):
+        raise ValueError("unexpected companion pin policy")
+    files = {
+        "core": "libconcord.so" if android else "concord.exe" if windows else "concord",
+        "tsnet": "concord_tsnet.dll" if windows else
+                 "libconcord_tsnet.dylib" if target.endswith("-apple-darwin") else "libconcord_tsnet.so",
     }
-    contents = "".join(f'set({key} "{value}")\n' for key, value in options.items())
-    contents += 'set(BUILD_TESTING OFF CACHE BOOL "" FORCE)\n'
-    if not cmake.exists() or cmake.read_text() != contents:
-        cmake.write_text(contents)
-    env.update({
-        "CC_" + suffix: clang, "CXX_" + suffix: clang + "++",
-        "RC_" + suffix: prefix + "windres",
-        "AR_" + suffix: prefix + "ar", "RANLIB_" + suffix: prefix + "ranlib",
-        "CMAKE_TOOLCHAIN_FILE_" + suffix: str(cmake),
-        "CMAKE_GENERATOR_" + suffix: "Ninja",
-        "CARGO_TARGET_" + suffix.upper() + "_LINKER": clang,
-        "BINDGEN_EXTRA_CLANG_ARGS_" + suffix: "--target=" + arch + "-w64-windows-gnu",
-    })
+    for role, name in files.items():
+        path = directory / name
+        if dist[role]["file"] != name or path.is_symlink() or not path.is_file():
+            raise ValueError(f"invalid {role} file")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != dist[role]["sha256"]:
+            raise ValueError(f"changed {role} file")
+    verify_binary(directory / files["core"], roots)
+    return files
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["prepare", "check", "build"])
     parser.add_argument("--target")
-    parser.add_argument("--release", action="store_true")
     parser.add_argument("--android", choices=ANDROID)
     parser.add_argument("--api", type=int, default=24)
     args = parser.parse_args()
-    if args.android:
-        args.target = ANDROID[args.android]
     roots = prepare()
     if args.action == "prepare":
         return
-    command = ["rustup", "run", TOOLCHAIN, "cargo", args.action, "--locked",
-               "--target-dir", str(TARGET), "-p", "concord-android"]
-    if args.target:
-        command.extend(["--target", args.target])
-    if args.release:
-        command.append("--release")
-    rustc = subprocess.check_output(
-        ["rustup", "which", "--toolchain", TOOLCHAIN, "rustc"], text=True
+    rustup = ["rustup", "run", TOOLCHAIN]
+    target = ANDROID.get(args.android) or args.target or subprocess.check_output(
+        rustup + ["rustc", "--print", "host-tuple"], text=True
     ).strip()
-    env = dict(os.environ, RUSTC=rustc, PATH=str(Path(rustc).parent) + os.pathsep + os.environ["PATH"])
-    if args.release:
-        flags = env.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
-        if not any(flags):
-            flags = env.get("RUSTFLAGS", "").split()
-        prefixes = [(SOURCE, "/concord"), (ROOT, "/app"),
-                    (Path(env.get("CARGO_HOME", Path.home() / ".cargo")), "/cargo"),
-                    (Path.home(), "/home")]
-        for path, to in prefixes:
-            flags.append(f"--remap-path-prefix={path}={to}")
-        if args.target and args.target.endswith("-windows-gnullvm"):
-            flags.append("-Ctarget-feature=+crt-static")
-        env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
-        if args.target:
-            suffix = args.target.replace("-", "_")
-            for key in ("CFLAGS_" + suffix, "CXXFLAGS_" + suffix):
-                if "windows-msvc" not in args.target:
-                    env[key] = " ".join([env.get(key, ""), "-DNDEBUG"] + [
-                        f"-ffile-prefix-map={p}={to}" for p, to in prefixes if " " not in str(p)])
-    if args.target and args.target.endswith("-apple-darwin"):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(TARGET), CONCORD_PRODUCT_NAME="FlClash")
+    android = target in ANDROID.values()
+    if android:
+        android_env(env, target, args.api)
+        env["BORING_BSSL_RUST_CPPLIB"] = "c++_static"
+    elif target.endswith("-apple-darwin"):
         env.setdefault("MACOSX_DEPLOYMENT_TARGET", "13.0")
-    if args.target and args.target.endswith("-windows-gnullvm"):
-        windows_env(env, args.target)
-    if args.target in ANDROID.values():
-        android_env(env, args.target, args.api)
-    subprocess.run(command, check=True, cwd=SOURCE, env=env)
-    if args.action == "build" and args.release:
-        verify_archive(TARGET / (args.target or "") / "release/libconcord.a", roots)
-        print("Verified Concord archive CA bundle SHA-256", hashlib.sha256(roots).hexdigest())
+        env.setdefault("SDKROOT", subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip())
+    cargo = rustup + ["cargo"]
+    if args.action == "check":
+        package = "concord-android" if android else "concord-desktop"
+        subprocess.run(cargo + ["check", "--locked", "--target", target, "-p", package],
+                       check=True, cwd=SOURCE, env=env)
+        return
+    dist = TARGET.parent / "dist" / target
+    subprocess.run(cargo + ["run", "--locked", "--target", "host-tuple", "-p", "xtask", "--",
+                            "dist", "--target", target, "--out", str(dist), "--remap", f"{ROOT}=."],
+                   check=True, cwd=SOURCE, env=env)
+    dist_files(dist, target, roots)
+    if android:
+        env["CONCORD_LIB_DIR"] = str(dist)
+        subprocess.run(cargo + ["build", "--locked", "--release", "--target", target],
+                       check=True, cwd=ROOT / "android/core/jni", env=env)
+    print("Verified Concord and Tailscale distribution", target, hashlib.sha256(roots).hexdigest())
 
 
 if __name__ == "__main__":

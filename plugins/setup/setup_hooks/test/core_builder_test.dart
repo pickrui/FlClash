@@ -11,7 +11,6 @@ import 'package:path/path.dart' as p;
 import 'package:setup_hooks/src/build.dart';
 import 'package:setup_hooks/src/core_builder.dart';
 import 'package:setup_hooks/src/error.dart';
-import 'package:setup_hooks/src/target.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -25,7 +24,7 @@ void main() {
     File(
       p.join(repository.path, 'pubspec.yaml'),
     ).writeAsStringSync('name: x\n');
-    Directory(p.join(repository.path, 'core')).createSync();
+    Directory(p.join(repository.path, 'concord')).createSync();
     packageRoot = Directory(p.join(repository.path, 'plugins', 'setup'))
       ..createSync(recursive: true);
     outputShared = Directory(p.join(repository.path, 'out'))..createSync();
@@ -105,26 +104,18 @@ void main() {
 
       expect(request.rootDir, repository.path);
       expect(request.harnessDir, p.join(packageRoot.path, 'setup_hooks'));
-      expect(request.target, Target.linuxAmd64);
+      expect(request.target.os, OS.linux);
+      expect(request.target.architecture, Architecture.x64);
     });
 
-    test('skips the macOS slice the host does not run', () {
-      const builder = CoreBuilder(hostArchitecture: Architecture.arm64);
+    test('builds whichever macOS slice Flutter asks for', () {
+      for (final architecture in [Architecture.arm64, Architecture.x64]) {
+        final request = const CoreBuilder().requestFor(
+          buildInput(os: OS.macOS, architecture: architecture),
+        )!;
 
-      expect(
-        builder.requestFor(
-          buildInput(os: OS.macOS, architecture: Architecture.x64),
-        ),
-        isNull,
-      );
-      expect(
-        builder
-            .requestFor(
-              buildInput(os: OS.macOS, architecture: Architecture.arm64),
-            )!
-            .target,
-        Target.macosArm64,
-      );
+        expect(request.target.architecture, architecture);
+      }
     });
 
     test('leaves Android to the :core Gradle module', () {
@@ -151,6 +142,17 @@ void main() {
       );
     });
 
+    test('fails when the Concord workspace is missing', () {
+      Directory(p.join(repository.path, 'concord')).deleteSync();
+
+      expect(
+        () => const CoreBuilder().requestFor(
+          buildInput(os: OS.linux, architecture: Architecture.x64),
+        ),
+        throwsA(isA<InfraError>()),
+      );
+    });
+
     test('fails when the package is not inside the repository', () {
       final elsewhere = Directory(
         p.join(repository.path, 'elsewhere', 'plugins', 'setup'),
@@ -171,21 +173,22 @@ void main() {
 
   group('run', () {
     test(
-      'reports read files and written directories as dependencies',
+      'reports read files, listed directories and written directories as dependencies',
       () async {
-        final goFile = p.join(repository.path, 'core', 'lib.go');
-        final coreDir = p.join(repository.path, 'libclash', 'linux');
+        final manifest = p.join(repository.path, 'concord', 'Cargo.toml');
+        final sources = p.join(repository.path, 'concord', 'xtask', 'src');
+        final coreDir = p.join(repository.path, 'libclash', 'linux-x64');
+        final set = p.join(coreDir, '0123456789abcdef');
+        final current = p.join(coreDir, 'current');
         BuildRequest? seen;
         final builder = CoreBuilder(
           build: (request) async {
             seen = request;
             return BuildReport(
-              inputs: [goFile],
-              outputs: [
-                p.join(coreDir, 'FlClashCore'),
-                p.join(coreDir, 'manifest.json'),
-              ],
-              rebuilt: true,
+              inputs: [manifest],
+              inputDirectories: [sources],
+              outputDirectory: set,
+              current: current,
             );
           },
         );
@@ -196,10 +199,13 @@ void main() {
           output: output,
         );
 
-        expect(seen?.target, Target.linuxAmd64);
+        expect(seen?.target.os, OS.linux);
+        expect(seen?.target.architecture, Architecture.x64);
         expect(BuildOutput(output.json).dependencies, [
-          Uri.file(goFile),
-          Uri.directory(coreDir),
+          Uri.file(manifest),
+          Uri.directory(sources),
+          Uri.directory(set),
+          Uri.file(current),
         ]);
       },
     );
@@ -293,8 +299,10 @@ void main() {
 
     test('reports a vanished build input as an infrastructure failure', () {
       final builder = CoreBuilder(
-        build: (_) async =>
-            throw const FileSystemException('Cannot open file', 'core/lib.go'),
+        build: (_) async => throw const FileSystemException(
+          'Cannot open file',
+          'concord/Cargo.toml',
+        ),
       );
 
       expect(
@@ -306,7 +314,7 @@ void main() {
           isA<InfraError>().having(
             (error) => error.message,
             'message',
-            contains('core/lib.go'),
+            contains('concord/Cargo.toml'),
           ),
         ),
       );

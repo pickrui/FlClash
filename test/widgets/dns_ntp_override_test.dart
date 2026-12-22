@@ -415,7 +415,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final label in ['优先使用HTTP/3', '默认域名服务器', '域名服务器策略', '直连域名服务器']) {
+    for (final label in ['优先使用 HTTP/3', '默认域名服务器', '域名服务器策略', '直连域名服务器']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(

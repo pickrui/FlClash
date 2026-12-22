@@ -167,7 +167,11 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
   );
   final aliases = {
     'authentication': [l.password, l.account],
-    'externalController': [l.address, l.password, l.externalControllerCors],
+    'externalController': [
+      l.address,
+      l.password,
+      if (!ref.watch(localSelectionOnlyProvider)) l.externalControllerCors,
+    ],
     'closeConnections': [l.connectionCloseScope],
     'interfaceName': [l.interfaceName],
     'sidebar': [l.sidebar],

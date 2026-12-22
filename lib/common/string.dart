@@ -192,9 +192,38 @@ extension SearchableItems<T> on Iterable<T> {
   }
 }
 
+final _hoppingAuthority = RegExp(
+  r'^(?:hy2|hysteria2)(?:\+realm)?://(?:[^/?#]*@)?[^:/?#@\[\]]+:([0-9,-]+)(?=[/?#]|$)',
+  caseSensitive: false,
+);
+
+Uri? profileImportUri(String value) {
+  if (value.contains(RegExp(r'\s'))) return null;
+  final match = _hoppingAuthority.firstMatch(value);
+  if (match == null) return Uri.tryParse(value);
+  final ports = match[1]!;
+  int? first;
+  for (final part in ports.split(',')) {
+    final range = part.split('-');
+    if (range.length > 2) return null;
+    final lower = int.tryParse(range.first);
+    final upper = int.tryParse(range.last);
+    if (lower == null ||
+        upper == null ||
+        lower < 1 ||
+        upper > 65535 ||
+        upper < lower) {
+      return null;
+    }
+    first ??= lower;
+  }
+  return Uri.tryParse(
+    value.replaceRange(match.end - ports.length, match.end, '$first'),
+  );
+}
+
 bool isProfileImportLink(String value) {
-  if (value.contains(RegExp(r'\s'))) return false;
-  final uri = Uri.tryParse(value);
+  final uri = profileImportUri(value);
   if (uri == null || uri.scheme.isEmpty || uri.host.isEmpty) return false;
   return const {
     'http',
@@ -205,6 +234,9 @@ bool isProfileImportLink(String value) {
     'vless',
     'trojan',
     'hysteria',
+    'hy',
+    'wg',
+    'wireguard',
     'hysteria2',
     'hy2',
     'hysteria2+realm',

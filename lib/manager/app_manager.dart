@@ -17,6 +17,7 @@ import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/icon_sets.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/icon.dart';
+import 'package:fl_clash/services/cache_maintenance.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -26,6 +27,7 @@ class AppStateManager extends ConsumerStatefulWidget {
   final Widget child;
   final bool? updateProfilesInBackground;
   final PeriodicTask? autoUpdateProfiles;
+  final PeriodicTask? cleanTemporaryFiles;
   final PeriodicTask? autoUpdateResources;
   final Duration? Function()? automaticRetryDelay;
 
@@ -38,6 +40,7 @@ class AppStateManager extends ConsumerStatefulWidget {
     required this.child,
     @visibleForTesting this.updateProfilesInBackground,
     @visibleForTesting this.autoUpdateProfiles,
+    @visibleForTesting this.cleanTemporaryFiles,
     @visibleForTesting this.autoUpdateResources,
     @visibleForTesting this.automaticRetryDelay,
     @visibleForTesting this.updateSystemDns,
@@ -56,6 +59,13 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref.read(updateActionProvider.notifier).checkUpdate(),
     onError: (error, _) => commonPrint.log(
       'Automatic app update check failed: $error',
+      logLevel: LogLevel.warning,
+    ),
+  );
+  late final _cleanup = PeriodicTaskRunner(
+    interval: const Duration(hours: 6),
+    onError: (error, _) => commonPrint.log(
+      'Temporary file cleanup failed: ${errorLabel(error)}',
       logLevel: LogLevel.warning,
     ),
   );
@@ -127,9 +137,13 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     ref.listenManual(initProvider, (_, ready) {
       if (ready && !safeModeBuild) {
         _appUpdates.start();
+        unawaited(
+          _cleanup.start([widget.cleanTemporaryFiles ?? cleanExpiredWork]),
+        );
         _startProfileUpdates();
       } else {
         _appUpdates.stop();
+        _cleanup.stop();
         _profileUpdates.stop();
       }
     }, fireImmediately: true);
@@ -206,6 +220,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   void dispose() {
     _appUpdates.stop();
     _profileUpdates.stop();
+    _cleanup.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

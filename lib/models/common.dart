@@ -434,6 +434,7 @@ abstract class Group with _$Group {
     String? now,
     String? fixed,
     String? sceneBase,
+    @Default(false) bool hasSelection,
     @Default({}) Map<String, int> avoided,
     bool? hidden,
     String? testUrl,

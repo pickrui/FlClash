@@ -26,6 +26,7 @@ class PackageContext {
     required this.description,
     required this.outputDirectory,
     this.toolEnvironment = const {},
+    this.stagingDirectory,
   });
 
   factory PackageContext.load({
@@ -57,6 +58,7 @@ class PackageContext {
   final String version;
   final String description;
   final String outputDirectory;
+  final String? stagingDirectory;
 
   /// Passed to the native packaging tools only, never to `flutter build`.
   final Map<String, String> toolEnvironment;
@@ -67,7 +69,19 @@ class PackageContext {
 
   String outputPath(String name) => p.join(outputDirectory, name);
 
-  String stagingPath(String name) => p.join(root, 'build', 'package', name);
+  String stagingPath(String name) =>
+      p.join(stagingDirectory ?? p.join(root, 'build', 'package'), name);
+
+  PackageContext stagingIn(String directory) => PackageContext(
+    root: root,
+    os: os,
+    arch: arch,
+    version: version,
+    description: description,
+    outputDirectory: outputDirectory,
+    toolEnvironment: toolEnvironment,
+    stagingDirectory: directory,
+  );
 
   String assetName(String extension, {String? suffix}) {
     final tail = suffix == null ? '' : '-$suffix';

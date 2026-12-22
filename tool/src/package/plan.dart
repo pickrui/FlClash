@@ -9,6 +9,7 @@ import 'context.dart';
 import 'linux.dart';
 import 'macos.dart';
 import 'steps.dart';
+import 'tsnet_pin.dart';
 import 'windows.dart';
 
 const defaultTargets = <PackageOs, List<String>>{
@@ -35,14 +36,31 @@ Future<List<String>> packageBuild(
   PackageContext context,
   List<String> targets,
 ) async {
-  final plans = [for (final target in targets) planTarget(context, target)];
+  await verifyTsnetPin(context).run();
   Directory(context.outputDirectory).createSync(recursive: true);
-  for (final plan in plans) {
-    for (final step in plan.steps) {
-      await step.run();
+  final parent = Directory(context.stagingPath(''))
+    ..createSync(recursive: true);
+  final run = parent.createTempSync('package-');
+  final scoped = context.stagingIn(run.path);
+  try {
+    final plans = [for (final target in targets) planTarget(scoped, target)];
+    for (final (index, plan) in plans.indexed) {
+      for (final step in plan.steps) {
+        await step.run();
+      }
+      final stage = Directory(scoped.stagingPath(targets[index]));
+      _cleanStage(stage);
     }
+    return [for (final plan in plans) plan.artifact];
+  } finally {
+    _cleanStage(run);
   }
-  final staging = Directory(context.stagingPath(''));
-  if (staging.existsSync()) staging.deleteSync(recursive: true);
-  return [for (final plan in plans) plan.artifact];
+}
+
+void _cleanStage(Directory directory) {
+  try {
+    if (directory.existsSync()) directory.deleteSync(recursive: true);
+  } on FileSystemException {
+    stderr.writeln('Could not remove the temporary packaging directory');
+  }
 }

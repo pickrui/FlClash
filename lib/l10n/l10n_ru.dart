@@ -501,6 +501,21 @@ class AppLocalizationsRu extends AppLocalizations {
   String get externalController => 'Внешний контроллер';
 
   @override
+  String get localSelection => 'Только локальный выбор';
+
+  @override
+  String get localSelectionDesc =>
+      'Локальные приложения могут просматривать и переключать прокси по паролю. При включении контроллера будет использоваться отдельный пароль.';
+
+  @override
+  String get managedControllerDesc =>
+      'Разрешить доступ к этому профилю по отдельному паролю. По умолчанию контроллер доступен только на этом устройстве.';
+
+  @override
+  String get controllerListenFailed =>
+      'Контроллер не может начать прослушивание. Проверьте адрес и порт. Приложение повторит попытку автоматически.';
+
+  @override
   String get externalControllerDesc =>
       'Внешний контроллер позволяет управлять ядром по заданному адресу';
 
@@ -1793,6 +1808,57 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get restoreAllData => 'Восстановить все данные';
+
+  @override
+  String get backupIncludeAccount => 'Включить аккаунт oixCloud';
+
+  @override
+  String get backupAccountHint =>
+      'Только следующая копия будет содержать зашифрованные данные для входа. Остальные данные не шифруются.';
+
+  @override
+  String get backupAccountUnavailable =>
+      'Не удалось сохранить аккаунт. Проверьте, выполнен ли вход, и повторите попытку.';
+
+  @override
+  String get backupPassphrase => 'Пароль резервной копии';
+
+  @override
+  String get backupPassphraseHint =>
+      'Задайте отдельный пароль длиной 12–256 символов. Без него восстановить аккаунт из копии нельзя.';
+
+  @override
+  String get backupPassphraseInvalid => 'Введите от 12 до 256 символов';
+
+  @override
+  String get restoreAccount => 'Восстановить аккаунт oixCloud';
+
+  @override
+  String get restoreAccountHint =>
+      'После ввода пароля копии мы проверим данные для входа и зарегистрируем это устройство.';
+
+  @override
+  String get restoreAccountKeep =>
+      'Текущий аккаунт сохранится. Чтобы восстановить другой аккаунт, сначала выйдите из текущего.';
+
+  @override
+  String get restoreAccountInvalid =>
+      'Неверный пароль копии или повреждены данные аккаунта';
+
+  @override
+  String get restoreAccountFailed =>
+      'Не удалось восстановить аккаунт. Войдите в oixCloud снова.';
+
+  @override
+  String get restoreAccountDenied =>
+      'В регистрации устройства отказано. Аккаунт не восстановлен.';
+
+  @override
+  String get restoreOtherDataDone => 'Остальные выбранные данные восстановлены';
+
+  @override
+  String get restoreManagedConflict =>
+      'Чтобы сохранить профиль oixCloud, выберите совместимое или выборочное восстановление.';
 
   @override
   String get backupRetention => 'Хранить копий';

@@ -240,40 +240,39 @@ class ExternalControllerConfigItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
-    if (!ref.watch(externalControllerEnabledProvider)) {
-      return const SizedBox.shrink();
-    }
-    final (address, secret, allowDashboard) = ref.watch(
-      patchClashConfigProvider.select(
-        (state) => (
-          state.externalControllerAddress,
-          state.secret,
-          state.allowControllerCors,
-        ),
-      ),
-    );
+    final endpoint = ref.watch(controllerEndpointProvider);
+    if (endpoint == null) return const SizedBox.shrink();
+    final profileId = ref.watch(controllerProfileIdProvider);
     return ListItem(
       padding: EdgeInsetsDirectional.only(
         start: context.listInsets.leading,
         end: context.listInsets.trailing - IconButton.edgeInsetOf(context),
       ),
       title: Text('${appLocalizations.address} / ${appLocalizations.password}'),
-      subtitle: Text(resolveExternalControllerAddress(address)),
-      onTap: () {
-        showFormSheet<void>(
-          context: context,
-          builder: (_) => const _ExternalControllerForm(),
-        );
-      },
-      trailing: !allowDashboard
+      subtitle: Text(endpoint.address),
+      onTap: endpoint.localOnly
+          ? null
+          : () {
+              showFormSheet<void>(
+                context: context,
+                builder: (_) => _ExternalControllerForm(
+                  profileId: profileId,
+                  endpoint: endpoint,
+                ),
+              );
+            },
+      trailing: !endpoint.cors
           ? null
           : IconButton(
               icon: const GlyphIcon(AppGlyphs.openExternal),
               tooltip: appLocalizations.openDashboard,
               onPressed: () {
-                if (ref.read(externalControllerEnabledProvider) &&
-                    ref.read(patchClashConfigProvider).allowControllerCors) {
-                  _openExternalControllerDashboard(address, secret);
+                if (ref.read(controllerProfileIdProvider) == profileId &&
+                    ref.read(controllerEndpointProvider) == endpoint) {
+                  _openExternalControllerDashboard(
+                    endpoint.address,
+                    profileId == null ? endpoint.secret : '',
+                  );
                 }
               },
             ),
@@ -284,7 +283,13 @@ class ExternalControllerConfigItem extends ConsumerWidget {
 enum _ControllerField { address, secret }
 
 class _ExternalControllerForm extends ConsumerStatefulWidget {
-  const _ExternalControllerForm();
+  const _ExternalControllerForm({
+    required this.profileId,
+    required this.endpoint,
+  });
+
+  final int? profileId;
+  final ControllerEndpoint endpoint;
 
   @override
   ConsumerState<_ExternalControllerForm> createState() =>
@@ -300,15 +305,8 @@ class _ExternalControllerFormState
   @override
   void initState() {
     super.initState();
-    final (address, secret) = ref.read(
-      patchClashConfigProvider.select(
-        (state) => (state.externalControllerAddress, state.secret),
-      ),
-    );
-    _addressController = TextEditingController(
-      text: resolveExternalControllerAddress(address),
-    );
-    _secretController = TextEditingController(text: secret);
+    _addressController = TextEditingController(text: widget.endpoint.address);
+    _secretController = TextEditingController(text: widget.endpoint.secret);
   }
 
   @override
@@ -327,7 +325,8 @@ class _ExternalControllerFormState
         message: appLocalizations.emptyTip(appLocalizations.address),
       );
     }
-    if (!isExternalControllerAddress(address)) {
+    if (!isExternalControllerAddress(address) ||
+        widget.profileId != null && managedControllerAddress(address) == null) {
       return (
         field: _ControllerField.address,
         message: appLocalizations.invalidListenContent,
@@ -348,8 +347,35 @@ class _ExternalControllerFormState
     }
   }
 
+  bool get _active =>
+      widget.profileId == ref.read(controllerProfileIdProvider) &&
+      widget.endpoint == ref.read(controllerEndpointProvider);
+
+  ClashConfig _edit(
+    ClashConfig state,
+    String address,
+    String secret, {
+    bool reset = false,
+  }) {
+    final grant = state.controllerGrant(widget.profileId);
+    if (grant != null) {
+      return state.copyWith(
+        managedController: grant.copyWith(
+          address: managedControllerAddress(address)!,
+          secret: secret,
+          cors: !reset && grant.cors,
+        ),
+      );
+    }
+    return state.copyWith(
+      externalControllerAddress: address,
+      secret: secret,
+      externalControllerCors: !reset && state.externalControllerCors,
+    );
+  }
+
   bool _save() {
-    if (!ref.read(externalControllerEnabledProvider)) return false;
+    if (!_active) return false;
     if (_issue() != null) {
       setState(() {
         _attempted = true;
@@ -360,12 +386,7 @@ class _ExternalControllerFormState
     final secret = resolveExternalControllerSecret(_secretController.text);
     ref
         .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            externalControllerAddress: address,
-            secret: secret,
-          ),
-        );
+        .update((state) => _edit(state, address, secret));
     return true;
   }
 
@@ -376,29 +397,28 @@ class _ExternalControllerFormState
   }
 
   void _handleOpen() {
-    if (!ref.read(patchClashConfigProvider).allowControllerCors || !_save()) {
+    if (!widget.endpoint.cors || !_save()) {
       return;
     }
     _openExternalControllerDashboard(
       _addressController.text,
-      _secretController.text,
+      widget.profileId == null ? _secretController.text : '',
     );
     closePage(context);
   }
 
   Future<void> _handleReset() async {
-    if (!await _confirmReset(context) ||
-        !mounted ||
-        !ref.read(externalControllerEnabledProvider)) {
+    if (!await _confirmReset(context) || !mounted || !_active) {
       return;
     }
     ref
         .read(patchClashConfigProvider.notifier)
         .update(
-          (state) => state.copyWith(
-            externalControllerAddress: defaultExternalControllerAddress,
-            secret: generateExternalControllerSecret(),
-            externalControllerCors: false,
+          (state) => _edit(
+            state,
+            defaultExternalControllerAddress,
+            generateExternalControllerSecret(),
+            reset: true,
           ),
         );
     closePage(context);
@@ -407,9 +427,10 @@ class _ExternalControllerFormState
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    if (!ref.watch(externalControllerEnabledProvider)) {
+    if (widget.profileId != ref.watch(controllerProfileIdProvider) ||
+        widget.endpoint != ref.watch(controllerEndpointProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !ref.read(externalControllerEnabledProvider)) {
+        if (mounted && !_active) {
           closePage(context);
         }
       });
@@ -421,9 +442,7 @@ class _ExternalControllerFormState
       onSave: _handleUpdate,
       error: issue?.message,
       actions: [
-        if (ref.watch(
-          patchClashConfigProvider.select((s) => s.allowControllerCors),
-        ))
+        if (widget.endpoint.cors)
           IconButtonData(
             glyph: AppGlyphs.openExternal,
             tooltip: appLocalizations.openDashboard,
@@ -572,6 +591,8 @@ class GeneralView extends ConsumerWidget {
   List<Widget> _inboundItems({
     required bool authentication,
     required bool controllerAllowed,
+    required int? managedId,
+    required bool localOnly,
     required bool externalController,
   }) {
     return [
@@ -584,23 +605,47 @@ class GeneralView extends ConsumerWidget {
       if (controllerAllowed)
         _clashToggle(
           title: (l) => l.externalController,
-          select: (state) =>
-              state.externalController == ExternalControllerStatus.open,
-          update: (state, value) => state.copyWith(
-            externalController: value
-                ? ExternalControllerStatus.open
-                : ExternalControllerStatus.close,
-          ),
+          select: (state) => managedId == null
+              ? state.externalController == ExternalControllerStatus.open
+              : state.controllerGrant(managedId) != null,
+          update: (state, value) => managedId == null
+              ? state.copyWith(
+                  externalController: value
+                      ? ExternalControllerStatus.open
+                      : ExternalControllerStatus.close,
+                )
+              : state.copyWith(
+                  localSelectionEnabled: null,
+                  managedController: value
+                      ? ManagedController(
+                          profileId: managedId,
+                          secret: generateExternalControllerSecret(),
+                        )
+                      : null,
+                ),
         ),
-      if (externalController) ...[
-        const ExternalControllerConfigItem(),
+      if (localOnly)
+        _clashToggle(
+          title: (l) => l.localSelection,
+          select: (state) => state.localSelectionEnabled == true,
+          update: (state, value) =>
+              state.copyWith(localSelectionEnabled: value),
+        ),
+      if (externalController) const ExternalControllerConfigItem(),
+      if (externalController && !localOnly)
         _clashToggle(
           title: (l) => l.externalControllerCors,
-          select: (state) => state.externalControllerCors,
-          update: (state, value) =>
-              state.copyWith(externalControllerCors: value),
+          select: (state) => managedId == null
+              ? state.externalControllerCors
+              : state.controllerGrant(managedId)?.cors == true,
+          update: (state, value) => managedId == null
+              ? state.copyWith(externalControllerCors: value)
+              : state.copyWith(
+                  managedController: state
+                      .controllerGrant(managedId)
+                      ?.copyWith(cors: value),
+                ),
         ),
-      ],
       const AuthenticationItem(),
       if (authentication) ...const [
         AuthenticationAccountItem(),
@@ -658,6 +703,11 @@ class GeneralView extends ConsumerWidget {
     final showInbound = section == null || section == GeneralSection.inbound;
     final controllerAllowed =
         showInbound && ref.watch(externalControllerAllowedProvider);
+    final managedId = controllerAllowed
+        ? ref.watch(controllerProfileIdProvider)
+        : null;
+    final localOnly =
+        controllerAllowed && ref.watch(localSelectionOnlyProvider);
     final externalController =
         controllerAllowed && ref.watch(externalControllerEnabledProvider);
     return BaseScaffold(
@@ -693,11 +743,18 @@ class GeneralView extends ConsumerWidget {
               items: _inboundItems(
                 authentication: authentication,
                 controllerAllowed: controllerAllowed,
+                managedId: managedId,
+                localOnly: localOnly,
                 externalController: externalController,
               ),
               footer: [
-                if (controllerAllowed) appLocalizations.externalControllerDesc,
-                if (externalController)
+                if (localOnly)
+                  appLocalizations.localSelectionDesc
+                else if (managedId != null)
+                  appLocalizations.managedControllerDesc
+                else if (controllerAllowed)
+                  appLocalizations.externalControllerDesc,
+                if (externalController && !localOnly)
                   appLocalizations.externalControllerCorsDesc,
                 appLocalizations.authenticationDesc,
               ].join('\n'),

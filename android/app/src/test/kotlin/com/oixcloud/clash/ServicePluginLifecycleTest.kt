@@ -69,6 +69,7 @@ class ServicePluginLifecycleTest {
         ) as FlutterPluginBinding
 
     @Test
+    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
     fun detachingAnOldEnginePreservesTheNewDisconnectCallback() {
         GlobalState.init(RuntimeEnvironment.getApplication())
         val old = ServicePlugin()
@@ -83,7 +84,9 @@ class ServicePluginLifecycleTest {
         old.onAttachedToEngine(oldBinding)
         fresh.onAttachedToEngine(freshBinding)
         try {
+            initializingPlugin = old
             old.handleInit(reply)
+            initializingPlugin = fresh
             fresh.handleInit(reply)
             val listener = Service.onServiceDisconnected
             assertNotNull(listener)
@@ -92,6 +95,7 @@ class ServicePluginLifecycleTest {
             fresh.onDetachedFromEngine(freshBinding)
             assertNull(Service.onServiceDisconnected)
         } finally {
+            initializingPlugin = null
             Service.unbind()
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -199,7 +203,7 @@ class ServicePluginLifecycleTest {
                     override fun notImplemented() { response.complete(null) }
                 })
                 val reply = runBlocking { withTimeout(5_000) { response.await() } }
-                assertTrue("Initialization did not reach the failing service", attempted.get())
+                assertTrue("Initialization did not reach the failing service ($error, $reply)", attempted.get())
                 assertTrue("Initialization failure was reported as success: $reply", reply is String && reply.isNotBlank())
                 if (!error.message.isNullOrBlank()) assertEquals(error.message, reply)
             }
@@ -211,6 +215,111 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
+    fun rejectedLateListenerDoesNotInvalidateTheActiveValidator() = withRemote {
+        runBlocking {
+            val current = Any()
+            Service.setEventListener(current, { true }) {}.getOrThrow()
+            suspend fun send(data: String, validate: (String, String) -> Unit = { _, _ -> }) =
+                Service.sendFrame(current, { true }, data.toByteArray(), validate).getOrThrow()
+            send("""{"method":"core.init","params":{"home":"test-home"}}""")
+            send("""{"method":"config.protect","params":{"cloudDomains":[]}}""")
+            val old = Any()
+            assertTrue(Service.setEventListener(old, { false }) {}.isFailure)
+            Service.clearEventListener(old).getOrThrow()
+            var validation: String? = null
+            send("""{"method":"config.validate","params":{}}""") { init, _ -> validation = init }
+            assertEquals("""{"init":{"home":"test-home"},"protect":{"cloudDomains":[]}}""", validation)
+            Service.clearEventListener(current).getOrThrow()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    fun staleInitAndShutdownLeaveTheNewEngineBound() = withRemote { remote ->
+        val old = ServicePlugin()
+        val fresh = ServicePlugin()
+        val oldBinding = binding(Messenger())
+        val newBinding = binding(Messenger())
+        old.onAttachedToEngine(oldBinding)
+        fresh.onAttachedToEngine(newBinding)
+        fun send(plugin: ServicePlugin, method: String, id: String): CompletableDeferred<Any?> {
+            val reply = CompletableDeferred<Any?>()
+            plugin.onMethodCall(MethodCall(method, id), object : MethodChannel.Result {
+                override fun success(value: Any?) { reply.complete(value) }
+                override fun error(code: String, message: String?, details: Any?) { reply.complete(code) }
+                override fun notImplemented() { reply.complete(null) }
+            })
+            return reply
+        }
+        fun awaitReply(reply: CompletableDeferred<Any?>) = runBlocking {
+            withTimeout(5_000) { reply.await() }
+        }
+        fun call(plugin: ServicePlugin, method: String, id: String) =
+            awaitReply(send(plugin, method, id))
+        fun rejectQueuedSync(plugin: ServicePlugin, changeOwner: () -> Unit) {
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val previous = State.sharedState
+            val abort = IllegalStateException("release state lock without writing")
+            val holding = GlobalState.async {
+                runCatching {
+                    State.syncState {
+                        entered.complete(Unit)
+                        withTimeout(5_000) { release.await() }
+                        throw abort
+                    }
+                }.exceptionOrNull()
+            }
+            runBlocking { withTimeout(5_000) { entered.await() } }
+            val waiting = send(plugin, "syncState", Gson().toJson(SharedState(currentProfileName = "queued")))
+            try {
+                changeOwner()
+            } finally {
+                release.complete(Unit)
+            }
+            assertSame(abort, runBlocking { withTimeout(5_000) { holding.await() } })
+            val response = runBlocking { kotlinx.coroutines.withTimeoutOrNull(2_000) { waiting.await() } }
+            assertEquals(previous.currentProfileName, State.sharedState.currentProfileName)
+            assertTrue(response is String && response.isNotBlank())
+        }
+        try {
+            initializingPlugin = old
+            assertEquals("", call(old, "init", "old"))
+            rejectQueuedSync(old) {
+                initializingPlugin = fresh
+                assertEquals("", call(fresh, "init", "new"))
+            }
+            val listener = remote.listener
+            val disconnected = Service.onServiceDisconnected
+            assertNotNull(listener)
+            assertNotNull(disconnected)
+            val currentState = SharedState(currentProfileName = "kept")
+            assertEquals("", call(fresh, "syncState", Gson().toJson(currentState)))
+            val delayed = SharedState(currentProfileName = "superseded")
+            assertTrue((call(old, "syncState", Gson().toJson(delayed)) as String).isNotBlank())
+            assertEquals("kept", State.sharedState.currentProfileName)
+            assertEquals(listOf("kept"), remote.notificationTitles)
+            assertTrue((call(old, "init", "late") as String).isNotBlank())
+            assertSame(disconnected, Service.onServiceDisconnected)
+            assertEquals(true, call(old, "shutdown", "old"))
+            assertSame(listener, remote.listener)
+            assertSame(disconnected, Service.onServiceDisconnected)
+            runBlocking {
+                withTimeout(2_000) { Service.setEventListener(Any(), { true }) {}.getOrThrow() }
+            }
+            rejectQueuedSync(fresh) {
+                assertEquals(true, call(fresh, "shutdown", "new"))
+            }
+            assertEquals(listOf("kept"), remote.notificationTitles)
+        } finally {
+            initializingPlugin = null
+            old.onDetachedFromEngine(oldBinding)
+            fresh.onDetachedFromEngine(newBinding)
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
     fun stateSyncReportsEitherRemoteUpdateFailureAndCanRetry() = withRemote { remote ->
         for (stage in listOf("rules", "notification")) {
             remote.beforeRules = { if (stage == "rules") error("rules unavailable") }
@@ -249,6 +358,7 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
+    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
     fun invalidSharedStateDoesNotReplaceTheLastUsableState() {
         val previous = State.sharedState
         try {
@@ -262,13 +372,22 @@ class ServicePluginLifecycleTest {
     }
 
     private fun syncReply(input: Any?): String {
-        val result = CompletableDeferred<String>()
-        ServicePlugin().onMethodCall(MethodCall("syncState", input), object : MethodChannel.Result {
-            override fun success(value: Any?) { result.complete(value as String) }
-            override fun error(code: String, message: String?, details: Any?) { result.complete(code) }
-            override fun notImplemented() { result.complete("not implemented") }
-        })
-        return runBlocking { withTimeout(5_000) { result.await() } }
+        val plugin = ServicePlugin()
+        val binding = binding(Messenger())
+        plugin.onAttachedToEngine(binding)
+        initializingPlugin = plugin
+        try {
+            val result = CompletableDeferred<String>()
+            plugin.onMethodCall(MethodCall("syncState", input), object : MethodChannel.Result {
+                override fun success(value: Any?) { result.complete(value as String) }
+                override fun error(code: String, message: String?, details: Any?) { result.complete(code) }
+                override fun notImplemented() { result.complete("not implemented") }
+            })
+            return runBlocking { withTimeout(5_000) { result.await() } }
+        } finally {
+            initializingPlugin = null
+            plugin.onDetachedFromEngine(binding)
+        }
     }
 
     private fun withRemote(block: (EventRemote) -> Unit) {
@@ -309,7 +428,7 @@ class ServicePluginLifecycleTest {
             listener = event
         }
 
-        override fun invokeMethod(data: String, callback: ICallbackInterface) {}
+        override fun stopListener(result: IResultInterface) {}
         override fun quickSetup(init: String, setup: String, callback: ICallbackInterface) {}
         override fun updateNotificationParams(params: NotificationParams?) {
             beforeNotification()
@@ -320,9 +439,7 @@ class ServicePluginLifecycleTest {
         override fun stopService(result: IResultInterface) {}
         override fun getRunTime() = 0L
         override fun updateExcludeSSIDs(ssids: Array<out String>?, networks: Array<out String>?) { beforeRules() }
-        override fun invokeMethodChunk(
-            requestId: String, data: ByteArray, isLast: Boolean, callback: ICallbackInterface?,
-        ) {}
+        override fun sendFrame(requestId: String, data: ByteArray, isLast: Boolean) {}
         override fun getRunState() = "{}"
         override fun updateMitm(enabled: Boolean) {}
         override fun setTimedPause(runId: String, minutes: Int, result: IResultInterface) = result.onResult(0L)

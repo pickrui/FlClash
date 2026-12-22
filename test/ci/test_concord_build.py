@@ -25,16 +25,18 @@ class ConcordBuildTests(unittest.TestCase):
         self.assertEqual(len(installs), 3)
         for args in installs:
             self.assertIn("--component rustfmt", args)
-        archive = (root / "core/concord_archive.go").read_text()
         self.assertRegex(concord.REVISION, r"^[0-9a-f]{40}$")
-        targets = dict(re.findall(r"#cgo ([^ ]+) LDFLAGS: -L\$\{SRCDIR\}/\.\./build/concord/target/([^/]+)/release -lconcord", archive))
-        self.assertEqual(len(targets), 9)
-        for cpu, arch in (("arm64", "aarch64"), ("amd64", "x86_64")):
-            self.assertEqual(targets[f"darwin,{cpu}"], f"{arch}-apple-darwin")
-            self.assertEqual(targets[f"linux,!android,{cpu}"], f"{arch}-unknown-linux-gnu")
-            self.assertEqual(targets[f"windows,{cpu}"], f"{arch}-pc-windows-gnullvm")
-        for cpu, triple in concord.ANDROID.items():
-            self.assertEqual(targets[f"android,{cpu}"], triple)
+        target = (root / "plugins/setup/setup_hooks/lib/src/target.dart").read_text()
+        for pattern in ("$arch-apple-darwin", "$arch-unknown-linux-gnu", "$arch-pc-windows-msvc"):
+            self.assertIn(pattern, target)
+        self.assertIn("Architecture.x64 => 'x86_64'", target)
+        self.assertIn("Architecture.arm64 => 'aarch64'", target)
+        gradle = (root / "android/core/build.gradle.kts").read_text()
+        for triple in concord.ANDROID.values():
+            self.assertIn(triple, gradle)
+        self.assertIn('get("pinned") != false', gradle)
+        for entry in ("libcore_jni.so", "CONCORD_LIB_DIR", 'listOf("core", "tsnet")', '"xtask"'):
+            self.assertIn(entry, gradle)
 
     @unittest.skipUnless(Path("/bin/bash").exists(), "workflow uses Bash")
     def test_rustup_arguments_for_native_and_cross_builds(self):
@@ -45,7 +47,7 @@ class ConcordBuildTests(unittest.TestCase):
             "macos": {"amd64": None, "arm64": None},
             "linux": {"amd64": None, "arm64": None},
             "android": concord.ANDROID,
-            "windows": {"amd64": "x86_64-pc-windows-gnullvm", "arm64": "aarch64-pc-windows-gnullvm"},
+            "windows": {"amd64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"},
         }
         runners = {"macos": "macOS", "windows": "Windows", "linux": "Linux", "android": "Linux"}
         for platform, builds in targets.items():
@@ -64,16 +66,35 @@ class ConcordBuildTests(unittest.TestCase):
                         expected.extend(["--target", triple])
                     self.assertEqual(result.stdout.splitlines(), expected)
 
-    def test_host_tests_link_the_platform_archive(self):
+    def test_host_tests_use_native_dist_and_run_the_host_suites(self):
         makefile = (concord.ROOT / "Makefile").read_text()
         target = makefile.split("\ntest-concord:", 1)[1].split("\n\n", 1)[0]
-        for cpu, arch in (("amd64", "x86_64"), ("arm64", "aarch64")):
-            self.assertIn(f"windows/{cpu}) host={arch}-pc-windows-gnullvm", target)
-        self.assertIn("export CC=", target)
-        self.assertIn("-w64-mingw32-clang", target)
-        self.assertIn('tool/concord.py build --release --target "$$host"', target)
-        self.assertIn('CGO_ENABLED=1 go test', target)
-        self.assertNotIn("-run ", target)
+        self.assertIn("tool/concord.py build", target)
+        self.assertNotIn("go test", target)
+        self.assertIn("test --locked --lib -p concord-api -p concord-engine", target)
+        workflow = (concord.ROOT / ".github/workflows/build.yaml").read_text()
+        self.assertIn("-p concord-tsnet", target)
+        self.assertIn("test --locked -p xtask", target)
+        self.assertIn("github.com/metacubex/tailscale/wgengine/magicsock", makefile)
+        windows = (concord.ROOT / ".github/workflows/windows-tests.yaml").read_text()
+        self.assertIn("github.com/metacubex/tailscale/wgengine/magicsock", windows)
+        self.assertIn("-p xtask -- check-go", target)
+        self.assertIn("-p xtask -- schema --check", target)
+        for module in ("app", "core", "service", "common"):
+            self.assertIn(f":{module}:testDebugUnitTest", workflow)
+        self.assertIn("FLCLASH_TEST_CONCORD:", workflow)
+        self.assertNotIn("FLCLASH_TEST_ROUTING_CHECKER:", workflow)
+        for case in ("app_profile_transition_roundtrip", "isolated_profile_validation_reads_source_resources"):
+            self.assertIn(f"concord-api --lib {case} -- --ignored --test-threads=1", target)
+        self.assertIn("test-concord: tailscale-fixture", makefile)
+        self.assertIn("FLCLASH_TS_FIXTURE=", target)
+        self.assertIn("concord-engine --lib native_peer_roundtrip -- --ignored", target)
+        self.assertIn("concord-engine --lib native_group_roundtrip -- --ignored", target)
+        for path in ("common/library_content_native_test.dart", "common/profile_overlay_native_test.dart", "models/profile_update_failure_test.dart"):
+            test = (concord.ROOT / "test" / path).read_text()
+            self.assertIn("NativeTestCore.start(", test)
+            self.assertNotIn("FLCLASH_TEST_ROUTING_CHECKER", test)
+            self.assertNotIn("FLCLASH_TEST_CORE", test)
 
     def test_release_uses_the_pinned_roots_in_concord_and_the_app(self):
         workflow = (concord.ROOT / ".github/workflows/build.yaml").read_text()
@@ -81,14 +102,14 @@ class ConcordBuildTests(unittest.TestCase):
         bundle = (concord.SOURCE / "assets/ca-certificates.crt").read_bytes()
         self.assertGreater(bundle.count(b"-----BEGIN CERTIFICATE-----"), 0)
         self.assertEqual(hashlib.sha256(bundle).hexdigest(), digest)
-        self.assertIn('cp .private-build/concord/assets/ca-certificates.crt "$bundle"', workflow)
+        self.assertIn('bundle=.private-build/concord/assets/ca-certificates.crt', workflow)
         with tempfile.TemporaryDirectory() as directory:
-            archive = Path(directory) / "libconcord.a"
+            archive = Path(directory) / "concord"
             archive.write_bytes(b"stale archive")
             with self.assertRaisesRegex(ValueError, "CA bundle"):
-                concord.verify_archive(archive, bundle)
+                concord.verify_binary(archive, bundle)
             archive.write_bytes(b"before" + bundle + b"after")
-            concord.verify_archive(archive, bundle)
+            concord.verify_binary(archive, bundle)
 
     def test_private_source_matches_pin_without_a_build_overlay(self):
         self.assertEqual(concord.SOURCE, concord.ROOT / ".private-build/concord")

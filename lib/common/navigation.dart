@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/enum/enum.dart';
 
+import 'linux_package_format.dart';
 import 'request.dart';
 import 'update_download_task.dart';
 
@@ -18,6 +19,8 @@ class Navigation {
   void Function(BuildContext)? networkDiagnosticsPresenter;
   void Function(BuildContext)? failedConnectionsPresenter;
   void Function(BuildContext, int, String)? proxyGroupPresenter;
+  Future<LinuxPackageFormat?> Function(List<LinuxPackageFormat>)?
+  linuxPackageFormatPresenter;
   Future<UpdateDownloadAction?> Function(
     BuildContext,
     AppUpdateInfo,

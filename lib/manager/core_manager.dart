@@ -108,6 +108,7 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       if (prev == CoreStatus.connected && next != CoreStatus.connected) {
         _controllerRead++;
         _lastControllerWrite = null;
+        _lastListenFailure = null;
         ref.read(requestsProvider.notifier).closeAll();
       } else if (next == CoreStatus.connected) {
         unawaited(_refreshControllerSettings());
@@ -117,10 +118,11 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       prev,
       next,
     ) {
+      final core = ref.read(coreHandlerProvider);
       if (next) {
-        coreController.startLog();
+        core.startLog();
       } else {
-        coreController.stopLog();
+        core.stopLog();
       }
     }, fireImmediately: true);
   }
@@ -236,10 +238,12 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   ProviderSubscription<UpdateParams>? _edits;
   int _controllerRead = 0;
   (int, int, int)? _lastControllerWrite;
+  (int, int, String)? _lastListenFailure;
 
   void _watchEdits() {
     _edits = ref.listenManual(updateParamsProvider, (prev, next) {
       if (prev != next) {
+        if (next.externalController.isEmpty) _lastListenFailure = null;
         _controllerRead++;
         ref
             .read(actionControllerProvider)
@@ -250,6 +254,12 @@ class _CoreManagerState extends ConsumerState<CoreManager>
             );
       }
     });
+  }
+
+  bool _controllerMayWrite(bool managed) {
+    final params = ref.read(updateParamsProvider);
+    return params.externalController.isNotEmpty &&
+        (!managed || params.managedController == true);
   }
 
   Future<void> _refreshControllerSettings() async {
@@ -268,7 +278,9 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       final revision = ref
           .read(actionControllerProvider)
           .controllerSettingsRevision;
-      if (profile == null || profile.isoixCloudProfile || revision == null) {
+      if (profile == null ||
+          revision == null ||
+          !_controllerMayWrite(profile.isoixCloudProfile)) {
         return;
       }
       final core = ref.read(coreHandlerProvider);
@@ -285,7 +297,8 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       }
       final current = ref.read(currentProfileProvider);
       if (current == null ||
-          current.isoixCloudProfile ||
+          current.isoixCloudProfile != profile.isoixCloudProfile ||
+          !_controllerMayWrite(current.isoixCloudProfile) ||
           current.id != profile.id ||
           current.type != profile.type ||
           current.url != profile.url ||
@@ -300,6 +313,21 @@ class _CoreManagerState extends ConsumerState<CoreManager>
       }
       final seq = data['seq'];
       if (seq is! int || seq <= 0) return;
+      final binding = (
+        session,
+        profile.id,
+        ref.read(updateParamsProvider).externalController,
+      );
+      if (data['controllerListening'] == true) {
+        _lastListenFailure = null;
+      } else if (data['controllerListening'] == false &&
+          _lastListenFailure != binding) {
+        _lastListenFailure = binding;
+        globalState.showNotifier(
+          appLocalizations.controllerListenFailed,
+          level: MessageLevel.warning,
+        );
+      }
       if (_lastControllerWrite
           case (final previousSession, final previousProfile, final previousSeq)
           when session == previousSession &&
@@ -381,6 +409,11 @@ class _CoreManagerState extends ConsumerState<CoreManager>
     if (mounted) {
       ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
     }
+  }
+
+  @override
+  void onControllerSettingsChanged() {
+    unawaited(_refreshControllerSettings());
   }
 
   @override

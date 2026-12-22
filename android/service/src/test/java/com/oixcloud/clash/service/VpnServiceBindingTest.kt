@@ -19,6 +19,9 @@ import com.oixcloud.clash.service.modules.Module
 import com.oixcloud.clash.service.modules.moduleLoader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +43,57 @@ import android.net.VpnService as SystemVpnService
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class VpnServiceBindingTest {
+    @Test
+    fun anInterruptedWatchReopensAndOnlyATunFaultStopsTheTunnel() = runBlocking {
+        var opened = 0
+        var closed = 0
+        val lost = CompletableDeferred<Unit>()
+        val resumed = CompletableDeferred<() -> Unit>()
+        val monitor = launch {
+            awaitTunFault { onLost, onFault ->
+                if (++opened == 1) {
+                    onLost()
+                    lost.complete(Unit)
+                } else {
+                    resumed.complete(onFault)
+                }
+                AutoCloseable { closed++ }
+            }
+        }
+        withTimeout(5_000) {
+            lost.await()
+            assertTrue(monitor.isActive)
+            val fault = resumed.await()
+            assertEquals(1, closed)
+            assertTrue(monitor.isActive)
+            fault()
+            monitor.join()
+        }
+        assertEquals(2, opened)
+        assertEquals(2, closed)
+    }
+
+    @Test
+    fun stoppingTheRunDuringReopenCancelsTheOldWatch() = runBlocking {
+        val lost = CompletableDeferred<Unit>()
+        var opened = 0
+        var stopped = false
+        val monitor = launch {
+            awaitTunFault { onLost, _ ->
+                opened++
+                onLost()
+                AutoCloseable { lost.complete(Unit) }
+            }
+            stopped = true
+        }
+        withTimeout(5_000) {
+            lost.await()
+            monitor.cancelAndJoin()
+        }
+        assertFalse(stopped)
+        assertEquals(1, opened)
+    }
+
     @Before
     fun prepareState() {
         GlobalState.init(RuntimeEnvironment.getApplication())

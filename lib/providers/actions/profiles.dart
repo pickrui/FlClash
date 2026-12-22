@@ -786,13 +786,13 @@ extension ProfilesControllerExt on AppController {
       throw FormatException(appLocalizations.invalidLinkTip);
     }
     final shareLinks = links.where((item) {
-      final uri = Uri.parse(item.url);
+      final uri = profileImportUri(item.url)!;
       return !uri.isScheme('http') && !uri.isScheme('https');
     }).toList();
     var sharesAdded = false;
     final added = <Profile>[];
     for (final item in links) {
-      final uri = Uri.parse(item.url);
+      final uri = profileImportUri(item.url)!;
       final Profile? profile;
       if (uri.isScheme('http') || uri.isScheme('https')) {
         profile = await addProfileFormURL(

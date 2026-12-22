@@ -23,7 +23,7 @@ Future<bool> isProcessAlive(int pid) async {
   if (Platform.isWindows) {
     return _isWindowsProcessAlive(pid);
   }
-  if (Platform.isLinux) {
+  if (Platform.isLinux || Platform.isAndroid) {
     return _isLinuxProcessAlive(pid);
   }
   final result = await Process.run('ps', ['-o', 'stat=', '-p', '$pid']);

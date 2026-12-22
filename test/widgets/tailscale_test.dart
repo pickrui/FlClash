@@ -766,7 +766,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         verify(() => handler.pingTailscaleDevice(captureAny())).captured.single,
-        {'name': 'Home', 'ticket': 'active'},
+        {
+          'name': 'Home',
+          'stateDir': 'tailscale-networks/state',
+          'controlUrl': '',
+          'ticket': 'active',
+        },
       );
       expect(find.textContaining('12.5 ms · Peer relay'), findsOneWidget);
       backend.nextStatus = detailed.copyWith(peers: const []);

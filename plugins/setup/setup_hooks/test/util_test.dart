@@ -155,6 +155,21 @@ void main() {
   });
 
   group('copyFile', () {
+    test('failed replacement removes only its own partial copy', () {
+      final root = Directory.systemTemp.createTempSync('setup-failed-copy-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final source = File('${root.path}/data')..writeAsStringSync('fixture');
+      final destination = Directory('${root.path}/directory')..createSync();
+      expect(
+        () => copyFile(source.path, destination.path),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(
+        root.listSync().map((entry) => entry.path),
+        unorderedEquals([source.path, destination.path]),
+      );
+    });
+
     test('copies file to destination', () {
       final src = File('${Directory.systemTemp.path}/setup_hooks_test_src.txt');
       final dest =

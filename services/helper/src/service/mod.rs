@@ -38,13 +38,17 @@ mod windows_process;
     all(feature = "windows-service", target_os = "windows")
 ))]
 fn report_digest() -> anyhow::Result<bool> {
-    if !std::env::args_os()
-        .skip(1)
-        .eq([std::ffi::OsStr::new("--print-core-sha256")])
-    {
+    let mut args = std::env::args_os().skip(1);
+    let (Some(command), None) = (args.next(), args.next()) else {
         return Ok(false);
-    }
+    };
+    let digest = match command.to_str() {
+        Some("--print-core-sha256") => hub::EXPECTED_CORE_SHA256,
+        Some("--print-library-sha256") => hub::LIBRARY_SHA256,
+        _ => return Ok(false),
+    };
     hub::ensure_core_sha256_configured()?;
-    println!("{}", hub::EXPECTED_CORE_SHA256);
+    anyhow::ensure!(digest.len() == 64, "missing native digest");
+    println!("{digest}");
     Ok(true)
 }

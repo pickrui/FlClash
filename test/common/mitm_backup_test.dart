@@ -11,6 +11,7 @@ import 'package:fl_clash/common/backup.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/services/account_backup.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -143,6 +144,7 @@ void main() {
       );
       final path = await controller.backup();
       final archive = ZipDecoder().decodeBytes(await File(path).readAsBytes());
+      expect(archive.findFile(AccountBackup.entryName), isNull);
       final restored = await restoreTask(
         archivePath: path,
         stagingDirPath: p.join(root.path, 'read-portable'),

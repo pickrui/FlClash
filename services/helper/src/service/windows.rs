@@ -260,7 +260,7 @@ fn verify_path(path: &Path) -> std::io::Result<()> {
 
 fn verify_installed_files(directory: &Path) -> Result<()> {
     verify_path(directory)?;
-    for name in [HELPER, env!("CORE_NAME")] {
+    for name in [HELPER, env!("CORE_NAME"), env!("CORE_LIBRARY")] {
         let file = directory.join(name);
         match std::fs::symlink_metadata(&file) {
             Ok(meta) if meta.is_file() => verify_path(&file)?,
@@ -412,11 +412,16 @@ fn install_service(owner: InstallOwner, executable: Option<PathBuf>) -> Result<(
         if std::fs::canonicalize(&installed).ok() == Some(std::fs::canonicalize(&executable_path)?)
         {
             open_verified_core(&directory.join(env!("CORE_NAME")), EXPECTED_CORE_SHA256)?;
+            open_verified_core(
+                &directory.join(env!("CORE_LIBRARY")),
+                super::hub::LIBRARY_SHA256,
+            )?;
         } else {
             copy = Some(InstallCopy::prepare(
                 &executable_path,
                 &directory,
                 EXPECTED_CORE_SHA256,
+                super::hub::LIBRARY_SHA256,
                 verify_path,
             )?);
         }

@@ -639,26 +639,29 @@ void main() {
     },
   );
 
-  test('ping requires protocol 6 and the expected Helper path', () async {
-    final adapter = _ResponseAdapter((options) {
-      expect(options.queryParameters, {'coreSha256': _coreSha256});
-      return ResponseBody.fromString(
-        r'C:\Program Files\FlClash\FlClashHelperService.exe',
-        200,
-        headers: {
-          helperProtocolVersionHeader: [helperProtocolVersion],
-          Headers.contentTypeHeader: ['text/plain'],
-        },
-      );
-    });
-    final client = _client(
-      adapter,
-      expectedHelperPath: () =>
+  test(
+    'ping requires the current protocol and the expected Helper path',
+    () async {
+      final adapter = _ResponseAdapter((options) {
+        expect(options.queryParameters, {'coreSha256': _coreSha256});
+        return ResponseBody.fromString(
           r'C:\Program Files\FlClash\FlClashHelperService.exe',
-    );
+          200,
+          headers: {
+            helperProtocolVersionHeader: [helperProtocolVersion],
+            Headers.contentTypeHeader: ['text/plain'],
+          },
+        );
+      });
+      final client = _client(
+        adapter,
+        expectedHelperPath: () =>
+            r'C:\Program Files\FlClash\FlClashHelperService.exe',
+      );
 
-    expect(await client.readiness(), HelperReadiness.ready);
-  });
+      expect(await client.readiness(), HelperReadiness.ready);
+    },
+  );
 
   test(
     'portable Helper requires both the fixed path and the same bytes',

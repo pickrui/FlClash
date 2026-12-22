@@ -59,6 +59,7 @@ void main() {
     bool windowVisible = true,
     bool? updateProfilesInBackground,
     PeriodicTask? autoUpdateProfiles,
+    PeriodicTask? cleanup,
     PeriodicTask? autoUpdateResources,
     Duration? Function()? automaticRetryDelay,
     AsyncValue<bool> network = const AsyncData(true),
@@ -87,6 +88,7 @@ void main() {
             updateProfilesInBackground: updateProfilesInBackground,
             autoUpdateResources: autoUpdateResources ?? () async {},
             autoUpdateProfiles: autoUpdateProfiles,
+            cleanTemporaryFiles: cleanup ?? () {},
             automaticRetryDelay: automaticRetryDelay,
             updateSystemDns: (_) async {},
             child: Listener(
@@ -114,6 +116,32 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets(
+    'offline cleanup waits for initialization and stops on shutdown',
+    (tester) async {
+      var runs = 0;
+      await withManager(
+        tester,
+        network: const AsyncData(false),
+        cleanup: () {
+          runs++;
+        },
+        check: () async {
+          final ready = globalState.container.read(initProvider.notifier);
+          expect(runs, 0);
+          ready.value = true;
+          await tester.pump();
+          expect(runs, 1);
+          await tester.pump(const Duration(hours: 6));
+          expect(runs, 2);
+          ready.value = false;
+          await tester.pump(const Duration(hours: 7));
+          expect(runs, 2);
+        },
+      );
+    },
+  );
 
   testWidgets('automatic updates wait for connectivity and coalesce recovery', (
     tester,

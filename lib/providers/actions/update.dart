@@ -607,9 +607,9 @@ extension InitControllerExt on AppController {
     if (resolved != null) return resolved;
     await window?.show();
     if (!identical(_appUpdateDownloadInfo, info)) return null;
-    final picked = await globalState.showCommonDialog<LinuxPackageFormat>(
-      child: LinuxPackageFormatDialog(formats: formats),
-    );
+    final presenter = navigation.linuxPackageFormatPresenter;
+    if (presenter == null) throw StateError('Linux format picker is not bound');
+    final picked = await presenter(formats);
     if (picked != null && identical(_appUpdateDownloadInfo, info)) {
       await preferences.setLinuxPackageFormat(picked.name);
     }

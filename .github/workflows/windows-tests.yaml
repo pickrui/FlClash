@@ -44,16 +44,15 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
-      - name: Check Windows TCP Fast Open compatibility
-        working-directory: core
-        env:
-          CGO_ENABLED: '0'
-        run: go test -count=1 -timeout=120s github.com/metacubex/tfo-go github.com/metacubex/mihomo/component/dialer
-
-      - name: Check Windows configuration paths
-        working-directory: core
-        run: go test -count=1 -timeout=120s -v config_validation_open_windows.go config_validation_open_windows_test.go
-
+      - name: Check Windows Tailscale network paths
+        working-directory: .private-build/concord/crates/tsnet/go
+        shell: bash
+        run: |
+          tags=$(tr '\n' ' ' < omit-tags.txt)
+          go test -mod=readonly -count=1 -timeout=300s -tags "$tags" ./... github.com/metacubex/tailscale/wgengine/magicsock
+      - name: Check Windows configuration paths and platform bindings
+        working-directory: .private-build/concord
+        run: cargo test --locked -p concord-platform --lib
       - name: Compile Windows installer code
         run: python -m unittest discover -s test/ci -p test_windows_installer.py -v
 
@@ -70,12 +69,12 @@ jobs:
           flutter-version: ${{ inputs.flutter-version }}
           cache: false
       - run: flutter pub get
-      - name: Check Windows Go hook and build cache
+      - name: Check Windows native hooks and build cache
         working-directory: plugins/setup/setup_hooks
         run: |
           dart pub get
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dart test test/go_build_test.dart test/windows_cache_test.dart
+          dart test test/core_builder_test.dart test/dist_test.dart test/windows_cache_test.dart
       - name: Skip native build hooks for Windows unit tests
         run: dart tool/set_native_build_assets.dart false
       - name: Check Windows runtime and recovery

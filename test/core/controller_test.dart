@@ -57,6 +57,90 @@ void main() {
   });
 
   test(
+    'sign-out clears the device even when sign-in is already queued',
+    () async {
+      final started = Completer<void>();
+      final blocked = Completer<bool>();
+      final writes = <(String, String, String)>[];
+      when(() => handler.managedDevice(any(), any(), any())).thenAnswer((call) {
+        final args = call.positionalArguments.cast<String>();
+        writes.add((args[0], args[1], args[2]));
+        if (writes.length == 1) {
+          started.complete();
+          return blocked.future;
+        }
+        return Future.value(true);
+      });
+      final first = controller.setManagedDevice('device', 'dns', 'profile');
+      await started.future;
+      final stale = controller.setManagedDevice('old', 'old', 'old');
+      final clear = controller.clearManagedDevice();
+      final again = controller.setManagedDevice('device', 'dns', 'profile');
+      blocked.complete(false);
+      await expectLater(first, throwsStateError);
+      await Future.wait([stale, clear, again]);
+      expect(writes, [
+        ('device', 'dns', 'profile'),
+        ('', '', ''),
+        ('device', 'dns', 'profile'),
+      ]);
+    },
+  );
+
+  test(
+    'Android reattachment verifies the applied file without fetching settings',
+    () async {
+      const digest = 'a0b1';
+      final managed = setupParams.copyWith(
+        profileKey: '123',
+        hostSettings: const {'managed': true},
+        managedSnapshot: 'private-fixture',
+      );
+      Future<bool?> match() => handler.invokeMethod<bool>(
+        method: CoreMethod.matchesApplied,
+        arguments: any(named: 'arguments'),
+        timeout: any(named: 'timeout'),
+      );
+      expect(
+        await controller.matchesAndroidConfig(setupParams, digest),
+        isFalse,
+      );
+      expect(await controller.matchesAndroidConfig(managed, ''), isFalse);
+      verifyNever(match);
+      when(match).thenAnswer((_) async => true);
+      expect(await controller.matchesAndroidConfig(managed, digest), isTrue);
+      verify(
+        () => handler.invokeMethod<bool>(
+          method: CoreMethod.matchesApplied,
+          arguments: {'profileKey': '123', 'managed': true, 'digest': digest},
+          timeout: const Duration(seconds: 5),
+        ),
+      ).called(1);
+      final regular = setupParams.copyWith(
+        profileKey: '124',
+        memberScope: 'local',
+      );
+      for (final response in [false, null]) {
+        when(match).thenAnswer((_) async => response);
+        expect(await controller.matchesAndroidConfig(regular, digest), isFalse);
+      }
+      verify(
+        () => handler.invokeMethod<bool>(
+          method: CoreMethod.matchesApplied,
+          arguments: {
+            'profileKey': '124',
+            'memberScope': 'local',
+            'managed': false,
+            'digest': digest,
+          },
+          timeout: const Duration(seconds: 5),
+        ),
+      ).called(2);
+      verifyNoMoreInteractions(handler);
+    },
+  );
+
+  test(
     'proxy selection returns changes and rejects reported failures',
     () async {
       const params = ChangeProxyParams(groupName: 'Pick', proxyName: 'DIRECT');

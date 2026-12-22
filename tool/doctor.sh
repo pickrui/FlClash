@@ -31,8 +31,8 @@ required git 'submodules and versioning'
 required flutter 'every build and test'
 required dart 'setup.dart and tool/ scripts'
 required python3 'release checks, format check and the private sources'
-required go 'the build hook compiles the Go core'
-required rustup 'rust_api and the Helper pin their Rust toolchain'
+required go 'Concord builds the on-demand Tailscale library'
+required rustup 'Concord, rust_api and the Helper use pinned Rust toolchains'
 
 for module in core/Clash.Meta plugins/prism_ui; do
   if [ -n "$(ls -A "$root/$module" 2>/dev/null)" ]; then

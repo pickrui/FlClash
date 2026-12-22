@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/manager/status_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/views/cloud/cloud_announcement_card.dart';
@@ -12,7 +13,8 @@ import 'package:fl_clash/widgets/sheet_scaffold.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:material_ui/material_ui.dart' hide Scaffold, SelectionArea;
+import 'package:material_ui/material_ui.dart'
+    hide Card, ColorScheme, Scaffold, SelectionArea, ThemeData;
 import 'package:material_ui/material_ui.dart' as material show Scaffold;
 import 'package:fl_clash/ui/ui.dart';
 
@@ -30,6 +32,9 @@ Future<void> _pumpCard(
   required bool mobile,
   required String message,
   double textScale = 1,
+  Brightness brightness = Brightness.light,
+  Key? cardKey,
+  bool feedback = false,
   String format = 'markdown',
   DateTime? publishTime,
   bool settle = true,
@@ -43,13 +48,21 @@ Future<void> _pumpCard(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     TestApp(
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff3280f0),
+          brightness: brightness,
+        ),
+      ),
       locale: const Locale('en'),
+      builder: feedback ? (_, child) => StatusManager(child: child!) : null,
       textScaler: TextScaler.linear(textScale),
       overrides: [isMobileViewProvider.overrideWith((_) => mobile)],
       child: material.Scaffold(
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: CloudAnnouncementCard(
+            key: cardKey,
             notices: [
               CloudNotification(
                 cleanMessage: message,
@@ -66,7 +79,344 @@ Future<void> _pumpCard(
   if (settle) await tester.pumpAndSettle();
 }
 
+List<String> _captureCopies(WidgetTester tester, {bool fail = false}) {
+  final values = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      if (fail) throw PlatformException(code: 'unavailable');
+      values.add((call.arguments as Map)['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return values;
+}
+
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'code in a historical notice is readable and copies exactly ($brightness)',
+      (tester) async {
+        const code = 'Q7b_8-LTkuXy';
+        final copied = _captureCopies(tester);
+        await _pumpCard(
+          tester,
+          mobile: brightness == Brightness.dark,
+          brightness: brightness,
+          message: 'Latest',
+          history: [
+            CloudNotification(
+              cleanMessage:
+                  '折扣代码：`$code`\n\n## Terms\n\n- Annual\n\n$_longAnnouncement',
+              contentFormat: 'markdown',
+              publishTime: DateTime(2026, 10, 7),
+            ),
+          ],
+        );
+        await tester.tap(find.byTooltip('Next announcement'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 / 2'), findsOneWidget);
+        final details = find.byType(AdaptiveSheetScaffold);
+        final chip = find.text(code);
+        expect(chip, findsOneWidget);
+        expect(copied, isEmpty);
+        for (final detail in [false, true]) {
+          if (detail) {
+            await tester.tap(find.text('Read full announcement'));
+            await tester.pumpAndSettle();
+          }
+          final target = detail
+              ? find.descendant(of: details, matching: chip)
+              : chip;
+          final text = tester.widget<Text>(target);
+          final colors = tester.element(target).colorScheme;
+          expect(text.style!.color, colors.primary);
+          final copyTarget = find
+              .ancestor(of: target, matching: find.byTooltip('Copy'))
+              .first;
+          final size = tester.getSize(copyTarget);
+          expect(size.height, greaterThanOrEqualTo(32));
+          expect(
+            size.height,
+            greaterThanOrEqualTo(
+              Card.tapTargetOf(tester.element(target)).height,
+            ),
+          );
+          final heading = tester.widget<MarkdownBody>(
+            find.descendant(
+              of: detail ? details : find.byType(CloudAnnouncementCard),
+              matching: find.byType(MarkdownBody),
+            ),
+          );
+          expect(heading.styleSheet!.h2!.color, colors.onSurface);
+          expect(heading.styleSheet!.listBullet!.color, colors.onSurface);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+          expect(copied, detail ? [code, code] : [code]);
+          expect(details, detail ? findsOneWidget : findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'copy uses the rendered code span and leaves blocks and literal text alone',
+    (tester) async {
+      final copied = _captureCopies(tester);
+      await _pumpCard(
+        tester,
+        mobile: false,
+        message: '`one` **`` a`b & <C> ``**\n\n```\nblock\n```',
+      );
+      await tester.tap(find.text('a`b & <C>'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('one'));
+      await tester.pumpAndSettle();
+      expect(copied, ['a`b & <C>', 'one']);
+      expect(find.byType(AdaptiveSheetScaffold), findsNothing);
+      expect(find.byTooltip('Copy'), findsNWidgets(2));
+      await _pumpCard(
+        tester,
+        mobile: true,
+        format: 'text',
+        message: '`literal`',
+      );
+      expect(find.byTooltip('Copy'), findsNothing);
+      expect(find.text('`literal`'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a long inline code wraps on narrow screens and clipboard refusal is handled',
+    (tester) async {
+      final copied = _captureCopies(tester, fail: true);
+      final code = List.filled(12, 'Q7-A').join();
+      await _pumpCard(tester, mobile: true, textScale: 1.7, message: '`$code`');
+      await tester.tap(find.text('Read full announcement'));
+      await tester.pumpAndSettle();
+      final target = find.descendant(
+        of: find.byType(AdaptiveSheetScaffold),
+        matching: find.text(code),
+      );
+      expect(tester.getSize(target).width, lessThan(320));
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      expect(copied, isEmpty);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AdaptiveSheetScaffold), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an open detail survives a reorder but not withdrawal or account replacement',
+    (tester) async {
+      final old = CloudNotification(
+        cleanMessage: 'First',
+        contentFormat: 'markdown',
+        publishTime: DateTime(2026, 10, 8),
+      );
+      Future<void> show(
+        String message, {
+        bool retain = false,
+        int account = 1,
+      }) => _pumpCard(
+        tester,
+        mobile: true,
+        cardKey: ValueKey(account),
+        message: message,
+        history: retain ? [old] : const [],
+      );
+      final details = find.byType(AdaptiveSheetScaffold);
+      await show('First');
+      await tester.tap(find.byType(CloudAnnouncementCard));
+      await tester.pumpAndSettle();
+      await show('Second', retain: true);
+      expect(details, findsOneWidget);
+      await show('Second');
+      expect(details, findsNothing);
+      await tester.tap(find.byType(CloudAnnouncementCard));
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget);
+      await show('Second', account: 2);
+      expect(details, findsNothing);
+    },
+  );
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'inline copy reports the actual clipboard result (failed: $fail)',
+      (tester) async {
+        final copied = _captureCopies(tester, fail: fail);
+        await _pumpCard(
+          tester,
+          mobile: false,
+          feedback: true,
+          message: 'Copy: `xy-5`',
+        );
+        await tester.tap(find.text('xy-5'));
+        await tester.pumpAndSettle();
+        expect(copied, fail ? isEmpty : ['xy-5']);
+        expect(find.text('Copy success'), fail ? findsNothing : findsOneWidget);
+        expect(
+          find.textContaining("Couldn't copy to the clipboard"),
+          fail ? findsOneWidget : findsNothing,
+        );
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  testWidgets(
+    'inline code inside a link still only follows the link in the detail',
+    (tester) async {
+      final copied = _captureCopies(tester);
+      final launched = <String>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url'] as String);
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpCard(
+        tester,
+        mobile: true,
+        message: '[**`link`**](https://example.test/notice) `solo`',
+      );
+      expect(find.byTooltip('Copy'), findsOneWidget);
+      await tester.tap(find.textContaining('link', findRichText: true).first);
+      await tester.pumpAndSettle();
+      expect(launched, isEmpty);
+      final detail = find.byType(AdaptiveSheetScaffold);
+      expect(detail, findsOneWidget);
+      final link = find.descendant(
+        of: detail,
+        matching: find.textContaining('link', findRichText: true),
+      );
+      await tester.tap(link.first);
+      await tester.pumpAndSettle();
+      expect(launched, ['https://example.test/notice']);
+      expect(copied, isEmpty);
+      await tester.tap(
+        find.descendant(of: detail, matching: find.text('solo')),
+      );
+      await tester.pumpAndSettle();
+      expect(copied, ['solo']);
+      expect(launched, hasLength(1));
+    },
+  );
+
+  testWidgets('a withdrawal closes the detail underneath a newer route only', (
+    tester,
+  ) async {
+    await _pumpCard(tester, mobile: false, message: 'Before');
+    await tester.tap(find.byType(CloudAnnouncementCard));
+    await tester.pumpAndSettle();
+    final detail = find.byType(AdaptiveSheetScaffold);
+    expect(detail, findsOneWidget);
+    final navigator = Navigator.of(tester.element(detail), rootNavigator: true);
+    unawaited(
+      navigator.push<void>(
+        PageRouteBuilder(pageBuilder: (_, _, _) => const Text('Above')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _pumpCard(tester, mobile: false, message: 'After');
+    expect(find.text('Above'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(detail, findsNothing);
+    expect(find.text('After', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets(
+    'collapsed keyboard focus skips hidden code, detail can still copy it',
+    (tester) async {
+      final copied = _captureCopies(tester);
+      await _pumpCard(
+        tester,
+        mobile: false,
+        message: '$_longAnnouncement\n\n`last-code`',
+      );
+      final button = find.text('last-code');
+      expect(button.hitTestable(), findsNothing);
+      expect(Focus.of(tester.element(button)).canRequestFocus, isFalse);
+      await tester.tap(find.text('Read full announcement'));
+      await tester.pumpAndSettle();
+      final detail = find.descendant(
+        of: find.byType(AdaptiveSheetScaffold),
+        matching: button,
+      );
+      await tester.ensureVisible(detail);
+      await tester.pumpAndSettle();
+      final node = Focus.of(tester.element(detail));
+      expect(node.canRequestFocus, isTrue);
+      node.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(copied, ['last-code']);
+    },
+  );
+
+  testWidgets('undated history model omits both date labels', (tester) async {
+    await _pumpCard(
+      tester,
+      mobile: true,
+      message: 'Latest',
+      history: const [
+        CloudNotification(
+          cleanMessage: 'Undated',
+          contentFormat: 'markdown',
+          publishTime: null,
+        ),
+      ],
+    );
+    await tester.tap(find.byTooltip('Next announcement'));
+    await tester.pumpAndSettle();
+    final dates = find.textContaining(RegExp(r'\d{4}-\d\d-\d\d'));
+    expect(dates, findsNothing);
+    await tester.tap(find.text('Undated', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdaptiveSheetScaffold), findsOneWidget);
+    expect(dates, findsNothing);
+  });
+
+  testWidgets(
+    'detail text can still be selected and copied independently of inline code',
+    (tester) async {
+      final copied = _captureCopies(tester);
+      await _pumpCard(
+        tester,
+        mobile: false,
+        message: 'Select this `code` and this',
+      );
+      await tester.tap(
+        find.textContaining('Select this', findRichText: true).first,
+      );
+      await tester.pumpAndSettle();
+      final editors = find.descendant(
+        of: find.byType(AdaptiveSheetScaffold),
+        matching: find.byType(EditableText),
+      );
+      expect(editors, findsNWidgets(2));
+      for (final editor in tester.stateList<EditableTextState>(editors)) {
+        editor.selectAll(SelectionChangedCause.keyboard);
+        await tester.pump();
+        editor.copySelection(SelectionChangedCause.keyboard);
+        await tester.pumpAndSettle();
+      }
+      expect(copied.map((e) => e.trim()), ['Select this', 'and this']);
+    },
+  );
+
   testWidgets('announcement dates display in the device timezone', (
     tester,
   ) async {

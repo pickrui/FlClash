@@ -259,10 +259,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileNameNullValidationDesc => '请输入配置名称';
 
   @override
-  String get profileUrlNullValidationDesc => '请输入配置URL';
+  String get profileUrlNullValidationDesc => '请输入配置 URL';
 
   @override
-  String get profileUrlInvalidValidationDesc => '请输入有效配置URL';
+  String get profileUrlInvalidValidationDesc => '请输入有效配置 URL';
 
   @override
   String get autoUpdate => '自动更新';
@@ -324,10 +324,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appAccessControl => '应用访问控制';
 
   @override
-  String get accessControlAllowDesc => '只允许选中应用进入VPN';
+  String get accessControlAllowDesc => '只允许选中应用进入 VPN';
 
   @override
-  String get accessControlNotAllowDesc => '选中应用将会被排除在VPN之外';
+  String get accessControlNotAllowDesc => '选中应用将会被排除在 VPN 之外';
 
   @override
   String get accessControlDisabledDesc => '应用访问控制已关闭';
@@ -380,10 +380,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desc => '基于 Concord 的多平台代理客户端，简单易用，开源无广告';
 
   @override
-  String get startVpn => '正在启动VPN...';
+  String get startVpn => '正在启动 VPN...';
 
   @override
-  String get stopVpn => '正在停止VPN...';
+  String get stopVpn => '正在停止 VPN...';
 
   @override
   String get discovery => '发现新版本';
@@ -410,7 +410,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noInfo => '暂无信息';
 
   @override
-  String get pleaseBindWebDAV => '请绑定WebDAV';
+  String get pleaseBindWebDAV => '请绑定 WebDAV';
 
   @override
   String get bind => '绑定';
@@ -419,16 +419,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectivity => '连通性：';
 
   @override
-  String get webDAVConfiguration => 'WebDAV配置';
+  String get webDAVConfiguration => 'WebDAV 配置';
 
   @override
   String get address => '地址';
 
   @override
-  String get addressHelp => 'WebDAV服务器地址';
+  String get addressHelp => 'WebDAV 服务器地址';
 
   @override
-  String get addressTip => '请输入有效的WebDAV地址';
+  String get addressTip => '请输入有效的 WebDAV 地址';
 
   @override
   String get password => '密码';
@@ -476,10 +476,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get search => '搜索';
 
   @override
-  String get allowBypass => '允许应用绕过VPN';
+  String get allowBypass => '允许应用绕过 VPN';
 
   @override
   String get externalController => '外部控制器';
+
+  @override
+  String get localSelection => '仅允许本机选线';
+
+  @override
+  String get localSelectionDesc => '当前仅允许本机应用使用密码查看和切换节点，开启外部控制器后将改用独立密码';
+
+  @override
+  String get managedControllerDesc => '此开关只对当前配置生效，开启后可用独立密码连接控制器，默认仅监听本机';
+
+  @override
+  String get controllerListenFailed => '外部控制器暂时无法监听，请检查地址和端口，应用会自动重试';
 
   @override
   String get externalControllerDesc => '外部控制器开启后，可通过指定地址控制内核';
@@ -503,10 +515,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unifiedDelay => '统一延迟';
 
   @override
-  String get tcpConcurrent => 'TCP并发';
+  String get tcpConcurrent => 'TCP 并发';
 
   @override
-  String get geodataLoader => 'Geo低内存模式';
+  String get geodataLoader => 'Geo 低内存模式';
 
   @override
   String get requests => '请求';
@@ -612,7 +624,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pureBlackMode => '纯黑模式';
 
   @override
-  String get keepAliveIntervalDesc => 'TCP保持活动间隔';
+  String get keepAliveIntervalDesc => 'TCP 保持活动间隔';
 
   @override
   String get entries => '个条目';
@@ -661,7 +673,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remote => '远程';
 
   @override
-  String get remoteBackupDesc => '备份数据到WebDAV';
+  String get remoteBackupDesc => '备份数据到 WebDAV';
 
   @override
   String get localBackupDesc => '备份数据到本地';
@@ -718,7 +730,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get value => '值';
 
   @override
-  String get vpnTip => '重启VPN后改变生效';
+  String get vpnTip => '重启 VPN 后改变生效';
 
   @override
   String get vpnEnableDesc => 'VPN 通过 VpnService 自动路由系统所有流量';
@@ -754,13 +766,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get respectRulesDesc => '遵守规则使 DNS 连接遵守规则，需配置代理域名服务器';
 
   @override
-  String get dnsMode => 'DNS模式';
+  String get dnsMode => 'DNS 模式';
 
   @override
-  String get fakeipRange => 'Fake-IP范围';
+  String get fakeipRange => 'Fake-IP 范围';
 
   @override
-  String get fakeipFilter => 'Fake-IP过滤';
+  String get fakeipFilter => 'Fake-IP 过滤';
 
   @override
   String get defaultNameserver => '默认域名服务器';
@@ -776,10 +788,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '默认使用的 DNS 服务器，如 223.5.5.5、tls://1.1.1.1、https://dns.google/dns-query';
 
   @override
-  String get useHosts => '使用Hosts';
+  String get useHosts => '使用 Hosts';
 
   @override
-  String get useSystemHosts => '使用系统Hosts';
+  String get useSystemHosts => '使用系统 Hosts';
 
   @override
   String get nameserverPolicy => '域名服务器策略';
@@ -798,10 +810,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fallbackDesc => 'Nameserver 的结果被 Fallback 过滤判定为污染时，改用这些服务器的结果';
 
   @override
-  String get preferH3 => '优先使用HTTP/3';
+  String get preferH3 => '优先使用 HTTP/3';
 
   @override
-  String get fallbackLazyQuery => 'Fallback按需查询';
+  String get fallbackLazyQuery => 'Fallback 按需查询';
 
   @override
   String get proxyNameserverPolicy => '代理域名服务器策略';
@@ -813,10 +825,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get directNameserverFollowPolicy => '直连域名服务器遵循策略';
 
   @override
-  String get fallbackFilter => 'Fallback过滤';
+  String get fallbackFilter => 'Fallback 过滤';
 
   @override
-  String get geoipCode => 'Geoip代码';
+  String get geoipCode => 'GeoIP 代码';
 
   @override
   String get ipcidr => 'IP/掩码';
@@ -1006,10 +1018,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleTarget => '规则目标';
 
   @override
-  String get sourceIp => '源IP';
+  String get sourceIp => '源 IP';
 
   @override
-  String get noResolve => '不解析IP';
+  String get noResolve => '不解析 IP';
 
   @override
   String get saveChanges => '是否保存更改？';
@@ -1106,17 +1118,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String emptyTip(Object label) {
-    return '$label不能为空';
+    return '$label 不能为空';
   }
 
   @override
   String urlTip(Object label) {
-    return '$label必须为URL';
+    return '$label 必须为 URL';
   }
 
   @override
   String numberTip(Object label) {
-    return '$label必须为数字';
+    return '$label 必须为数字';
   }
 
   @override
@@ -1124,22 +1136,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String existsTip(Object label) {
-    return '$label当前已存在';
+    return '$label 当前已存在';
   }
 
   @override
   String deleteTip(Object label) {
-    return '确定删除当前$label吗？';
+    return '确定删除当前 $label 吗？';
   }
 
   @override
   String deleteMultipTip(Object label) {
-    return '确定删除选中的$label吗？';
+    return '确定删除选中的 $label 吗？';
   }
 
   @override
   String nullTip(Object label) {
-    return '暂无$label';
+    return '暂无 $label';
   }
 
   @override
@@ -1158,13 +1170,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mixedPort => '混合端口';
 
   @override
-  String get socksPort => 'Socks端口';
+  String get socksPort => 'SOCKS 端口';
 
   @override
-  String get redirPort => 'Redir端口';
+  String get redirPort => 'Redir 端口';
 
   @override
-  String get tproxyPort => 'Tproxy端口';
+  String get tproxyPort => 'Tproxy 端口';
 
   @override
   String portTip(Object label) {
@@ -1200,10 +1212,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importFile => '通过文件导入';
 
   @override
-  String get importUrl => '通过URL导入';
+  String get importUrl => '通过 URL 导入';
 
   @override
-  String get autoSetSystemDns => '自动设置系统DNS';
+  String get autoSetSystemDns => '自动设置系统 DNS';
 
   @override
   String get suspendOnIdle => '空闲时暂停代理';
@@ -1214,7 +1226,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String details(Object label) {
-    return '$label详情';
+    return '$label 详情';
   }
 
   @override
@@ -1233,7 +1245,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get destinationGeoIP => '目标地理定位';
 
   @override
-  String get destinationIPASN => '目标IP ASN';
+  String get destinationIPASN => '目标 IP ASN';
 
   @override
   String get specialProxy => '特殊代理';
@@ -1353,7 +1365,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get forceRestartCoreTip => '您确定要强制重启核心吗？';
 
   @override
-  String get dnsHijacking => 'DNS劫持';
+  String get dnsHijacking => 'DNS 劫持';
 
   @override
   String get coreStatus => '核心状态';
@@ -1437,7 +1449,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get coreNotConnected => '内核未连接';
 
   @override
-  String get appendSystemDns => '追加系统DNS';
+  String get appendSystemDns => '追加系统 DNS';
 
   @override
   String get blockQuic => '阻止 QUIC';
@@ -1660,7 +1672,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupAndRestore => '备份与恢复';
 
   @override
-  String get backupAndRestoreDesc => '通过WebDAV或者文件同步数据';
+  String get backupAndRestoreDesc => '通过 WebDAV 或者文件同步数据';
 
   @override
   String get restore => '恢复';
@@ -1672,7 +1684,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreSuccess => '恢复成功';
 
   @override
-  String get restoreFromWebDAVDesc => '通过WebDAV恢复数据';
+  String get restoreFromWebDAVDesc => '通过 WebDAV 恢复数据';
 
   @override
   String get restoreFromFileDesc => '通过文件恢复数据';
@@ -1682,6 +1694,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restoreAllData => '恢复所有数据';
+
+  @override
+  String get backupIncludeAccount => '包含 oixCloud 账号';
+
+  @override
+  String get backupAccountHint => '仅下次备份包含加密的登录凭据，其他内容不加密';
+
+  @override
+  String get backupAccountUnavailable => '当前无法备份账号，请确认登录状态后重试';
+
+  @override
+  String get backupPassphrase => '备份口令';
+
+  @override
+  String get backupPassphraseHint => '请单独设置 12 至 256 个字符的口令，丢失后无法恢复账号';
+
+  @override
+  String get backupPassphraseInvalid => '口令长度应为 12 至 256 个字符';
+
+  @override
+  String get restoreAccount => '恢复 oixCloud 账号';
+
+  @override
+  String get restoreAccountHint => '输入备份口令后，将验证登录凭据并登记这台设备';
+
+  @override
+  String get restoreAccountKeep => '保留当前账号。如需恢复备份中的账号，请先退出登录';
+
+  @override
+  String get restoreAccountInvalid => '备份口令错误或账号数据已损坏';
+
+  @override
+  String get restoreAccountFailed => '未能恢复账号，请重新登录 oixCloud';
+
+  @override
+  String get restoreAccountDenied => '设备登记被拒绝，未恢复账号';
+
+  @override
+  String get restoreOtherDataDone => '其他所选数据已恢复';
+
+  @override
+  String get restoreManagedConflict => '为保留当前 oixCloud 配置，请改用兼容策略或选择性恢复';
 
   @override
   String get backupRetention => '保留备份数';
@@ -3767,7 +3821,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String invalidSubRule(Object subRule) {
-    return '$subRule 是一个无效的SUB_RULE';
+    return '$subRule 是一个无效的 SUB_RULE';
   }
 
   @override
@@ -3806,13 +3860,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cache => '缓存';
 
   @override
-  String get clearDnsCache => '清除DNS缓存';
+  String get clearDnsCache => '清除 DNS 缓存';
 
   @override
-  String get dnsCacheCleared => 'DNS缓存已清除';
+  String get dnsCacheCleared => 'DNS 缓存已清除';
 
   @override
-  String get clearDnsCacheFailed => '清除DNS缓存失败';
+  String get clearDnsCacheFailed => '清除 DNS 缓存失败';
 
   @override
   String get dnsQueriesDesc => '查看最近 500 条解析查询记录';
@@ -4165,10 +4219,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noFailedConnections => '暂无失败的连接';
 
   @override
-  String get noFailedDnsQueries => '暂无失败的DNS查询';
+  String get noFailedDnsQueries => '暂无失败的 DNS 查询';
 
   @override
-  String get noCachedDnsQueries => '暂无命中缓存的DNS查询';
+  String get noCachedDnsQueries => '暂无命中缓存的 DNS 查询';
 
   @override
   String get noFailedHttpRequests => '暂无失败的 HTTP 请求';
@@ -4246,20 +4300,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discardChanges => '是否放弃更改？';
 
   @override
-  String get fakeipFilterMode => 'Fake-IP过滤模式';
+  String get fakeipFilterMode => 'Fake-IP 过滤模式';
 
   @override
   String get fakeipFilterModeDesc =>
       'Fake-IP 过滤模式中，blacklist 排除匹配项，whitelist 仅用于匹配项，rule 按规则匹配';
 
   @override
-  String get fakeipRange6 => 'Fake-IP范围（IPv6）';
+  String get fakeipRange6 => 'Fake-IP 范围（IPv6）';
 
   @override
   String get fakeipTtl => 'Fake-IP TTL';
 
   @override
-  String get ipv6Timeout => 'IPv6超时（毫秒）';
+  String get ipv6Timeout => 'IPv6 超时（毫秒）';
 
   @override
   String lineIssueTip(Object line, Object message) {
@@ -4274,7 +4328,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String maxLengthTip(Object label, Object max) {
-    return '$label最多$max个字符';
+    return '$label 最多$max个字符';
   }
 
   @override
@@ -4297,7 +4351,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String singleValueTip(Object label) {
-    return '$label只能是一项';
+    return '$label 只能是一项';
   }
 
   @override
@@ -4340,7 +4394,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleActionDstPortDesc => '匹配请求目标端口范围';
 
   @override
-  String get ruleActionDscpDesc => '匹配DSCP标记（仅限 tproxy udp 入站）';
+  String get ruleActionDscpDesc => '匹配 DSCP 标记（仅限 tproxy udp 入站）';
 
   @override
   String get ruleActionInPortDesc => '匹配入站端口';
@@ -4352,13 +4406,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleActionIpCidrDesc => '匹配 IP 地址范围';
 
   @override
-  String get ruleActionRuleSetDesc => '引用规则集合，需配置rule-providers';
+  String get ruleActionRuleSetDesc => '引用规则集合，需配置 rule-providers';
 
   @override
   String get ruleActionGeositeDesc => '匹配 Geosite 内的域名';
 
   @override
-  String get ruleActionNetworkDesc => '匹配TCP或者UDP';
+  String get ruleActionNetworkDesc => '匹配 TCP 或者 UDP';
 
   @override
   String get ruleActionProcessPathDesc => '使用完整进程路径匹配';
@@ -4394,7 +4448,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidRangeContent => '请输入数字或范围，如 80 或 8000-9000，多个用 / 分隔';
 
   @override
-  String get ruleActionProcessNameRegexDesc => '使用进程名称正则表达式匹配，在Android平台可以匹配包名';
+  String get ruleActionProcessNameRegexDesc =>
+      '使用进程名称正则表达式匹配，在 Android 平台可以匹配包名';
 
   @override
   String get ruleActionSrcIpCidrDesc => '匹配来源 IP 地址范围';
@@ -4439,7 +4494,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleActionProcessNameWildcardDesc => '使用进程名称通配符匹配，仅支持*和?通配符';
 
   @override
-  String get ruleActionProcessNameDesc => '使用进程匹配，在Android平台可以匹配包名';
+  String get ruleActionProcessNameDesc => '使用进程匹配，在 Android 平台可以匹配包名';
 
   @override
   String get general => '常规';
@@ -4498,13 +4553,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tapToAuthorize => '点击授权';
 
   @override
-  String get addSsid => '添加SSID';
+  String get addSsid => '添加 SSID';
 
   @override
-  String get editSsid => '编辑SSID';
+  String get editSsid => '编辑 SSID';
 
   @override
-  String get ssidsEmpty => 'SSIDs为空';
+  String get ssidsEmpty => 'SSIDs 为空';
 
   @override
   String get hotkeyDesc => '全局快捷键在窗口隐藏时依然生效，点击操作即可录制组合键';
@@ -4657,7 +4712,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dnsHijackDesc => '未添加时劫持所有发往 53 端口的 DNS 请求（any:53）';
 
   @override
-  String get disableIcmpForwarding => '禁用ICMP转发';
+  String get disableIcmpForwarding => '禁用 ICMP 转发';
 
   @override
   String get disableIcmpForwardingDesc =>
@@ -4701,7 +4756,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String numberRangeTip(Object label, Object min, Object max) {
-    return '$label必须在 $min 到 $max 之间';
+    return '$label 必须在 $min 到 $max 之间';
   }
 
   @override
@@ -4767,13 +4822,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get overrideDestinationDesc => '覆盖目标地址使用嗅探到的域名替换原目标地址发起连接';
 
   @override
-  String get forceDnsMapping => '强制DNS映射';
+  String get forceDnsMapping => '强制 DNS 映射';
 
   @override
   String get forceDnsMappingDesc => '强制 DNS 映射对通过 DNS 映射得到域名的连接也进行嗅探';
 
   @override
-  String get parsePureIp => '解析纯IP';
+  String get parsePureIp => '解析纯 IP';
 
   @override
   String get parsePureIpDesc => '解析纯 IP 会嗅探只有 IP 地址的连接';
@@ -5029,7 +5084,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String conditionValuesIn(String field) {
-    return '当前连接里的$field';
+    return '当前连接里的 $field';
   }
 
   @override
@@ -5069,7 +5124,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String dnsQueryAskedBy(String initiator) {
-    return '$initiator发起';
+    return '$initiator 发起';
   }
 
   @override
@@ -5077,7 +5132,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String dnsConditionValuesIn(String field) {
-    return '当前查询里的$field';
+    return '当前查询里的 $field';
   }
 
   @override
@@ -6297,7 +6352,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String httpConditionValuesIn(String field) {
-    return '当前请求里的$field';
+    return '当前请求里的 $field';
   }
 
   @override
@@ -7133,7 +7188,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String usageAllDay(Object period) {
-    return '$period全天';
+    return '$period 全天';
   }
 
   @override

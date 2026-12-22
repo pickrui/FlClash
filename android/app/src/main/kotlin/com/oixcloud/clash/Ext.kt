@@ -17,10 +17,12 @@ import android.widget.Toast
 import androidx.core.graphics.drawable.toBitmap
 import com.oixcloud.clash.common.GlobalState
 import com.oixcloud.clash.models.SharedState
+import com.oixcloud.clash.packages.PackageIconCache
 import com.google.gson.Gson
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -41,7 +43,7 @@ val Application.sharedState: SharedState
                 stored["flutter.__safe_storage_deleted_cloud_token"] == true
             return if (expired || signedOut || state.setupParams == null || !acceptedConfig.matches(digest)) {
                 state.copy(vpnOptions = null)
-            } else state
+            } else state.copy(acceptedDigest = digest)
         } catch (_: Exception) {
             return SharedState()
         }
@@ -60,11 +62,17 @@ fun Application.showToast(text: String?) {
 
 }
 
-private val packageIconDir by lazy {
-    val cacheDir = GlobalState.application.cacheDir
-    val flatIconsOfEarlierReleases = File(cacheDir, "icons")
-    flatIconsOfEarlierReleases.deleteRecursively()
-    File(cacheDir, "package_icons")
+private val packageIcons by lazy { PackageIconCache(GlobalState.application.cacheDir) }
+
+internal suspend fun PackageManager.cleanRemovedPackageIcons(name: String) {
+    packageIcons.removeIfMissing(name) {
+        try {
+            getPackageInfo(name, 0)
+            false
+        } catch (_: PackageManager.NameNotFoundException) {
+            true
+        }
+    }
 }
 
 fun PackageManager.getPackageLabel(packageName: String): String? =
@@ -72,27 +80,14 @@ fun PackageManager.getPackageLabel(packageName: String): String? =
 
 suspend fun PackageManager.getPackageIconPath(packageName: String): String =
     withContext(Dispatchers.IO) {
-        val iconDir = packageIconDir.apply { mkdirs() }
-        return@withContext try {
-            val pkgInfo = getPackageInfo(packageName, 0)
-            val lastUpdateTime = pkgInfo.lastUpdateTime
-            val packageDir = File(iconDir, packageName)
-            val iconFile = File(packageDir, "$lastUpdateTime.webp")
-            if (iconFile.exists()) {
-                return@withContext iconFile.absolutePath
+        try {
+            packageIcons.icon(packageName, { getPackageInfo(packageName, 0).lastUpdateTime }) {
+                saveDrawableToFile(getApplicationIcon(packageName), it)
             }
-            packageDir.deleteRecursively()
-            packageDir.mkdirs()
-
-            val icon = getApplicationIcon(packageName)
-            saveDrawableToFile(icon, iconFile)
-            iconFile.absolutePath
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
-            val defaultIconFile = File(iconDir, "default_icon.webp")
-            if (!defaultIconFile.exists()) {
-                saveDrawableToFile(defaultActivityIcon, defaultIconFile)
-            }
-            defaultIconFile.absolutePath
+            packageIcons.fallback { saveDrawableToFile(defaultActivityIcon, it) }
         }
     }
 

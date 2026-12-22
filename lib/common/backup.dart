@@ -15,10 +15,11 @@ import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
+import 'package:fl_clash/services/account_backup.dart';
 import 'package:path/path.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-enum BackupFailure { invalid, newerVersion }
+enum BackupFailure { invalid, newerVersion, managedProfile }
 
 final class BackupException implements Exception {
   final BackupFailure failure;
@@ -56,6 +57,7 @@ bool _isMitmResourceName(String name) =>
     !name.contains(r'\');
 
 typedef BackupArchiveRequest = ({
+  AccountBackup? account,
   Map<String, dynamic> configMap,
   String storageSnapshotPath,
   String archivePath,
@@ -314,12 +316,14 @@ int _legacyId(String value) {
 }
 
 Future<String> backupTask({
+  AccountBackup? account,
   required Map<String, dynamic> configMap,
   required String storageSnapshotPath,
 }) async {
   final tempZipFilePath = await appPath.tempFilePath;
   final tempConfigFilePath = await appPath.tempFilePath;
   return compute(_backupTask, (
+    account: account,
     configMap: configMap,
     storageSnapshotPath: storageSnapshotPath,
     archivePath: tempZipFilePath,
@@ -346,8 +350,9 @@ Future<String> _backupTask(BackupArchiveRequest args) async {
     if (configBytes > maxBackupFileBytes) {
       throw const FormatException('backup config exceeds restore limit');
     }
-    var totalBytes = configBytes;
-    var entries = 1;
+    final account = args.account;
+    var totalBytes = configBytes + (account?.bytes.length ?? 0);
+    var entries = account == null ? 1 : 2;
     await for (final entity in storageSnapshotDir.list(recursive: true)) {
       entries++;
       if (entries > maxBackupEntries) {
@@ -373,6 +378,11 @@ Future<String> _backupTask(BackupArchiveRequest args) async {
       await tempConfigFile.writeAsString(configStr);
       await encoder.addFile(tempDBFile, backupDatabaseName);
       await encoder.addFile(tempConfigFile, configJsonName);
+      if (account != null) {
+        encoder.addArchiveFile(
+          ArchiveFile.bytes(AccountBackup.entryName, account.bytes),
+        );
+      }
       if (await profilesDir.exists()) {
         await encoder.addDirectory(profilesDir);
       }
@@ -573,6 +583,13 @@ Future<void> validateBackupArchiveDirectory(
         throw const FormatException('zip header name mismatch');
       }
       final outPath = resolveSafeArchivePath(restoreDirPath, header.filename);
+      if (outPath ==
+              absolute(
+                normalize(join(restoreDirPath, AccountBackup.entryName)),
+              ) &&
+          header.uncompressedSize > AccountBackup.maxBytes) {
+        throw const BackupException(BackupFailure.invalid);
+      }
       if (!extractedPaths.add(outPath)) {
         throw const FormatException('duplicate archive path');
       }

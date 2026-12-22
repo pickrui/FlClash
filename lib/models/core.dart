@@ -97,6 +97,12 @@ abstract class SetupParams with _$SetupParams {
     @JsonKey(name: 'network-scenes', includeIfNull: false)
     Map<String, dynamic>? networkScenes,
     @JsonKey(name: 'selected-map') required Map<String, String> selectedMap,
+    @Default([])
+    @JsonKey(name: 'local-tailnets')
+    List<Map<String, dynamic>> localTailnets,
+    @Default({})
+    @JsonKey(name: 'host-settings')
+    Map<String, dynamic> hostSettings,
     required CoreOptions options,
     @Default('') @JsonKey(name: 'raw-config') String rawConfig,
     @Default('') @JsonKey(name: 'managed-snapshot') String managedSnapshot,
@@ -413,6 +419,10 @@ abstract class UpdateParams with _$UpdateParams {
     @Default(false)
     @JsonKey(name: 'external-controller-cors')
     bool externalControllerCors,
+    @JsonKey(name: 'managed-controller', includeIfNull: false)
+    bool? managedController,
+    @JsonKey(name: 'controller-profile-key', includeIfNull: false)
+    String? controllerProfileKey,
     @JsonKey(name: 'external-controller') required String externalController,
     required String secret,
     @JsonKey(name: 'unified-delay') required bool? unifiedDelay,

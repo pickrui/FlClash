@@ -12,10 +12,7 @@ import 'package:test/test.dart';
 void main() {
   late Directory temporaryDirectory;
   late BuildCache cache;
-  late BuildNotice notice;
-  late File coreOutput;
   late File helperOutput;
-  late int coreBuilds;
   late int helperBuilds;
 
   setUp(() {
@@ -23,10 +20,7 @@ void main() {
       'setup_windows_cache_test_',
     );
     cache = BuildCache(rootDir: temporaryDirectory.path);
-    notice = BuildNotice();
-    coreOutput = File('${temporaryDirectory.path}/core.exe');
     helperOutput = File('${temporaryDirectory.path}/helper.exe');
-    coreBuilds = 0;
     helperBuilds = 0;
   });
 
@@ -34,75 +28,37 @@ void main() {
     temporaryDirectory.deleteSync(recursive: true);
   });
 
-  Future<BuildExecution> buildCore(String fingerprint) => cache.run(
-    key: 'windows-amd64-core',
-    fingerprint: () async => Fingerprint(fingerprint),
-    primaryOutput: coreOutput.path,
-    notice: notice,
-    build: () async {
-      coreBuilds++;
-      coreOutput.writeAsStringSync('core-$fingerprint');
-      return [coreOutput.path];
-    },
-  );
-
-  Future<BuildExecution> buildHelper({
+  Future<void> buildHelper({
     required String coreSha256,
     required String sourceFingerprint,
   }) => cache.run(
-    key: 'windows-amd64-helper-release',
+    key: 'windows-x64-helper-release',
     fingerprint: () async => Fingerprint('$sourceFingerprint:$coreSha256'),
     primaryOutput: helperOutput.path,
-    notice: notice,
     build: () async {
       helperBuilds++;
       helperOutput.writeAsStringSync('helper-$sourceFingerprint-$coreSha256');
-      return [helperOutput.path];
     },
   );
 
-  test('core and release helper both skip when unchanged', () async {
-    await buildCore('core-a');
+  test('the release Helper skips when unchanged', () async {
+    await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
     await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
 
-    expect((await buildCore('core-a')).rebuilt, isFalse);
-    expect(
-      (await buildHelper(
-        coreSha256: 'sha-a',
-        sourceFingerprint: 'helper-a',
-      )).rebuilt,
-      isFalse,
-    );
-    expect(coreBuilds, 1);
     expect(helperBuilds, 1);
   });
 
-  test('helper source change does not rebuild core', () async {
-    await buildCore('core-a');
+  test('a Helper source change rebuilds it', () async {
     await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
+    await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-b');
 
-    expect((await buildCore('core-a')).rebuilt, isFalse);
-    expect(
-      (await buildHelper(
-        coreSha256: 'sha-a',
-        sourceFingerprint: 'helper-b',
-      )).rebuilt,
-      isTrue,
-    );
-    expect(coreBuilds, 1);
     expect(helperBuilds, 2);
   });
 
-  test('Core SHA change invalidates hardened helper', () async {
+  test('a Core SHA change invalidates the hardened Helper', () async {
     await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
+    await buildHelper(coreSha256: 'sha-b', sourceFingerprint: 'helper-a');
 
-    expect(
-      (await buildHelper(
-        coreSha256: 'sha-b',
-        sourceFingerprint: 'helper-a',
-      )).rebuilt,
-      isTrue,
-    );
     expect(helperBuilds, 2);
   });
 }

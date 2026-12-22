@@ -66,6 +66,8 @@ abstract mixin class CoreEventListener {
 
   void onCoreIssues(CoreIssues issues) {}
 
+  void onControllerSettingsChanged() {}
+
   void onModeChanged(String mode) {}
 
   void onDialerLoop(String proxyName) {}
@@ -159,6 +161,9 @@ class CoreEventManager {
                   break;
                 case CoreEventType.sceneChanged:
                   listener.onSceneChanged();
+                  break;
+                case CoreEventType.controllerSettingsChanged:
+                  listener.onControllerSettingsChanged();
                   break;
                 case CoreEventType.mode:
                   listener.onModeChanged(event.data as String);

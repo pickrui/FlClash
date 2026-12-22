@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -32,6 +33,52 @@ const _mimeTypes =
     'x-scheme-handler/clash;x-scheme-handler/clashmeta;x-scheme-handler/flclash;';
 
 void main() {
+  for (final failing in [true, false]) {
+    test('only cleans up this packaging run (failure: $failing)', () async {
+      final root = Directory.systemTemp.createTempSync('packaging-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final context = PackageContext(
+        root: root.path,
+        os: PackageOs.windows,
+        arch: PackageArch.amd64,
+        version: '0.9.6+1',
+        description: _description,
+        outputDirectory: p.join(root.path, 'build', 'package', 'kept'),
+      );
+      final keep = File(context.stagingPath('other.txt'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('not this run');
+      final bundle = windowsBundlePath(context);
+      final library = File(p.join(bundle, 'concord_tsnet.dll'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('fixture');
+      File(
+        p.join(bundle, 'FlClashCore.exe'),
+      ).writeAsStringSync(sha256.convert(library.readAsBytesSync()).toString());
+      if (failing) {
+        File(context.path('windows/packaging/exe/make_config.yaml'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('script_template: missing.iss');
+        await expectLater(
+          packageBuild(context, ['exe']),
+          throwsA(isA<FileSystemException>()),
+        );
+      } else {
+        final assets = await packageBuild(context, ['zip']);
+        expect(
+          File(context.outputPath(assets.single)).lengthSync(),
+          greaterThan(0),
+        );
+      }
+      expect(keep.readAsStringSync(), 'not this run');
+      expect(
+        keep.parent.listSync().map((item) => p.basename(item.path)),
+        unorderedEquals(['kept', 'other.txt']),
+      );
+      expect(library.existsSync(), isTrue);
+    });
+  }
+
   test('release files keep the names the release, AUR, Docker and updater '
       'read', () {
     final names = [
@@ -267,6 +314,12 @@ void main() {
       () => renderInnoScript('{{UNKNOWN}}', const {}),
       throwsA(isA<PackageError>()),
     );
+  });
+
+  test('the dmg plan verifies the signed app before staging it', () {
+    final plan = planTarget(_context(PackageOs.macos), 'dmg');
+    expect(plan.steps.first.describe(), contains('verify macOS signatures'));
+    expect(plan.steps[1].describe(), contains('copy the .app'));
   });
 
   test('the dmg spec keeps the volume title and window layout', () {

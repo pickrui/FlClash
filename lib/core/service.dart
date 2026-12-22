@@ -112,6 +112,7 @@ class CoreService extends CoreHandlerInterface {
   @override
   bool get isConnected => _lifecycle.state is DesktopCoreRunning;
 
+  @override
   bool get directSession => switch (_lifecycle.state) {
     DesktopCoreRunning(:final session) => session.lease is DirectCoreLease,
     _ => false,
@@ -176,5 +177,3 @@ class CoreService extends CoreHandlerInterface {
     );
   }
 }
-
-final coreService = system.isDesktop ? CoreService() : null;

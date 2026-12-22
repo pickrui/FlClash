@@ -1041,6 +1041,30 @@ abstract class AppLocalizations {
   /// **'External controller'**
   String get externalController;
 
+  /// No description provided for @localSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Local selection only'**
+  String get localSelection;
+
+  /// No description provided for @localSelectionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Local apps can list and switch proxies with a password. Enabling the controller replaces this access with a separate password.'**
+  String get localSelectionDesc;
+
+  /// No description provided for @managedControllerDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable access for this profile with a separate password. The controller listens on this device only by default.'**
+  String get managedControllerDesc;
+
+  /// No description provided for @controllerListenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The controller could not start listening. Check its address and port. The app will retry automatically.'**
+  String get controllerListenFailed;
+
   /// No description provided for @externalControllerDesc.
   ///
   /// In en, this message translates to:
@@ -3308,6 +3332,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore all data'**
   String get restoreAllData;
+
+  /// No description provided for @backupIncludeAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Include oixCloud account'**
+  String get backupIncludeAccount;
+
+  /// No description provided for @backupAccountHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the next backup includes encrypted sign-in credentials. Other contents remain unencrypted.'**
+  String get backupAccountHint;
+
+  /// No description provided for @backupAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Account backup unavailable. Check your sign-in status and try again.'**
+  String get backupAccountUnavailable;
+
+  /// No description provided for @backupPassphrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup passphrase'**
+  String get backupPassphrase;
+
+  /// No description provided for @backupPassphraseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a separate passphrase of 12–256 characters. You need it to restore the account.'**
+  String get backupPassphraseHint;
+
+  /// No description provided for @backupPassphraseInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 12–256 characters'**
+  String get backupPassphraseInvalid;
+
+  /// No description provided for @restoreAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore oixCloud account'**
+  String get restoreAccount;
+
+  /// No description provided for @restoreAccountHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the backup passphrase to verify your sign-in and register this device.'**
+  String get restoreAccountHint;
+
+  /// No description provided for @restoreAccountKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current account will be kept. Sign out first to restore the account in the backup.'**
+  String get restoreAccountKeep;
+
+  /// No description provided for @restoreAccountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect passphrase or damaged account data'**
+  String get restoreAccountInvalid;
+
+  /// No description provided for @restoreAccountFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not restore the account. Sign in to oixCloud again.'**
+  String get restoreAccountFailed;
+
+  /// No description provided for @restoreAccountDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Device registration was denied. The account was not restored.'**
+  String get restoreAccountDenied;
+
+  /// No description provided for @restoreOtherDataDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Other selected data was restored'**
+  String get restoreOtherDataDone;
+
+  /// No description provided for @restoreManagedConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a compatible or selective restore to keep your current oixCloud profile.'**
+  String get restoreManagedConflict;
 
   /// No description provided for @backupRetention.
   ///

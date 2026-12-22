@@ -306,9 +306,11 @@ extension CoreControllerExt on AppController {
     switch (code) {
       case AuthorizeCode.success:
       case AuthorizeCode.none:
+        if (!restartOnGrant) return code;
         final needsHelper =
-            system.usesPrivilegedHelper && coreService?.directSession == true;
-        if (!restartOnGrant || (code == AuthorizeCode.none && !needsHelper)) {
+            system.usesPrivilegedHelper &&
+            _ref.read(coreHandlerProvider).directSession;
+        if (code == AuthorizeCode.none && !needsHelper) {
           return code;
         }
         if (_restartingForTun) {
@@ -391,7 +393,7 @@ extension CoreControllerExt on AppController {
   void _checkTunSession(bool enabled) {
     if (enabled &&
         system.usesPrivilegedHelper &&
-        coreService?.directSession == true) {
+        _ref.read(coreHandlerProvider).directSession) {
       _ref.read(realTunEnableProvider.notifier).value = false;
       _setPatchTunEnable(false);
       throw appLocalizations.tunAuthorizationFailed;
@@ -504,6 +506,80 @@ extension CoreControllerExt on AppController {
           () => _ref.read(coreHandlerProvider).shutdown(),
         ]),
       );
+
+  Future<bool> reattachAndroidSession(
+    bool Function() current,
+  ) => _serializeCoreLifecycle(() async {
+    final android = service;
+    if (android == null ||
+        !current() ||
+        !_ref.read(initProvider) ||
+        _ref.read(coreStatusProvider) != CoreStatus.connected ||
+        startupRecovery.automaticSetupPaused) {
+      return false;
+    }
+    final core = _ref.read(coreHandlerProvider);
+    if (core.isCompleted) return core.isInit;
+    final params = _appliedSetupParams;
+    final digest = _runtimeConfigDigests?.loaded;
+    final profile = _appliedAndroidProfile;
+    final started = globalState.startTime;
+    final run = _ref.read(runningVpnOptionsProvider)?.runId;
+    if (params == null ||
+        digest == null ||
+        profile == null ||
+        params.profileKey != profile.id.toString() ||
+        started == null ||
+        run == null ||
+        run.isEmpty) {
+      return false;
+    }
+    final account = profile.isoixCloudProfile
+        ? _ref.read(cloudAccountProvider.notifier)
+        : null;
+    final revision = account == null ? null : CloudApiService().sessionRevision;
+    bool unchanged() {
+      if (!current() ||
+          _androidSetupPersistence.isPending ||
+          _androidSetupPersistence.needsRuntimeSetup ||
+          _pendingProfileApplies != 0 ||
+          !identical(params, _appliedSetupParams) ||
+          digest != _runtimeConfigDigests?.loaded ||
+          globalState.startTime != started ||
+          _ref.read(runningVpnOptionsProvider)?.runId != run ||
+          _ref.read(currentProfileIdProvider) != profile.id) {
+        return false;
+      }
+      final latest = _ref.read(profilesProvider).getProfile(profile.id);
+      return latest != null &&
+          _sameProfileDownloadSource(latest, profile) &&
+          (account == null ||
+              (account.isCurrentAccountSession(revision!) &&
+                  account.canUseManagedProfile(latest)));
+    }
+
+    if (!unchanged()) return false;
+    final active = await android.syncRunState();
+    if (!unchanged() || active.startTime != started || active.runId != run) {
+      return false;
+    }
+    if ((await core.preload()).isNotEmpty || !unchanged()) return false;
+    await _initCore();
+    if (!unchanged()) return false;
+    if (!await core.matchesAndroidConfig(params, digest) || !unchanged()) {
+      return false;
+    }
+    final latest = await android.syncRunState();
+    if (!unchanged() || latest.startTime != started || latest.runId != run) {
+      return false;
+    }
+    core.adoptAndroidConfig(params);
+    await globalState.syncServiceRunState(
+      query: () async => latest,
+      tasks: runningTasks,
+    );
+    return unchanged() && core.isCompleted;
+  });
 
   Future<void> syncAndroidServiceState() =>
       _coreLifecycleOperations.runExternal(() async {

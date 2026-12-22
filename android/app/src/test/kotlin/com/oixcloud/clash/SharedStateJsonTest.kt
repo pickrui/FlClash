@@ -21,6 +21,57 @@ import org.junit.Test
 
 class SharedStateJsonTest {
     @Test
+    fun legacyQuickStartPreservesOrdinarySetupAndClosesManagedAccess() {
+        val original = JsonParser.parseString("""{"selected-map":{"group":"saved"}}""").asJsonObject
+        val params = original.deepCopy()
+        val digest = "a".repeat(64)
+        val ordinary = quickStartParams(params, "v2:p:$digest", null)
+        assertEquals(original, ordinary)
+        assertNotSame(params, ordinary)
+        val managed = quickStartParams(params, "v2:m:$digest", null)
+        val host = managed.getAsJsonObject("host-settings")
+        assertTrue(host["managed"].asBoolean)
+        assertEquals("", host["externalController"].asString)
+        assertFalse(host.has("managedController"))
+        assertFalse(host.has("secret"))
+        assertEquals(original, params)
+    }
+
+    @Test
+    fun controllerRequiresAMatchingLocalGrantAndNeverMutatesSharedState() {
+        val digest = "v2:m:" + "a".repeat(64)
+        val params = JsonParser.parseString("""{"profile-key":"8","host-settings":{
+            "externalController":"0.0.0.0:9099","secret":"forged","managed":true,
+            "managedController":true,"localTailnetDigests":["local"]}}""").asJsonObject
+        val record = """{"profileKey":"8","digest":"$digest","secret":"test-password",
+            "externalController":"[::1]:9143","cors":true}"""
+        val closed = quickStartParams(params, digest, record).getAsJsonObject("host-settings")
+        assertEquals("", closed["externalController"].asString)
+        assertFalse(closed.has("secret"))
+        assertFalse(closed.has("managedController"))
+        params.getAsJsonObject("host-settings").addProperty("requiresControllerKey", true)
+        val original = params.deepCopy()
+        val open = quickStartParams(params, digest, record).getAsJsonObject("host-settings")
+        assertEquals("test-password", open["secret"].asString)
+        assertEquals("[::1]:9143", open["externalController"].asString)
+        assertTrue(open["managedController"].asBoolean)
+        assertTrue(open["externalControllerCors"].asJsonObject["allowPrivateNetwork"].asBoolean)
+        assertEquals("local", open["localTailnetDigests"].asJsonArray[0].asString)
+        assertFalse(open.has("requiresControllerKey"))
+        assertEquals(original, params)
+        assertFalse(Gson().toJson(SharedState(acceptedDigest = digest, setupParams = params)).contains(digest))
+        val local = quickStartParams(params, digest, record.replace("true", "false"))
+        assertEquals(0, local.getAsJsonObject("host-settings")["externalControllerCors"]
+            .asJsonObject["allowOrigins"].asJsonArray.size())
+        val ordinary = quickStartParams(params, digest.replace(":m:", ":p:"), record)
+        assertFalse(ordinary.getAsJsonObject("host-settings").has("secret"))
+        for (old in listOf(null, record.replace(digest, "stale"), record.replace("8", "9"),
+            record.replace("test-password", ""))) {
+            assertThrows(IllegalStateException::class.java) { quickStartParams(params, digest, old) }
+        }
+    }
+
+    @Test
     fun wireNamesAreIndependentOfRuntimeFieldNames() {
         val alternate = GsonBuilder().serializeNulls()
             .setFieldNamingStrategy { "renamed_" + it.name }

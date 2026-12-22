@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -36,7 +37,7 @@ var
   LastUninstaller, LastInstallArgs, AppDirectory, LegacyInstallDirectory: String;
   LegacyEntryDeleted: Boolean;
   ForeignApp, IdentityFailure, LegacyServiceExists, LegacyForeignPath: Boolean;
-  RecoveryValue, DiskHelperHash, DiskCoreHash, OwnerSid: String;
+  RecoveryValue, DiskHelperHash, DiskCoreHash, DiskLibraryHash, OwnerSid: String;
   RecoveryExists, RecoveryWriteFailure, RecoveryDeleteFailure, MissingApp, MissingCore, HashReadFailure: Boolean;
   RecoveryReadError: LongWord;
   HiddenServiceKey, MissingServiceImage, PortableService, RestorePortable: Boolean;
@@ -128,12 +129,14 @@ function GetSHA256OfFile(Name: String): String;
 begin
   if Pos('C:\Program Files\FlClashOixCloudHelper\', Name) = 1 then begin
     if Pos('FlClashHelperService.exe', Name) > 0 then Result := PortableHelperHash
+    else if Pos('concord_tsnet.dll', Name) > 0 then Result := ''
     else Result := PortableCoreHash;
     Exit;
   end;
   if HashReadFailure then raise Exception.Create('hash read failed');
   if Pos('FlClashHelperService.exe', Name) > 0 then Result := DiskHelperHash
   else if Pos('FlClashCore.exe', Name) > 0 then Result := DiskCoreHash
+  else if Pos('concord_tsnet.dll', Name) > 0 then Result := DiskLibraryHash
   else raise Exception.Create('unexpected hash target');
 end;
 procedure RaiseException(Message: String);
@@ -239,7 +242,9 @@ begin
       Assert(Pos('/NORESTART ', Args) = 0, 'a pending restart must be asked');
       Assert(Pos('/FLCLASHUPDATE', Args) = 0, 'a manual upgrade must stop the running app');
       Assert(Wait = ewWaitUntilTerminated); Assert(Show = SW_HIDE);
+      Assert(Pos('-PassThru', Args) > 0); Assert(Pos('.ExitCode', Args) > 0);
       Inc(Reruns); if RerunFailure then Code := 1;
+      if ParamStr(1) = 'rerun_cancelled' then Code := 2;
     end else if Pos('VersionInfo.InternalName', Args) > 0 then begin
       Assert(Pos('Get-Item -LiteralPath ', Args) > 0);
       if IdentityFailure then Result := False;
@@ -430,10 +435,10 @@ procedure ResetInstallerAfterCrash;
 begin
   LockRefs := 0; HelperInstallLock := 0; HelperOwnerSid := ''; RestoreHelperService := False;
   HelperRecoveryPending := False; HelperRestoreFailed := False;
-  OldHelperSHA256 := ''; OldCoreSHA256 := ''; Extracted := False;
+  OldHelperSHA256 := ''; OldCoreSHA256 := ''; OldLibrarySHA256 := ''; Extracted := False;
 end;
 procedure InstallCompletePair;
-begin DiskHelperHash := PackagedHelperSHA256; DiskCoreHash := PackagedCoreSHA256; MissingHelper := False; MissingCore := False; MissingApp := False; end;
+begin DiskHelperHash := PackagedHelperSHA256; DiskCoreHash := PackagedCoreSHA256; DiskLibraryHash := PackagedLibrarySHA256; MissingHelper := False; MissingCore := False; MissingApp := False; end;
 var Scenario, Error, SavedOwner: String; Restart, SavedRestore: Boolean; SavedLock: THandle;
 begin
   Scenario := ParamStr(1);
@@ -448,7 +453,7 @@ begin
     if Scenario <> 'portable_complete_cancel' then begin DiskHelperHash := ''; DiskCoreHash := ''; end;
     Assert(PrepareToInstall(Restart) = '');
     Assert(not ServiceExists); Assert(RecoveryExists);
-    Assert(Pos('2|2|', RecoveryValue) = 1);
+    Assert(Pos('3|2|', RecoveryValue) = 1);
     if Scenario = 'portable_tampered' then begin
       PortableCoreHash := StringOfChar('e',64);
       DeinitializeSetup;
@@ -484,6 +489,11 @@ begin
   if Scenario = 'manual_upgrade' then begin
     PreviousInstall := 'C:\app';
     Assert(not InitializeSetup); Assert(Reruns = 1); Assert(Reopens = 1);
+    Halt(0);
+  end;
+  if Scenario = 'rerun_cancelled' then begin
+    PreviousInstall := 'C:\app';
+    Assert(not InitializeSetup); Assert(Reruns = 1); Assert(Reopens = 0);
     Halt(0);
   end;
   if Scenario = 'rerun_failure' then begin
@@ -687,7 +697,7 @@ begin
     Halt(0);
   end;
 
-  if (Scenario = 'crash_after_removal') or (Scenario = 'partial_copy') or
+  if (Scenario = 'crash_after_removal') or (Scenario = 'partial_copy') or (Scenario = 'changed_library') or
      (Scenario = 'missing_copy') or (Scenario = 'unchanged_copy') or
      (Scenario = 'complete_copy_before_postinstall') or (Scenario = 'hash_failure') or
      (Scenario = 'registration_retry') or (Scenario = 'journal_delete_failure') or
@@ -698,8 +708,9 @@ begin
     Assert(RecoveryExists); Assert(not ServiceExists);
     SavedOwner := RecoveryValue;
     if Scenario = 'crash_after_removal' then ResetInstallerAfterCrash
-    else if Scenario = 'partial_copy' then begin
-      DiskHelperHash := PackagedHelperSHA256;
+    else if (Scenario = 'partial_copy') or (Scenario = 'changed_library') then begin
+      if Scenario = 'partial_copy' then DiskHelperHash := PackagedHelperSHA256
+      else DiskLibraryHash := StringOfChar('e', 64);
       DeinitializeSetup;
       Assert(Installs = 0, 'mixed versions must never be started');
       Assert(RecoveryValue = SavedOwner); Assert(GetCustomSetupExitCode <> 0);
@@ -823,6 +834,7 @@ def installer_code():
     code = source.read_text(encoding='utf-8').split('[Code]', 1)[1].split('[Languages]', 1)[0]
     code = re.sub(r'^#emit .*PackagedHelperSHA256.*$', "  PackagedHelperSHA256 = '" + 'a' * 64 + "';", code, flags=re.M)
     code = re.sub(r'^#emit .*PackagedCoreSHA256.*$', "  PackagedCoreSHA256 = '" + 'b' * 64 + "';", code, flags=re.M)
+    code = re.sub(r'^#emit .*PackagedLibrarySHA256.*$', "  PackagedLibrarySHA256 = '" + 'f' * 64 + "';", code, flags=re.M)
     return code
 
 
@@ -850,27 +862,27 @@ class WindowsInstallerCompileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='flclash-inno-test-') as directory:
             root = Path(directory)
             source = Path('windows/packaging/exe/inno_setup.iss').read_text(encoding='utf-8')
-            preamble = source.split('[Setup]', 1)[0].replace('{{SOURCE_DIR}}', 'staged')
             asset = root / 'staged/data/flutter_assets/assets/data/ca-certificates.crt'
             asset.parent.mkdir(parents=True)
             bundle = Path('test/fixtures/tls/ca.crt').read_bytes()
             asset.write_bytes(bundle)
             shutil.copyfile('windows/packaging/exe/ChineseSimplified.isl',
                             root / 'ChineseSimplified.isl')
-            messages = source.split('[CustomMessages]', 1)[1].split('[Tasks]', 1)[0]
+            for name in ('FlClash.exe', 'FlClashHelperService.exe', 'FlClashCore.exe', 'concord_tsnet.dll'):
+                (root / 'staged' / name).write_bytes(name.encode())
+            variables = {
+                'APP_ID': 'com.oixcloud.clash.installer-fixture', 'APP_VERSION': '2.0',
+                'DISPLAY_NAME': 'Installer fixture', 'PUBLISHER_NAME': 'Installer fixture',
+                'PUBLISHER_URL': 'https://example.invalid', 'OUTPUT_BASE_FILENAME': 'fixture',
+                'INSTALL_DIR_NAME': r'{autopf}\FlClashInstallerFixture', 'EXECUTABLE_NAME': 'FlClash.exe',
+                'ARCHITECTURES': 'x64os', 'SETUP_ICON_FILE': 'compiler:SetupClassicIcon.ico',
+                'SOURCE_DIR': 'staged', 'CHINESE_SIMPLIFIED_MESSAGES': 'ChineseSimplified.isl',
+            }
+            for name, value in variables.items():
+                source = source.replace('{{' + name + '}}', value)
+            self.assertNotIn('{{', source)
             script = root / 'installer.iss'
-            script.write_text(
-                preamble +
-                '[Setup]\nAppName=Installer fixture\nAppVersion=1.0\n'
-                'DefaultDirName={tmp}\\FlClashFixture\nOutputDir=.\n'
-                'OutputBaseFilename=fixture\n'
-                f'[Files]\nSource: "{asset.relative_to(root)}"; DestDir: "{{app}}"\n'
-                '[Languages]\nName: "english"; MessagesFile: "compiler:Default.isl"\n'
-                'Name: "chineseSimplified"; MessagesFile: "ChineseSimplified.isl"\n'
-                '[CustomMessages]\n' + messages +
-                '[Code]\n' + installer_code(),
-                encoding='utf-8-sig',
-            )
+            script.write_text(source, encoding='utf-8-sig')
             command = [compiler, '/Qp', str(script)]
             env = dict(os.environ, FLCLASH_CA_BUNDLE_SHA256='0' * 64)
             rejected = subprocess.run(command, cwd=root, env=env,
@@ -887,26 +899,49 @@ class WindowsInstallerCompileTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.name == 'nt' and os.environ.get('GITHUB_ACTIONS'),
+    os.name == 'nt' and os.environ.get('GITHUB_ACTIONS') and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted',
     'installs for real, so only on a disposable Windows runner',
 )
 class WindowsInstallerUpgradeTest(unittest.TestCase):
     APP_ID = 'com.oixcloud.clash.installer-fixture'
+    LEGACY_ASSET = Path('data/flutter_assets/assets/update/apply_unix.sh')
 
-    def build(self, root, version):
-        (root / 'version.txt').write_text(version, encoding='utf-8')
+    def build(self, root, version, *, cancel=False):
+        stage = root / 'staged'
+        stage.mkdir(exist_ok=True)
+        (stage / 'version.txt').write_text(version, encoding='utf-8')
+        legacy = stage / self.LEGACY_ASSET
+        if version == '1.0':
+            legacy.parent.mkdir(parents=True)
+            legacy.write_bytes(b'legacy')
+        else:
+            legacy.unlink()
+        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', 'concord_tsnet.dll'):
+            if name != 'concord_tsnet.dll' or version != '1.0':
+                (stage / name).write_text(name + version, encoding='utf-8')
+        source = Path('windows/packaging/exe/inno_setup.iss').read_text(encoding='utf-8')
+        files = source.split('[InstallDelete]', 1)[1].split('[Icons]', 1)[0].replace('{{SOURCE_DIR}}', 'staged')
         code = re.search(
             r'^function PreviousAppDirectory.*?^function InitializeSetup.*?^end;$',
             installer_code(), re.M | re.S,
         ).group(0).replace('{{APP_ID}}', self.APP_ID)
+        if cancel:
+            code += r'''
+procedure InitializeWizard;
+begin
+  if WizardSilent then begin
+    SaveStringToFile(ExpandConstant('{src}\cancelled.txt'), 'cancelled', False);
+    Abort;
+  end;
+end;
+'''
         script = root / 'fixture.iss'
         script.write_text(
             f'[Setup]\nAppId={self.APP_ID}\nAppName=Installer fixture\nAppVersion={version}\n'
             'DefaultDirName={autopf}\\FlClashInstallerFixture\nDisableDirPage=no\n'
             'ArchitecturesInstallIn64BitMode=x64os\nSetupLogging=yes\n'
             f'PrivilegesRequired=admin\nOutputDir=.\nOutputBaseFilename=fixture-{version}\n'
-            '[Files]\nSource: "FlClash.exe"; DestDir: "{app}"; Flags: ignoreversion\n'
-            'Source: "version.txt"; DestDir: "{app}"; Flags: ignoreversion\n'
+            '[InstallDelete]' + files +
             '[Code]\n' + code + '\n',
             encoding='utf-8-sig',
         )
@@ -919,37 +954,60 @@ class WindowsInstallerUpgradeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return root / f'fixture-{version}.exe'
 
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='flclash-inno-upgrade-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.installed = Path(os.environ['ProgramFiles']) / 'FlClashInstallerFixture'
+        self.assertFalse(self.installed.exists())
+        stage = self.root / 'staged'
+        stage.mkdir()
+        # A console with no input keeps running, which shows the app was reopened.
+        shutil.copy(Path(os.environ['SystemRoot']) / 'System32' / 'cmd.exe', stage / 'FlClash.exe')
+        first = self.build(self.root, '1.0')
+        subprocess.run([first, '/VERYSILENT', '/SUPPRESSMSGBOXES'], check=True, timeout=120)
+        self.addCleanup(self.uninstall)
+        self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '1.0')
+        self.assertFalse((self.installed / 'concord_tsnet.dll').exists())
+
+    def app_process(self, stop=False):
+        command = (
+            "$app = Join-Path $env:ProgramFiles 'FlClashInstallerFixture\\FlClash.exe'; "
+            "Get-Process -ErrorAction Stop | "
+            "Where-Object { $_.ProcessName -eq 'FlClash' -and $_.Path -eq $app } | " +
+            ("Stop-Process -Force -ErrorAction Stop" if stop else "Select-Object -ExpandProperty Id")
+        )
+        return subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                              capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+
+    def uninstall(self):
+        self.app_process(stop=True)
+        subprocess.run([self.installed / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES'],
+                       check=True, timeout=120)
+        for name in ('FlClash.exe', 'concord_tsnet.dll', 'FlClashCore.exe', 'FlClashHelperService.exe'):
+            self.assertFalse((self.installed / name).exists(), name)
+        # Inno's uninstaller deletes its own executable asynchronously.
+        deadline = time.monotonic() + 15
+        while self.installed.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(self.installed.exists())
+
     def test_second_run_upgrades_without_the_wizard_and_reopens_the_app(self):
-        installed = Path(os.environ['ProgramFiles']) / 'FlClashInstallerFixture'
-        self.addCleanup(subprocess.run, ['taskkill', '/F', '/IM', 'FlClash.exe'],
-                        capture_output=True)
-        with tempfile.TemporaryDirectory(prefix='flclash-inno-upgrade-') as directory:
-            root = Path(directory)
-            # A console with no input keeps running, which shows the app was reopened.
-            shutil.copy(Path(os.environ['SystemRoot']) / 'System32' / 'cmd.exe',
-                        root / 'FlClash.exe')
-            first = self.build(root, '1.0')
-            second = self.build(root, '2.0')
-            subprocess.run([first, '/VERYSILENT', '/SUPPRESSMSGBOXES'], check=True, timeout=120)
-            self.addCleanup(subprocess.run,
-                            [installed / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES'],
-                            timeout=120)
-            self.assertEqual((installed / 'version.txt').read_text(encoding='utf-8'), '1.0')
-            # A wizard would wait for a click and run into this timeout.
-            try:
-                subprocess.run([second], timeout=60)
-            except subprocess.TimeoutExpired:
-                windows = subprocess.run(['tasklist', '/V', '/FO', 'CSV'],
-                                         capture_output=True, text=True, timeout=30).stdout
-                logs = sorted(Path(tempfile.gettempdir()).glob('Setup Log*.txt'))
-                self.fail('\n'.join(
-                    [line for line in windows.splitlines() if 'fixture' in line.lower()]
-                    + [log.read_text(encoding='utf-8', errors='replace') for log in logs]
-                ))
-            self.assertEqual((installed / 'version.txt').read_text(encoding='utf-8'), '2.0')
-            running = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq FlClash.exe'],
-                                     capture_output=True, text=True, timeout=30)
-            self.assertIn('FlClash.exe', running.stdout)
+        # A wizard would wait for a click and run into this timeout.
+        subprocess.run([self.build(self.root, '2.0')], timeout=60)
+        self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '2.0')
+        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', 'concord_tsnet.dll'):
+            self.assertEqual((self.installed / name).read_bytes(), (self.root / 'staged' / name).read_bytes())
+        self.assertFalse((self.installed / self.LEGACY_ASSET).exists())
+        self.assertTrue(self.app_process())
+
+    def test_cancelled_upgrade_does_not_reopen_the_previous_app(self):
+        subprocess.run([self.build(self.root, '2.0', cancel=True)], timeout=60)
+        self.assertTrue((self.root / 'cancelled.txt').is_file())
+        self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '1.0')
+        self.assertFalse((self.installed / 'concord_tsnet.dll').exists())
+        self.assertEqual((self.installed / self.LEGACY_ASSET).read_bytes(), b'legacy')
+        self.assertFalse(self.app_process())
 
 
 @unittest.skipUnless(shutil.which('fpc'), 'requires Free Pascal for isolated installer control-flow tests')
@@ -989,7 +1047,7 @@ end;''', code, flags=re.M | re.S,
 
     def test_cleanup_and_retry_preserve_the_service_barrier_and_owner(self):
         for scenario in ['portable_cancel', 'portable_upgrade', 'portable_tampered',
-                         'portable_complete_cancel', 'portable_crash', 'portable_destination', 'manual_upgrade', 'rerun_failure', 'fresh_wizard', 'silent_setup',
+                         'portable_complete_cancel', 'portable_crash', 'portable_destination', 'manual_upgrade', 'rerun_cancelled', 'rerun_failure', 'fresh_wizard', 'silent_setup',
                          'foreign_app', 'identity_failure', 'quoted_directory', 'legacy_service_upgrade',
                          'legacy_service_cancel', 'legacy_service_crash', 'legacy_service_foreign', 'cleanup_failure', 'launch_failure', 'extraction_failure', 'retry',
                          'update', 'cancel_after_stop', 'fresh_install', 'owner_read_failure',
@@ -997,7 +1055,7 @@ end;''', code, flags=re.M | re.S,
                          'missing_helper', 'uninstall_success', 'uninstall_cancel', 'lock_busy', 'lock_error',
                          'security_error', 'concurrent_installer', 'repeated_prepare',
                          'register_failure', 'register_exception', 'uninstall_exception',
-                         'crash_after_removal', 'partial_copy', 'missing_copy', 'unchanged_copy',
+                         'crash_after_removal', 'partial_copy', 'changed_library', 'missing_copy', 'unchanged_copy',
                          'complete_copy_before_postinstall', 'hash_failure', 'registration_retry',
                          'journal_delete_failure', 'uninstall_pending', 'uninstall_journal_delete_failure',
                          'changed_owner', 'missing_app_repair', 'journal_read_failure',

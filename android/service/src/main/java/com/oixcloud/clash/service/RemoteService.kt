@@ -17,6 +17,9 @@ import com.oixcloud.clash.common.chunkedForAidl
 import com.oixcloud.clash.common.intent
 import com.oixcloud.clash.common.sendBroadcast
 import com.oixcloud.clash.core.Core
+import com.oixcloud.clash.core.NativeCore
+import com.oixcloud.clash.core.FrameReceiver
+import com.oixcloud.clash.core.FrameTransport
 import com.oixcloud.clash.service.State.delegate
 import com.oixcloud.clash.service.State.intent
 import com.oixcloud.clash.service.State.runLock
@@ -47,66 +50,79 @@ private const val SERVICE_LIFECYCLE_TIMEOUT_MILLIS = 55_000L
 
 class RemoteService : Service(),
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
-    private class EventForwarder(val events: Channel<ByteArray>, val job: Job)
+    private class EventForwarder(val events: Channel<ByteArray>, val job: Job) : FrameReceiver {
+        val requests = AidlRequestBuffer()
+        var session = 0L
+        private val ended = AtomicBoolean()
+        val active get() = !ended.get()
 
+        override fun onFrame(frame: ByteArray) = active && events.trySendBlocking(frame).isSuccess
+
+        override fun onClosed() {
+            if (ended.compareAndSet(false, true)) events.close(IllegalStateException("Core session ended"))
+        }
+
+        fun close(transport: FrameTransport) {
+            events.cancel()
+            job.cancel()
+            if (ended.compareAndSet(false, true)) transport.close(session)
+        }
+    }
+
+    internal var transport: FrameTransport = NativeCore
     private val eventLock = Any()
     private var eventForwarder: EventForwarder? = null
-    private val requestBuffer = AidlRequestBuffer()
 
     private fun replaceEventForwarder(listener: IEventInterface?) {
         synchronized(eventLock) {
             if (!isActive) return
             val previous = eventForwarder
             eventForwarder = null
-            previous?.events?.cancel()
-            previous?.job?.cancel()
-            if (listener == null) {
-                Core.callSetEventListener(null)
-            } else {
-                // Backpressure stays on Go's batcher; replacing this channel releases its sender.
-                val events = Channel<ByteArray>(Channel.RENDEZVOUS)
-                val job = launch {
-                    val stalled = AtomicBoolean(false)
-                    for (event in events) forwardEvent(listener, event, stalled)
+            previous?.close(transport)
+            if (listener == null) return
+            val events = Channel<ByteArray>(Channel.RENDEZVOUS)
+            val job = launch {
+                try {
+                    for (event in events) forwardEvent(listener, event)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    val current = synchronized(eventLock) {
+                        eventForwarder?.takeIf { it.events === events }?.also { eventForwarder = null }
+                    } ?: return@launch
+                    current.close(transport)
+                    runCatching { listener.onEvent(UUID.randomUUID().toString(), byteArrayOf(), true, null) }
+                } finally {
+                    events.cancel()
                 }
-                Core.callSetEventListener { events.trySendBlocking(it) }
-                eventForwarder = EventForwarder(events, job)
+            }
+            try {
+                val target = EventForwarder(events, job)
+                target.session = transport.open(target)
+                check(target.session != 0L && target.active) { "The Core could not open a session" }
+                eventForwarder = target
+            } catch (failure: Throwable) {
+                events.cancel()
+                job.cancel()
+                throw failure
             }
         }
     }
 
-    private suspend fun forwardEvent(
-        listener: IEventInterface,
-        event: ByteArray,
-        stalled: AtomicBoolean,
-    ) {
-        runCatching {
-            val id = UUID.randomUUID().toString()
-            val chunks = event.chunkedForAidl()
-            for ((index, chunk) in chunks.withIndex()) {
-                val acknowledged = CompletableDeferred<Unit>()
-                listener.onEvent(
-                    id,
-                    chunk,
-                    index == chunks.lastIndex,
-                    object : IAckInterface.Stub() {
-                        override fun onAck() {
-                            stalled.set(false)
-                            acknowledged.complete(Unit)
-                        }
-                    },
-                )
-                // Stop pacing on a frozen or dead listener until it acknowledges again.
-                if (!stalled.get() &&
-                    withTimeoutOrNull(CALLBACK_ACK_TIMEOUT_MILLIS) { acknowledged.await() } == null
-                ) {
-                    stalled.set(true)
-                }
-            }
-        }.onFailure { if (it is CancellationException) throw it }
+    private suspend fun forwardEvent(listener: IEventInterface, event: ByteArray) {
+        val id = UUID.randomUUID().toString()
+        val chunks = event.chunkedForAidl()
+        for ((index, chunk) in chunks.withIndex()) {
+            val acknowledged = CompletableDeferred<Unit>()
+            listener.onEvent(id, chunk, index == chunks.lastIndex, object : IAckInterface.Stub() {
+                override fun onAck() { acknowledged.complete(Unit) }
+            })
+            check(withTimeoutOrNull(CALLBACK_ACK_TIMEOUT_MILLIS) { acknowledged.await() } != null)
+        }
     }
 
     private fun handleStopService(result: IResultInterface, expectedRun: String? = null) {
+        if (expectedRun == null) Core.cancelQuickSetup()
         launch {
             runLock.withLock {
                 if (expectedRun != null && (
@@ -251,24 +267,17 @@ class RemoteService : Service(),
     }
 
     private val binder = object : IRemoteInterface.Stub() {
-        override fun invokeMethod(data: String, callback: ICallbackInterface) {
-            Core.invokeMethod(data) {
-                launch {
-                    runCatching {
-                        deliverReply(it?.chunkedForAidl().orEmpty(), callback)
-                    }
-                }
-            }
+        override fun sendFrame(requestId: String, data: ByteArray, isLast: Boolean) {
+            val target = synchronized(eventLock) { checkNotNull(eventForwarder?.takeIf { it.active }) { "Core session closed" } }
+            val request = target.requests.append(requestId, data, isLast) ?: return
+            check(transport.send(target.session, request.toByteArray())) { "Core session ended" }
         }
 
-        override fun invokeMethodChunk(
-            requestId: String,
-            data: ByteArray,
-            isLast: Boolean,
-            callback: ICallbackInterface?,
-        ) {
-            val request = requestBuffer.append(requestId, data, isLast) ?: return
-            invokeMethod(request, requireNotNull(callback) { "missing callback" })
+        override fun stopListener(result: IResultInterface) {
+            val stop = Core.prepareStopListener()
+            launch {
+                result.deliver(if (runCatching { stop() }.isSuccess) 1L else 0L)
+            }
         }
 
         override fun quickSetup(
@@ -279,8 +288,7 @@ class RemoteService : Service(),
             Core.quickSetup(initParamsString, setupParamsString) {
                 launch {
                     runCatching {
-                        // gomobile maps the empty success payload to null; it still needs a final reply.
-                        deliverReply(it.orEmpty().chunkedForAidl(), callback)
+                        deliverReply(it.chunkedForAidl(), callback)
                     }
                 }
             }

@@ -14,6 +14,9 @@ import 'package:fl_clash/common/render_binding.dart';
 import 'package:fl_clash/pages/error.dart';
 import 'package:fl_clash/manager/held_escape_guard.dart';
 import 'package:fl_clash/pages/config_recovery.dart';
+import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/lib.dart';
+import 'package:fl_clash/core/service.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/providers/cloud_account_provider.dart';
 import 'package:fl_clash/services/cloud_api_service.dart';
@@ -47,6 +50,9 @@ Future<void> main(List<String> arguments) async {
   }
   try {
     FlClashWidgetsBinding.ensureInitialized();
+    CoreController.bindPlatform(
+      () => system.isAndroid ? CoreLib() : CoreService(),
+    );
     if (safeModeBuild && !system.isDesktop) {
       throw UnsupportedError('SAFE_MODE currently requires a desktop build');
     }

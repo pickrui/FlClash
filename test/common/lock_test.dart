@@ -41,6 +41,41 @@ void main() {
     expect(result, 42);
   });
 
+  test(
+    'an idle lock releases its last caller zone after success and error',
+    () async {
+      for (final fail in [true, false]) {
+        final lock = AsyncStorageLock();
+        var active = true;
+        final first = Zone.current.fork(
+          specification: ZoneSpecification(
+            scheduleMicrotask: (_, parent, zone, task) {
+              if (active) parent.scheduleMicrotask(zone, task);
+            },
+          ),
+        );
+        await first.run(() async {
+          final result = lock.synchronized(() async {
+            if (fail) throw StateError('expected');
+            return 1;
+          });
+          if (fail) {
+            await expectLater(result, throwsStateError);
+          } else {
+            expect(await result, 1);
+          }
+        });
+        active = false;
+        expect(
+          await lock
+              .synchronized(() async => 2)
+              .timeout(const Duration(seconds: 1)),
+          2,
+        );
+      }
+    },
+  );
+
   test('AsyncStorageLock allows nested operations in the same zone', () async {
     final lock = AsyncStorageLock();
     final result = await lock.synchronized(() {

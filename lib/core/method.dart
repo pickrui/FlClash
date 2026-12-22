@@ -9,7 +9,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/path.dart';
-import 'package:fl_clash/enum/enum.dart';
+
+import 'api/errors.dart';
+export 'api/errors.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -22,6 +25,7 @@ enum CoreMethod {
   udpDiagnostics('network.udpDiagnostics'),
   getProtectedDirectProxy('proxy.protectedDirect'),
   controllerSettings('config.controllerSettings'),
+  matchesApplied('config.matchesApplied'),
   probeRoute('route.probe'),
   probeOutboundIp('probe.outboundIp'),
   forceGc('core.gc'),
@@ -219,34 +223,6 @@ class CoreMethodResponse {
     }
     return result as T?;
   }
-}
-
-class CoreMethodException implements Exception {
-  final String code;
-  final String message;
-  final Object? details;
-
-  const CoreMethodException({
-    required this.code,
-    required this.message,
-    this.details,
-  });
-
-  bool get isCoreUnavailable =>
-      const {'transport_disconnected', 'transport_error'}.contains(code);
-
-  @override
-  String toString() => 'CoreMethodException($code, $message, $details)';
-}
-
-LogLevel coreFailureLogLevel(Object? error) {
-  if (error is TimeoutException) {
-    return LogLevel.debug;
-  }
-  if (error is! CoreMethodException) {
-    return LogLevel.warning;
-  }
-  return error.isCoreUnavailable ? LogLevel.debug : LogLevel.warning;
 }
 
 /// A transport decodes a message at least this large off the UI isolate.

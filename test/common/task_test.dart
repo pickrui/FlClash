@@ -924,30 +924,50 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
       const choices = ProfileOverrides(
         tailscaleDialers: {'home': 'Proxy', 'work': 'gone'},
       );
-      final state = _makeRealProfileState(
-        rawConfig: {
-          'mesh': {
-            'tailscale': {'enable': true},
-          },
-          'proxies': [
-            {'name': 'leaf', 'type': 'direct'},
-          ],
-          'proxy-groups': [
-            {
-              'name': 'Proxy',
-              'type': 'select',
-              'proxies': ['leaf'],
+      final state =
+          _makeRealProfileState(
+            rawConfig: {
+              'mesh': {
+                'tailscale': {'enable': true},
+              },
+              'proxies': [
+                {'name': 'leaf', 'type': 'direct'},
+              ],
+              'proxy-groups': [
+                {
+                  'name': 'Proxy',
+                  'type': 'select',
+                  'proxies': ['leaf'],
+                },
+              ],
+              'rules': ['MATCH,DIRECT'],
             },
-          ],
-          'rules': ['MATCH,DIRECT'],
-        },
-      ).copyWith(tailscaleNetworks: [home, office], overrides: choices);
+          ).copyWith(
+            tailscaleNetworks: [
+              home.copyWith(underlyingProxy: 'Proxy'),
+              office.copyWith(underlyingProxy: 'Proxy'),
+            ],
+            overrides: choices,
+          );
       final profile = await makeRealProfileTask(state);
       final networks = {
         for (final item in (profile['proxies'] as List).whereType<Map>())
           if (item['type'] == 'tailscale') item['name']: item['dialer-proxy'],
       };
       expect(networks, {'Home': 'Proxy', 'Work': 'REJECT'});
+      for (final item in (profile['proxies'] as List).whereType<Map>()) {
+        if (item['type'] == 'tailscale') {
+          expect(item.containsKey('underlying-proxy'), isFalse);
+        }
+      }
+      final defaults = await makeRealProfileTask(
+        state.copyWith(overrides: const ProfileOverrides()),
+      );
+      for (final item in (defaults['proxies'] as List).whereType<Map>()) {
+        if (item['type'] != 'tailscale') continue;
+        expect(item['underlying-proxy'], 'Proxy');
+        expect(item['dialer-proxy'], isNull);
+      }
       expect(profile.containsKey('mesh'), isFalse);
       final managed = await makeRealProfileTask(
         state.copyWith(managedProfile: true),
@@ -1158,6 +1178,23 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
       expect(result['rules'], ['GEOIP,private,DIRECT', 'MATCH,Proxy']);
     });
 
+    test('restored none is not advertised as an exit node', () async {
+      final network = TailscaleNetwork.fromJson(
+        home
+            .copyWith(exitNode: ' NoNe ', exitNodeAllowLanAccess: true)
+            .toJson(),
+      );
+      expect(network.hasExitNode, isFalse);
+      final node = network.toProxy(defaultHostname: 'test');
+      expect(node.containsKey('exit-node'), isFalse);
+      expect(node.containsKey('exit-node-allow-lan-access'), isFalse);
+      final result = await apply([network]);
+      final groups = (result['proxy-groups'] as List).whereType<Map>();
+      expect(
+        groups.singleWhere((g) => g['name'] == 'Proxy')['proxies'],
+        isNot(contains('Home')),
+      );
+    });
     test('offers only exit-node networks in selectors', () async {
       final result = await apply([
         home,
@@ -2358,6 +2395,53 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
       expect(result['routing-mark'], 255);
     },
   );
+
+  test('managed resolver choices preserve explicit overrides and discard input flags', () async {
+    const marker = 'oixcloud-dns-overrides';
+    final state = _makeRealProfileState(
+      rawConfig: const {
+        'dns': {
+          'enable': true,
+          'nameserver': ['system://'],
+        },
+        'rules': ['MATCH,DIRECT'],
+        marker: ['fallback'],
+      },
+    );
+    final normal = await makeRealProfileTask(state);
+    expect(normal.containsKey(marker), isFalse);
+    final managed = state.copyWith(managedProfile: true);
+    expect((await makeRealProfileTask(managed)).containsKey(marker), isFalse);
+    final appended = await makeRealProfileTask(
+      managed.copyWith(
+        rawConfig: const {
+          'dns': {'enable': true},
+          'rules': ['MATCH,DIRECT'],
+        },
+        appendSystemDns: true,
+      ),
+    );
+    expect(appended[marker], ['append-system']);
+    final explicit = await makeRealProfileTask(
+      managed.copyWith(
+        realPatchConfig: const ClashConfig(
+          dns: Dns(nameserver: ['system://']),
+          dnsOverrideKeys: {DnsOverrideKey.nameserver},
+        ),
+      ),
+    );
+    expect(explicit[marker], ['nameserver']);
+    expect(explicit['dns']['nameserver'], ['system://']);
+    final baseline = await makeRealProfileTask(
+      managed.copyWith(
+        rawConfig: const {
+          'dns': {'enable': false},
+          'rules': ['MATCH,DIRECT'],
+        },
+      ),
+    );
+    expect(baseline[marker], contains('nameserver'));
+  });
 
   test('disabled profile DNS uses only the minimal baseline without selected overrides', () async {
     final result = await makeRealProfileTask(

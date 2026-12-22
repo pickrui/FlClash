@@ -133,9 +133,9 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
    git submodule update --init --recursive
    ```
 
-2. 安装 Flutter 3.50.1、Go 1.27.5、Python 3 和 rustup。编辑器与 Helper 使用 Rust 1.99.1，Concord 使用 Rust 1.100.0。运行 `rustup toolchain install 1.100.0 --profile minimal`，再运行 `flutter pub get`
+2. 安装 Flutter 3.50.3、Go 1.27.5、Python 3 和 rustup。编辑器与 Helper 使用 Rust 1.99.1，Concord 使用 Rust 1.100.0。运行 `rustup toolchain install 1.100.0 --profile minimal --component rustfmt`，再运行 `flutter pub get`
 
-   `tool/concord.py` 从上游获取固定提交，应用本项目的适配补丁后构建静态库。Dart 构建钩子和 Android Gradle 会自动调用它。可先用 `python3 tool/concord.py prepare` 准备依赖
+   构建需要固定版本的项目源码，可先运行 `python3 tool/concord.py prepare` 校验本地 Concord 源码。Dart 构建钩子和 Android Gradle 调用 Concord 的 `xtask dist`，生成 Rust 内核和独立的 Tailscale Go 库，后者按需加载
 
 3. 构建应用
 
@@ -143,7 +143,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
         1. 安装 `Android SDK`（含 `android/gradle/libs.versions.toml` 指定版本的 NDK）和 JDK 17
 
-        2. 为目标架构安装对应的 Rust Android 标准库，例如 `rustup target add --toolchain 1.100.0 aarch64-linux-android`。`:core` 模块会编译 Concord 并用 gomobile 绑定宿主接口
+        2. 为目标架构安装对应的 Rust Android 标准库，例如 `rustup target add --toolchain 1.100.0 aarch64-linux-android`。`:core` 模块会编译原生库和 Rust JNI 桥接层
 
         3. 运行构建脚本
 
@@ -153,9 +153,12 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
     - windows
 
-        1. 你需要一个windows客户端
+        1. 在 Windows 上安装 [Visual Studio 的“使用 C++ 的桌面开发”工作负载](https://docs.flutter.dev/platform-integration/windows/setup)和 [Windows SDK](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
 
-        2. 安装 LLVM-MinGW、CMake、Ninja、LLVM 和 Inno Setup，x64 还需要 NASM。为目标平台安装 Rust 的 `x86_64-pc-windows-gnullvm` 或 `aarch64-pc-windows-gnullvm` 标准库
+        2. 安装 CMake、LLVM 和 Inno Setup，将 `LIBCLANG_PATH` 设为 `libclang.dll` 所在目录。构建 Tailscale 的 Go 库需要将 LLVM-MinGW 的 `bin` 目录加入 `PATH`
+
+           - x64 需要为 Rust 1.100.0 添加 `x86_64-pc-windows-msvc` 目标，并安装 NASM
+           - ARM64 需要为 Rust 1.100.0 添加 `aarch64-pc-windows-msvc` 目标，并安装 ARM64 构建工具、`clang-cl` 和 Ninja
 
         3. 运行构建脚本
 
@@ -165,7 +168,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
     - linux
 
-        1. 你需要一个linux客户端
+        1. 你需要一台 Linux 电脑
 
         2. 依赖会由 setup 脚本自动安装，也可以手动安装：
            ```bash
@@ -180,7 +183,7 @@ macOS 和 Windows 上的 Docker Desktop 会为所有 Linux 容器运行一个共
 
     - macOS
 
-        1. 你需要一个macOS客户端
+        1. 你需要一台 Mac
 
         2. 运行构建脚本
 

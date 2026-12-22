@@ -16,17 +16,28 @@ class AppController {
   List<String> _reportedRefusedHops = const [];
   (int?, int)? _reportedInbounds;
   SetupParams? _appliedSetupParams;
+  String? _unconfirmedController;
   Profile? _appliedAndroidProfile;
-  String? _appliedRuntimeConfigDigest;
+  RuntimeConfigDigests? _runtimeConfigDigests;
   String? _appliedSnapshotDigest;
-  late AndroidSetupPersistence _androidSetupPersistence =
-      AndroidSetupPersistence(
-        readState: () async =>
-            await androidServiceState ??
-            (throw StateError('No applied Android configuration')),
-        saveState: preferences.saveShareState,
-        saveDigest: preferences.saveAppliedConfigMd5,
-      );
+  late AndroidSetupPersistence
+  _androidSetupPersistence = AndroidSetupPersistence(
+    readState: () async =>
+        await androidServiceState ??
+        (throw StateError('No applied Android configuration')),
+    saveState: preferences.saveShareState,
+    saveDigest: preferences.saveAppliedConfigMd5,
+    saveController: (digest) async {
+      final params = _appliedSetupParams;
+      if (params == null || params.hostSettings['managedController'] != true) {
+        await SafeStorage.delete(androidControllerStorageKey);
+        return;
+      }
+      final record = androidControllerRecord(params, digest);
+      if (record == null) throw StateError('Missing Android controller scope');
+      await SafeStorage.write(androidControllerStorageKey, jsonEncode(record));
+    },
+  );
   // Returned previews can outlive their database revision and be validated later.
   final _providerCacheKeysInUse = <String>{};
   late final BuildContext _context;
@@ -113,14 +124,18 @@ class AppController {
 
   static AppController? _instance;
 
-  AppController._internal();
+  final Future<bool> Function() _stopProxy;
+  AppController._internal() : _stopProxy = stopSystemProxyIfNeeded;
 
   @visibleForTesting
   AppController.forTesting(
     BuildContext context,
     WidgetRef ref, {
     AndroidSetupPersistence? androidSetupPersistence,
-  }) {
+    SetupParams? appliedSetupParams,
+    Future<bool> Function()? stopProxy,
+  }) : _stopProxy = stopProxy ?? stopSystemProxyIfNeeded {
+    _appliedSetupParams = appliedSetupParams;
     _context = context;
     _ref = ref;
     if (androidSetupPersistence != null) {
@@ -178,8 +193,9 @@ class AppController {
       _ref.read(appliedRulesProvider.notifier).value = null;
       _appliedProfileConfig = null;
       _appliedSetupParams = null;
+      _unconfirmedController = null;
       _appliedAndroidProfile = null;
-      _appliedRuntimeConfigDigest = null;
+      _runtimeConfigDigests = null;
       _appliedSnapshotDigest = null;
       _androidSetupPersistence.clear();
     }

@@ -9,16 +9,88 @@ use std::io;
 
 /// Linux carries an `fchmod` on the unbound socket over to the file `bind`
 /// creates; other Unixes reject it and get `restrict_socket` after `bind`.
-pub fn owner_only(options: ListenerOptions<'_>) -> ListenerOptions<'_> {
+pub fn owner_only(options: ListenerOptions<'_>) -> io::Result<ListenerOptions<'_>> {
     #[cfg(target_os = "linux")]
     {
         use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
 
-        options.mode(0o600)
+        Ok(options.mode(0o600))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
-        options
+        use interprocess::os::windows::local_socket::ListenerOptionsExt as _;
+
+        Ok(options.security_descriptor(windows_owner_sd()?))
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        Ok(options)
+    }
+}
+
+#[cfg(windows)]
+fn windows_owner_sd(
+) -> io::Result<interprocess::os::windows::security_descriptor::SecurityDescriptor> {
+    use interprocess::os::windows::security_descriptor::{
+        AsSecurityDescriptorExt as _, BorrowedSecurityDescriptor,
+    };
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let sid_result = (|| -> io::Result<String> {
+            let mut len = 0u32;
+            GetTokenInformation(token, TokenUser, null_mut(), 0, &mut len);
+            if len == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+            if GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), len, &mut len) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let user = &*(buf.as_ptr() as *const TOKEN_USER);
+            let mut wide_sid: *mut u16 = null_mut();
+            if ConvertSidToStringSidW(user.User.Sid, &mut wide_sid) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let mut n = 0usize;
+            while *wide_sid.add(n) != 0 {
+                n += 1;
+            }
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(wide_sid, n));
+            LocalFree(wide_sid.cast());
+            Ok(text)
+        })();
+        CloseHandle(token);
+        let owner_sid = sid_result?;
+        let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{owner_sid})");
+        let wide_sddl: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut raw_sd: PSECURITY_DESCRIPTOR = null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            wide_sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut raw_sd,
+            null_mut(),
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let owned = BorrowedSecurityDescriptor::from_ptr(raw_sd as *const c_void).to_owned_sd();
+        LocalFree(raw_sd);
+        owned
     }
 }
 
@@ -36,78 +108,38 @@ pub fn restrict_socket(path: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn remove_stale_socket(path: &str) -> io::Result<()> {
+/// A directory another user can write into lets them swap the socket between bind and dial.
+pub fn private_directory(socket: &str) -> io::Result<()> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 
-        let metadata = match std::fs::symlink_metadata(path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
+        let Some(directory) = std::path::Path::new(socket)
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        else {
+            return Err(denied("the socket path has no directory".into()));
         };
-        if !metadata.file_type().is_socket() || metadata.uid() != own_uid() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "IPC path is not an owned socket",
-            ));
+        match std::fs::DirBuilder::new().mode(0o700).create(directory) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
         }
-        std::fs::remove_file(path)?;
+        let metadata = std::fs::symlink_metadata(directory)?;
+        // SAFETY: geteuid() takes no arguments and cannot fail.
+        let own_uid = unsafe { libc::geteuid() };
+        if !is_private_directory(metadata.is_dir(), metadata.uid(), metadata.mode(), own_uid) {
+            return Err(denied(format!(
+                "{} is not a directory only this user can enter",
+                directory.display()
+            )));
+        }
     }
     #[cfg(windows)]
     {
-        let _ = path;
+        let _ = socket;
     }
     Ok(())
-}
-
-/// The socket file a server bound. Dropping it removes that file, but not one
-/// a later server has bound at the same path since.
-pub struct SocketFile {
-    #[cfg(unix)]
-    path: String,
-    #[cfg(unix)]
-    identity: (u64, u64, i64, i64),
-}
-
-impl SocketFile {
-    /// Call once the socket's permissions are final: they change its ctime.
-    pub fn claim(path: &str) -> io::Result<Self> {
-        #[cfg(unix)]
-        {
-            Ok(Self {
-                path: path.to_owned(),
-                identity: file_identity(path)?,
-            })
-        }
-        #[cfg(windows)]
-        {
-            let _ = path;
-            Ok(Self {})
-        }
-    }
-}
-
-#[cfg(unix)]
-fn file_identity(path: &str) -> io::Result<(u64, u64, i64, i64)> {
-    use std::os::unix::fs::MetadataExt;
-
-    let metadata = std::fs::symlink_metadata(path)?;
-    Ok((
-        metadata.dev(),
-        metadata.ino(),
-        metadata.ctime(),
-        metadata.ctime_nsec(),
-    ))
-}
-
-#[cfg(unix)]
-impl Drop for SocketFile {
-    fn drop(&mut self) {
-        if file_identity(&self.path).is_ok_and(|identity| identity == self.identity) {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
 }
 
 /// Reports the admitted peer's process ID where the platform knows it.
@@ -118,7 +150,8 @@ pub fn admit(stream: &Stream) -> io::Result<Option<u32>> {
         let peer_uid = credentials
             .euid()
             .ok_or_else(|| denied("peer user ID is unavailable".into()))?;
-        let own_uid = own_uid();
+        // SAFETY: geteuid() takes no arguments and cannot fail.
+        let own_uid = unsafe { libc::geteuid() };
         if !is_permitted_uid(peer_uid, own_uid) {
             return Err(denied(format!(
                 "peer uid {peer_uid} is neither {own_uid} nor root"
@@ -126,23 +159,12 @@ pub fn admit(stream: &Stream) -> io::Result<Option<u32>> {
         }
     }
     #[allow(clippy::useless_conversion)]
-    let pid = credentials.pid().and_then(|pid| u32::try_from(pid).ok());
-    // The lifecycle matches a Windows peer to the Core it launched by this ID.
-    #[cfg(windows)]
-    if pid.is_none() {
-        return Err(denied("peer process ID is unavailable".into()));
-    }
-    Ok(pid)
-}
-
-fn denied(reason: String) -> io::Error {
-    io::Error::new(io::ErrorKind::PermissionDenied, reason)
+    Ok(credentials.pid().and_then(|pid| u32::try_from(pid).ok()))
 }
 
 #[cfg(unix)]
-fn own_uid() -> libc::uid_t {
-    // SAFETY: geteuid() takes no arguments and cannot fail.
-    unsafe { libc::geteuid() }
+fn denied(reason: String) -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, reason)
 }
 
 #[cfg(unix)]
@@ -150,48 +172,37 @@ fn is_permitted_uid(peer_uid: libc::uid_t, own_uid: libc::uid_t) -> bool {
     peer_uid == own_uid || peer_uid == 0
 }
 
+#[cfg(unix)]
+fn is_private_directory(is_directory: bool, owner: u32, mode: u32, own_uid: u32) -> bool {
+    is_directory && owner == own_uid && mode & 0o077 == 0
+}
+
 #[cfg(all(test, unix))]
 mod tests {
-    use super::*;
-    use std::os::unix::net::UnixListener;
+    use super::{is_permitted_uid, is_private_directory};
 
-    fn temp_path(name: &str) -> String {
-        let name = format!("flclash-access-{}-{name}", std::process::id());
-        std::env::temp_dir().join(name).to_str().unwrap().to_owned()
+    #[test]
+    fn a_private_directory_is_ours_and_closed_to_group_and_others() {
+        assert!(is_private_directory(true, 501, 0o040_700, 501));
+        assert!(!is_private_directory(true, 501, 0o040_750, 501));
+        assert!(!is_private_directory(true, 501, 0o041_777, 501));
+        assert!(!is_private_directory(true, 0, 0o040_700, 501));
+        assert!(!is_private_directory(false, 501, 0o120_700, 501));
     }
 
     #[test]
-    fn only_the_owner_and_root_running_the_tun_core_may_connect() {
+    fn admits_the_socket_owner() {
         assert!(is_permitted_uid(501, 501));
+    }
+
+    #[test]
+    fn admits_root_because_the_core_runs_privileged_for_tun() {
         assert!(is_permitted_uid(0, 501));
+    }
+
+    #[test]
+    fn rejects_every_other_user() {
         assert!(!is_permitted_uid(502, 501));
         assert!(!is_permitted_uid(501, 0));
-    }
-
-    #[test]
-    fn stale_socket_cleanup_preserves_regular_files() {
-        let path = temp_path("file");
-        std::fs::write(&path, b"keep").unwrap();
-
-        let error = remove_stale_socket(&path).unwrap_err();
-
-        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(std::fs::read(&path).unwrap(), b"keep");
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn a_released_socket_file_spares_one_bound_after_it() {
-        let path = temp_path("rebound.sock");
-        let first = UnixListener::bind(&path).unwrap();
-        let claim = SocketFile::claim(&path).unwrap();
-        remove_stale_socket(&path).unwrap();
-        let _second = UnixListener::bind(&path).unwrap();
-
-        drop(claim);
-        drop(first);
-
-        assert!(std::path::Path::new(&path).exists());
-        remove_stale_socket(&path).unwrap();
     }
 }

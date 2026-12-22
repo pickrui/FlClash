@@ -195,6 +195,7 @@ enum CoreEventType {
   loaded,
   crash,
   geoUpdate,
+  controllerSettingsChanged,
   mode,
   dialerLoop,
   sceneChanged,

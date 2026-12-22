@@ -489,6 +489,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get externalController => '외부 컨트롤러';
 
   @override
+  String get localSelection => '로컬 선택만 허용';
+
+  @override
+  String get localSelectionDesc =>
+      '로컬 앱은 비밀번호로 프록시를 조회하고 전환할 수 있습니다. 외부 컨트롤러를 켜면 별도의 비밀번호를 사용합니다.';
+
+  @override
+  String get managedControllerDesc =>
+      '이 프로필에 별도 비밀번호로 접근할 수 있습니다. 기본적으로 이 기기에서만 연결할 수 있습니다.';
+
+  @override
+  String get controllerListenFailed =>
+      '외부 컨트롤러를 시작할 수 없습니다. 주소와 포트를 확인하세요. 앱이 자동으로 다시 시도합니다.';
+
+  @override
   String get externalControllerDesc => '외부 컨트롤러를 통해 설정된 주소에서 코어를 제어할 수 있습니다';
 
   @override
@@ -1727,6 +1742,52 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get restoreAllData => '모든 데이터 복원';
+
+  @override
+  String get backupIncludeAccount => 'oixCloud 계정 포함';
+
+  @override
+  String get backupAccountHint =>
+      '다음 백업에만 암호화된 로그인 정보가 포함됩니다. 다른 내용은 암호화되지 않습니다';
+
+  @override
+  String get backupAccountUnavailable =>
+      '계정을 백업할 수 없습니다. 로그인 상태를 확인하고 다시 시도하세요';
+
+  @override
+  String get backupPassphrase => '백업 암호';
+
+  @override
+  String get backupPassphraseHint =>
+      '별도의 암호를 12~256자로 설정하세요. 잊어버리면 계정을 복원할 수 없습니다';
+
+  @override
+  String get backupPassphraseInvalid => '12~256자를 입력하세요';
+
+  @override
+  String get restoreAccount => 'oixCloud 계정 복원';
+
+  @override
+  String get restoreAccountHint => '백업 암호를 입력하면 로그인 정보를 확인하고 이 기기를 등록합니다';
+
+  @override
+  String get restoreAccountKeep => '현재 계정을 유지합니다. 백업의 계정을 복원하려면 먼저 로그아웃하세요';
+
+  @override
+  String get restoreAccountInvalid => '암호가 잘못되었거나 계정 데이터가 손상되었습니다';
+
+  @override
+  String get restoreAccountFailed => '계정을 복원할 수 없습니다. oixCloud에 다시 로그인하세요';
+
+  @override
+  String get restoreAccountDenied => '기기 등록이 거부되어 계정이 복원되지 않았습니다';
+
+  @override
+  String get restoreOtherDataDone => '선택한 다른 데이터는 복원되었습니다';
+
+  @override
+  String get restoreManagedConflict =>
+      '현재 oixCloud 프로필을 유지하려면 호환 또는 선택 복원을 사용하세요';
 
   @override
   String get backupRetention => '보관할 백업 수';

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/services/cache_maintenance.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
@@ -40,6 +41,7 @@ double get hostAppIconBody => system.isMacOS
 /// The empty id is the platform's generic app icon, which also stands in for
 /// an app whose own icon cannot be had.
 abstract class AppIconSource {
+  int _revision = 0;
   final Map<String, ImageProvider?> _icons = {};
   final Map<String, Future<ImageProvider?>> _iconTasks = {};
   final TaskPool _iconPool = TaskPool(maxConcurrentIconLoads);
@@ -74,6 +76,7 @@ abstract class AppIconSource {
   }
 
   Future<ImageProvider?> _loadOwnIcon(String id) async {
+    final revision = _revision;
     ImageProvider? own;
     if (id.isNotEmpty) {
       final (icon, fallback) = await (
@@ -82,15 +85,19 @@ abstract class AppIconSource {
       ).wait;
       own = icon == fallback ? null : icon;
     }
+    if (revision != _revision) return null;
     _ownIcons[id] = own;
     unawaited(_ownIconTasks.remove(id));
     return own;
   }
 
   Future<ImageProvider?> _loadIcon(String id) async {
+    final revision = _revision;
     var icon = await _requestIcon(id);
+    if (revision != _revision) return null;
     if (icon == null && id.isNotEmpty) {
       icon = await getPackageIcon('');
+      if (revision != _revision) return null;
     }
     _icons[id] = icon;
     unawaited(_iconTasks.remove(id));
@@ -111,6 +118,7 @@ abstract class AppIconSource {
   }
 
   void clearPackageIconCache() {
+    _revision++;
     _icons.clear();
     _iconTasks.clear();
     _ownIcons.clear();
@@ -131,15 +139,26 @@ class AndroidAppIconSource extends AppIconSource {
 class DesktopAppIconSource extends AppIconSource {
   DesktopAppIconSource({
     Future<String?> Function(String path, int size, String cacheDir)? render,
-    Future<String>? cacheDir,
-  }) : _render = render ?? _renderNative,
-       _cacheDir =
-           cacheDir ??
-           appPath.tempDir.then((dir) => join(dir.path, 'app_icons'));
+    this._cacheDir,
+  }) : _render = render ?? _renderNative;
+
+  // A FileImage may reopen its path. Sweep once before handing any of them out.
+  static final _iconDirectories = Expando<ResolveOnce<String>>();
+
+  static Future<String> _defaultCache() async {
+    final temporary = await appPath.tempDir;
+    final resolver = _iconDirectories[temporary] ??= ResolveOnce<String>(
+      () async {
+        final work = await appPath.workDirectory;
+        return prepareDesktopIcons(Directory(join(work.path, 'app_icons')));
+      },
+    );
+    return resolver.value;
+  }
 
   final Future<String?> Function(String path, int size, String cacheDir)
   _render;
-  final Future<String> _cacheDir;
+  final Future<String>? _cacheDir;
 
   static Future<String?> _renderNative(
     String path,
@@ -149,7 +168,7 @@ class DesktopAppIconSource extends AppIconSource {
 
   @override
   Future<String?> loadIconFile(String id) async =>
-      _render(id, _iconPixels(), await _cacheDir);
+      _render(id, _iconPixels(), await (_cacheDir ?? _defaultCache()));
 }
 
 /// Rendered for the densest screen so the image is never scaled up.

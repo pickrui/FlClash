@@ -22,10 +22,16 @@ String _label(AppLocalizations l, RestorePart part) => switch (part) {
   RestorePart.icons => l.iconSets,
   RestorePart.modules => l.mitmModules,
   RestorePart.settings => l.settings,
+  RestorePart.account => l.restoreAccount,
 };
 
 class RestoreSelectionSheet extends StatefulWidget {
-  const RestoreSelectionSheet({super.key, required this.preview});
+  const RestoreSelectionSheet({
+    super.key,
+    required this.preview,
+    this.keepAccount = false,
+  });
+  final bool keepAccount;
   final RestorePreview preview;
   @override
   State<RestoreSelectionSheet> createState() => _RestoreSelectionSheetState();
@@ -96,11 +102,20 @@ class _RestoreSelectionSheetState extends State<RestoreSelectionSheet> {
                             ? l.restoreGlobalRules
                             : _label(l, entry.key),
                       ),
-                      subtitle: entry.key == RestorePart.settings
-                          ? null
-                          : Text(l.itemsCount(entry.value)),
+                      subtitle: switch (entry.key) {
+                        RestorePart.settings => null,
+                        RestorePart.account => Text(
+                          widget.keepAccount
+                              ? l.restoreAccountKeep
+                              : l.restoreAccountHint,
+                        ),
+                        _ => Text(l.itemsCount(entry.value)),
+                      },
                       value: _parts.contains(entry.key),
-                      onChanged: (v) => _select(_parts, entry.key, v),
+                      onChanged:
+                          entry.key == RestorePart.account && widget.keepAccount
+                          ? null
+                          : (v) => _select(_parts, entry.key, v),
                     ),
                 if (_profiles.isNotEmpty)
                   ListItem.checkbox(
@@ -141,20 +156,35 @@ class _RestoreSelectionSheetState extends State<RestoreSelectionSheet> {
   }
 }
 
-class RestoreReviewDialog extends StatelessWidget {
+class RestoreReviewDialog extends StatefulWidget {
   const RestoreReviewDialog({
     super.key,
     required this.preview,
     required this.plan,
+    this.keepAccount = false,
     this.device,
   });
   final RestorePreview preview;
   final RestorePlan plan;
   final String? device;
+  final bool keepAccount;
+
+  @override
+  State<RestoreReviewDialog> createState() => _RestoreReviewDialogState();
+}
+
+class _RestoreReviewDialogState extends State<RestoreReviewDialog> {
+  bool _restoreAccount = false;
 
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
+    final preview = widget.preview;
+    final device = widget.device;
+    final offerAccount = preview.hasAccount && !widget.plan.selective;
+    final plan = _restoreAccount
+        ? preview.plan(parts: {RestorePart.account})
+        : widget.plan;
     final source = [
       device,
       preview.source,
@@ -174,12 +204,12 @@ class RestoreReviewDialog extends StatelessWidget {
       maxWidth: 410,
       actions: [
         TextButton(
-          onPressed: () => closePage(context, false),
+          onPressed: () => closePage<RestorePlan>(context),
           child: Text(l.cancel),
         ),
         if (!plan.empty)
           TextButton(
-            onPressed: () => closePage(context, true),
+            onPressed: () => closePage(context, plan),
             child: Text(l.restore),
           ),
       ],
@@ -190,30 +220,45 @@ class RestoreReviewDialog extends StatelessWidget {
         children: [
           Text('${l.source} · ${source.isEmpty ? l.unknown : source}'),
           Text('${l.restoreStrategy} · ${strategy.label}'),
+          if (offerAccount)
+            ListItem.checkbox(
+              title: Text(l.restoreAccount),
+              subtitle: Text(
+                widget.keepAccount
+                    ? l.restoreAccountKeep
+                    : l.restoreAccountHint,
+              ),
+              value: _restoreAccount,
+              onChanged: widget.keepAccount
+                  ? null
+                  : (value) => setState(() => _restoreAccount = value == true),
+            ),
           if (plan.empty) Text(l.restoreNoChanges),
           for (final MapEntry(:key, :value) in plan.impacts.entries)
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${_label(l, key)}\n',
-                    style: AppTextStyle.subheadline.of(
-                      context,
-                      emphasized: true,
+            if (key != RestorePart.account || !offerAccount)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${_label(l, key)}\n',
+                      style: AppTextStyle.subheadline.of(
+                        context,
+                        emphasized: true,
+                      ),
                     ),
-                  ),
-                  TextSpan(
-                    text: [
-                      if (value.added > 0) '${l.add} ${value.added}',
-                      if (value.replaced > 0) '${l.replace} ${value.replaced}',
-                      if (value.removed > 0) '${l.delete} ${value.removed}',
-                      if (value.conflicts > 0)
-                        '${l.restoreCollision} ${value.conflicts}',
-                    ].join(' · '),
-                  ),
-                ],
+                    TextSpan(
+                      text: [
+                        if (value.added > 0) '${l.add} ${value.added}',
+                        if (value.replaced > 0)
+                          '${l.replace} ${value.replaced}',
+                        if (value.removed > 0) '${l.delete} ${value.removed}',
+                        if (value.conflicts > 0)
+                          '${l.restoreCollision} ${value.conflicts}',
+                      ].join(' · '),
+                    ),
+                  ],
+                ),
               ),
-            ),
           if (replaces) Text(l.restoreHistoryHint),
           if (plan.needsScriptLink) Text(l.restoreScriptHint),
         ],

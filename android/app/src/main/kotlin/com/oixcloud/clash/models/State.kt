@@ -10,6 +10,7 @@ import com.oixcloud.clash.service.models.VpnOptions
 import com.google.gson.JsonObject
 
 data class SharedState(
+    @Transient val acceptedDigest: String? = null,
     @field:SerializedName("startTip") val startTip: String = "Starting VPN...",
     @field:SerializedName("localNetworkTip") val localNetworkTip: String? = null,
     @field:SerializedName("stopTip") val stopTip: String = "Stopping VPN...",

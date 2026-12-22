@@ -29,6 +29,7 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		F51BB7CB2EF0267400E05D67 /* FlClashCore in Copy Core */ = {isa = PBXBuildFile; fileRef = F51BB7CA2EF0267400E05D67 /* FlClashCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		F51BB7D42EF0269000E05D67 /* libconcord_tsnet.dylib in Copy Core */ = {isa = PBXBuildFile; fileRef = F51BB7CD2EF0269000E05D67 /* libconcord_tsnet.dylib */; };
 		F51BB7CF2EF0269000E05D67 /* FlClashHelperService in Copy Core */ = {isa = PBXBuildFile; fileRef = F51BB7CE2EF0269000E05D67 /* FlClashHelperService */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F51BB7D12EF0269000E05D67 /* manifest.json in Copy Core Manifest */ = {isa = PBXBuildFile; fileRef = F51BB7D02EF0269000E05D67 /* manifest.json */; };
 /* End PBXBuildFile section */
@@ -68,6 +69,7 @@
 			dstSubfolderSpec = 6;
 			files = (
 				F51BB7CB2EF0267400E05D67 /* FlClashCore in Copy Core */,
+				F51BB7D42EF0269000E05D67 /* libconcord_tsnet.dylib in Copy Core */,
 				F51BB7CF2EF0269000E05D67 /* FlClashHelperService in Copy Core */,
 			);
 			name = "Copy Core";
@@ -107,6 +109,7 @@
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		F51BB7CA2EF0267400E05D67 /* FlClashCore */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = FlClashCore; sourceTree = BUILT_PRODUCTS_DIR; };
+		F51BB7CD2EF0269000E05D67 /* libconcord_tsnet.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = libconcord_tsnet.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		F51BB7CE2EF0269000E05D67 /* FlClashHelperService */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = FlClashHelperService; sourceTree = BUILT_PRODUCTS_DIR; };
 		F51BB7D02EF0269000E05D67 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -153,6 +156,7 @@
 			isa = PBXGroup;
 			children = (
 				F51BB7CA2EF0267400E05D67 /* FlClashCore */,
+				F51BB7CD2EF0269000E05D67 /* libconcord_tsnet.dylib */,
 				F51BB7CE2EF0269000E05D67 /* FlClashHelperService */,
 				F51BB7D02EF0269000E05D67 /* manifest.json */,
 				33FAB671232836740065AC1E /* Runner */,
@@ -351,6 +355,7 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -391,12 +396,13 @@
 			);
 			outputPaths = (
 				"$(BUILT_PRODUCTS_DIR)/FlClashCore",
+				"$(BUILT_PRODUCTS_DIR)/libconcord_tsnet.dylib",
 				"$(BUILT_PRODUCTS_DIR)/FlClashHelperService",
 				"$(BUILT_PRODUCTS_DIR)/manifest.json",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "source_dir=\"$SRCROOT/../libclash/macos\"\nfor name in FlClashCore FlClashHelperService manifest.json; do\n  if [ ! -f \"$source_dir/$name\" ]; then\n    echo \"error: $source_dir/$name is missing; the setup build hook produced no Core\"\n    exit 1\n  fi\ndone\nfor name in FlClashCore FlClashHelperService; do\n  slices=\"$(lipo -archs \"$source_dir/$name\")\"\n  for arch in $ARCHS; do\n    case \" $slices \" in\n      *\" $arch \"*) ;;\n      *) echo \"error: $source_dir/$name has no $arch slice (has: $slices)\"; exit 1 ;;\n    esac\n  done\ndone\nfor name in FlClashCore FlClashHelperService manifest.json; do\n  if ! cmp -s \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"; then\n    cp -f \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"\n  fi\ndone\n";
+			shellScript = "set -eu\nartifacts=\"$SRCROOT/../libclash/macos\"\ncore_set=\"$(head -n 1 \"$artifacts/current\")\"\ncase \"$core_set\" in\n  \"\" | *[!0-9a-f]*) echo \"error: Invalid Core set\"; exit 1 ;;\nesac\n[ \"${#core_set}\" = 16 ] || exit 1\nsource_dir=\"$artifacts/$core_set\"\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if [ ! -f \"$source_dir/$name\" ]; then\n    echo \"error: $source_dir/$name is missing; the setup build hook produced no Core\"\n    exit 1\n  fi\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService; do\n  slices=\"$(lipo -archs \"$source_dir/$name\")\"\n  for arch in $ARCHS; do\n    case \" $slices \" in\n      *\" $arch \"*) ;;\n      *) echo \"error: $source_dir/$name has no $arch slice (has: $slices)\"; exit 1 ;;\n    esac\n  done\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if ! cmp -s \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"; then\n    cp -f \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"\n  fi\ndone\n";
 		};
 		F51BB7D32EF0269000E05D67 /* Pin Core Hash */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -415,7 +421,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Copying signs the Core again, so the Helper and the app must pin the Core they ship with.\nmacos=\"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"\nhelper=\"$macos/FlClashHelperService\"\nmanifest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/manifest.json\"\napp=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/App.framework\"\npython3 \"$SRCROOT/../tool/pin_core_hash.py\" \"$macos/FlClashCore\" \"$helper\" \"$manifest\" \"$app/App\" \"$BUILT_PRODUCTS_DIR/manifest.json\" || exit 1\nif [ \"${CODE_SIGNING_ALLOWED:-YES}\" = YES ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashHelperService \"$helper\"\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none $OTHER_CODE_SIGN_FLAGS \"$app\"\nfi\n";
+			shellScript = "set -e\n# Copying signs the Core again, so the Helper and the app must pin the Core they ship with.\nmacos=\"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"\nhelper=\"$macos/FlClashHelperService\"\nmanifest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/manifest.json\"\napp=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/App.framework\"\nidentity=\nruntime=\ntimestamp=--timestamp=none\nif [ \"${CODE_SIGNING_ALLOWED:-YES}\" = YES ]; then\n  identity=\"${EXPANDED_CODE_SIGN_IDENTITY:-}\"\nfi\nif [ \"$CONFIGURATION\" = Release ] && [ -n \"$identity\" ] && [ \"$identity\" != - ]; then\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashCore\" \"$macos/FlClashCore\"\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashHelperService\" \"$helper\"\n  runtime=\"--options runtime\"\n  timestamp=\n  codesign --force --sign \"$identity\" $runtime $timestamp $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashCore \"$macos/FlClashCore\"\nfi\npython3 \"$SRCROOT/../tool/pin_core_hash.py\" \"$macos/FlClashCore\" \"$helper\" \"$manifest\" \"$app/App\" \"$BUILT_PRODUCTS_DIR/manifest.json\"\nif [ -n \"$identity\" ]; then\n  codesign --force --sign \"$identity\" $runtime $timestamp $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashHelperService \"$helper\"\n  codesign --force --sign \"$identity\" $timestamp $OTHER_CODE_SIGN_FLAGS \"$app\"\nfi\n";
 		};
 		F51BB7CD2EF0268000E05D67 /* Verify macOS Compatibility */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -734,7 +740,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
+				OTHER_CODE_SIGN_FLAGS = "$(inherited) --timestamp";
 				CODE_SIGN_IDENTITY = "Developer ID Application";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_STYLE = Manual;

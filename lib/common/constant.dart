@@ -15,10 +15,13 @@ import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, visibleForTesting;
 import 'package:flutter/widgets.dart';
 
 const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
+bool get supportsLocalSelection =>
+    !safeModeBuild && defaultTargetPlatform == TargetPlatform.windows;
 
 // The bundled Core has no MITM; tests may exercise the future app-side path.
 const _mitmBuild = bool.fromEnvironment('FEATURE_MITM');
@@ -43,7 +46,7 @@ const helperPortKey =
     'SYSTEM\\CurrentControlSet\\Services\\$windowsHelperServiceName\\Runtime';
 const helperPortValue = 'Port';
 const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
-final helperProtocolVersion = Platform.isWindows ? '8' : '6';
+final helperProtocolVersion = Platform.isWindows ? '9' : '7';
 const maxTextScale = 1.4;
 const minTextScale = 0.8;
 
@@ -53,8 +56,7 @@ String createUnixSocketPath({bool safeMode = safeModeBuild}) {
   if (safeMode) {
     return '${Directory.systemTemp.path}/fc_${_randomPipeId().substring(0, 16)}.sock';
   }
-  // Installed Helpers accept at most ten decimal digits.
-  return '/tmp/FlClashSocket_${Random.secure().nextInt(1 << 32)}.sock';
+  return '/tmp/oixcloud_${_randomPipeId()}/core.sock';
 }
 
 String _randomPipeId() {

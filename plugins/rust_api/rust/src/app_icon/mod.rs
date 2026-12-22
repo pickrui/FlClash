@@ -76,22 +76,34 @@ fn cached(
         return Ok(None);
     };
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    remove_older_versions(dir, stem, &version);
     write_atomically(&file, &png)?;
+    remove_older_versions(dir, stem, modified);
     Ok(Some(file))
 }
 
-fn remove_older_versions(dir: &Path, stem: &str, version: &str) {
+fn remove_older_versions(dir: &Path, stem: &str, modified: u64) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     let prefix = format!("{stem}_");
-    let own_temporary = format!(".{}-", std::process::id());
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let left_by_another_writer = name.ends_with(".tmp") && !name.contains(&own_temporary);
-        if name.starts_with(&prefix) && (!name.starts_with(version) || left_by_another_writer) {
+        let Some((stamp, size)) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(&prefix))
+            .and_then(|s| s.strip_suffix(".png"))
+            .and_then(|s| s.split_once('_'))
+        else {
+            continue;
+        };
+        let (Ok(stamp), Ok(size)) = (stamp.parse::<u64>(), size.parse::<u32>()) else {
+            continue;
+        };
+        if stamp < modified
+            && (MIN_SIZE..=MAX_SIZE).contains(&size)
+            && name == format!("{prefix}{stamp}_{size}.png").as_str()
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
+        {
             let _ = fs::remove_file(entry.path());
         }
     }
@@ -104,10 +116,16 @@ fn write_atomically(file: &Path, bytes: &[u8]) -> Result<(), String> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed),
     ));
-    let result = fs::write(&temporary, bytes).and_then(|()| fs::rename(&temporary, file));
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
+    use std::io::Write;
+    let result = fs::File::create_new(&temporary).and_then(|mut output| {
+        let written = output.write_all(bytes);
+        drop(output);
+        let result = written.and_then(|()| fs::rename(&temporary, file));
+        if result.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        result
+    });
     match result {
         // Windows will not replace a file that is open, as Flutter may hold it.
         Err(_) if file.is_file() => Ok(()),
@@ -215,13 +233,35 @@ mod tests {
     }
 
     #[test]
-    fn a_new_icon_clears_what_a_dead_writer_left() {
+    fn rendering_another_size_preserves_writers_and_unrelated_files() {
+        let dir = scratch("keep");
+        fs::create_dir_all(&dir).unwrap();
+        let keep = [
+            "abc_7_48.1-0.tmp",
+            "abc_6_16.2-4.tmp",
+            "abc_6_48.png.bak",
+            "abc_6_1024.png",
+            "abc_notes.txt",
+            "abc_8_48.png",
+        ];
+        for name in keep {
+            fs::write(dir.join(name), [1]).unwrap();
+        }
+        cached(&dir, "abc", 7, 32, || Ok(Some(vec![0]))).unwrap();
+        for name in keep {
+            assert!(dir.join(name).is_file(), "{name}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rendering_leaves_partial_cleanup_to_the_owner_liveness_check() {
         let dir = scratch("partial");
         fs::create_dir_all(&dir).unwrap();
         let partial = dir.join("abc_7_48.1-0.tmp");
         fs::write(&partial, [0]).unwrap();
         cached(&dir, "abc", 7, 32, || Ok(Some(vec![0]))).unwrap();
-        assert!(!partial.exists());
+        assert_eq!(fs::read(partial).unwrap(), [0]);
         fs::remove_dir_all(dir).unwrap();
     }
 

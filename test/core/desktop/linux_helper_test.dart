@@ -213,7 +213,7 @@ void main() {
   );
 
   test(
-    'an AppImage elevates a private copy of the Helper and its Core',
+    'AppImage stages the Helper, Core and Tailscale library for installation',
     () async {
       final dir = Directory.systemTemp.createTempSync('flclash-helper-');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -222,6 +222,7 @@ void main() {
       final exe = File('${mount.path}/FlClashHelperService')
         ..writeAsStringSync('helper');
       File('${mount.path}/FlClashCore').writeAsStringSync('core');
+      File('${mount.path}/libconcord_tsnet.so').writeAsStringSync('library');
       final installer = LinuxHelperInstaller(
         probeReadiness: _Client([
           HelperReadiness.notReady,
@@ -243,10 +244,54 @@ void main() {
             File('${helper.parent.path}/FlClashCore').readAsStringSync(),
             'core',
           );
+          expect(
+            File('${helper.parent.path}/libconcord_tsnet.so')
+                .readAsStringSync(),
+            'library',
+          );
           return ProcessResult(1, 0, '', '');
         },
       );
       expect(await installer.install(), AuthorizeCode.success);
+      expect(data.listSync(), isEmpty);
+    },
+  );
+
+  test(
+    'AppImage refuses an incomplete install but can still uninstall',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('flclash-helper-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final mount = Directory('${dir.path}/mount')..createSync();
+      final data = Directory('${dir.path}/data')..createSync();
+      final exe = File('${mount.path}/FlClashHelperService')
+        ..writeAsStringSync('helper');
+      final core = File('${mount.path}/FlClashCore')..writeAsStringSync('core');
+      final actions = <String>[];
+      final installer = LinuxHelperInstaller(
+        probeReadiness: _Client([HelperReadiness.notReady]).probe,
+        executable: exe.path,
+        hasSystemd: () => true,
+        environment: {
+          'APPIMAGE': '${dir.path}/FlClash.AppImage',
+          'APPDIR': mount.path,
+        },
+        stagingParent: () async => data.path,
+        runProcess: (command, arguments) async {
+          expect(command, 'pkexec');
+          final staged = File(arguments.first);
+          expect(staged.path, startsWith('${data.path}/'));
+          expect(staged.readAsStringSync(), 'helper');
+          actions.add(arguments.last);
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      expect(await installer.install(), AuthorizeCode.helperInstallFailed);
+      expect(actions, isEmpty);
+      expect(data.listSync(), isEmpty);
+      core.deleteSync();
+      expect(await installer.uninstall(), isTrue);
+      expect(actions, ['uninstall']);
       expect(data.listSync(), isEmpty);
     },
   );

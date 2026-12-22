@@ -13,9 +13,11 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/dav_client.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart'
-    show MigrationData, Profile, DAVProps;
+    show MigrationData, Profile, DAVProps, CloudAccountState;
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/views/restore_review.dart';
+import 'package:fl_clash/services/account_backup.dart';
+import 'package:fl_clash/providers/cloud_account_provider.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/state.dart';
@@ -27,6 +29,7 @@ import 'package:material_ui/material_ui.dart'
 import 'package:material_ui/material_ui.dart' as material show AlertDialog;
 
 import '../helpers/app_paths.dart';
+import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
 
 class _Files extends FilePickerPlatform {
@@ -86,16 +89,52 @@ final class _SelectedBackup extends PlatformFile {
   Stream<Uint8List> readAsByteStream() => const Stream.empty();
 }
 
+class _Account extends CloudAccountNotifier {
+  _Account({this.signedIn = true});
+  final bool signedIn;
+  final archive = AccountBackup.read(Uint8List(46)..[0] = 1);
+  int requests = 0;
+
+  @override
+  CloudAccountState build() => CloudAccountState(isLoggedIn: signedIn);
+
+  @override
+  int? get backupRevision {
+    final value = signedIn ? revision : null;
+    if (switchAfterRead) {
+      switchAfterRead = false;
+      scheduleMicrotask(() => revision++);
+    }
+    return value;
+  }
+
+  int revision = 1;
+  bool switchAfterRead = false;
+
+  @override
+  Future<AccountBackup> backupAccount(int revision, String passphrase) async {
+    if (revision != 1 || passphrase != 'synthetic backup phrase') {
+      throw StateError('wrong input');
+    }
+    requests++;
+    return archive;
+  }
+}
+
 class _Backups extends BackupAction {
   Future<String> Function() create = () async => '';
   Future<void> Function() restoreResult = () async {};
   int creations = 0;
+  bool hasAccount = false;
+  int passphraseRequests = 0;
+  final accounts = <AccountBackup?>[];
   final restores = <(RestoreOption, String?)>[];
   @override
   void build() {}
   @override
-  Future<String> backup() {
+  Future<String> backup({AccountBackup? account}) {
     creations++;
+    accounts.add(account);
     return create();
   }
 
@@ -107,6 +146,7 @@ class _Backups extends BackupAction {
     RestoreOption option, {
     required String backupPath,
     required Future<RestorePlan?> Function(RestorePreview) confirm,
+    Future<String?> Function()? requestAccountPassphrase,
   }) async {
     if (preparing != null) await preparing;
     const profile = Profile(
@@ -116,6 +156,7 @@ class _Backups extends BackupAction {
     );
     final preview = RestorePreview(
       option: option,
+      hasAccount: hasAccount,
       strategy: RestoreStrategy.override,
       backup: MigrationData(
         configMap: const {
@@ -137,6 +178,10 @@ class _Backups extends BackupAction {
     );
     final plan = await confirm(preview);
     if (plan == null || plan.empty) return false;
+    if (plan.account) {
+      passphraseRequests++;
+      if (await requestAccountPassphrase?.call() == null) return false;
+    }
     applied = plan;
     await restore(option, backupPath: backupPath);
     return true;
@@ -179,6 +224,19 @@ class _Dav extends Fake implements DAVClient {
   Future<void> Function() result = () async {};
   final deleted = <String>[];
   late String path;
+  final uploads = <String>[];
+
+  @override
+  Future<String> backup(
+    String localFilePath, {
+    required String device,
+    required String deviceId,
+    int keep = 1,
+  }) async {
+    uploads.add(localFilePath);
+    return 'fixture.zip';
+  }
+
   final downloads = <(String, int?)>[];
   @override
   final Completer<bool> pingCompleter = Completer<bool>()..complete(true);
@@ -234,6 +292,7 @@ void main() {
 
   Future<BuildContext> open(
     WidgetTester tester, {
+    _Account? account,
     Widget? dialog,
     _Dav? dav,
     Size size = const Size(800, 1200),
@@ -253,6 +312,9 @@ void main() {
                 password: '',
               ),
             ),
+          cloudAccountProvider.overrideWith(
+            () => account ?? _Account(signedIn: false),
+          ),
           backupActionProvider.overrideWith(() => backups),
           commonActionProvider.overrideWith(() => common),
           viewSizeProvider.overrideWithBuild((_, _) => size),
@@ -352,6 +414,189 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
+
+  Future<void> advance(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+  }
+
+  for (final remote in [false, true]) {
+    testWidgets(
+      'account inclusion is opt-in and single-use (remote: $remote)',
+      (tester) async {
+        const phrase = 'synthetic backup phrase';
+        final account = _Account();
+        await open(tester, account: account, dav: remote ? _Dav() : null);
+        final label = remote
+            ? appLocalizations.remoteBackupDesc
+            : appLocalizations.localBackupDesc;
+        await tester.tap(find.text(label));
+        await advance(tester);
+        expect(backups.accounts, [null]);
+        final toggle = find.text(appLocalizations.backupIncludeAccount);
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await advance(tester);
+        await tester.tap(find.text(label));
+        await advance(tester);
+        final prompt = find.byType(AccountPassphraseDialog);
+        expect(prompt, findsOneWidget);
+        final fields = find.descendant(
+          of: prompt,
+          matching: find.byType(EditableText),
+        );
+        expect(fields, findsNWidgets(2));
+        expect(tester.widget<EditableText>(fields.first).obscureText, isTrue);
+        final submit = find.descendant(
+          of: prompt,
+          matching: find.text(appLocalizations.backup),
+        );
+        await tester.enterText(fields.first, phrase);
+        await tester.enterText(fields.last, 'mismatch');
+        await tester.tap(submit);
+        await advance(tester);
+        expect(find.text(appLocalizations.passwordMismatch), findsOneWidget);
+        expect(backups.accounts, [null]);
+        await tester.enterText(fields.last, phrase);
+        await tester.tap(submit);
+        await advance(tester);
+        expect(common.errors, isEmpty);
+        expect(backups.accounts, [null, account.archive]);
+        expect(account.requests, 1);
+        await tester.tap(find.text(label));
+        await advance(tester);
+        expect(backups.accounts, [null, account.archive, null]);
+        expect(prompt, findsNothing);
+      },
+    );
+  }
+
+  for (final switched in [true, false]) {
+    testWidgets(
+      'WebDAV checks the account again before upload (switched: $switched)',
+      (tester) async {
+        await mockPreferences();
+        final dav = _Dav();
+        final account = _Account();
+        final path = '${directory.path}/outgoing.zip';
+        await tester.runAsync(() => File(path).writeAsBytes([1, 2, 3]));
+        backups.create = () async {
+          account.switchAfterRead = switched;
+          return path;
+        };
+        await open(tester, account: account, dav: dav);
+        await tester.tap(find.text(appLocalizations.backupIncludeAccount));
+        await advance(tester);
+        await tester.tap(find.text(appLocalizations.remoteBackupDesc));
+        await advance(tester);
+        final prompt = find.byType(AccountPassphraseDialog);
+        final inputs = find.descendant(
+          of: prompt,
+          matching: find.byType(EditableText),
+        );
+        for (final field in [inputs.first, inputs.last]) {
+          await tester.enterText(field, 'synthetic backup phrase');
+        }
+        await tester.tap(
+          find.descendant(
+            of: prompt,
+            matching: find.text(appLocalizations.backup),
+          ),
+        );
+        await advance(tester);
+        for (var i = 0; i < 100 && common.busy; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 2)),
+          );
+          await tester.pump();
+        }
+        expect(common.busy, isFalse);
+        expect(backups.accounts, [account.archive]);
+        expect(account.revision, switched ? 2 : 1);
+        expect(common.errors, [
+          if (switched) appLocalizations.backupAccountUnavailable,
+        ]);
+        expect(dav.uploads, [if (!switched) path]);
+        expect(File(path).existsSync(), isFalse);
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  testWidgets('canceling the passphrase does not write a backup', (
+    tester,
+  ) async {
+    await open(tester, account: _Account());
+    await tester.tap(find.text(appLocalizations.backupIncludeAccount));
+    await advance(tester);
+    await tester.tap(find.text(appLocalizations.localBackupDesc));
+    await advance(tester);
+    final prompt = find.byType(AccountPassphraseDialog);
+    await tester.tap(
+      find.descendant(of: prompt, matching: find.text(appLocalizations.cancel)),
+    );
+    await advance(tester);
+    expect(backups.accounts, isEmpty);
+    expect(common.errors, isEmpty);
+  });
+
+  for (final loggedIn in [false, true]) {
+    testWidgets(
+      'account restore needs confirmation and preserves an existing session ($loggedIn)',
+      (tester) async {
+        backups.hasAccount = true;
+        files.select = () async => _SelectedBackup();
+        await open(tester, account: _Account(signedIn: loggedIn));
+        await selectBackup(tester);
+        await advance(tester);
+        final toggle = find.text(appLocalizations.restoreAccount);
+        expect(toggle, findsOneWidget);
+        await tester.ensureVisible(toggle);
+        if (loggedIn) {
+          expect(
+            find.text(appLocalizations.restoreAccountKeep),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(toggle);
+        await advance(tester);
+        await confirmRestore(tester);
+        if (!loggedIn) {
+          final prompt = find.byType(AccountPassphraseDialog);
+          expect(prompt, findsOneWidget);
+          await tester.enterText(
+            find.descendant(of: prompt, matching: find.byType(EditableText)),
+            'synthetic backup phrase',
+          );
+          await tester.tap(
+            find.descendant(
+              of: prompt,
+              matching: find.text(appLocalizations.restore),
+            ),
+          );
+          await advance(tester);
+        }
+        expect(common.errors, isEmpty);
+        expect(backups.applied?.account, !loggedIn);
+        expect(backups.passphraseRequests, loggedIn ? 0 : 1);
+      },
+    );
+  }
+
+  testWidgets('a narrow account dialog scrolls with large type', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      size: const Size(320, 550),
+      scale: 1.45,
+      dialog: const AccountPassphraseDialog(creating: true),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(appLocalizations.cancel));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountPassphraseDialog), findsNothing);
+  });
 
   testWidgets('restore reserves the entire flow before the first frame', (
     tester,

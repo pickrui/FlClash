@@ -11,6 +11,27 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/app_paths.dart';
 
 void main() {
+  test('import recognises WireGuard, aliases and validated hopping links', () {
+    for (final url in [
+      'wg://test@host.example?publickey=test',
+      'wireguard://test@[2001:db8::1]:51820',
+      'hy://host.example:443?auth=test',
+      'hysteria2+realm://token@host.example:8000-8040/realm',
+    ]) {
+      expect(isProfileImportLink(url), isTrue, reason: url);
+    }
+    const link = 'hy2://user%40alias@host.example:443,8000-9000?obfs=test#hop';
+    expect(profileUrlFromQrCodes([link]), link);
+    expect(profileImportUri(link)!.fragment, 'hop');
+    for (final ports in ['0,1', '1,65536', '2-1', '23,,24', '1-2-3', '1,-']) {
+      expect(
+        isProfileImportLink('hy2://user@host.example:$ports'),
+        isFalse,
+        reason: ports,
+      );
+    }
+  });
+
   test('only supported Naive schemes enter link import', () {
     expect(isProfileImportLink('naive+https://example.invalid'), isTrue);
     expect(

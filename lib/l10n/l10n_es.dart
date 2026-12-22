@@ -509,6 +509,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get externalController => 'Controlador externo';
 
   @override
+  String get localSelection => 'Solo selección local';
+
+  @override
+  String get localSelectionDesc =>
+      'Las aplicaciones locales pueden consultar y cambiar los proxies con una contraseña. Al activar el controlador se usará una contraseña independiente.';
+
+  @override
+  String get managedControllerDesc =>
+      'Activa el acceso para este perfil con una contraseña independiente. Por defecto, el controlador solo escucha en este dispositivo.';
+
+  @override
+  String get controllerListenFailed =>
+      'El controlador no puede iniciar la escucha. Comprueba la dirección y el puerto. La aplicación volverá a intentarlo automáticamente.';
+
+  @override
   String get externalControllerDesc =>
       'El controlador externo permite controlar el núcleo en la dirección configurada';
 
@@ -1795,6 +1810,58 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get restoreAllData => 'Restaurar todos los datos';
+
+  @override
+  String get backupIncludeAccount => 'Incluir cuenta de oixCloud';
+
+  @override
+  String get backupAccountHint =>
+      'Solo la próxima copia incluirá las credenciales cifradas. El resto no se cifrará.';
+
+  @override
+  String get backupAccountUnavailable =>
+      'No se pudo guardar la cuenta. Comprueba si has iniciado sesión e inténtalo de nuevo.';
+
+  @override
+  String get backupPassphrase => 'Frase de contraseña de la copia';
+
+  @override
+  String get backupPassphraseHint =>
+      'Elige una frase única de 12 a 256 caracteres. La necesitarás para restaurar la cuenta.';
+
+  @override
+  String get backupPassphraseInvalid => 'Usa entre 12 y 256 caracteres';
+
+  @override
+  String get restoreAccount => 'Restaurar cuenta de oixCloud';
+
+  @override
+  String get restoreAccountHint =>
+      'Introduce la frase de la copia para verificar tus credenciales y registrar este dispositivo.';
+
+  @override
+  String get restoreAccountKeep =>
+      'Se conservará la cuenta actual. Cierra sesión para restaurar la cuenta de la copia.';
+
+  @override
+  String get restoreAccountInvalid =>
+      'Frase incorrecta o datos de la cuenta dañados';
+
+  @override
+  String get restoreAccountFailed =>
+      'No se pudo restaurar la cuenta. Vuelve a iniciar sesión en oixCloud.';
+
+  @override
+  String get restoreAccountDenied =>
+      'Se rechazó el registro del dispositivo. No se restauró la cuenta.';
+
+  @override
+  String get restoreOtherDataDone =>
+      'Los demás datos seleccionados se han restaurado';
+
+  @override
+  String get restoreManagedConflict =>
+      'Usa la restauración compatible o selectiva para mantener tu perfil de oixCloud.';
 
   @override
   String get backupRetention => 'Copias que conservar';

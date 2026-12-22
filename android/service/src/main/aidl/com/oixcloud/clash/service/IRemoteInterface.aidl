@@ -8,7 +8,7 @@ import com.oixcloud.clash.service.models.VpnOptions;
 import com.oixcloud.clash.service.models.NotificationParams;
 
 interface IRemoteInterface {
-    void invokeMethod(in String data, in ICallbackInterface callback);
+    void sendFrame(in String requestId, in byte[] data, boolean isLast);
     void quickSetup(in String initParamsString, in String setupParamsString, in ICallbackInterface callback);
     void updateNotificationParams(in NotificationParams params);
     void startService(in VpnOptions options, in long runTime, in IResultInterface result);
@@ -16,7 +16,7 @@ interface IRemoteInterface {
     void setEventListener(in IEventInterface event);
     long getRunTime();
     void updateExcludeSSIDs(in String[] ssids, in String[] networks);
-    void invokeMethodChunk(in String requestId, in byte[] data, boolean isLast, in ICallbackInterface callback);
+    void stopListener(in IResultInterface result);
     String getRunState();
     void updateMitm(boolean enabled);
     void setTimedPause(in String runId, int minutes, in IResultInterface result);

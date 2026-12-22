@@ -14,20 +14,25 @@ import com.oixcloud.clash.common.LocalNetworkAccess
 import com.oixcloud.clash.service.models.ServiceRunState
 import com.oixcloud.clash.models.SharedState
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
     private lateinit var flutterMethodChannel: MethodChannel
     private lateinit var coreChannel: MethodChannel
     @Volatile private lateinit var events: EngineEventDispatcher
+    @Volatile private var sessionId: String? = null
+    @Volatile private var frameOwner = Any()
     private var disconnectListener: ((String) -> Unit)? = null
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
@@ -47,10 +52,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
 
     override fun onDetachedFromEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         val owner = events
+        sessionId = null
         owner.close()
-        if (Service.onServiceDisconnected === disconnectListener) {
-            Service.onServiceDisconnected = null
-        }
+        Service.release(disconnectListener, unbindService = false)
         disconnectListener = null
         clearEventListener()
         flutterMethodChannel.setMethodCallHandler(null)
@@ -58,13 +62,13 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
     }
 
     internal fun clearEventListener() {
-        val owner = events
+        val owner = frameOwner
         GlobalState.launch { Service.clearEventListener(owner) }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) = when (call.method) {
         "init" -> {
-            handleInit(result)
+            handleInit(result, call.arguments as? String ?: "")
         }
 
         "shutdown" -> {
@@ -123,29 +127,62 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
 
     private fun onCoreMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "invokeMethod" -> handleInvokeMethod(call, result)
+            "sendFrame" -> handleSendFrame(call, result)
             else -> result.notImplemented()
         }
     }
 
-    private fun handleInvokeMethod(call: MethodCall, result: MethodChannel.Result) {
-        val data = call.arguments as? String
-        if (data == null) {
-            result.error("invalid_argument", "Core method call must be a string", null)
+    private fun handleSendFrame(call: MethodCall, result: MethodChannel.Result) {
+        val owner = events
+        val binding = frameOwner
+        val id = call.argument<String>("session")
+        val data = call.argument<ByteArray>("frame")
+        if (data == null || id == null || id != sessionId) {
+            result.error("transport_disconnected", "Core session closed", null)
             return
         }
+        val current = {
+            frameOwner === binding && id == sessionId && owner.isActive && State.servicePlugin === this
+        }
         launch {
-            Service.invokeMethod(data) {
-                result.success(it)
-            }.onFailure {
-                result.error("service_error", it.message, null)
-            }
+            runCatching {
+                Service.sendFrame(binding, current, data) { init, frame ->
+                    launch {
+                        runCatching {
+                            Service.validate(init, frame) { reply ->
+                                owner.send("event", mapOf("session" to id, "frame" to reply), current)
+                            }.getOrThrow()
+                        }.onFailure {
+                            val response = com.google.gson.JsonObject().apply {
+                                addProperty("jsonrpc", "2.0")
+                                add("id", com.google.gson.JsonParser.parseString(frame).asJsonObject.get("id"))
+                                add("error", com.google.gson.JsonObject().apply {
+                                    addProperty("code", -32603)
+                                    addProperty("message", "Configuration validation unavailable")
+                                })
+                            }
+                            owner.send("event", mapOf("session" to id, "frame" to response.toString().toByteArray()), current)
+                        }
+                    }
+                }.getOrThrow()
+            }.fold(
+                onSuccess = { result.success(true) },
+                onFailure = { result.error("transport_disconnected", "Failed to deliver Core frame", null) },
+            )
         }
     }
 
     private fun handleShutdown(result: MethodChannel.Result) {
-        Service.unbind()
-        result.success(true)
+        val binding = frameOwner
+        frameOwner = Any()
+        val listener = disconnectListener
+        sessionId = null
+        disconnectListener = null
+        launch {
+            val cleared = Service.clearEventListener(binding)
+            Service.release(listener, unbindService = true)
+            result.success(cleared.isSuccess)
+        }
     }
 
     private fun handleStart(result: MethodChannel.Result) {
@@ -180,18 +217,24 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
 
     private fun handleSyncState(call: MethodCall, result: MethodChannel.Result) {
         val data = call.arguments as? String
-        launch {
-            val state = try {
-                requireNotNull(data) { "Missing shared state" }
-                requireNotNull(Gson().fromJson(data, SharedState::class.java))
-            } catch (_: Exception) {
+            ?: return result.error("invalid_argument", "Invalid Android shared state", null)
+        val owner = events
+        val binding = frameOwner
+        // Queue in receipt order before dispatching the decode off the platform thread.
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            val error = try {
+                State.syncState {
+                    yield()
+                    val state = Gson().fromJson(data, SharedState::class.java)
+                        ?: throw JsonParseException("Missing shared state")
+                    check(owner.isActive && binding === frameOwner &&
+                        State.servicePlugin === this@ServicePlugin) { "Flutter event owner was detached" }
+                    state
+                }
+                ""
+            } catch (_: JsonParseException) {
                 result.error("invalid_argument", "Invalid Android shared state", null)
                 return@launch
-            }
-            State.sharedState = state
-            val error = try {
-                State.syncState()
-                ""
             } catch (error: Exception) {
                 error.message?.takeIf { it.isNotBlank() } ?: "Android service state sync failed"
             }
@@ -199,18 +242,27 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
         }
     }
 
-
-    fun handleInit(result: MethodChannel.Result) {
+    fun handleInit(result: MethodChannel.Result, id: String = "") {
+        if (!events.isActive || State.servicePlugin !== this) {
+            result.success("Flutter event owner was detached")
+            return
+        }
+        sessionId = id
+        val binding = Any()
+        frameOwner = binding
         val owner = events
         val listener: (String) -> Unit = { message ->
-            owner.send("crash", message) { State.servicePlugin === this@ServicePlugin }
+            owner.send("crash", message) {
+                frameOwner === binding && sessionId == id && State.servicePlugin === this@ServicePlugin
+            }
         }
         disconnectListener = listener
-        Service.onServiceDisconnected = listener
-        Service.bind()
+        Service.bind(listener)
         launch {
-            Service.setEventListener(owner, { owner.isActive && State.servicePlugin === this@ServicePlugin }) {
-                owner.send("event", it)
+            Service.setEventListener(binding, { owner.isActive && frameOwner === binding && sessionId == id && State.servicePlugin === this@ServicePlugin }) {
+                owner.send("event", mapOf("session" to id, "frame" to it)) {
+                    frameOwner === binding && id == sessionId && State.servicePlugin === this@ServicePlugin
+                }
             }.onSuccess {
                 result.success("")
             }.onFailure {

@@ -11,6 +11,12 @@ _SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
   memberScope: json['member-scope'] as String?,
   networkScenes: json['network-scenes'] as Map<String, dynamic>?,
   selectedMap: Map<String, String>.from(json['selected-map'] as Map),
+  localTailnets:
+      (json['local-tailnets'] as List<dynamic>?)
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+      const [],
+  hostSettings: json['host-settings'] as Map<String, dynamic>? ?? const {},
   options: CoreOptions.fromJson(json['options'] as Map<String, dynamic>),
   rawConfig: json['raw-config'] as String? ?? '',
   managedSnapshot: json['managed-snapshot'] as String? ?? '',
@@ -23,6 +29,8 @@ Map<String, dynamic> _$SetupParamsToJson(_SetupParams instance) =>
       'member-scope': ?instance.memberScope,
       'network-scenes': ?instance.networkScenes,
       'selected-map': instance.selectedMap,
+      'local-tailnets': instance.localTailnets,
+      'host-settings': instance.hostSettings,
       'options': instance.options,
       'raw-config': instance.rawConfig,
       'managed-snapshot': instance.managedSnapshot,
@@ -499,6 +507,8 @@ _UpdateParams _$UpdateParamsFromJson(Map<String, dynamic> json) =>
       tcpConcurrent: json['tcp-concurrent'] as bool?,
       externalControllerCors:
           json['external-controller-cors'] as bool? ?? false,
+      managedController: json['managed-controller'] as bool?,
+      controllerProfileKey: json['controller-profile-key'] as String?,
       externalController: json['external-controller'] as String,
       secret: json['secret'] as String,
       unifiedDelay: json['unified-delay'] as bool?,
@@ -531,6 +541,8 @@ Map<String, dynamic> _$UpdateParamsToJson(_UpdateParams instance) =>
       'ipv6': instance.ipv6,
       'tcp-concurrent': instance.tcpConcurrent,
       'external-controller-cors': instance.externalControllerCors,
+      'managed-controller': ?instance.managedController,
+      'controller-profile-key': ?instance.controllerProfileKey,
       'external-controller': instance.externalController,
       'secret': instance.secret,
       'unified-delay': instance.unifiedDelay,
@@ -691,6 +703,7 @@ const _$CoreEventTypeEnumMap = {
   CoreEventType.loaded: 'loaded',
   CoreEventType.crash: 'crash',
   CoreEventType.geoUpdate: 'geoUpdate',
+  CoreEventType.controllerSettingsChanged: 'controllerSettingsChanged',
   CoreEventType.mode: 'mode',
   CoreEventType.dialerLoop: 'dialerLoop',
   CoreEventType.sceneChanged: 'sceneChanged',

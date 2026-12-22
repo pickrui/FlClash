@@ -162,7 +162,7 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     _PeerPing result;
     try {
       final data = await ref.read(coreCommandsProvider).pingTailscaleDevice({
-        'name': widget.network.name,
+        ...widget.network.coreScope,
         'ticket': widget.ticket,
       });
       result = _PeerPing(data);

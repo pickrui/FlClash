@@ -138,10 +138,21 @@ class AppPath {
     return join(mHomeDirPath, 'restore');
   }
 
-  Future<String> get tempFilePath async {
-    final mTempDir = await tempDir;
-    return join(mTempDir.path, 'temp$uniqueId');
+  Future<String> get workPath async =>
+      join(await tempPath, 'com.oixcloud.clash-work');
+
+  Future<Directory> get workDirectory async {
+    final path = await workPath;
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound &&
+        type != FileSystemEntityType.directory) {
+      throw const FileSystemException('Invalid temporary directory');
+    }
+    return ensurePrivateDirectory(path);
   }
+
+  Future<String> get tempFilePath async =>
+      join((await workDirectory).path, 'temp-$pid-$uniqueId');
 
   Future<String> get lockFilePath async {
     final homeDirPath = await appPath.homeDirPath;

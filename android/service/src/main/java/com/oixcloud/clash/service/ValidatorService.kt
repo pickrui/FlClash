@@ -62,26 +62,21 @@ class ValidatorService : Service(),
                     prepareValidatorHome(currentInitAction)
                 }.getOrElse {
                     deliverAndFinish(
-                        validationError(action, "validator setup failed: ${it.message}"),
+                        validationError(action, "validator setup failed"),
                         callback,
                     )
                     return@launch
                 }
-                Core.invokeMethod(isolatedInitAction) { initResult ->
-                    if (!isSuccessfulInit(initResult?.decodeToString())) {
-                        deliverAndFinish(
-                            validationError(action, "validator initialization failed"),
-                            callback,
-                        )
-                        return@invokeMethod
-                    }
-                    Core.invokeMethod(action) { result ->
-                        deliverAndFinish(
-                            result ?: validationError(action, "validator returned no result"),
-                            callback,
-                        )
-                    }
-                }
+                val result = runCatching {
+                    val frame = JsonParser.parseString(action).asJsonObject
+                    val answer = Core.validate(JsonParser.parseString(isolatedInitAction).asJsonObject, frame)
+                    JsonObject().apply {
+                        addProperty("jsonrpc", "2.0")
+                        add("id", frame.get("id"))
+                        add("result", answer)
+                    }.toString().toByteArray()
+                }.getOrElse { validationError(action, "Configuration validation unavailable") }
+                deliverAndFinish(result, callback)
             }
         }
 
@@ -111,25 +106,17 @@ class ValidatorService : Service(),
         return false
     }
 
-    private fun isSuccessfulInit(result: String?): Boolean {
-        return runCatching {
-            val response = JsonParser.parseString(result).asJsonObject
-            !response.has("error") && response.get("result")?.isJsonNull == true
-        }.getOrDefault(false)
-    }
-
     private fun prepareValidatorHome(initAction: String): String {
         val action = JsonParser.parseString(initAction).asJsonObject
-        val params = action.getAsJsonObject("arguments")
-        val sourceHome = File(params.getAsJsonPrimitive("home-dir").asString)
+        val params = action.getAsJsonObject("init")
+        val sourceHome = File(params.getAsJsonPrimitive("home").asString)
         val targetHome = File(cacheDir, "validator-${android.os.Process.myPid()}")
         targetHome.deleteRecursively()
         check(targetHome.mkdirs())
         validatorHome = targetHome
         return try {
-            params.addProperty("validation-source-home", sourceHome.path)
-            params.addProperty("home-dir", targetHome.path)
-            action.add("arguments", params)
+            action.getAsJsonObject("protect").addProperty("validationSourceHome", sourceHome.path)
+            params.addProperty("home", targetHome.path)
             action.toString()
         } catch (error: Throwable) {
             cleanupValidatorHome()
@@ -142,20 +129,14 @@ class ValidatorService : Service(),
         validatorHome = null
     }
 
-    private fun validationError(action: String, message: String): ByteArray {
-        return runCatching {
-            val id = JsonParser.parseString(action).asJsonObject
-                .getAsJsonPrimitive("id")?.asString
-            JsonObject().apply {
-                if (id != null) addProperty("id", id)
-                addProperty("result", message)
-            }.toString()
-        }.getOrElse {
-            JsonObject().apply {
-                addProperty("result", message)
-            }.toString()
-        }.toByteArray()
-    }
+    private fun validationError(action: String, message: String): ByteArray = JsonObject().apply {
+        addProperty("jsonrpc", "2.0")
+        add("id", runCatching { JsonParser.parseString(action).asJsonObject.get("id") }.getOrNull())
+        add("error", JsonObject().apply {
+            addProperty("code", -32603)
+            addProperty("message", message)
+        })
+    }.toString().toByteArray()
 
     private fun deliverAndFinish(result: ByteArray, callback: ICallbackInterface) {
         launch {

@@ -487,6 +487,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get externalController => '外部コントローラー';
 
   @override
+  String get localSelection => 'ローカルでの選択のみ';
+
+  @override
+  String get localSelectionDesc =>
+      'ローカルアプリからパスワードでプロキシを確認、切り替えできます。外部コントローラーを有効にすると、専用のパスワードに切り替わります。';
+
+  @override
+  String get managedControllerDesc =>
+      'このプロファイル専用のパスワードで接続を許可します。初期設定ではこの端末からのみ接続できます。';
+
+  @override
+  String get controllerListenFailed =>
+      '外部コントローラーの待ち受けを開始できません。アドレスとポートを確認してください。自動的に再試行します。';
+
+  @override
   String get externalControllerDesc => '外部コントローラーを有効にすると、設定したアドレスでコアを制御できます';
 
   @override
@@ -1696,6 +1711,52 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get restoreAllData => 'すべてのデータを復元する';
+
+  @override
+  String get backupIncludeAccount => 'oixCloud アカウントを含める';
+
+  @override
+  String get backupAccountHint =>
+      '次のバックアップにのみログイン情報を暗号化して保存します。その他の内容は暗号化されません';
+
+  @override
+  String get backupAccountUnavailable =>
+      'アカウントをバックアップできません。ログイン状態を確認して再度お試しください';
+
+  @override
+  String get backupPassphrase => 'バックアップ用パスフレーズ';
+
+  @override
+  String get backupPassphraseHint =>
+      '専用のパスフレーズを 12～256 文字で設定してください。紛失するとアカウントを復元できません';
+
+  @override
+  String get backupPassphraseInvalid => '12～256 文字で入力してください';
+
+  @override
+  String get restoreAccount => 'oixCloud アカウントを復元';
+
+  @override
+  String get restoreAccountHint => 'バックアップ用パスフレーズの入力後、ログイン情報を確認し、このデバイスを登録します';
+
+  @override
+  String get restoreAccountKeep => '現在のアカウントを維持します。復元するには先にログアウトしてください';
+
+  @override
+  String get restoreAccountInvalid => 'パスフレーズが違うか、アカウントデータが破損しています';
+
+  @override
+  String get restoreAccountFailed => 'アカウントを復元できません。oixCloud に再度ログインしてください';
+
+  @override
+  String get restoreAccountDenied => 'デバイスの登録が拒否されたため、アカウントを復元できませんでした';
+
+  @override
+  String get restoreOtherDataDone => 'その他の選択データは復元されました';
+
+  @override
+  String get restoreManagedConflict =>
+      '現在の oixCloud 設定を維持するには、互換モードまたは選択復元を使用してください';
 
   @override
   String get backupRetention => '保持するバックアップ数';

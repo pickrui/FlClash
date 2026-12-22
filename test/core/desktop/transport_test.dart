@@ -7,48 +7,62 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fl_clash/core/desktop/ipc_auth.dart';
 import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_api/rust_api.dart';
 
-final class _Wait {
-  final List<int> message;
-  final int timeoutMs;
-  final Completer<void> _result = Completer<void>();
+import 'ipc_peer.dart';
 
-  _Wait(this.message, this.timeoutMs);
-
-  void admit() => _result.complete();
-
-  void refuse(String error) => _result.completeError(error);
-}
+const _token = '0123456789abcdef0123456789abcdef';
 
 final class _FakeIpcServer implements IpcServer {
   final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
   final List<List<int>> sent = [];
-  final List<_Wait> waits = [];
   Object? sendError;
   Object? closeError;
-  bool full = false;
   int closeCount = 0;
+  BigInt _nextPeer = BigInt.one;
+
+  /// The peer the native side writes to, which can run ahead of its events.
+  BigInt? peer;
 
   void _add(
     IpcEventKind kind, {
     int? pid,
+    BigInt? connection,
     List<int> payload = const [],
     String? error,
   }) {
+    if (_events.isClosed) {
+      return;
+    }
     _events.add(
       IpcEvent(
         kind: kind,
         pid: pid,
+        connection: connection,
         payload: Uint8List.fromList(payload),
         error: error,
       ),
     );
   }
 
-  void connect([int? pid]) => _add(IpcEventKind.connected, pid: pid);
+  void connect([int? pid]) {
+    final connection = acceptSilently();
+    _add(IpcEventKind.connected, pid: pid, connection: connection);
+  }
+
+  /// The connected event for a peer [acceptSilently] already took.
+  void announce([int? pid]) {
+    _add(IpcEventKind.connected, pid: pid, connection: peer);
+  }
+
+  BigInt acceptSilently() {
+    final connection = _nextPeer;
+    _nextPeer += BigInt.one;
+    return peer = connection;
+  }
 
   void message(List<int> payload) {
     _add(IpcEventKind.message, payload: payload);
@@ -66,26 +80,21 @@ final class _FakeIpcServer implements IpcServer {
   Stream<IpcEvent> events() => _events.stream;
 
   @override
-  bool send({required List<int> message}) {
+  void send({required List<int> message}) {
     final error = sendError;
     if (error != null) {
       Error.throwWithStackTrace(error, StackTrace.current);
     }
-    if (full) {
+    sent.add(message);
+  }
+
+  @override
+  bool sendTo({required List<int> message, required BigInt connection}) {
+    if (connection != peer) {
       return false;
     }
     sent.add(message);
     return true;
-  }
-
-  @override
-  Future<void> sendWaiting({
-    required List<int> message,
-    required int timeoutMs,
-  }) {
-    final wait = _Wait(message, timeoutMs);
-    waits.add(wait);
-    return wait._result.future;
   }
 
   @override
@@ -105,9 +114,32 @@ final class _FakeIpcServer implements IpcServer {
   bool get isDisposed => false;
 }
 
-void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+Future<void> _authenticate(
+  DesktopCoreTransport transport,
+  _FakeIpcServer server, {
+  int? pid,
+  String token = _token,
+}) async {
+  transport.expectSession(_token);
+  server.connect(pid);
+  final core = CoreHandshakePeer(token);
+  server.message(core.opening());
+  await pumpEventQueue();
+  if (transport.state == DesktopTransportState.failed) {
+    return;
+  }
+  final reply = server.sent.removeLast();
+  Uint8List proof;
+  try {
+    proof = core.answer(reply);
+  } on StateError {
+    proof = Uint8List(32);
+  }
+  server.message(proof);
+  await pumpEventQueue();
+}
 
+void main() {
   group('IpcCoreTransport', () {
     late _FakeIpcServer server;
     late List<String> boundAddresses;
@@ -138,8 +170,8 @@ void main() {
         expect(boundAddresses, ['test-address']);
         expect(transport.state, DesktopTransportState.ready);
 
+        await _authenticate(transport, server, pid: 1234);
         final frame = transport.frames.first;
-        server.connect(1234);
         server.message(utf8.encode('payload'));
         expect(await frame, utf8.encode('payload'));
         expect(transport.state, DesktopTransportState.connected);
@@ -164,51 +196,109 @@ void main() {
       expect(boundAddresses, hasLength(1));
     });
 
+    test(
+      'after a connection wait times out a later wait still connects',
+      () async {
+        await transport.open();
+        await expectLater(
+          transport.waitUntilConnected(const Duration(milliseconds: 1)),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        final waiting = transport.waitUntilConnected(
+          const Duration(seconds: 1),
+        );
+        await _authenticate(transport, server, pid: 4321);
+
+        expect((await waiting).pid, 4321);
+      },
+    );
+
+    test('a connection wait ends with the transport', () async {
+      await transport.open();
+
+      final waiting = expectLater(
+        transport.waitUntilConnected(const Duration(seconds: 5)),
+        throwsA(isA<StateError>()),
+      );
+      await transport.close();
+
+      await waiting;
+    });
+
     test('waitUntilConnected waits for a connected event', () async {
       await transport.open();
 
       final connected = transport.waitUntilConnected(
         const Duration(seconds: 1),
       );
-      server.connect(4321);
+      await _authenticate(transport, server, pid: 4321);
 
       expect((await connected).pid, 4321);
       expect(transport.state, DesktopTransportState.connected);
     });
 
-    test('a connection timeout leaves the transport reusable', () async {
-      await transport.open();
-
-      await expectLater(
-        transport.waitUntilConnected(const Duration(milliseconds: 20)),
-        throwsA(isA<TimeoutException>()),
-      );
-      await pumpEventQueue();
-
-      expect(transport.hasEventListeners, isFalse);
-      expect(transport.state, DesktopTransportState.ready);
-      final reconnected = transport.waitUntilConnected(
-        const Duration(seconds: 1),
-      );
-      server.connect(4321);
-      expect((await reconnected).pid, 4321);
-    });
-
     test('hands outgoing frames to the server', () async {
       await transport.open();
 
-      await transport.send(utf8.encode('hello'));
+      transport.send(utf8.encode('hello'));
 
       expect(server.sent, [utf8.encode('hello')]);
     });
 
+    test('a frame for a connection the native side has replaced is not '
+        'sent, even before the events say so', () async {
+      await transport.open();
+      await _authenticate(transport, server);
+      final generation = transport.connection!.generation;
+
+      expect(transport.sendTo(utf8.encode('current'), generation), isTrue);
+      server.acceptSilently();
+
+      expect(transport.sendTo(utf8.encode('stale'), generation), isFalse);
+      expect(server.sent, [utf8.encode('current')]);
+    });
+
+    test('a peer replaced while it proves the session is dropped with its '
+        'queued frames, and the next peer proves that session', () async {
+      final delivered = <List<int>>[];
+      transport.frames.listen(delivered.add);
+      await transport.open();
+      transport.expectSession(_token);
+      final connected = transport.waitUntilConnected(
+        const Duration(seconds: 5),
+      );
+      server.connect();
+      server.acceptSilently();
+
+      server.message(CoreHandshakePeer(_token).opening());
+      server.message(utf8.encode('stale'));
+      server.disconnect();
+      await pumpEventQueue();
+      expect(server.sent, isEmpty);
+      expect(transport.connection, isNull);
+
+      server.announce(4321);
+      final core = CoreHandshakePeer(_token);
+      server.message(core.opening());
+      await pumpEventQueue();
+      server.message(core.answer(server.sent.removeLast()));
+      await pumpEventQueue();
+
+      expect((await connected).pid, 4321);
+      expect(transport.state, DesktopTransportState.connected);
+      server.message(utf8.encode('current'));
+      await pumpEventQueue();
+      expect(delivered, [utf8.encode('current')]);
+    });
+
     test('refuses to send before it is open and after it is closed', () async {
-      await expectLater(transport.send(const [1]), throwsStateError);
+      expect(() => transport.send(const [1]), throwsStateError);
 
       await transport.open();
       await transport.close();
 
-      await expectLater(transport.send(const [1]), throwsStateError);
+      expect(() => transport.send(const [1]), throwsStateError);
       expect(server.sent, isEmpty);
     });
 
@@ -216,8 +306,8 @@ void main() {
       server.sendError = StateError('send failed');
       await transport.open();
 
-      await expectLater(
-        transport.send(utf8.encode('hello')),
+      expect(
+        () => transport.send(utf8.encode('hello')),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,
@@ -226,63 +316,6 @@ void main() {
           ),
         ),
       );
-    });
-
-    test(
-      'a full outbox queues frames in order until the Core drains it',
-      () async {
-        await transport.open();
-        server.connect();
-        server.full = true;
-        final first = transport.send(const [1]);
-        final second = transport.send(const [2]);
-        server.full = false;
-        final third = transport.send(const [3]);
-        await pumpEventQueue();
-
-        expect(server.sent, isEmpty);
-        expect(server.waits.single.message, [1]);
-        expect(server.waits.single.timeoutMs, inInclusiveRange(1, 5000));
-        server.waits.removeLast().admit();
-        await first;
-        await pumpEventQueue();
-        expect(server.waits.single.message, [2]);
-        server.waits.removeLast().refuse('IPC send queue is full');
-        await expectLater(second, throwsA('IPC send queue is full'));
-        await pumpEventQueue();
-        expect(server.waits.single.message, [3]);
-        server.waits.removeLast().admit();
-        await third;
-
-        await transport.send(const [4]);
-        expect(server.sent, [
-          [4],
-        ]);
-      },
-    );
-
-    test('a disconnect fails the frames still waiting for room', () async {
-      await transport.open();
-      server.connect();
-      server.full = true;
-      final waiting = transport.send(const [1]);
-      final queued = transport.send(const [2]);
-      await pumpEventQueue();
-
-      server.disconnect();
-
-      await expectLater(waiting, throwsStateError);
-      await expectLater(queued, throwsStateError);
-      server.waits.single.refuse('IPC peer is not connected');
-      server
-        ..full = false
-        ..connect();
-      await pumpEventQueue();
-      await transport.send(const [3]);
-      expect(server.waits.single.message, [1]);
-      expect(server.sent, [
-        [3],
-      ]);
     });
 
     test('a failed bind fails open until the next one succeeds', () async {
@@ -335,7 +368,7 @@ void main() {
           .cast<TransportDisconnected>()
           .first;
 
-      server.connect();
+      await _authenticate(transport, server);
       server.disconnect('frame exceeds the limit');
 
       expect((await disconnected).error.toString(), contains('exceeds'));
@@ -351,14 +384,152 @@ void main() {
         }
       });
 
-      server.connect();
+      await _authenticate(transport, server);
       server.disconnect();
-      server.connect(4321);
+      await _authenticate(transport, server, pid: 4321);
       await pumpEventQueue();
 
       expect(connections.map((event) => event.generation), [1, 2]);
       expect(connections.last.pid, 4321);
       await subscription.cancel();
+    });
+
+    group('authentication', () {
+      Future<List<DesktopTransportEvent>> record(
+        Future<void> Function() act,
+      ) async {
+        final events = <DesktopTransportEvent>[];
+        final subscription = transport.events.listen(events.add);
+        await act();
+        await pumpEventQueue();
+        await subscription.cancel();
+        return events;
+      }
+
+      test(
+        'a Core with the wrong token is refused and the server closed',
+        () async {
+          await transport.open();
+          final frames = <Uint8List>[];
+          final framesSubscription = transport.frames.listen(frames.add);
+
+          final events = await record(() async {
+            await _authenticate(
+              transport,
+              server,
+              token: 'fedcba9876543210fedcba9876543210',
+            );
+            server.message(utf8.encode('{"method":"core.hello"}'));
+          });
+
+          expect(events.whereType<TransportConnected>(), isEmpty);
+          expect(
+            events.whereType<TransportFailed>().single.error,
+            isA<IpcAuthException>(),
+          );
+          expect(transport.state, DesktopTransportState.failed);
+          expect(server.closeCount, 1);
+          expect(frames, isEmpty);
+          await framesSubscription.cancel();
+        },
+      );
+
+      test(
+        'nothing but the handshake reply is ever sent to a refused peer',
+        () async {
+          await transport.open();
+          transport.expectSession(_token);
+
+          server.connect();
+          server.message(utf8.encode('{"method":"core.hello"}'));
+          await pumpEventQueue();
+
+          expect(server.sent, isEmpty);
+          expect(transport.state, DesktopTransportState.failed);
+        },
+      );
+
+      test(
+        'a peer that connects when no session expects it is refused',
+        () async {
+          await transport.open();
+
+          final events = await record(() async {
+            server.connect(4321);
+            server.message(CoreHandshakePeer(_token).opening());
+          });
+
+          expect(events.whereType<TransportConnected>(), isEmpty);
+          expect(events.whereType<TransportFailed>(), hasLength(1));
+          expect(server.sent, isEmpty);
+          expect(server.closeCount, 1);
+        },
+      );
+
+      test('the token of a finished handshake cannot be used again', () async {
+        await transport.open();
+        await _authenticate(transport, server);
+        server.disconnect();
+        await pumpEventQueue();
+        expect(transport.state, DesktopTransportState.ready);
+
+        server.connect();
+        server.message(CoreHandshakePeer(_token).opening());
+        await pumpEventQueue();
+
+        expect(transport.state, DesktopTransportState.failed);
+      });
+
+      test('a peer that never answers fails the transport', () async {
+        final impatient = IpcCoreTransport(
+          address: 'test-address',
+          bind: (_) async => server,
+          handshakeTimeout: const Duration(milliseconds: 30),
+        );
+        await impatient.open();
+        impatient.expectSession(_token);
+        final failure = impatient.events
+            .where((event) => event is TransportFailed)
+            .cast<TransportFailed>()
+            .first;
+
+        server.connect();
+
+        expect((await failure).error.toString(), contains('did not answer'));
+        expect(server.closeCount, 1);
+        await impatient.close();
+      });
+
+      test(
+        'a peer that leaves mid-handshake is not reported as connected',
+        () async {
+          await transport.open();
+          transport.expectSession(_token);
+          final events = await record(() async {
+            server.connect();
+            server.message(CoreHandshakePeer(_token).opening());
+            server.disconnect();
+          });
+
+          expect(events, isEmpty);
+          expect(transport.state, DesktopTransportState.ready);
+        },
+      );
+
+      test(
+        'the token is not in anything the transport sends or logs',
+        () async {
+          await transport.open();
+          await _authenticate(transport, server);
+          transport.send(utf8.encode('{"id":1}'));
+
+          final sent = server.sent.expand((frame) => frame).toList();
+          expect(
+            utf8.decode(sent, allowMalformed: true),
+            isNot(contains(_token)),
+          );
+        },
+      );
     });
 
     test('close is idempotent', () async {
@@ -429,8 +600,7 @@ void main() {
       'a server failure drops the server and the next open rebinds',
       () async {
         await transport.open();
-        servers.single.connect();
-        await pumpEventQueue();
+        await _authenticate(transport, servers.single);
         final events = <DesktopTransportEvent>[];
         final subscription = transport.events.listen(events.add);
 
@@ -444,11 +614,10 @@ void main() {
         final failure = events.single as TransportFailed;
         expect(failure.error.toString(), contains('accept error'));
         expect(servers.single.closeCount, 1);
-        await expectLater(transport.send(const [1]), throwsStateError);
+        expect(() => transport.send(const [1]), throwsStateError);
 
         await transport.open();
-        servers.last.connect(77);
-        await pumpEventQueue();
+        await _authenticate(transport, servers.last, pid: 77);
 
         expect(servers, hasLength(2));
         expect(transport.state, DesktopTransportState.connected);
@@ -462,8 +631,7 @@ void main() {
       final events = <DesktopTransportEvent>[];
       final subscription = transport.events.listen(events.add);
       await transport.open();
-      servers.single.connect(1234);
-      await pumpEventQueue();
+      await _authenticate(transport, servers.single, pid: 1234);
 
       await transport.reset();
 
@@ -476,9 +644,8 @@ void main() {
       expect(events.whereType<TransportFailed>(), isEmpty);
 
       await transport.open();
-      servers.last.connect(5678);
-      await pumpEventQueue();
-      await transport.send(utf8.encode('hello'));
+      await _authenticate(transport, servers.last, pid: 5678);
+      transport.send(utf8.encode('hello'));
 
       expect(servers, hasLength(2));
       expect(servers.first.sent, isEmpty);

@@ -142,9 +142,9 @@ exposure, updates, and troubleshooting.
    git submodule update --init --recursive
    ```
 
-2. Install Flutter 3.50.1, Go 1.27.5, Python 3 and rustup. The editor and Helper use Rust 1.99.1. Install the additional toolchain with `rustup toolchain install 1.100.0 --profile minimal` and run `flutter pub get`.
+2. Install Flutter 3.50.3, Go 1.27.5, Python 3 and rustup. The editor and Helper use Rust 1.99.1. Install the additional toolchain with `rustup toolchain install 1.100.0 --profile minimal --component rustfmt` and run `flutter pub get`.
 
-   The Dart hooks and Android Gradle module call `tool/concord.py` to fetch the pinned Concord revision, apply the host patch and build the static library. To prepare the dependency in advance, run `python3 tool/concord.py prepare`.
+   The build requires access to the pinned project sources. Run `python3 tool/concord.py prepare` to verify the local Concord source tree. The Dart hooks and Android Gradle module use Concord’s `xtask dist` to build the Rust core and a separate Go library loaded on demand for Tailscale.
 
 3. Build Application
 
@@ -152,7 +152,7 @@ exposure, updates, and troubleshooting.
 
         1. Install the `Android SDK` with the NDK version `android/gradle/libs.versions.toml` names, and JDK 17
 
-        2. Install the target Rust standard library, for example `rustup target add --toolchain 1.100.0 aarch64-linux-android`. The `:core` Gradle module builds Concord and binds the host with gomobile.
+        2. Install the target Rust standard library, for example `rustup target add --toolchain 1.100.0 aarch64-linux-android`. The `:core` Gradle module builds the native libraries and the Rust JNI bridge.
 
         3. Run build script
 
@@ -162,9 +162,12 @@ exposure, updates, and troubleshooting.
 
     - windows
 
-        1. Requires a Windows client
+        1. On Windows, install [Visual Studio with Desktop development with C++](https://docs.flutter.dev/platform-integration/windows/setup) and the [Windows SDK](https://rust-lang.github.io/rustup/installation/windows-msvc.html).
 
-        2. Install LLVM-MinGW, CMake, Ninja, LLVM, Inno Setup and NASM for x64. Add the `x86_64-pc-windows-gnullvm` or `aarch64-pc-windows-gnullvm` target to Rust 1.100.0.
+        2. Install CMake, LLVM and Inno Setup. Set `LIBCLANG_PATH` to the folder containing `libclang.dll`. For the Tailscale Go library, add the LLVM-MinGW `bin` directory to `PATH`.
+
+           - x64 requires the `x86_64-pc-windows-msvc` target for Rust 1.100.0 and NASM.
+           - ARM64 requires the `aarch64-pc-windows-msvc` target for Rust 1.100.0, ARM64 build tools, `clang-cl` and Ninja.
 
         3. Run build script
 

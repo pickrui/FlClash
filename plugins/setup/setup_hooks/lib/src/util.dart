@@ -53,7 +53,7 @@ ProcessResult runCommand(
 }) {
   _log.finer('Running: $executable ${redactBuildOutput(arguments.join(' '))}');
   if (environment != null && environment.isNotEmpty) {
-    _log.finer('  env: ${redactBuildOutput(environment.toString())}');
+    _log.finer('  env keys: ${environment.keys.join(', ')}');
   }
   final result = Process.runSync(
     executable,
@@ -98,6 +98,11 @@ typedef StreamedCommand =
       String? workingDirectory,
       Map<String, String>? environment,
     });
+
+String macosSdkRoot() =>
+    (runCommand('xcrun', ['--sdk', 'macosx', '--show-sdk-path']).stdout
+            as String)
+        .trim();
 
 Future<void> runCommandStream(
   String executable,
@@ -207,8 +212,17 @@ void copyFile(String source, String destination) {
   final dest = File(destination);
   ensureDir(dest.parent.path);
   final partial = File('$destination.$pid.tmp');
-  src.copySync(partial.path);
-  _renameOver(partial, dest);
+  try {
+    src.copySync(partial.path);
+    _renameOver(partial, dest);
+  } on FileSystemException {
+    try {
+      if (partial.existsSync()) partial.deleteSync();
+    } on FileSystemException {
+      _log.warning('Could not remove incomplete file copy');
+    }
+    rethrow;
+  }
   _log.fine('Copied $source -> $destination');
 }
 

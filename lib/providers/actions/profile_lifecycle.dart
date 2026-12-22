@@ -7,18 +7,42 @@ part of '../action.dart';
 
 enum _ProfileApplyResult { succeeded, failed, incomplete, superseded }
 
+class RuntimeConfigDigests {
+  final String loaded;
+  final String file;
+
+  const RuntimeConfigDigests.loaded(String digest)
+    : loaded = digest,
+      file = digest;
+  const RuntimeConfigDigests._(this.loaded, this.file);
+
+  // A provider hot swap changes the runtime file without loading it again.
+  RuntimeConfigDigests withFile(String digest) =>
+      RuntimeConfigDigests._(loaded, digest);
+}
+
 class AndroidSetupPersistence {
   AndroidSetupPersistence({
     required this.readState,
     required this.saveState,
     required this.saveDigest,
+    this.saveController,
   });
 
   final Future<SharedState> Function() readState;
   final Future<void> Function(SharedState) saveState;
   final Future<void> Function(String) saveDigest;
+  final Future<void> Function(String)? saveController;
   String? _pendingDigest;
   bool _needsRuntimeSetup = false;
+  bool _controllerPending = false;
+  bool get controllerPending => _controllerPending;
+
+  Future<void> beginControllerChange() async {
+    invalidateRuntime();
+    _controllerPending = true;
+    await saveDigest('pending');
+  }
 
   bool get isPending => _pendingDigest != null;
   bool get needsRuntimeSetup => _needsRuntimeSetup;
@@ -29,6 +53,7 @@ class AndroidSetupPersistence {
   }
 
   void invalidateRuntime() {
+    _controllerPending = false;
     _pendingDigest = null;
     _needsRuntimeSetup = true;
   }
@@ -39,6 +64,7 @@ class AndroidSetupPersistence {
   }
 
   void clear() {
+    _controllerPending = false;
     _pendingDigest = null;
     _needsRuntimeSetup = false;
   }
@@ -51,11 +77,40 @@ class AndroidSetupPersistence {
     if (!current()) return false;
     await saveState(state);
     if (!current()) return false;
+    if (saveController != null) {
+      await saveController!(digest);
+      if (!current()) return false;
+    }
     await saveDigest(digest);
     if (!current()) return false;
     _pendingDigest = null;
+    _controllerPending = false;
     return true;
   }
+}
+
+const androidControllerStorageKey = 'android_managed_controller_v1';
+
+Map<String, Object?>? androidControllerRecord(
+  SetupParams params,
+  String digest,
+) {
+  final host = params.hostSettings;
+  final key = params.profileKey;
+  if (host['managedController'] != true ||
+      host['managed'] != true ||
+      !digest.startsWith('v2:m:') ||
+      key == null ||
+      key.isEmpty) {
+    return null;
+  }
+  return {
+    'profileKey': key,
+    'digest': digest,
+    'externalController': host['externalController'],
+    'secret': host['secret'],
+    'cors': host['externalControllerCors']?['allowPrivateNetwork'] == true,
+  };
 }
 
 Profile mergeRefreshedProfile(Profile current, Profile refreshed) {
@@ -114,6 +169,27 @@ SharedState androidServiceStateForProfile(
       selectedMap: profile?.selectedMap ?? params.selectedMap,
       options: params.options,
       suspendOnIdle: params.suspendOnIdle,
+      hostSettings: {
+        if (params.hostSettings['externalController'] == '')
+          'externalController': '',
+        if (params.hostSettings['managed'] == true) 'managed': true,
+        if (params.hostSettings['managedController'] == true)
+          'requiresControllerKey': true,
+        if (params.localTailnets.isNotEmpty)
+          'localTailnetDigests': [
+            for (final node in params.localTailnets)
+              sha256
+                  .convert(
+                    utf8.encode(
+                      jsonEncode({
+                        for (final key in node.keys.toList()..sort())
+                          key: node[key],
+                      }),
+                    ),
+                  )
+                  .toString(),
+          ],
+      },
     ),
   );
 }
@@ -376,6 +452,12 @@ String appliedConfigDigest(
         params.profileKey,
         params.memberScope,
         snapshotDigest,
+        if (params.hostSettings['managedController'] == true)
+          [
+            params.hostSettings['externalController'],
+            params.hostSettings['secret'],
+            params.hostSettings['externalControllerCors'],
+          ],
         yaml,
       ]),
     ),

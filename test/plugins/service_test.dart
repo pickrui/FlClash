@@ -5,26 +5,23 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/network_error.dart';
-import 'package:fl_clash/core/lib.dart';
-import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/core/api/channels/android_channel.dart';
 import 'package:fl_clash/plugins/service.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
-
-import '../helpers/app_paths.dart';
-import '../helpers/spill.dart';
 
 class _Listener with ServiceListener {
   void Function()? notify;
   int changes = 0;
+  int lost = 0;
+  @override
+  void onServiceSessionLost() => lost++;
+
   final crashes = <String>[];
 
   @override
@@ -38,9 +35,6 @@ class _Listener with ServiceListener {
     crashes.add(message);
     notify?.call();
   }
-
-  @override
-  void onServiceEvent(CoreEvent event) => notify?.call();
 }
 
 void main() {
@@ -52,21 +46,6 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final service = Service();
   late _Listener listener;
-  late Directory home;
-
-  setUpAll(() async {
-    home = await Directory.systemTemp.createTemp('service-spill-');
-    await useAppPaths(home);
-  });
-  tearDownAll(() => home.delete(recursive: true));
-
-  Future<(File, String)> seal(Object? reply, {bool forge = false}) =>
-      sealSpilledReply(home.path, reply, forge: forge);
-
-  Uint8List envelope(File file, String key) => utf8.encode(
-    json.encode(CoreMethodResponse(id: '1', file: file.path, key: key)),
-  );
-
   Future<void> sendNative(String method, [Object? arguments]) {
     final response = Completer<void>();
     messenger.handlePlatformMessage(
@@ -97,12 +76,6 @@ void main() {
   for (final (method, arguments) in [
     ('stateChanged', null),
     ('crash', 'disconnected'),
-    (
-      'event',
-      utf8.encode(
-        '{"method":"message","arguments":[{"type":"loaded","data":"one"}]}',
-      ),
-    ),
   ]) {
     test('$method tolerates listeners being removed during delivery', () async {
       final calls = <String>[];
@@ -200,149 +173,96 @@ void main() {
     },
   );
 
-  test(
-    'a spilled reply opens like the reference AEAD and refuses forgery',
-    () async {
-      final replies = <Uint8List>[];
-      messenger.setMockMethodCallHandler(
-        coreChannel,
-        (_) async => replies.removeAt(0),
-      );
-      const call = CoreMethodCall(id: '1', method: CoreMethod.getConfig);
-      // A bare reply envelope is 22 bytes; these straddle the cipher's blocks.
-      for (final length in [22, 63, 64, 65, 127, 128, 129, 4113]) {
-        final text = 'x' * (length - 22);
-        final (file, key) = await seal({'id': '1', 'result': text});
-        replies.add(envelope(file, key));
-        final response = await service.invokeMethod(call);
-        expect(response!.unwrap<String>(), text, reason: '$length bytes');
-        expect(file.existsSync(), isFalse);
-      }
-      final (forged, key) = await seal({'id': '1', 'result': 'x'}, forge: true);
-      replies.add(envelope(forged, key));
-      final response = await service.invokeMethod(call);
-      expect(response!.error?.code, 'spill_error');
-      expect(forged.existsSync(), isFalse);
-    },
-  );
-
-  test('a spilled response must match its envelope and be final', () async {
-    const call = CoreMethodCall(id: '1', method: CoreMethod.getConfig);
-    for (final inner in [
-      {'id': '2', 'result': 'other'},
-      {'result': 'missing id'},
-      {'id': '1', 'file': 'nested'},
-      {'id': '1', 'key': 'nested'},
-    ]) {
-      final (file, key) = await seal(inner);
-      messenger.setMockMethodCallHandler(
-        coreChannel,
-        (_) async => envelope(file, key),
-      );
-      final reply = await service.invokeMethod(call);
-      expect(reply!.id, call.id);
-      expect(reply.error?.code, 'spill_error');
-      expect(reply.result, isNull);
-      expect(file.existsSync(), isFalse);
-    }
+  test('the current binding can close before init returns', () async {
+    final current = service.frames.prepare();
+    addTearDown(service.frames.disconnect);
+    Future<void> end(String id) =>
+        sendNative('event', {'session': id, 'frame': Uint8List(0)});
+    await end('');
+    await end('stale');
+    expect(listener.lost, 0);
+    await end(current);
+    await end(current);
+    expect(listener.lost, 1);
+    expect(listener.crashes, isEmpty);
+    final next = service.frames.prepare();
+    service.frames.connect();
+    await end(current);
+    expect(listener.lost, 1);
+    expect(service.frames.generation, isNotNull);
+    await end(next);
+    expect(listener.lost, 2);
+    expect(service.frames.generation, isNull);
   });
 
-  test('a reply outside the spill files is refused and left alone', () async {
-    final outside = File(p.join(home.path, '${'ab' * 16}.spill'))
-      ..writeAsStringSync('kept');
-    final misnamed = File(p.join(home.path, coreSpillDirectoryName, 'a.json'))
-      ..createSync(recursive: true);
-    for (final file in [outside, misnamed]) {
-      messenger.setMockMethodCallHandler(
-        coreChannel,
-        (_) async => envelope(file, base64Encode(List.filled(32, 0))),
-      );
-      final response = await service.invokeMethod(
-        const CoreMethodCall(id: '1', method: CoreMethod.getConfig),
-      );
-      expect(response!.error?.code, 'spill_error', reason: file.path);
-      expect(file.existsSync(), isTrue, reason: file.path);
-    }
+  test('only frames from the active binding reach the client', () async {
+    String? session;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      session = call.arguments as String;
+      return '';
+    });
+    final seen = <Uint8List>[];
+    await service.init();
+    service.frames.connect();
+    final previous = session!;
+    final sub = service.frames.frames.listen(seen.add);
+    addTearDown(sub.cancel);
+    addTearDown(service.frames.disconnect);
+    await service.init();
+    service.frames.connect();
+    expect(session, isNot(previous));
+    final frame = utf8.encode(
+      jsonEncode({'id': 1, 'result': List.filled(100000, '节点')}),
+    );
+    await sendNative('event', {'session': previous, 'frame': frame});
+    expect(seen, isEmpty);
+    await sendNative('event', {'session': session, 'frame': frame});
+    expect(seen.single, frame);
+    final got = Completer<void>();
+    messenger.setMockMethodCallHandler(coreChannel, (call) async {
+      expect(call.method, 'sendFrame');
+      final data = call.arguments as Map;
+      expect(data['session'], session);
+      expect(data['frame'], frame);
+      got.complete();
+      return true;
+    });
+    service.frames.send(frame);
+    await got.future;
   });
 
   test(
-    'a missing native reply is a transport failure, not a null result',
+    'a refused delivery cannot break a newer binding or reorder frames',
     () async {
-      messenger.setMockMethodCallHandler(coreChannel, (_) async => null);
-      await expectLater(
-        service.invokeMethod(
-          const CoreMethodCall(method: CoreMethod.getIsInit),
-        ),
-        throwsA(
-          isA<CoreMethodException>().having(
-            (error) => error.code,
-            'code',
-            'transport_disconnected',
-          ),
-        ),
-      );
-    },
-  );
-
-  test('a call that timed out deletes its late spilled reply', () async {
-    var reply = Completer<Uint8List>();
-    messenger.setMockMethodCallHandler(coreChannel, (_) => reply.future);
-    messenger.setMockMethodCallHandler(
-      channel,
-      (call) async => call.method == 'shutdown' ? true : '',
-    );
-    final core = CoreLib.forTesting(
-      service: service,
-      readSharedState: () => const SharedState(
-        stopTip: 'Stop',
-        startTip: 'Start',
-        currentProfileName: 'Fixture',
-        stopText: 'Stop',
-        onlyStatisticsProxy: false,
-      ),
-    );
-    addTearDown(core.destroy);
-    expect(await core.preload(), isEmpty);
-
-    await expectLater(
-      core.invokeMethod<Object?>(
-        method: CoreMethod.getConfig,
-        timeout: const Duration(milliseconds: 20),
-      ),
-      throwsA(isA<TimeoutException>()),
-    );
-    final (file, key) = await seal({'id': '1', 'result': 'late'});
-    reply.complete(envelope(file, key));
-
-    await waitUntilDeleted(file);
-    expect(file.existsSync(), isFalse);
-
-    final (unread, unreadKey) = await seal({'id': '2', 'result': 'late'});
-    reply = Completer()..complete(envelope(unread, unreadKey));
-    final abandoned = await service.invokeMethod(
-      const CoreMethodCall(id: '2', method: CoreMethod.getConfig),
-      isPending: () => false,
-    );
-    expect(abandoned, isNull);
-    expect(unread.existsSync(), isFalse);
-  });
-
-  test(
-    'replies arrive as UTF-8 bytes, large ones decoded off the isolate',
-    () async {
-      for (final count in [1, 5000]) {
-        final names = List.generate(count, (index) => '节点-$index');
-        messenger.setMockMethodCallHandler(
-          coreChannel,
-          (_) async => utf8.encode(
-            json.encode(CoreMethodResponse(id: '3', result: names)),
-          ),
-        );
-        final response = await service.invokeMethod(
-          const CoreMethodCall(id: '3', method: CoreMethod.getProxyGroups),
-        );
-        expect(response!.result, names);
-      }
+      final pending = Completer<bool>();
+      final sent = <int>[];
+      var lost = 0;
+      final frames = AndroidFrameChannel((session, frame) async {
+        sent.add(frame.single);
+        if (frame.single == 1) return pending.future;
+        return frame.single != 4;
+      }, () => lost++);
+      addTearDown(frames.close);
+      frames.connect();
+      final first = frames.generation!;
+      frames.send([1]);
+      frames.send([2]);
+      await pumpEventQueue();
+      expect(sent, [1]);
+      frames.disconnect();
+      frames.connect();
+      expect(frames.sendTo([2], first), isFalse);
+      frames.send([3]);
+      pending.complete(false);
+      await pumpEventQueue();
+      expect(sent, [1, 3]);
+      expect(lost, 0);
+      frames.send([4]);
+      frames.send([5]);
+      await pumpEventQueue();
+      expect(sent, [1, 3, 4]);
+      expect(lost, 1);
+      expect(frames.generation, isNull);
     },
   );
 

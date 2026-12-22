@@ -10,7 +10,7 @@ use std::io::{self, Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
 pub(super) const HELPER: &str = "FlClashHelperService.exe";
-const FILES: [&str; 2] = [env!("CORE_NAME"), HELPER];
+const FILES: [&str; 3] = [env!("CORE_NAME"), env!("CORE_LIBRARY"), HELPER];
 
 pub(super) struct InstallCopy {
     destination: PathBuf,
@@ -23,6 +23,7 @@ impl InstallCopy {
         executable: &Path,
         destination: &Path,
         digest: &str,
+        library_digest: &str,
         verify: impl Fn(&Path) -> Result<()>,
     ) -> Result<Self> {
         let source = executable
@@ -51,6 +52,7 @@ impl InstallCopy {
             verify(&path)?;
         }
         open_verified_core(&copy.staged.join(env!("CORE_NAME")), digest)?;
+        open_verified_core(&copy.staged.join(env!("CORE_LIBRARY")), library_digest)?;
         Ok(copy)
     }
 
@@ -172,13 +174,15 @@ mod tests {
         }
 
         fn stage(&self, expected: &[u8]) -> Result<InstallCopy> {
+            let digest = Sha256::digest(expected)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
             InstallCopy::prepare(
                 &self.source().join(HELPER),
                 &self.installed(),
-                &Sha256::digest(expected)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>(),
+                &digest,
+                &digest,
                 |_| Ok(()),
             )
         }
@@ -249,6 +253,14 @@ mod tests {
             assert_eq!(events.into_inner(), [failure, "stop", "restore"]);
             f.assert_pair(b"v1");
         }
+    }
+
+    #[test]
+    fn staged_library_must_match_the_packaged_core() {
+        let f = Fixture::new("mismatched-library");
+        fs::write(f.source().join(env!("CORE_LIBRARY")), b"other").unwrap();
+        assert!(f.stage(b"v1").is_err());
+        assert!(!f.installed().join(env!("CORE_LIBRARY")).exists());
     }
 
     #[test]

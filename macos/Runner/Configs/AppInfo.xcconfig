@@ -12,3 +12,6 @@ PRODUCT_BUNDLE_IDENTIFIER = com.oixcloud.clash
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2023 com.oixcloud. All rights reserved.
+
+// Flutter embeds and signs its frameworks outside Xcode's copy phases.
+ENABLE_ADDITIONAL_CODESIGN_INPUT_TRACKING_FOR_SCRIPT_OUTPUTS = YES

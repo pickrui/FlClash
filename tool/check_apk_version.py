@@ -6,7 +6,6 @@
 """Check the final APK version, native ABI completeness and 16 KB page alignment."""
 import argparse
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -16,6 +15,12 @@ import zipfile
 from pathlib import Path
 
 if __package__:
+    from .native_inputs import ANDROID_LIBRARIES, android_inputs
+else:
+    from native_inputs import ANDROID_LIBRARIES, android_inputs
+
+
+if __package__:
     from .native_architecture import verify_elf_architecture
 else:
     from native_architecture import verify_elf_architecture
@@ -23,7 +28,7 @@ else:
 LARGE_PAGE_ALIGNMENT = 0x4000
 LARGE_PAGE_ABIS = ("arm64-v8a", "x86_64")
 ABI_BY_ARCH = {"arm": "armeabi-v7a", "arm64": "arm64-v8a", "amd64": "x86_64"}
-REQUIRED_LIBRARIES = {"libapp.so", "libflutter.so", "librust_api.so", "libclash.so"}
+REQUIRED_LIBRARIES = {"libapp.so", "libflutter.so", "librust_api.so", *ANDROID_LIBRARIES}
 
 
 def find_aapt():
@@ -59,7 +64,7 @@ def verify_metadata(output, version, build):
         raise ValueError(f"APK minSdk is {actual}; expected {expected[1]}")
 
 
-def verify_native_abi(apk, abi, core_digest):
+def verify_native_abi(apk, abi, digests):
     libraries = {}
     with zipfile.ZipFile(apk) as archive:
         for name in archive.namelist():
@@ -77,9 +82,12 @@ def verify_native_abi(apk, abi, core_digest):
         for library in sorted(libraries[abi]):
             with archive.open(f"lib/{abi}/{library}") as stream:
                 verify_elf_architecture(stream.read(64), abi, library)
-        with archive.open(f"lib/{abi}/libclash.so") as core:
-            if hashlib.file_digest(core, "sha256").hexdigest() != core_digest:
-                raise ValueError(f"APK Core for {abi} differs from the recorded release library")
+        if {"libgojni.so", "libclash.so"} & libraries[abi]:
+            raise ValueError("APK still contains a legacy host library")
+        for name in ANDROID_LIBRARIES:
+            with archive.open(f"lib/{abi}/{name}") as core:
+                if hashlib.file_digest(core, "sha256").hexdigest() != digests.get(name):
+                    raise ValueError(f"APK {name} for {abi} differs from the recorded release library")
 
 
 def load_alignments(image):
@@ -124,7 +132,7 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--build", required=True)
     parser.add_argument("--arch", required=True, choices=ABI_BY_ARCH)
-    parser.add_argument("--core-digests", required=True, type=Path)
+    parser.add_argument("--native-input", required=True, type=Path)
     parser.add_argument("apks", nargs="+", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"\d{10}", args.build):
@@ -132,7 +140,7 @@ def main():
     aapt = find_aapt()
     apksigner = Path(aapt).with_name("apksigner.bat" if os.name == "nt" else "apksigner")
     abi = ABI_BY_ARCH[args.arch]
-    core_digest = json.loads(args.core_digests.read_text())[abi]
+    digests = android_inputs(args.native_input, abi)
     for apk in args.apks:
         if not apk.is_file():
             raise ValueError(f"APK not found: {apk}")
@@ -140,7 +148,7 @@ def main():
                                 check=True, capture_output=True, text=True).stdout
         verify_metadata(output, args.version, args.build)
         subprocess.run([apksigner, "verify", str(apk)], check=True)
-        verify_native_abi(apk, abi, core_digest)
+        verify_native_abi(apk, abi, digests)
         verify_page_alignment(apk)
         print(f"Verified {apk.name}: {args.version}+{args.build}, {ABI_BY_ARCH[args.arch]}")
 

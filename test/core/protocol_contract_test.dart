@@ -144,34 +144,83 @@ void main() {
     expect(() => CoreMethod.fromWireName('getIsInit'), throwsArgumentError);
   });
 
-  test('Dart methods match Go or the gated future MITM contract', () async {
-    const futureMitm = {
-      CoreMethod.mitmCertificate: 'mitm.certificate',
-      CoreMethod.mitmGenerateCertificate: 'mitm.generateCertificate',
-      CoreMethod.mitmValidate: 'mitm.validate',
-      CoreMethod.mitmIssueCertificate: 'mitm.issueCertificate',
-      CoreMethod.mitmRunScript: 'mitm.runScript',
-      CoreMethod.mitmExchanges: 'mitm.exchanges',
-      CoreMethod.mitmQuery: 'mitm.query',
-      CoreMethod.mitmExchange: 'mitm.exchange',
-      CoreMethod.mitmBody: 'mitm.body',
-    };
-    final constants = await File('core/constant.go').readAsString();
-    for (final method in CoreMethod.values) {
-      if (futureMitm[method] case final wireName?) {
-        expect(method.wireName, wireName);
-        continue;
+  test(
+    'every Dart command resolves locally or to the Concord registry',
+    () async {
+      const futureMitm = {
+        CoreMethod.mitmCertificate: 'mitm.certificate',
+        CoreMethod.mitmGenerateCertificate: 'mitm.generateCertificate',
+        CoreMethod.mitmValidate: 'mitm.validate',
+        CoreMethod.mitmIssueCertificate: 'mitm.issueCertificate',
+        CoreMethod.mitmRunScript: 'mitm.runScript',
+        CoreMethod.mitmExchanges: 'mitm.exchanges',
+        CoreMethod.mitmQuery: 'mitm.query',
+        CoreMethod.mitmExchange: 'mitm.exchange',
+        CoreMethod.mitmBody: 'mitm.body',
+      };
+      final registry = await File(
+        '.private-build/concord/crates/proto/src/registry.rs',
+      ).readAsString();
+      final methods = RegExp(r'name:\s*"([^"]+)"')
+          .allMatches(registry)
+          .map((m) => m[1]!)
+          .toSet();
+      final adapter = await File('lib/core/api/native_core.dart')
+          .readAsString();
+      final events = await File('lib/core/api/native_events.dart')
+          .readAsString();
+      final api = await File('lib/core/api/rpc_core_api.dart').readAsString();
+      const local = {CoreMethod.getIsInit, CoreMethod.message};
+      const translated = {
+        CoreMethod.probeRoute: 'route.watch',
+        CoreMethod.forceGc: 'core.releaseMemory',
+        CoreMethod.shutdown: 'engine.stop',
+        CoreMethod.validateProxies: 'validate.proxies',
+        CoreMethod.validateFilters: 'validate.filters',
+        CoreMethod.decodeShareLinks: 'convert.decodeLinks',
+        CoreMethod.encodeShareLinks: 'convert.encodeLinks',
+        CoreMethod.updateConfig: 'config.patch',
+        CoreMethod.getProxyPage: 'proxy.groups',
+        CoreMethod.getProxyGroupCounts: 'proxy.groups',
+        CoreMethod.getTraffic: 'traffic.watch',
+        CoreMethod.getTotalTraffic: 'traffic.watch',
+        CoreMethod.asyncTestDelay: 'delay.test',
+        CoreMethod.renewConnections: 'connection.watch',
+        CoreMethod.stopConnections: 'connection.watch',
+        CoreMethod.getConnectionCount: 'core.stats',
+        CoreMethod.closeConnections: 'connection.close',
+        CoreMethod.resetConnections: 'network.reset',
+        CoreMethod.getProviderProxy: 'proxy.definition',
+        CoreMethod.startLog: 'log.watch',
+        CoreMethod.stopLog: 'log.watch',
+        CoreMethod.startListener: 'engine.start',
+        CoreMethod.stopListener: 'engine.stop',
+        CoreMethod.getMemoryStats: 'core.stats',
+        CoreMethod.setupConfig: 'config.apply',
+        CoreMethod.dumpRuleSet: 'ruleSet.previewActive',
+        CoreMethod.updateGeoData: 'geo.install',
+      };
+      for (final method in CoreMethod.values) {
+        if (futureMitm[method] case final name?) {
+          expect(method.wireName, name);
+        }
+        if (local.contains(method) || translated.containsKey(method)) {
+          expect(adapter, contains('CoreMethod.${method.name}'));
+          if (local.contains(method)) continue;
+          expect(
+            '$adapter\n$api\n$events',
+            contains("'${translated[method]}'"),
+          );
+        }
+        expect(
+          methods,
+          contains(translated[method] ?? method.wireName),
+          reason: method.name,
+        );
       }
-      expect(
-        constants,
-        contains('= "${method.wireName}"'),
-        reason: 'Go Core is missing ${method.wireName}',
-      );
-    }
-
-    expect(await File('core/method.go').readAsString(), contains('MethodCall'));
-    expect(File('core/action.go').existsSync(), isFalse);
-  });
+      expect(methods, containsAll(['config.protect', 'dns.flushFakeIp']));
+    },
+  );
 }
 
 class _GeoListener with CoreEventListener {

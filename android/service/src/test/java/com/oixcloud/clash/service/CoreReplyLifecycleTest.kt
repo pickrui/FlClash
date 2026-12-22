@@ -7,6 +7,9 @@ package com.oixcloud.clash.service
 
 import android.app.Application
 import com.oixcloud.clash.core.Core
+import com.oixcloud.clash.core.FrameReceiver
+import com.oixcloud.clash.core.FrameTransport
+import com.oixcloud.clash.common.chunkedForAidl
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -32,31 +35,11 @@ import org.robolectric.annotation.Implements
     shadows = [CoreReplyLifecycleTest.ShadowCore::class],
     instrumentedPackages = ["com.oixcloud.clash.core"])
 class CoreReplyLifecycleTest {
-    @Test
-    fun initializationAcceptsOnlyAnExplicitNullCommandReply() {
-        val check = ValidatorService::class.java.getDeclaredMethod("isSuccessfulInit", String::class.java).apply { isAccessible = true }
-        val receiver = Robolectric.buildService(ValidatorService::class.java).get()
-        assertTrue(check.invoke(receiver, "{\"id\":\"init\",\"result\":null}") as Boolean)
-        for (reply in listOf("{}", "{\"result\":true}", "{\"result\":null,\"error\":{\"code\":\"core_error\"}}", "invalid")) {
-            assertFalse(check.invoke(receiver, reply) as Boolean)
-        }
-    }
-
     @Implements(Core::class, isInAndroidSdk = false)
     class ShadowCore {
         @Implementation
-        fun invokeMethod(data: String, callback: (ByteArray?) -> Unit) {
-            callback(payload())
-        }
-
-        @Implementation
-        fun quickSetup(init: String, setup: String, callback: (String?) -> Unit) {
+        fun quickSetup(init: String, setup: String, callback: (String) -> Unit) {
             callback(quickSetupResult)
-        }
-
-        @Implementation
-        fun callSetEventListener(callback: ((ByteArray) -> Unit)?) {
-            eventListener.set(callback)
         }
     }
 
@@ -64,12 +47,112 @@ class CoreReplyLifecycleTest {
         private fun payload() = ByteArray(150_000) { (65 + it % 26).toByte() }
         private val eventListener = AtomicReference<((ByteArray) -> Unit)?>()
         @Volatile
-        private var quickSetupResult: String? = payload().decodeToString()
+        private var quickSetupResult = payload().decodeToString()
+    }
+
+    private fun service() = Robolectric.buildService(RemoteService::class.java).get().apply {
+        transport = object : FrameTransport {
+            override fun open(receiver: FrameReceiver): Long {
+                eventListener.set { receiver.onFrame(it) }
+                return 41
+            }
+
+            override fun close(session: Long) {
+                assertEquals(41, session)
+                eventListener.set(null)
+            }
+
+            override fun send(session: Long, frame: ByteArray): Boolean {
+                assertEquals(41, session)
+                checkNotNull(eventListener.get())(frame)
+                return true
+            }
+        }
     }
 
     private fun request(service: RemoteService, quick: Boolean, callback: ICallbackInterface) {
         val binder = service.onBind(null) as IRemoteInterface
-        if (quick) binder.quickSetup("{}", "{}", callback) else binder.invokeMethod("{}", callback)
+        if (quick) return binder.quickSetup("{}", "{}", callback)
+        binder.setEventListener(object : IEventInterface.Stub() {
+            override fun onEvent(id: String, data: ByteArray, isLast: Boolean, ack: IAckInterface?) {
+                if (ack != null) callback.onResult(data, isLast, ack)
+            }
+        })
+        val chunks = payload().chunkedForAidl()
+        for ((index, bytes) in chunks.withIndex()) binder.sendFrame("frame", bytes, index == chunks.lastIndex)
+    }
+
+    @Test
+    fun nativeCloseRetiresOnlyItsOwnEventForwarder() {
+        val receivers = mutableListOf<FrameReceiver>()
+        val closed = mutableListOf<Long>()
+        val service = service().apply {
+            transport = object : FrameTransport {
+                override fun open(receiver: FrameReceiver): Long {
+                    receivers.add(receiver)
+                    return receivers.size.toLong()
+                }
+                override fun close(session: Long) { closed.add(session) }
+                override fun send(session: Long, frame: ByteArray) =
+                    receivers[session.toInt() - 1].onFrame(frame)
+            }
+        }
+        val ended = CountDownLatch(1)
+        val received = CompletableFuture<String>()
+        val binder = service.onBind(null) as IRemoteInterface
+        val listener = object : IEventInterface.Stub() {
+            override fun onEvent(id: String, data: ByteArray, isLast: Boolean, ack: IAckInterface?) {
+                if (ack == null) {
+                    assertTrue(data.isEmpty() && isLast)
+                    ended.countDown()
+                } else {
+                    received.complete(data.decodeToString())
+                    ack.onAck()
+                }
+            }
+        }
+        try {
+            binder.setEventListener(listener)
+            binder.setEventListener(listener)
+            receivers.first().onClosed()
+            binder.sendFrame("new", "active".toByteArray(), true)
+            assertEquals("active", received.get(2, TimeUnit.SECONDS))
+            assertEquals(1L, ended.count)
+            receivers.last().onClosed()
+            assertTrue(ended.await(2, TimeUnit.SECONDS))
+            assertThrows(IllegalStateException::class.java) { binder.sendFrame("late", byteArrayOf(1), true) }
+            binder.setEventListener(listener)
+            binder.setEventListener(null)
+            assertEquals(listOf(1L, 3L), closed)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun framesNeedALiveReceiverAndCannotJoinChunksAcrossSessions() {
+        val service = service()
+        val binder = service.onBind(null) as IRemoteInterface
+        val done = CountDownLatch(1)
+        val received = mutableListOf<String>()
+        val listener = object : IEventInterface.Stub() {
+            override fun onEvent(id: String, data: ByteArray, isLast: Boolean, ack: IAckInterface) {
+                received.add(data.decodeToString())
+                ack.onAck()
+                done.countDown()
+            }
+        }
+        try {
+            assertThrows(IllegalStateException::class.java) { binder.sendFrame("a", byteArrayOf(1), true) }
+            binder.setEventListener(listener)
+            binder.sendFrame("a", "previous".toByteArray(), false)
+            binder.setEventListener(listener)
+            binder.sendFrame("a", "new".toByteArray(), true)
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf("new"), received)
+        } finally {
+            service.onDestroy()
+        }
     }
 
     @After
@@ -79,10 +162,10 @@ class CoreReplyLifecycleTest {
 
     @Test
     @Config(sdk = [28, 33])
-    fun quickSetupCompletesForGomobileNullEmptySuccessAndSetupErrors() {
-        for (reply in listOf(null, "", "invalid configuration")) {
+    fun quickSetupCompletesForEmptySuccessAndSetupErrors() {
+        for (reply in listOf("", "invalid configuration")) {
             quickSetupResult = reply
-            val service = Robolectric.buildService(RemoteService::class.java).get()
+            val service = service()
             val done = CountDownLatch(1)
             val chunks = mutableListOf<ByteArray>()
             val endings = mutableListOf<Boolean>()
@@ -96,7 +179,7 @@ class CoreReplyLifecycleTest {
                     }
                 })
                 assertTrue("Quick setup reply missing for $reply", done.await(2, TimeUnit.SECONDS))
-                assertEquals(reply.orEmpty(), chunks.single().decodeToString())
+                assertEquals(reply, chunks.single().decodeToString())
                 assertEquals(listOf(true), endings)
                 assertTrue(service.isActive)
             } finally {
@@ -108,7 +191,7 @@ class CoreReplyLifecycleTest {
     @Test
     fun duplicateAcksPreserveCompleteOrderedRepliesForBothEntryPoints() {
         for (quick in listOf(false, true)) {
-            val service = Robolectric.buildService(RemoteService::class.java).get()
+            val service = service()
             val done = CountDownLatch(1)
             val chunks = mutableListOf<ByteArray>()
             val endings = mutableListOf<Boolean>()
@@ -135,7 +218,7 @@ class CoreReplyLifecycleTest {
     @Test
     fun missingAckRetiresOnlyTheReplyAndLateAcksAreHarmless() {
         for (quick in listOf(false, true)) {
-            val service = Robolectric.buildService(RemoteService::class.java).get()
+            val service = service()
             val firstAck = CompletableFuture<IAckInterface>()
             var delivered = 0
             try {
@@ -160,7 +243,7 @@ class CoreReplyLifecycleTest {
 
     @Test
     fun destructionCancelsTheReplyWithoutWaitingForItsAck() {
-        val service = Robolectric.buildService(RemoteService::class.java).get()
+        val service = service()
         val firstAck = CompletableFuture<IAckInterface>()
         try {
             request(service, false, object : ICallbackInterface.Stub() {
@@ -182,7 +265,7 @@ class CoreReplyLifecycleTest {
 
     @Test
     fun slowEventListenerBackpressuresTheProducerAndResumesInOrder() {
-        val service = Robolectric.buildService(RemoteService::class.java).get()
+        val service = service()
         val worker = Executors.newSingleThreadExecutor()
         val firstAck = CompletableFuture<IAckInterface>()
         val received = mutableListOf<Int>()
@@ -213,7 +296,7 @@ class CoreReplyLifecycleTest {
     @Test
     fun replacingOrDestroyingTheListenerReleasesABlockedProducer() {
         for (destroy in listOf(false, true)) {
-            val service = Robolectric.buildService(RemoteService::class.java).get()
+            val service = service()
             val binder = service.onBind(null) as IRemoteInterface
             val worker = Executors.newSingleThreadExecutor()
             val firstAck = CompletableFuture<IAckInterface>()

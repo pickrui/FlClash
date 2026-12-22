@@ -12,6 +12,8 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/bin" "$fixture/App Image 100%" /etc/systemd/system
 printf '#!/bin/sh\nexit 0\n' > "$fixture/App Image 100%/FlClashCore"
 export CORE_SHA256=$(sha256sum "$fixture/App Image 100%/FlClashCore" | cut -d ' ' -f 1)
+printf 'tsnet fixture' > "$fixture/App Image 100%/libconcord_tsnet.so"
+export CORE_LIBRARY_SHA256=$(sha256sum "$fixture/App Image 100%/libconcord_tsnet.so" | cut -d ' ' -f 1)
 export CORE_NAME=FlClashCore
 cargo build --locked --offline
 cp target/debug/helper "$fixture/App Image 100%/FlClashHelperService"
@@ -38,6 +40,7 @@ installed="/usr/local/libexec/flclash-oixcloud/$CORE_SHA256/FlClashHelperService
 [ -x "$installed" ]
 [ "$(stat -c %a /usr/local/libexec /usr/local/libexec/flclash-oixcloud "$(dirname "$installed")" | tr '\n' ' ')" = '755 755 755 ' ]
 [ "$(sha256sum "$(dirname "$installed")/FlClashCore" | cut -d ' ' -f 1)" = "$CORE_SHA256" ]
+[ "$(sha256sum "$(dirname "$installed")/libconcord_tsnet.so" | cut -d ' ' -f 1)" = "$CORE_LIBRARY_SHA256" ]
 grep -F "ExecStart=\"$installed\"" "$unit"
 cp "$unit" "$fixture/previous.unit"
 expect_failure() {

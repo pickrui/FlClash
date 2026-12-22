@@ -15,7 +15,7 @@ plugins {
 val localPropertiesFile = rootProject.file("local.properties")
 val localProperties = Properties().apply {
     if (localPropertiesFile.exists()) {
-        localPropertiesFile.inputStream().use { load(it) }
+        localPropertiesFile.reader(Charsets.UTF_8).use { load(it) }
     }
 }
 
@@ -105,7 +105,9 @@ android {
 
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     // :core already processed this library. Keep the final bytes intact.
-    variant.packaging.jniLibs.keepDebugSymbols.add("**/libclash.so")
+    for (library in listOf("libconcord.so", "libconcord_tsnet.so", "libcore_jni.so")) {
+        variant.packaging.jniLibs.keepDebugSymbols.add("**/$library")
+    }
 }
 
 kotlin {

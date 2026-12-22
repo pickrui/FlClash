@@ -8,18 +8,12 @@ import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/network_error.dart';
-import 'package:fl_clash/core/event.dart';
-import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/core/api/channels/android_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
-final _utf8JsonDecoder = utf8.decoder.fuse(json.decoder);
-
-Map<String, Object?> _decodeEnvelope(Uint8List data) =>
-    Map<String, Object?>.from(_utf8JsonDecoder.convert(data) as Map);
 
 class ServiceRunState {
   final DateTime? startTime;
@@ -89,9 +83,8 @@ final class ServiceStartException implements LocalizedException {
 }
 
 abstract mixin class ServiceListener {
-  void onServiceEvent(CoreEvent event) {}
-
   void onServiceCrash(String message) {}
+  void onServiceSessionLost() {}
 
   void onServiceStateChanged() {}
 }
@@ -114,12 +107,11 @@ class Service {
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'event':
-          final methodCall = CoreMethodCall.fromJson(
-            _decodeEnvelope(call.arguments as Uint8List),
+          final packet = call.arguments as Map;
+          frames.receive(
+            packet['session'] as String,
+            packet['frame'] as Uint8List,
           );
-          for (final event in coreEventsFromData(methodCall.arguments)) {
-            _notifyListeners((listener) => listener.onServiceEvent(event));
-          }
           break;
         case 'stateChanged':
           _notifyListeners((listener) => listener.onServiceStateChanged());
@@ -151,32 +143,15 @@ class Service {
     }
   }
 
-  /// A spilled reply nobody waits for any more is deleted unread.
-  Future<CoreMethodResponse?> invokeMethod(
-    CoreMethodCall call, {
-    bool Function()? isPending,
-  }) async {
-    final data = await _coreChannel.invokeMethod<Uint8List>(
-      'invokeMethod',
-      json.encode(call),
-    );
-    if (data == null) {
-      throw const CoreMethodException(
-        code: 'transport_disconnected',
-        message: 'Android service returned no Core response',
-      );
-    }
-    final response = CoreMethodResponse.fromJson(
-      data.length < coreIsolateDecodeBytes
-          ? _decodeEnvelope(data)
-          : await compute(_decodeEnvelope, data),
-    );
-    if (response.file != null && isPending?.call() == false) {
-      await discardSpilledResponse(response);
-      return null;
-    }
-    return resolveSpilledResponse(response);
-  }
+  late final frames = AndroidFrameChannel(
+    (session, frame) async =>
+        await _coreChannel.invokeMethod<bool>('sendFrame', {
+          'session': session,
+          'frame': frame,
+        }) ??
+        false,
+    () => _notifyListeners((listener) => listener.onServiceSessionLost()),
+  );
 
   Future<ServiceRunState> start() async {
     try {
@@ -203,7 +178,8 @@ class Service {
   }
 
   Future<String> init() async {
-    return await methodChannel.invokeMethod<String>('init') ?? '';
+    return await methodChannel.invokeMethod<String>('init', frames.prepare()) ??
+        '';
   }
 
   Future<String> syncState(SharedState state) async {

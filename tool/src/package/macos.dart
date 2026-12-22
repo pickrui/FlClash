@@ -24,29 +24,44 @@ TargetPlan planDmg(PackageContext context) {
 
   return TargetPlan(
     steps: [
-      Task('copy the .app from $macosProductsPath into $stage and write $spec', () async {
-        recreateDirectory(stage);
-        final apps = Directory(context.path(macosProductsPath))
-            .listSync()
-            .where((entity) => entity.path.endsWith('.app'))
-            .toList();
-        if (apps.length != 1) {
-          throw PackageError(
-            '$macosProductsPath holds ${apps.length} .app bundles, expected 1',
-          );
-        }
-        await Command('cp', ['-RH', apps.single.path, stage]).run();
-        await Command('cp', [
-          '-RH',
-          context.path('macos/packaging/dmg/.'),
-          stage,
-        ]).run();
-        File(spec).writeAsStringSync(jsonEncode(config));
-        final previous = File(output);
-        if (previous.existsSync()) previous.deleteSync();
-      }),
+      Task(
+        'verify macOS signatures and native inputs',
+        () => Command('python3', [
+          context.path('tool/check_compile_protections.py'),
+          '--macos-app',
+          macosAppPath(context),
+        ]).run(),
+      ),
+      Task(
+        'copy the .app from $macosProductsPath into $stage and write $spec',
+        () async {
+          recreateDirectory(stage);
+          await Command('cp', ['-RH', macosAppPath(context), stage]).run();
+          await Command('cp', [
+            '-RH',
+            context.path('macos/packaging/dmg/.'),
+            stage,
+          ]).run();
+          File(spec).writeAsStringSync(jsonEncode(config));
+          final previous = File(output);
+          if (previous.existsSync()) previous.deleteSync();
+        },
+      ),
       Command('appdmg', [spec, output]),
     ],
     artifact: name,
   );
+}
+
+String macosAppPath(PackageContext context) {
+  final apps = Directory(context.path(macosProductsPath))
+      .listSync()
+      .where((entity) => entity.path.endsWith('.app'))
+      .toList();
+  if (apps.length != 1) {
+    throw PackageError(
+      '$macosProductsPath holds ${apps.length} .app bundles, expected 1',
+    );
+  }
+  return apps.single.path;
 }
