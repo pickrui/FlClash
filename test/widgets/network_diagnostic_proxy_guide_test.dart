@@ -10,11 +10,14 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/services/network_diagnostics.dart';
 import 'package:fl_clash/providers/network_diagnostic_fix.dart';
 import 'package:fl_clash/views/network_diagnostic_proxy_guide.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:material_ui/material_ui.dart' hide ThemeData;
+
+import '../plugins/code_forge/support.dart' show mockClipboard;
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -234,38 +237,46 @@ void main() {
     },
   );
 
+  const copyPlatforms = TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.macOS,
+  });
   testWidgets('copy follows the current port and leaves out credentials', (
     tester,
   ) async {
-    String? clipboard;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          clipboard = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    await _pump(tester, authenticated: true);
+    final clipboard = mockClipboard(tester);
+    await _pump(tester, platform: defaultTargetPlatform, authenticated: true);
     final l = currentAppLocalizations;
     expect(find.text(l.diagProxyGuideAuthenticated), findsOneWidget);
     expect(find.text(l.diagProxyGuideWindows), findsNothing);
     expect(find.text(l.diagOpenSystemSettings), findsNothing);
-    await _pump(tester, authenticated: true, port: 23456);
+    await _pump(
+      tester,
+      platform: defaultTargetPlatform,
+      authenticated: true,
+      port: 23456,
+    );
     expect(find.text(l.diagProxyGuideValues(17890)), findsNothing);
+    final values = l.diagProxyGuideValues(23456);
+    final address = find.text(values);
+    await tester.ensureVisible(address);
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel(values).evaluate(), [
+      isSemantics(isTextField: false),
+    ]);
+    final focus = Focus.of(tester.element(address), createDependency: false);
+    expect(focus.skipTraversal, isTrue);
+    expect(focus.canRequestFocus, isTrue);
+    expect(
+      find.ancestor(of: address, matching: find.byType(SelectableRegion)),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.text(l.diagCopyProxyAddress));
     await tester.tap(find.text(l.diagCopyProxyAddress));
     await tester.pumpAndSettle();
-    expect(clipboard, '127.0.0.1:23456');
+    expect(clipboard.text, '127.0.0.1:23456');
     expect(tester.takeException(), isNull);
-  });
+  }, variant: copyPlatforms);
 
   testWidgets('launch failures retain the manual path and show a fallback', (
     tester,

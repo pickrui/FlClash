@@ -15,13 +15,14 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/network_diagnostic_fix.dart';
 import 'package:fl_clash/services/network_diagnostics.dart';
 import 'package:fl_clash/views/network_diagnostics.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide FilledButton;
 
 import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
+import '../plugins/code_forge/support.dart' show mockClipboard;
 
 const _snapshot = NetworkDiagnosticSnapshot(
   profileApplied: true,
@@ -188,22 +189,7 @@ void main() {
             'Sample 1: A: TLS handshake failed · 240 ms',
           ),
         ];
-      String? clipboard;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            clipboard = (call.arguments as Map)['text'] as String;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      final clipboard = mockClipboard(tester);
       await _pump(tester, service);
       expect(
         find.text('DNS lookup failed (System error 11001)'),
@@ -211,27 +197,55 @@ void main() {
       );
       expect(find.text('Check DNS settings and system time'), findsOneWidget);
       expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isTrue);
+      const detail = 'TUN interface missing';
+      final result = find.text(detail);
+      expect(tester.getSemantics(result), isSemantics(isTextField: false));
       service.completion.complete();
       await tester.pumpAndSettle();
       expect(
         tester.widget<LoadingBar>(find.byType(LoadingBar)).active,
         isFalse,
       );
+      final node = tester.getSemantics(result);
+      expect(node, isSemantics(isTextField: false));
+      expect(node.label, contains(detail));
+      final focus = Focus.of(tester.element(result), createDependency: false);
+      expect(focus.skipTraversal, isTrue);
+      await tester.tap(result, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+      final selection = tester.state<SelectableRegionState>(
+        find.ancestor(of: result, matching: find.byType(SelectableRegion)),
+      );
+      selection.selectAll();
+      await tester.pump();
+      selection.contextMenuButtonItems
+          .singleWhere((item) => item.kind == ContextMenuButtonKind.copy)
+          .onPressed!();
+      await tester.pump();
+      expect(clipboard.text, detail);
       await tester.tap(find.byTooltip(currentAppLocalizations.diagCopy));
       await tester.pump();
       final label =
           '${currentAppLocalizations.diagCheckFirst} · ${currentAppLocalizations.diagTakeover}';
       expect(find.text(label), findsOneWidget);
-      expect(clipboard, contains(label));
-      expect(clipboard, contains('[Failed] oix DNS'));
-      expect(clipboard, contains('0.8.97+fixture (windows)'));
-      expect(clipboard, contains('11001'));
-      expect(clipboard, contains('Sample 1: A: TLS handshake failed · 240 ms'));
+      expect(clipboard.text, contains(label));
+      expect(clipboard.text, contains('[Failed] oix DNS'));
+      expect(clipboard.text, contains('0.8.97+fixture (windows)'));
+      expect(clipboard.text, contains('11001'));
+      expect(
+        clipboard.text,
+        contains('Sample 1: A: TLS handshake failed · 240 ms'),
+      );
       for (final endpoint in ['7890', '8853', '127.0.0.1', 'private.example']) {
-        expect(clipboard, isNot(contains(endpoint)));
+        expect(clipboard.text, isNot(contains(endpoint)));
       }
       expect(tester.takeException(), isNull);
     },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
   );
   testWidgets('PAC guidance is read-only and rechecks only on request', (
     tester,
@@ -519,28 +533,13 @@ void main() {
     tester,
   ) async {
     final service = _ControlledService()..completion.complete();
-    String? clipboard;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          clipboard = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final clipboard = mockClipboard(tester);
     await _pump(tester, service);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(currentAppLocalizations.diagCopy));
     await tester.pump();
-    expect(clipboard, contains('Turn TUN off and on'));
-    expect(clipboard, isNot(contains(currentAppLocalizations.diagFixTun)));
+    expect(clipboard.text, contains('Turn TUN off and on'));
+    expect(clipboard.text, isNot(contains(currentAppLocalizations.diagFixTun)));
   });
   testWidgets('results fit a narrow window and large text', (tester) async {
     tester.view.physicalSize = const Size(360, 760);

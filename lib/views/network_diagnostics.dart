@@ -473,11 +473,16 @@ class _NetworkDiagnosticsPageState
               ),
             ],
           ),
-          SelectableText(
-            check.detail,
-            style: AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: colorScheme.onSurface),
+          // Reordering read-only text fields can crash macOS accessibility (flutter/flutter#196761).
+          ExcludeFocusTraversal(
+            child: SelectionArea(
+              child: Text(
+                check.detail,
+                style: AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(color: colorScheme.onSurface),
+              ),
+            ),
           ),
           if (check.suggestion case final suggestion?)
             Text(suggestion, style: context.listSubtitleStyle),

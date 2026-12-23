@@ -149,7 +149,9 @@ class _NetworkDiagnosticProxyGuideState
           Text(manualSteps),
           const SizedBox(height: 12),
           if (validPort) ...[
-            SelectableText(l.diagProxyGuideValues(port)),
+            ExcludeFocusTraversal(
+              child: SelectionArea(child: Text(l.diagProxyGuideValues(port))),
+            ),
             const SizedBox(height: 10),
             TonalButton(
               size: TonalButtonSize.compact,
