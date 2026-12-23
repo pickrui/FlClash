@@ -60,7 +60,7 @@
 在 macOS 13 及以上安装 [0.9.5 正式版](https://github.com/pickrui/FlClash/releases/tag/v0.9.5) 时，请**手动下载 DMG**。此版改用 Ad-hoc 签名，未经 Apple 公证。旧版无法自动替换为此版本，即使同样显示 0.9.5 也需要核对构建号
 
 1. Apple 芯片选 `arm64`，Intel 选 `amd64`。用发行页的 `SHA256SUMS` 核对新下载的 DMG
-2. 退出 FlClash for oixCloud，将新应用拖到「应用程序」，如有提示请选择「替换」。从「应用程序」打开后，在「关于」确认显示 `v0.9.5+2026122223`
+2. 退出 FlClash for oixCloud，将新应用拖到「应用程序」，如有提示请选择「替换」。从「应用程序」打开后，在「关于」确认显示 `v0.9.5+2026122320`
 3. 若 macOS 无法验证开发者，请[对照提示查看首次打开步骤](https://docs.dler.io/flclash/macos.html#blocked)。若系统明确报告恶意软件、应用已损坏、将损坏电脑或已自动移到废纸篓，请停止安装并[提交服务单](https://oixcloud.com/user/ticket)
 
 ### Linux
