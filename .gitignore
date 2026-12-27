@@ -152,6 +152,7 @@ devtools_options.yaml
 /test/models/store_plan_test.dart
 /core/dns_bootstrap_lifecycle_test.go
 /core/dns_managed_response_test.go
+/core/testdata/managed_dns_contract.json
 /test/fixtures/managed_response_contract.json
 
 /core/managed_dns_fallback.go
