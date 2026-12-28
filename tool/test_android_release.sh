@@ -18,19 +18,49 @@ test -s "$apk"
 package=com.oixcloud.clash
 image='system-images;android-30;google_apis;x86_64'
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/avd.XXXXXX")
-export ANDROID_AVD_HOME
-if [[ ! -w /dev/kvm ]]; then
-  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+if (( $# == 1 )); then
+  ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/avd.XXXXXX")
+  export ANDROID_AVD_HOME
+  if [[ ! -w /dev/kvm ]]; then
+    sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+  fi
+  sdkmanager --install "$image" emulator platform-tools > "$ANDROID_AVD_HOME/sdk.log"
+  echo no | avdmanager create avd --name release_test --package "$image" >/dev/null
+  parent_net=$(readlink /proc/self/ns/net)
+  exec sudo unshare --net -- /bin/bash -euc '
+    child_net=$(readlink /proc/self/ns/net)
+    [[ "$child_net" != "$1" ]]
+    ip link set dev lo up
+    exec setpriv --reuid="$2" --regid="$3" --init-groups --no-new-privs -- /usr/bin/env -i "${@:4}"
+  ' isolate "$parent_net" "$(id -u)" "$(id -g)" \
+    HOME="$ANDROID_AVD_HOME" PATH=/usr/sbin:/usr/bin:/sbin:/bin ANDROID_HOME="$ANDROID_HOME" \
+    ANDROID_AVD_HOME="$ANDROID_AVD_HOME" RUNNER_OS="$RUNNER_OS" \
+    RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+    /bin/bash "$0" "$1" "$parent_net"
 fi
-sdkmanager --install "$image" emulator platform-tools > "$ANDROID_AVD_HOME/sdk.log"
-echo no | avdmanager create avd --name release_test --package "$image" >/dev/null
+[[ $# == 2 && $EUID != 0 && -w /dev/kvm ]]
+child_net=$(readlink /proc/self/ns/net)
+[[ "$child_net" != "$2" ]]
+loopback_only() {
+  local links
+  links=$(ip -o link show up | awk -F': ' '{print $2}') || return 1
+  [[ "$links" == lo ]]
+}
+loopback_only
+echo 'Android test network isolated to loopback'
+pid=
+trap '
+  if [[ -n "$pid" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || true
+  fi
+  adb kill-server || true
+' EXIT
 devices=$(adb devices)
 [[ -z "$(tail -n +2 <<< "$devices")" ]] || { echo 'Expected an empty test runner'; exit 1; }
 emulator -avd release_test -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
   -gpu swiftshader -accel on -memory 2048 -cores 2 >"$ANDROID_AVD_HOME/emulator.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 device() { timeout 75 adb -s emulator-5554 "$@"; }
 deadline=$((SECONDS + 240))
 until [[ "$(device shell getprop sys.boot_completed 2>/dev/null || true)" == 1 ]]; do
@@ -49,32 +79,47 @@ device shell svc data disable
 abis=$(device shell getprop ro.product.cpu.abilist)
 echo "Android test image ABIs: $abis"
 [[ ",$abis," == *",$abi,"* ]]
-device install --abi "$abi" "$apk"
-details=$(device shell dumpsys package "$package")
-grep -Fq "primaryCpuAbi=$abi" <<< "$details"
+guest_routes() {
+  local routes
+  routes=$(device shell ip "-$1" route show table all) || { echo "Cannot read IPv$1 routes"; exit 1; }
+  # Android netd installs discard-only defaults on dummy0 even in airplane mode.
+  awk '
+    $1 == "nexthop" { if (discard) exit 1; next }
+    {
+      i = ($1 == "unicast" ? 2 : 1)
+      discard = ($i == "default" || $i == "0.0.0.0/0" || $i == "::/0")
+      if (!discard) next
+      if ($(i+1) != "dev" || $(i+2) != "dummy0") exit 1
+      for (i += 3; i <= NF; i++) if ($i ~ /^(dev|via|nexthop|encap)$/) exit 1
+    }' <<< "$routes" || { echo "IPv$1 still has an outbound default route"; return 1; }
+}
 offline() {
-  local v4 v6
-  v4=$(device shell ip -4 route show table all) || return 1
-  v6=$(device shell ip -6 route show table all) || return 1
-  [[ "$(device shell settings get global airplane_mode_on)" == 1 ]] &&
-    ! grep -Eq '^default[[:space:]]' <<< "$v4
-$v6"
+  local airplane
+  loopback_only || { echo 'Lost emulator network isolation'; exit 1; }
+  airplane=$(device shell settings get global airplane_mode_on) || { echo 'Cannot read airplane mode'; exit 1; }
+  [[ "$airplane" == 1 ]] || { echo 'Airplane mode is off'; return 1; }
+  guest_routes 4 && guest_routes 6
 }
 deadline=$((SECONDS + 30))
 until offline; do
-  (( SECONDS < deadline )) || { echo 'Device still has a default route'; exit 1; }
+  (( SECONDS < deadline )) || exit 1
   sleep 1
 done
+device install --abi "$abi" "$apk"
+details=$(device shell dumpsys package "$package")
+grep -Fq "primaryCpuAbi=$abi" <<< "$details"
 session_open() {
   local logs
   logs=$(device logcat -d --pid="$1" -v raw -s '[FlClash]:D' 'FlClash:W') || exit 1
-  if grep -Eq 'Unable to load the Core|JNI_OnLoad:|the Concord core did not start|remote startService' <<< "$logs"; then
+  if grep -Eq 'Unable to load the Core|JNI_OnLoad:|the Concord core did not start|Core reply was not acknowledged|remote startService' <<< "$logs"; then
     echo 'Core loading failed or unexpected service launch'
     exit 1
   fi
-  awk '/^Core session opened$/ {active=1} /^Core session closed$|^Remote service destroy$/ {active=0}
-       END {exit !active}' <<< "$logs"
+  generation=$(awk '/^Core session opened$/ {active=1; count++}
+                   /^Core session closed$|^Remote service destroy$/ {active=0}
+                   END {if (!active) exit 1; print count}' <<< "$logs")
 }
+offline
 device logcat -c
 launch=$(device shell am start -W -n "$package/.MainActivity")
 grep -Fq 'Status: ok' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
@@ -84,11 +129,13 @@ while (( SECONDS < deadline )); do
   if [[ "$remote" =~ ^[0-9]+$ ]]; then
     if session_open "$remote"; then
       # Allow an outstanding five-second Binder acknowledgement to finish.
+      opened=$generation
       sleep 6
       [[ "$(device shell pidof "$package:remote")" == "$remote" ]]
       device shell pidof "$package" > /dev/null
       offline
       session_open "$remote"
+      [[ "$opened" == "$generation" ]] || { echo 'Core session restarted during startup'; exit 1; }
       echo "Verified installed $abi APK cold start and native Core session on Android 11"
       exit 0
     fi
