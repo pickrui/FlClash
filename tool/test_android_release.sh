@@ -49,13 +49,18 @@ loopback_only() {
 loopback_only
 echo 'Android test network isolated to loopback'
 pid=
-trap '
+report=0
+finish_emulator() {
+  local result=$?
+  if (( report )); then startup_failure; fi
   if [[ -n "$pid" ]]; then
     kill "$pid" 2>/dev/null || true
     wait "$pid" || true
   fi
   adb kill-server || true
-' EXIT
+  exit "$result"
+}
+trap finish_emulator EXIT
 devices=$(adb devices)
 [[ -z "$(tail -n +2 <<< "$devices")" ]] || { echo 'Expected an empty test runner'; exit 1; }
 emulator -avd release_test -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
@@ -151,7 +156,7 @@ grep -Fq "primaryCpuAbi=$abi" <<< "$details" || { echo 'Installed ABI mismatch';
 echo "Verified installed ABI $abi"
 session_open() {
   local logs
-  logs=$(device logcat -d --pid="$1" -v raw -s '[FlClash]:D' 'FlClash:W') || exit 1
+  logs=$(device logcat -d --pid="$1" -v raw -s '[FlClash]:D' 'FlClash:W') || exit "$?"
   if grep -Eq 'Unable to load the Core|JNI_OnLoad:|the Concord core did not start|Core reply was not acknowledged|remote startService' <<< "$logs"; then
     echo 'Core loading failed or unexpected service launch'
     exit 1
@@ -160,35 +165,65 @@ session_open() {
                    /^Core session closed$|^Remote service destroy$/ {active=0}
                    END {if (!active) exit 1; print count}' <<< "$logs")
 }
-offline
-device logcat -c
-launch=$(device shell am start -W -n "$package/.MainActivity")
-grep -Fq 'Status: ok' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
-echo 'Android activity started'
-deadline=$((SECONDS + 90))
-while (( SECONDS < deadline )); do
-  remote=$(device shell pidof "$package:remote" || true)
-  if [[ "$remote" =~ ^[0-9]+$ ]]; then
-    if session_open "$remote"; then
+startup_log() {
+  device logcat -d -b events -b main -b system -b crash -v threadtime -s \
+    am_proc_start:I am_proc_died:I am_crash:I am_anr:I am_kill:I \
+    AndroidRuntime:E DEBUG:F libc:F flutter:E '[FlClash]:D' 'FlClash:W' |
+    python3 -B tool/android_startup.py
+}
+startup_failure() {
+  startup_log || true
+  device shell dumpsys activity exit-info "$package" | awk '
+    {
+      for (i = 1; i <= NF; i++)
+        if ($i ~ /^(reason|subreason|status)=[0-9]+$/) print "Package exit", $i
+    }' || true
+}
+last_main=
+last_remote=
+cold_start() {
+  local launch deadline remote main opened generation
+  offline
+  device logcat -b events -b main -b system -b crash -c
+  report=1
+  launch=$(device shell am start -W -n "$package/.MainActivity")
+  grep -Fq 'Status: ok' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
+  echo 'Android activity started'
+  deadline=$((SECONDS + 90))
+  while (( SECONDS < deadline )); do
+    remote=$(device shell pidof "$package:remote" || true)
+    if [[ "$remote" =~ ^[0-9]+$ ]] && session_open "$remote"; then
       # Allow an outstanding five-second Binder acknowledgement to finish.
       opened=$generation
+      main=$(device shell pidof "$package")
+      [[ "$main" =~ ^[0-9]+$ ]]
+      [[ "$main" != "$last_main" && "$remote" != "$last_remote" ]] || { echo 'Android process reused'; exit 1; }
+      last_main=$main
+      last_remote=$remote
       sleep 6
       [[ "$(device shell pidof "$package:remote")" == "$remote" ]]
-      device shell pidof "$package" > /dev/null
+      [[ "$(device shell pidof "$package")" == "$main" ]]
       offline
       session_open "$remote"
       [[ "$opened" == "$generation" ]] || { echo 'Core session restarted during startup'; exit 1; }
+      report=0
+      startup_log
       echo "Verified installed $abi APK cold start and native Core session on Android 11"
-      exit 0
+      return 0
     fi
-  fi
-  sleep 2
+    sleep 2
+  done
+  if ! device shell pidof "$package" >/dev/null; then echo 'Application process missing'; fi
+  if [[ -z "$remote" ]]; then echo 'Remote process missing'; fi
+  echo 'No successful native Core session from the installed APK'
+  exit 1
+}
+cold_start
+device shell am force-stop "$package"
+deadline=$((SECONDS + 15))
+while device shell pidof "$package" "$package:remote" >/dev/null; do
+  (( SECONDS < deadline )) || { echo 'Previous Android processes still present'; exit 1; }
+  sleep 1
 done
-if ! device shell pidof "$package" >/dev/null; then echo 'Application process missing'; fi
-if [[ -z "$remote" ]]; then echo 'Remote process missing'; fi
-device logcat -d -b crash -v raw | awk '
-  /UnsatisfiedLinkError|dlopen failed/ {link++}
-  /FATAL EXCEPTION|Fatal signal/ {crash++}
-  END {print "Guest crash markers:", crash+0, "native loader errors:", link+0}'
-echo 'No successful native Core session from the installed APK'
-exit 1
+cold_start
+echo "Verified two consecutive cold starts for $abi"
