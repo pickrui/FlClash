@@ -8,15 +8,15 @@ set -euo pipefail
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$GITHUB_ACTIONS" == true ]]
 [[ -c /dev/kvm ]] || { echo 'Missing Android hardware acceleration'; exit 1; }
 case "$1" in
-  arm) abi=armeabi-v7a ;;
-  arm64) abi=arm64-v8a ;;
-  amd64) abi=x86_64 ;;
+  arm) abi=armeabi-v7a; api=30 ;;
+  arm64) abi=arm64-v8a; api=35 ;;
+  amd64) abi=x86_64; api=30 ;;
   *) exit 2 ;;
 esac
 apk="dist/flclash-android-$abi.apk"
 test -s "$apk"
 package=com.oixcloud.clash
-image='system-images;android-30;google_apis;x86_64'
+image="system-images;android-$api;google_apis;x86_64"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 if (( $# == 1 )); then
   ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/avd.XXXXXX")
@@ -76,7 +76,12 @@ until [[ "$(device shell getprop sys.boot_completed 2>/dev/null || true)" == 1 ]
   fi
   sleep 2
 done
-[[ "$(device shell getprop ro.kernel.qemu)" == 1 ]]
+[[ "$(device shell getprop ro.build.version.sdk)" == "$api" ]]
+if (( api >= 35 )); then
+  [[ "$(device shell getprop ro.boot.qemu)" == 1 ]]
+else
+  [[ "$(device shell getprop ro.kernel.qemu)" == 1 ]]
+fi
 device shell cmd connectivity airplane-mode enable
 device shell svc wifi disable
 device shell svc data disable
@@ -128,7 +133,6 @@ wait_for_uid() {
 if ! offline; then
   # Airplane mode can leave the emulator's virtual Ethernet or radio link up.
   kill -0 "$pid"
-  [[ "$(device shell getprop ro.build.version.sdk)" == 30 ]]
   [[ "$(device shell getprop ro.debuggable)" == 1 ]]
   device root
   wait_for_uid 0
@@ -208,7 +212,7 @@ cold_start() {
       [[ "$opened" == "$generation" ]] || { echo 'Core session restarted during startup'; exit 1; }
       report=0
       startup_log
-      echo "Verified installed $abi APK cold start and native Core session on Android 11"
+      echo "Verified installed $abi APK cold start and native Core session on Android API $api"
       return 0
     fi
     sleep 2
