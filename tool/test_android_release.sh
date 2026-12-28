@@ -89,25 +89,66 @@ guest_routes() {
       i = ($1 == "unicast" ? 2 : 1)
       discard = ($i == "default" || $i == "0.0.0.0/0" || $i == "::/0")
       if (!discard) next
-      if ($(i+1) != "dev" || $(i+2) != "dummy0") exit 1
+      if ($(i+1) != "dev" || $(i+2) != "dummy0") {
+        link = proto = "other"
+        for (j = i+1; j < NF; j++) {
+          if ($j == "dev" && $(j+1) ~ /^(eth|radio|wlan|rmnet|dummy|lo)[0-9]*$/) link = $(j+1)
+          if ($j == "proto" && $(j+1) ~ /^(ra|dhcp|kernel|static|boot)$/) proto = $(j+1)
+        }
+        print "Unexpected default on", link, "protocol", proto
+        exit 1
+      }
       for (i += 3; i <= NF; i++) if ($i ~ /^(dev|via|nexthop|encap)$/) exit 1
     }' <<< "$routes" || { echo "IPv$1 still has an outbound default route"; return 1; }
 }
+guest_uid() {
+  local actual
+  actual=$(device shell id -u 2>/dev/null) && [[ "$actual" == "$1" ]]
+}
 offline() {
   local airplane
+  guest_uid 2000 || { echo 'Expected unprivileged emulator shell'; exit 1; }
   loopback_only || { echo 'Lost emulator network isolation'; exit 1; }
   airplane=$(device shell settings get global airplane_mode_on) || { echo 'Cannot read airplane mode'; exit 1; }
   [[ "$airplane" == 1 ]] || { echo 'Airplane mode is off'; return 1; }
   guest_routes 4 && guest_routes 6
 }
+wait_for_uid() {
+  local end=$((SECONDS + 30))
+  until guest_uid "$1"; do
+    (( SECONDS < end )) || { echo 'Unexpected emulator shell identity'; exit 1; }
+    sleep 1
+  done
+}
+if ! offline; then
+  # Airplane mode can leave the emulator's virtual Ethernet or radio link up.
+  kill -0 "$pid"
+  [[ "$(device shell getprop ro.build.version.sdk)" == 30 ]]
+  [[ "$(device shell getprop ro.debuggable)" == 1 ]]
+  device root
+  wait_for_uid 0
+  device shell sh -s <<'ANDROID'
+set -e
+for link in radio0 wlan0 eth0 eth1 rmnet0; do
+  if [ -d "/sys/class/net/$link" ]; then
+    ip link set dev "$link" down
+    echo "Disconnected virtual $link"
+  fi
+done
+ANDROID
+  device unroot
+  wait_for_uid 2000
+fi
 deadline=$((SECONDS + 30))
 until offline; do
   (( SECONDS < deadline )) || exit 1
   sleep 1
 done
+echo 'Verified unprivileged Android shell and offline IPv4 and IPv6'
 device install --abi "$abi" "$apk"
 details=$(device shell dumpsys package "$package")
-grep -Fq "primaryCpuAbi=$abi" <<< "$details"
+grep -Fq "primaryCpuAbi=$abi" <<< "$details" || { echo 'Installed ABI mismatch'; exit 1; }
+echo "Verified installed ABI $abi"
 session_open() {
   local logs
   logs=$(device logcat -d --pid="$1" -v raw -s '[FlClash]:D' 'FlClash:W') || exit 1
@@ -123,6 +164,7 @@ offline
 device logcat -c
 launch=$(device shell am start -W -n "$package/.MainActivity")
 grep -Fq 'Status: ok' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
+echo 'Android activity started'
 deadline=$((SECONDS + 90))
 while (( SECONDS < deadline )); do
   remote=$(device shell pidof "$package:remote" || true)
@@ -142,5 +184,11 @@ while (( SECONDS < deadline )); do
   fi
   sleep 2
 done
+if ! device shell pidof "$package" >/dev/null; then echo 'Application process missing'; fi
+if [[ -z "$remote" ]]; then echo 'Remote process missing'; fi
+device logcat -d -b crash -v raw | awk '
+  /UnsatisfiedLinkError|dlopen failed/ {link++}
+  /FATAL EXCEPTION|Fatal signal/ {crash++}
+  END {print "Guest crash markers:", crash+0, "native loader errors:", link+0}'
 echo 'No successful native Core session from the installed APK'
 exit 1
