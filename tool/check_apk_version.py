@@ -67,12 +67,18 @@ def verify_metadata(output, version, build):
 
 
 def verify_signer(output):
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)$", output, re.M)
-    if signers != [RELEASE_CERTIFICATE_SHA256]:
-        raise ValueError("Expected the same single Android signing certificate as previous releases")
+    signer_count = re.findall(r"^Number of signers: (.*)$", output, re.M)
+    certificates = re.findall(r"^(.*) certificate SHA-256 digest: (.*)$", output, re.M)
+    if signer_count != ["1"] or len(certificates) != 1:
+        raise ValueError("Expected exactly one Android signer and certificate")
+    label, digest = certificates[0]
+    if label not in ("Signer #1", "V2 Signer:"):
+        raise ValueError("Unsupported apksigner certificate report")
+    if digest != RELEASE_CERTIFICATE_SHA256:
+        raise ValueError("Android signing certificate differs from previous releases")
     if not re.search(r"^Verified using v2 scheme .*: true$", output, re.M):
         raise ValueError("APK signature scheme v2 is required for Android 7")
-    return signers[0]
+    return digest
 
 
 def _elf_symbols(path):

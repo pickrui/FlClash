@@ -19,12 +19,23 @@ from tool.check_apk_version import (
 class ReleaseIdentityTest(unittest.TestCase):
     def test_release_requires_a_single_historical_signer_and_v2(self):
         verified = "Verified using v2 scheme (APK Signature Scheme v2): true\n"
-        cert = f"Signer #1 certificate SHA-256 digest: {RELEASE_CERTIFICATE_SHA256}\n"
-        self.assertEqual(verify_signer(verified + cert), RELEASE_CERTIFICATE_SHA256)
-        for invalid in (verified, cert, verified + cert + cert.replace("#1", "#2"),
-                        verified + cert.replace(RELEASE_CERTIFICATE_SHA256, "0" * 64)):
-            with self.assertRaises(ValueError):
-                verify_signer(invalid)
+        count = "Number of signers: 1\n"
+        digest = f"certificate SHA-256 digest: {RELEASE_CERTIFICATE_SHA256}\n"
+        for label in ("Signer #1", "V2 Signer:"):
+            cert = f"{label} {digest}"
+            valid = verified + count + cert
+            with self.subTest(signer=label):
+                self.assertEqual(verify_signer(valid), RELEASE_CERTIFICATE_SHA256)
+                for invalid in (
+                    verified + count, count + cert, verified + cert, valid + cert,
+                    valid + "Signer #2 " + digest, valid + "V3 Signer: " + digest,
+                    valid.replace(count, "Number of signers: 2\n"),
+                    valid.replace("true", "false"), valid.replace("certificate", "public key"),
+                    valid.replace(RELEASE_CERTIFICATE_SHA256, "0" * 64),
+                    valid.replace(label, "Signer #2"), valid.replace(label, "V3 Signer:"),
+                ):
+                    with self.assertRaises(ValueError):
+                        verify_signer(invalid)
 
     def test_stripped_dart_image_requires_matching_external_symbols(self):
         archive = io.BytesIO()

@@ -1039,16 +1039,18 @@ end;
 
     def app_process(self, stop=False):
         command = (
-            "$app = Join-Path $env:ProgramFiles 'FlClashInstallerFixture\\FlClash.exe'; "
-            "Get-Process -ErrorAction Stop | "
-            "Where-Object { $_.ProcessName -eq 'FlClash' -and $_.Path -eq $app } | " +
-            ("Stop-Process -Force -ErrorAction Stop" if stop else "Select-Object -ExpandProperty Id")
+            "$ErrorActionPreference = 'Stop'; "
+            "[System.Diagnostics.Process]::GetProcessesByName('FlClash') | "
+            "Where-Object { $_.MainModule.FileName -eq $env:FIXTURE_APP } | " +
+            ("ForEach-Object { $_.Kill(); if (-not $_.WaitForExit(5000)) { throw 'Fixture still running' } }"
+             if stop else "Select-Object -ExpandProperty Id")
         )
-        return subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
-                              capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+        env = dict(os.environ, FIXTURE_APP=str(self.installed / 'FlClash.exe'))
+        return subprocess.run(['pwsh.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                              env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, check=True, timeout=30).stdout.strip()
 
     def uninstall(self):
-        self.app_process(stop=True)
         subprocess.run([self.installed / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES'],
                        check=True, timeout=120)
         for name in ('FlClash.exe', 'FlClashCore.exe', 'FlClashHelperService.exe',
@@ -1062,15 +1064,17 @@ end;
 
     def test_second_run_upgrades_without_the_wizard_and_reopens_the_app(self):
         # A wizard would wait for a click and run into this timeout.
+        self.addCleanup(self.app_process, stop=True)
         subprocess.run([self.build(self.root, '2.0')], timeout=60)
         self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '2.0')
         for name in ('FlClashHelperService.exe', 'FlClashCore.exe', *self.NEW_LIBRARIES):
             self.assertEqual((self.installed / name).read_bytes(), (self.root / 'staged' / name).read_bytes())
         for name in self.LEGACY_FILES:
             self.assertFalse((self.installed / name).exists(), name)
-        self.assertTrue(self.app_process())
+        self.assertRegex(self.app_process(), r'^\d+$')
 
     def test_cancelled_upgrade_does_not_reopen_the_previous_app(self):
+        self.addCleanup(self.app_process, stop=True)
         subprocess.run([self.build(self.root, '2.0', cancel=True)], timeout=60)
         self.assertTrue((self.root / 'cancelled.txt').is_file())
         self.assert_previous_installation()
