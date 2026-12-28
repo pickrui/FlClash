@@ -53,7 +53,7 @@ class DelayHistorySheet extends ConsumerWidget {
           children: [
             generateSection(
               title: target.name,
-              atTop: true,
+
               items: [
                 if (history?.latest case final latest?
                     when !countsAsProbe(latest))

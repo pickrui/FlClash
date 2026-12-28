@@ -5,6 +5,9 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/core/controller.dart';
+import 'package:mocktail/mocktail.dart';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
@@ -22,7 +25,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../helpers/test_app.dart';
 
+class _Controller extends Mock implements CoreController {}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'memory trends follow the Core and listener sessions, not clock ticks',
     () {
@@ -32,17 +38,18 @@ void main() {
       state.value = CoreStatus.connected;
       final time = scope.read(runTimeProvider.notifier);
       time.value = 1;
-      final old = scope.read(memoryHistoryProvider)..add(DateTime.now(), 1024);
+      final old = memoryTrendOf(scope);
       time.value = 2;
-      expect(scope.read(memoryHistoryProvider), same(old));
+      expect(memoryTrendOf(scope).session, old.session);
       time.value = null;
       time.value = 1;
-      final fresh = scope.read(memoryHistoryProvider);
-      expect(fresh.points, isEmpty);
-      fresh.add(DateTime.now(), 2048);
+      final fresh = memoryTrendOf(scope);
+      expect(fresh.session, greaterThan(old.session));
+      expect(fresh.values, isEmpty);
       state.value = CoreStatus.disconnected;
       state.value = CoreStatus.connected;
-      expect(scope.read(memoryHistoryProvider).points, isEmpty);
+      expect(memoryTrendOf(scope).session, greaterThan(fresh.session));
+      expect(memoryTrendOf(scope).values, isEmpty);
     },
   );
 
@@ -51,15 +58,17 @@ void main() {
     final old = Completer<MemorySnapshot>();
     var count = 0;
     var next = false;
+    final controller = _Controller();
+    when(controller.requestGc).thenAnswer((_) => (() => pending.future)());
     await tester.pumpWidget(
       _TestApp(
+        controller: controller,
         child: MemoryDetailSheet(
-          initial: const MemorySnapshot(app: 3000),
+          coreInProcess: true,
           memoryReader: () async {
             if (++count == 1) return old.future;
             return MemorySnapshot(app: next ? 128 : 4096);
           },
-          collectGarbage: () => pending.future,
         ),
       ),
     );
@@ -76,7 +85,7 @@ void main() {
     old.complete(const MemorySnapshot(app: 3000));
     pending.complete();
     await tester.pumpAndSettle();
-    expect(container.read(memoryHistoryProvider).points, [128]);
+    expect(memoryTrendOf(container).values, [128]);
     expect(
       find.text(currentAppLocalizations.memoryReleasedSize(3968.traffic.show)),
       findsNothing,
@@ -86,42 +95,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('the one-hour trend caps chart points and retains peaks', () {
-    final history = MemoryHistory();
-    final start = DateTime.utc(2026, 1, 2);
-    history.add(start, 100);
-    history.add(start.add(const Duration(seconds: 1)), 150);
-    expect(history.points, [150]);
-    for (var i = 1; i < 720; i++) {
-      history.add(start.add(Duration(seconds: 5 * i)), i == 243 ? 999 : 200);
+  testWidgets('the chart holds forty samples and expires after an hour', (
+    tester,
+  ) async {
+    var value = 0;
+    await tester.pumpWidget(
+      _TestApp(
+        child: MemoryInfo(
+          coreInProcess: true,
+          memoryReader: () async => MemorySnapshot(app: ++value),
+        ),
+      ),
+    );
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(MemoryInfo)),
+      listen: false,
+    );
+    for (var i = 0; i < 45; i++) {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
     }
-    expect(history.points, hasLength(40));
-    expect(history.points, contains(999));
-    history.add(start.add(const Duration(hours: 2)), 450);
-    expect(history.points, [450]);
+    final previous = memoryTrendOf(scope);
+    expect(previous.values, hasLength(40));
+    expect(previous.values.last, value);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(hours: 1, seconds: 5));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(memoryTrendOf(scope).values, [value]);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
-
-  test(
-    'expiring an old peak refreshes a full chart even within one sample',
-    () {
-      final history = MemoryHistory();
-      final start = DateTime.utc(2026, 1, 2);
-      history.add(start, 999);
-      for (var i = 1; i <= 45; i++) {
-        history.add(start.add(Duration(seconds: i * 80 - 1)), 200);
-      }
-      expect(history.points, hasLength(40));
-      expect(history.points.first, 999);
-      final revision = history.revision;
-      history.add(start.add(const Duration(hours: 1)), 100);
-      expect(history.revision, greaterThan(revision));
-      expect(history.points, hasLength(40));
-      expect(history.points, everyElement(200));
-      final after = history.revision;
-      history.add(start.add(const Duration(hours: 1, seconds: 1)), 100);
-      expect(history.revision, after);
-    },
-  );
 
   test('Android shares process RSS and never counts Core twice', () {
     const core = CoreMemoryStats(
@@ -137,8 +140,9 @@ void main() {
       coreInProcess: true,
     );
     expect(android.total, 1000);
-    expect(android.app, 500);
-    expect(android.coreTotal, 500);
+    expect(android.app, 1000);
+    expect(android.coreTotal, isNull);
+    expect(android.core?.runtimeTotal, 500);
     final desktop = MemorySnapshot.resolve(
       rss: 1000,
       core: core,
@@ -151,7 +155,8 @@ void main() {
       coreInProcess: true,
     );
     expect(retained.total, 100);
-    expect(retained.app, 0);
+    expect(retained.app, 100);
+    expect(retained.coreTotal, isNull);
   });
 
   testWidgets('memory release prevents duplicates and reports completion', (
@@ -160,17 +165,21 @@ void main() {
     final released = Completer<void>();
     var collected = false;
     var calls = 0;
+    final controller = _Controller();
+    when(controller.requestGc).thenAnswer(
+      (_) => (() async {
+        calls++;
+        await released.future;
+        collected = true;
+      })(),
+    );
     await tester.pumpWidget(
       _TestApp(
+        controller: controller,
         child: MemoryDetailSheet(
-          initial: const MemorySnapshot(app: 2048),
+          coreInProcess: true,
           memoryReader: () async =>
               MemorySnapshot(app: collected ? 1024 : 2048),
-          collectGarbage: () async {
-            calls++;
-            await released.future;
-            collected = true;
-          },
         ),
       ),
     );
@@ -180,6 +189,9 @@ void main() {
     await tester.tap(find.byTooltip('Release memory'));
     expect(calls, 1);
     released.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(
       find.text(currentAppLocalizations.memoryReleasedSize(1024.traffic.show)),
@@ -212,7 +224,7 @@ void main() {
 
     expect(readCount, 1);
 
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pump();
 
     expect(readCount, 2);
@@ -286,7 +298,7 @@ void main() {
     expect(readCount, 1);
     expect(tester.takeException(), null);
 
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pump();
 
     expect(readCount, 2);
@@ -399,13 +411,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     app += 512 * 1024;
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 29));
     await tester.pump();
     expect(reads, 2);
     expect(tester.hasRunningAnimations, isFalse);
 
     app = 100 * 1024 * 1024;
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pump();
     expect(reads, 3);
     expect(tester.hasRunningAnimations, isTrue);
@@ -443,7 +455,7 @@ void main() {
 
     expect(readCount, 1);
 
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pump();
 
     expect(readCount, 2);
@@ -460,11 +472,15 @@ void main() {
 class _TestApp extends StatelessWidget {
   final Widget child;
 
-  const _TestApp({required this.child});
+  final CoreController? controller;
+  const _TestApp({required this.child, this.controller});
 
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
+      overrides: [
+        if (controller case final c?) coreHandlerProvider.overrideWithValue(c),
+      ],
       child: MaterialApp(
         navigatorKey: globalState.navigatorKey,
         localizationsDelegates: const [

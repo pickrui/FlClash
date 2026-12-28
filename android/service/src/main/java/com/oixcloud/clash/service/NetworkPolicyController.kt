@@ -7,7 +7,9 @@ package com.oixcloud.clash.service
 
 import android.os.Build
 import android.os.SystemClock
+import com.oixcloud.clash.common.BroadcastAction
 import com.oixcloud.clash.common.GlobalState
+import com.oixcloud.clash.common.sendBroadcast
 import com.oixcloud.clash.core.Core
 import com.oixcloud.clash.service.models.VpnOptions
 import com.oixcloud.clash.service.modules.WifiSsidMonitor
@@ -81,14 +83,28 @@ internal object NetworkPolicyController {
 
     fun remainingPause(runId: String) = pause.remaining(runId)
 
+    private fun policyState(run: String) = (pause.remaining(run) != null) to State.networkExcluded
+
+    private inline fun <T> publishChange(run: String, apply: () -> T): T {
+        val before = policyState(run)
+        try {
+            return apply()
+        } finally {
+            if (run.isNotEmpty() && run == State.running.runId && before != policyState(run)) {
+                runCatching { BroadcastAction.SERVICE_STATE_CHANGED.sendBroadcast() }
+                    .onFailure { GlobalState.log("State notification failed: ${it.javaClass.simpleName}") }
+            }
+        }
+    }
+
     fun requestPause(runId: String, minutes: Int, reply: (Boolean) -> Unit) {
         val requestedAt = SystemClock.elapsedRealtime()
         scope.launch {
             val applied = State.runLock.withLock {
                 if (SystemClock.elapsedRealtime() - requestedAt > 5_000) return@withLock false
                 val current = State.running.runId
-                val changed = pause.change(current, runId, minutes) { paused ->
-                    applyNetworkPolicy(paused)
+                val changed = publishChange(current) {
+                    pause.change(current, runId, minutes) { paused -> applyNetworkPolicy(paused) }
                 }
                 if (current == runId) scheduleResume()
                 changed
@@ -195,7 +211,10 @@ internal object NetworkPolicyController {
 
     private suspend fun applyPolicy(initial: Boolean = false, refreshScenes: Boolean = initial) {
         if (refreshScenes) scenes.refresh()
-        pause.reconcile(State.running.runId) { paused -> applyNetworkPolicy(paused, initial) }
+        val run = State.running.runId
+        publishChange(run) {
+            pause.reconcile(run) { paused -> applyNetworkPolicy(paused, initial) }
+        }
     }
 
     private suspend fun applyNetworkPolicy(paused: Boolean, initial: Boolean = false) {

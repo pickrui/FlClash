@@ -84,6 +84,52 @@ ProviderContainer _fixture(_Commands core) {
 }
 
 void main() {
+  testWidgets('Android resumes state reads without another lifecycle event', (
+    tester,
+  ) async {
+    var reads = 0;
+    var paused = true;
+    final sync = AndroidStateSync(() async {
+      if (++reads <= 2) throw StateError('binder unavailable');
+      paused = false;
+    });
+    addTearDown(sync.dispose);
+    await sync.refresh();
+    await tester.pump(const Duration(milliseconds: 249));
+    expect(reads, 1);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(reads, 2);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(paused, isFalse);
+    await tester.pump(const Duration(seconds: 8));
+    expect(reads, 3);
+  });
+  testWidgets(
+    'Android state reads coalesce signals and do not outlive their owner',
+    (tester) async {
+      var reads = 0;
+      final first = Completer<void>();
+      final sync = AndroidStateSync(() async {
+        if (++reads == 1) await first.future;
+        throw StateError('disconnected');
+      });
+      final read = sync.refresh();
+      await sync.refresh();
+      await sync.refresh();
+      expect(reads, 1);
+      first.complete();
+      await read;
+      expect(reads, 2);
+      await tester.pump(const Duration(milliseconds: 200));
+      await sync.refresh();
+      expect(reads, 3);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(reads, 3);
+      sync.dispose();
+      await tester.pump(const Duration(seconds: 10));
+      expect(reads, 3);
+    },
+  );
   testWidgets(
     'Android retries only the latest shared state, then cancels on dispose',
     (tester) async {
@@ -95,7 +141,7 @@ void main() {
         onlyStatisticsProxy: false,
       );
       final names = <String>[];
-      final sync = AndroidSharedSync(() => value, (state) async {
+      final sync = AndroidStateSync.shared(() => value, (state) async {
         names.add(state.currentProfileName);
         return 'not connected';
       });

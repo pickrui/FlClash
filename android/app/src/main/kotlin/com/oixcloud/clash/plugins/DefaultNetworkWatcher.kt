@@ -199,6 +199,7 @@ class DefaultNetworkWatcher(
         runCatching { connectivity.registerDefaultNetworkCallback(callback) }
             .onSuccess { registered = true }
             .onFailure { error -> GlobalState.log("Unable to watch the default network: $error") }
+        if (!registered) return
         watchUnderlying()
         handler.post(report)
     }

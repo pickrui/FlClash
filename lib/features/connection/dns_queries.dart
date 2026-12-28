@@ -128,7 +128,8 @@ class DnsQueryList extends StatelessWidget {
             illustration: NullStatusIllustration.dns,
           ),
           controller: scrollController,
-          timeAt: (fraction) => recordAtFraction(dnsQueries, fraction).time,
+          hintAt: (fraction) =>
+              recordAtFraction(dnsQueries, fraction).time.showFull,
           following: feed.following,
           onStopFollowing: () => feed.following = false,
           onFollow: onFollow,

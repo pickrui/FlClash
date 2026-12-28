@@ -22,6 +22,16 @@ extension _RestoreProxy on Proxy {
     final appliedCommands = commands.toList();
     final previousRestore = _restoreCommands;
     final previousManaged = _managedCommands;
+    if (previousManaged != null) {
+      final services = appliedCommands.map(_macosService).nonNulls.toSet();
+      final owned = previousManaged
+          .where((c) => services.isEmpty || services.contains(_macosService(c)))
+          .toList();
+      if (owned.isNotEmpty &&
+          (await _matchManagedCommandStates(owned))?.length != owned.length) {
+        return false;
+      }
+    }
     final restoreCommands = previousRestore == null
         ? rollbackCommands
         : _mergeCommandStates(rollbackCommands, previousRestore);
@@ -68,6 +78,16 @@ extension _RestoreProxy on Proxy {
     required List<ProxyCommand>? previousRestore,
     required List<ProxyCommand>? previousManaged,
   }) async {
+    final pending = _pendingCommands;
+    if (pending == null) return false;
+    final owned = await _matchManagedCommandStates(pending,
+        alternateCommands: rollbackCommands);
+    if (owned == null ||
+        !owned.keys
+            .toSet()
+            .containsAll(rollbackCommands.map(_commandStateKey))) {
+      return false;
+    }
     final rolledBack = await _runCommands(
       rollbackCommands,
       continueOnError: true,
@@ -107,36 +127,16 @@ extension _RestoreProxy on Proxy {
       return false;
     }
     var commands = snapshot.commands;
-    if (commands == null) {
-      return true;
-    }
-    var managedCommands = snapshot.managedCommands;
-    var pendingCommands = snapshot.pendingCommands;
-    Set<String>? matchingKeys;
+    if (commands == null) return true;
+    final managedCommands = snapshot.managedCommands;
+    final pendingCommands = snapshot.pendingCommands;
     if (managedCommands != null || pendingCommands != null) {
-      matchingKeys = await _matchManagedCommandStates(
+      final matching = await _matchManagedCommandStates(
         managedCommands ?? pendingCommands!,
         alternateCommands: managedCommands == null ? null : pendingCommands,
       );
-      if (matchingKeys == null) {
-        return false;
-      }
-    }
-    final managedByKey = <String, ProxyCommand>{};
-    for (final command in managedCommands ?? const <ProxyCommand>[]) {
-      final key = _commandStateKey(command);
-      if (key == null || managedByKey.containsKey(key)) {
-        return false;
-      }
-      managedByKey[key] = command;
-    }
-    final pendingByKey = <String, ProxyCommand>{};
-    for (final command in pendingCommands ?? const <ProxyCommand>[]) {
-      final key = _commandStateKey(command);
-      if (key == null || pendingByKey.containsKey(key)) return false;
-      pendingByKey[key] = command;
-    }
-    if (matchingKeys != null) {
+      if (matching == null) return false;
+      final matchingKeys = matching.keys.toSet();
       final restoreKeys = commands.map(_commandStateKey).nonNulls.toSet();
       for (final key in restoreKeys) {
         final stateKey = _pairedProxyStateKey(key);
@@ -162,69 +162,49 @@ extension _RestoreProxy on Proxy {
             restoreKeys.any((key) =>
                 key.startsWith(prefix) &&
                 (command.executable == 'gsettings' || key.endsWith('Proxy')) &&
-                !matchingKeys!.contains(key))) {
+                !matchingKeys.contains(key))) {
           matchingKeys.remove(_commandStateKey(command));
         }
       }
+      commands = commands
+          .where((c) => matchingKeys.contains(_commandStateKey(c)))
+          .toList();
+      if (commands.isNotEmpty) {
+        final owned = [
+          for (final c in commands) matching[_commandStateKey(c)]!
+        ];
+        // A restart between URL and mode must accept either side of this restore.
+        if (!await _persistRestoreCommands(commands, owned, commands)) {
+          return false;
+        }
+        _restoreCommands = commands;
+        _managedCommands = owned;
+        _pendingCommands = commands;
+      }
     }
-    final remainingCommands = <ProxyCommand>[];
-    final remainingManaged = <ProxyCommand>[];
-    final remainingPending = <ProxyCommand>[];
+    var success = true;
     final executedCommands = <ProxyCommand>[];
     final deferredKeys = <String>{};
-    for (final command in commands) {
+    final ordered = [
+      ...commands.where((command) => !_isProxyMode(command)),
+      ...commands.where(_isProxyMode),
+    ];
+    for (final command in ordered) {
       final key = _commandStateKey(command);
-      if (managedCommands != null && key == null) {
-        return false;
-      }
-      if (matchingKeys != null &&
-          (key == null || !matchingKeys.contains(key))) {
-        continue;
-      }
       final deferred = deferredKeys.contains(key);
       if (!deferred) executedCommands.add(command);
       if (deferred || !await _runCommands([command])) {
         final stateKey = key == null ? null : _pairedProxyStateKey(key);
         if (stateKey != null) deferredKeys.add(stateKey);
-        remainingCommands.add(command);
-        final managed = key == null ? null : managedByKey[key];
-        if (managed != null) remainingManaged.add(managed);
-        final pending = key == null ? null : pendingByKey[key];
-        if (pending != null) remainingPending.add(pending);
+        success = false;
       }
     }
     await _notifyKdeProxyChange(executedCommands);
-    if (remainingCommands.isEmpty) {
-      if (!await _clearPersistedRestoreCommands()) {
-        _restoreCommands = commands;
-        _managedCommands = managedCommands;
-        return false;
-      }
-      _restoreCommands = null;
-      _managedCommands = null;
-      _pendingCommands = null;
-      return true;
-    }
-    final nextManaged = managedCommands == null || remainingManaged.isEmpty
-        ? null
-        : remainingManaged;
-    final nextPending = pendingCommands == null || remainingPending.isEmpty
-        ? null
-        : remainingPending;
-    if (!await _persistRestoreCommands(
-      remainingCommands,
-      nextManaged,
-      nextPending,
-    )) {
-      _restoreCommands = commands;
-      _managedCommands = managedCommands;
-      _pendingCommands = pendingCommands;
-      return false;
-    }
-    _restoreCommands = remainingCommands;
-    _managedCommands = nextManaged;
-    _pendingCommands = nextPending;
-    return false;
+    if (!success || !await _clearPersistedRestoreCommands()) return false;
+    _restoreCommands = null;
+    _managedCommands = null;
+    _pendingCommands = null;
+    return true;
   }
 
   Future<bool> _persistRestoreCommands(
@@ -412,7 +392,7 @@ extension _RestoreProxy on Proxy {
     }
   }
 
-  Future<Set<String>?> _matchManagedCommandStates(
+  Future<Map<String, ProxyCommand>?> _matchManagedCommandStates(
     List<ProxyCommand> commands, {
     List<ProxyCommand>? alternateCommands,
   }) async {
@@ -431,31 +411,29 @@ extension _RestoreProxy on Proxy {
           if (_commandStateKey(command) case final key?) key: command,
       };
       final current = <String, String>{};
-      if (probes.values.every((command) => command.executable == 'gsettings')) {
+      if (probes.values.every((command) =>
+          command.executable == 'gsettings' ||
+          command.executable.startsWith('kwriteconfig'))) {
         for (final MapEntry(:key, value: command) in probes.entries) {
-          final value = await _readCommand('gsettings', [
-            'get',
-            command.args[1],
-            command.args[2],
-          ]);
+          final gsettings = command.executable == 'gsettings';
+          final value = gsettings
+              ? await _readCommand('gsettings', [
+                  'get',
+                  command.args[1],
+                  command.args[2],
+                ])
+              : await _readCommand(
+                  command.executable.replaceFirst(
+                    'kwriteconfig',
+                    'kreadconfig',
+                  ),
+                  [
+                      ...command.args.take(6),
+                      '--default',
+                      '__flclash_missing_proxy_value__',
+                    ]);
           if (value == null) return null;
-          current[key] = _normalizeGSettingsValue(value);
-        }
-      } else if (probes.values.every(
-        (command) => command.executable.startsWith('kwriteconfig'),
-      )) {
-        for (final MapEntry(:key, value: command) in probes.entries) {
-          final reader = command.executable.replaceFirst(
-            'kwriteconfig',
-            'kreadconfig',
-          );
-          final value = await _readCommand(reader, [
-            ...command.args.take(6),
-            '--default',
-            '__flclash_missing_proxy_value__',
-          ]);
-          if (value == null) return null;
-          current[key] = value;
+          current[key] = gsettings ? _normalizeGSettingsValue(value) : value;
         }
       } else if (probes.values.every(
         (command) => command.executable == '/usr/sbin/networksetup',
@@ -480,10 +458,10 @@ extension _RestoreProxy on Proxy {
         return null;
       }
       return {
-        for (final MapEntry(:key, :value) in current.entries)
-          if (probes.containsKey(key) &&
-              (value == expected[key] || value == alternate[key]))
-            key,
+        for (final command in [...?alternateCommands, ...commands])
+          if (_commandStateKey(command) case final key?
+              when current[key] == _commandStateValue(command))
+            key: command,
       };
     } catch (_) {
       return null;
@@ -549,6 +527,7 @@ String? _commandStateKey(ProxyCommand command) {
       '-setsocksfirewallproxy' => 'socksproxy',
       '-setsocksfirewallproxystate' => 'socksproxystate',
       '-setproxybypassdomains' => 'bypass',
+      '-setautoproxyurl' => 'autoproxyurl',
       '-setautoproxystate' => 'autoproxy',
       '-setproxyautodiscovery' => 'autodiscovery',
       _ => null,
@@ -559,12 +538,25 @@ String? _commandStateKey(ProxyCommand command) {
 }
 
 // networksetup's endpoint setters also turn that proxy on.
+bool _isProxyMode(ProxyCommand command) => switch (command.executable) {
+      'gsettings' => command.args[2] == 'mode',
+      '/usr/sbin/networksetup' => command.args[0].endsWith('proxystate'),
+      _ => command.args[5] == 'ProxyType',
+    };
+
 String? _pairedProxyStateKey(String key) {
   final separator = key.lastIndexOf('\u0000');
   final setting = key.substring(separator + 1);
   if (key.startsWith('g\u0000') && (setting == 'host' || setting == 'port')) {
     return '${key.substring(0, separator + 1)}${setting == 'host' ? 'port' : 'host'}';
   }
+  final dependent = switch (setting) {
+    'autoproxyurl' => 'autoproxy',
+    'autoconfig-url' => 'mode',
+    'Proxy Config Script' => 'ProxyType',
+    _ => null,
+  };
+  if (dependent != null) return key.substring(0, separator + 1) + dependent;
   if (!key.startsWith('m\u0000')) return null;
   return const {'webproxy', 'securewebproxy', 'socksproxy'}.contains(setting)
       ? '${key}state'
@@ -609,6 +601,9 @@ bool _isAllowedRestoreCommand(String executable, List<String> args) {
       '-setautoproxystate' ||
       '-setproxyautodiscovery' =>
         args.length == 3 && const {'on', 'off'}.contains(args.last),
+      '-setautoproxyurl' => args.length == 3 &&
+          !args.last.startsWith('-') &&
+          !args.last.contains(RegExp(r'[\x00-\x1f]')),
       '-setproxybypassdomains' => args.length >= 3,
       String() => false,
     };
@@ -635,6 +630,7 @@ bool _isAllowedRestoreCommand(String executable, List<String> args) {
           'httpsProxy',
           'socksProxy',
           'ReversedException',
+          'Proxy Config Script',
           'ProxyType',
         }.contains(args[5]);
   }

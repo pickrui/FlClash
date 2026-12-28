@@ -5,4 +5,7 @@
     <string name="quick_paused">已暂停</string>
     <string name="quick_stopped">未运行</string>
     <string name="vpn_unexpected_stop">VPN 意外断开</string>
+    <string name="vpn_device_read_failed">VPN 已断开，无法读取虚拟网卡</string>
+    <string name="vpn_device_poll_failed">VPN 已断开，虚拟网卡监听失败</string>
+    <string name="vpn_device_start_failed">VPN 无法启动虚拟网卡</string>
 </resources>

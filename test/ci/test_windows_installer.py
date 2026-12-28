@@ -5,6 +5,7 @@
 # 详见仓库 NOTICE；第三方许可权利不受影响。
 import hashlib
 import os
+import platform
 import re
 from pathlib import Path
 import shutil
@@ -36,7 +37,7 @@ var
   FailureMode, Kills, Installs, Uninstalls: Integer;
   LastUninstaller, LastInstallArgs, AppDirectory, LegacyInstallDirectory: String;
   LegacyEntryDeleted: Boolean;
-  ForeignApp, IdentityFailure, LegacyServiceExists, LegacyForeignPath: Boolean;
+  ForeignApp, IdentityFailure, LegacyServiceExists, LegacyForeignPath, OtherHelperPath: Boolean;
   RecoveryValue, DiskHelperHash, DiskCoreHash, DiskLibraryHash, OwnerSid: String;
   RecoveryExists, RecoveryWriteFailure, RecoveryDeleteFailure, MissingApp, MissingCore, HashReadFailure: Boolean;
   RecoveryReadError: LongWord;
@@ -44,7 +45,7 @@ var
   PortableHelperHash, PortableCoreHash: String;
   SilentUninstall, ConfirmDataRemoval, DataMissing, DataReparse, DataAttrFailure, DataDeleteFailure: Boolean;
   DataChildAttrFailure, DataChildMissing, DataNotDirectory: Boolean;
-  DataPrompts, DataErrors: Integer;
+  DataPrompts, DataErrors, RetiredFiles: Integer;
   DeletedDirectories, RemovedParents: String;
   UserNoShell, UserProcessFailure, UserTokenFailure, UserIdentityFailure, UserIdentityException: Boolean;
   UserImpersonationFailure, UserImpersonated, UserForeignRegistration, UserDeleteException: Boolean;
@@ -100,6 +101,13 @@ begin
     else begin Inc(DataErrors); Assert(Message = 'RemoveUserDataFailed'); end;
     Result := 1;
   end;
+end;
+function DeleteFile(Path: String): Boolean;
+begin
+  Assert(LockRefs = 1);
+  Assert(Pos(ExpandConstant('{app}\'), Path) = 1);
+  Inc(RetiredFiles);
+  Result := True;
 end;
 function DelTree(Path: String; IsDir, DeleteFiles, DeleteSubdirsAlso: Boolean): Boolean;
 begin
@@ -381,13 +389,15 @@ DLL_STUBS = {
         Assert(Name = 'ImagePath'); Assert(Flags = $10000006);
         if Key = 'SYSTEM\CurrentControlSet\Services\FlClashHelperService' then begin
           if not LegacyServiceExists then begin Result := 2; Exit; end;
-          Value := '"C:\app\FlClashHelperService.exe" --owner-sid ' + OwnerSid;
+          Value := '"C:\app\FlClashHelperService.exe"';
+          if not LegacyOwnerAbsent then Value := Value + ' --owner-sid ' + OwnerSid;
           if LegacyForeignPath then Value := '"C:\original\FlClashHelperService.exe" --owner-sid ' + OwnerSid;
         end else begin
         Assert(Key = 'SYSTEM\CurrentControlSet\Services\FlClashOixCloudHelper');
         if OwnerReadFailure then begin Result := 5; Exit; end;
         if not ServiceExists or MissingServiceImage then begin Result := 2; Exit; end;
         Value := '"C:\app\FlClashHelperService.exe"';
+        if OtherHelperPath then Value := '"C:\another\FlClashHelperService.exe"';
         if PortableService then
           Value := '"C:\Program Files\FlClashOixCloudHelper\FlClashHelperService.exe"';
         if not LegacyOwnerAbsent then Value := Value + ' --owner-sid ' + OwnerSid;
@@ -684,6 +694,8 @@ begin
     try CurStepChanged(ssPostInstall); except Assert(RegisterException); end;
     DeinitializeSetup;
     Assert(Installs = 1); Assert(LockRefs = 0);
+    if RegisterFailure or RegisterException then Assert(RetiredFiles = 0)
+    else Assert(RetiredFiles = 7);
     Halt(0);
   end;
   if Scenario = 'uninstall_exception' then begin
@@ -781,7 +793,32 @@ begin
   if Scenario = 'launch_failure' then FailureMode := 2;
   if Scenario = 'extraction_failure' then ExtractFailure := True;
   if Scenario = 'owner_read_failure' then OwnerReadFailure := True;
-  if Scenario = 'legacy_owner_absent' then LegacyOwnerAbsent := True;
+  if Pos('service_guard_', Scenario) = 1 then begin
+    Assert(ValidHelperOwner('S-1-12-1-0-1-2-4294967295'));
+    Assert(not ValidHelperOwner('S-1-5-18'));
+    Assert(not ValidHelperOwner('S-1-5-21-123-456-789-'));
+    Assert(not ValidHelperOwner('S-1-5-21-123-456-789-4294967296'));
+    if Scenario = 'service_guard_flags' then OwnerSid := OwnerSid + ' --unexpected';
+    if Scenario = 'service_guard_missing' then LegacyOwnerAbsent := True;
+    if Scenario = 'service_guard_other' then OtherHelperPath := True;
+    if Scenario = 'service_guard_duplicate' then LegacyServiceExists := True;
+    if Scenario = 'service_guard_foreign' then begin
+      LegacyServiceExists := True; LegacyForeignPath := True;
+      Assert(PrepareToInstall(Restart) = '');
+      Assert(LegacyServiceExists); Assert(not ServiceExists);
+      CurStepChanged(ssPostInstall); DeinitializeSetup;
+      Assert(LegacyServiceExists); Assert(ServiceExists); Assert(LockRefs = 0);
+      Halt(0);
+    end;
+    Assert(PrepareToInstall(Restart) <> '');
+    Assert(not BeginConfirmedUninstall);
+    Assert(Uninstalls = 0); Assert(Installs = 0); Assert(Kills = 0);
+    Assert(ServiceExists); Assert(not RecoveryExists); Assert(LockRefs = 0);
+    Halt(0);
+  end;
+  if Scenario = 'legacy_owner_absent' then begin
+    LegacyOwnerAbsent := True; LegacyServiceExists := True; ServiceExists := False;
+  end;
   if (Scenario = 'cleanup_failure') or (Scenario = 'launch_failure') or
      (Scenario = 'extraction_failure') or (Scenario = 'owner_read_failure') then begin
     Error := PrepareToInstall(Restart);
@@ -804,12 +841,18 @@ begin
   end else if (Scenario = 'update') or (Scenario = 'cancel_after_stop') or
               (Scenario = 'fresh_install') or (Scenario = 'legacy_owner_absent') then begin
     UpdateMode := Scenario = 'update';
-    if Scenario = 'fresh_install' then ServiceExists := False;
+    if Scenario = 'fresh_install' then begin ServiceExists := False; MissingApp := True; end;
     Assert(PrepareToInstall(Restart) = '');
-    Assert(LastUninstaller = 'C:\tmp\FlClashHelperService.exe');
+    Assert(RetiredFiles = 0);
+    if LegacyOwnerAbsent then begin
+      Assert(LastUninstaller = 'C:\app\FlClashHelperService.exe');
+      Assert(not LegacyServiceExists);
+    end else Assert(LastUninstaller = 'C:\tmp\FlClashHelperService.exe');
     if UpdateMode then Assert(Kills = 0) else Assert(Kills = 1);
     if Scenario <> 'cancel_after_stop' then CurStepChanged(ssPostInstall);
     DeinitializeSetup;
+    if (Scenario = 'cancel_after_stop') or (Scenario = 'fresh_install') then Assert(RetiredFiles = 0)
+    else Assert(RetiredFiles = 7);
     if (Scenario = 'fresh_install') or LegacyOwnerAbsent then Assert(Installs = 0)
     else begin
       Assert(Installs = 1); Assert(Pos('install --owner-sid S-1-5-21-123-456-789-1001 ', LastInstallArgs) = 1);
@@ -836,6 +879,11 @@ def installer_code():
     code = re.sub(r'^#emit .*PackagedCoreSHA256.*$', "  PackagedCoreSHA256 = '" + 'b' * 64 + "';", code, flags=re.M)
     code = re.sub(r'^#emit .*PackagedLibrarySHA256.*$', "  PackagedLibrarySHA256 = '" + 'f' * 64 + "';", code, flags=re.M)
     return code
+
+
+def installer_architecture():
+    arch = os.environ.get('RUNNER_ARCH') or platform.machine()
+    return {'AMD64': 'x64os', 'X64': 'x64os', 'ARM64': 'arm64'}[arch.upper()]
 
 
 class WindowsInstallerIdentityTest(unittest.TestCase):
@@ -875,7 +923,7 @@ class WindowsInstallerCompileTest(unittest.TestCase):
                 'DISPLAY_NAME': 'Installer fixture', 'PUBLISHER_NAME': 'Installer fixture',
                 'PUBLISHER_URL': 'https://example.invalid', 'OUTPUT_BASE_FILENAME': 'fixture',
                 'INSTALL_DIR_NAME': r'{autopf}\FlClashInstallerFixture', 'EXECUTABLE_NAME': 'FlClash.exe',
-                'ARCHITECTURES': 'x64os', 'SETUP_ICON_FILE': 'compiler:SetupClassicIcon.ico',
+                'ARCHITECTURES': installer_architecture(), 'SETUP_ICON_FILE': 'compiler:SetupClassicIcon.ico',
                 'SOURCE_DIR': 'staged', 'CHINESE_SIMPLIFIED_MESSAGES': 'ChineseSimplified.isl',
             }
             for name, value in variables.items():
@@ -904,27 +952,41 @@ class WindowsInstallerCompileTest(unittest.TestCase):
 )
 class WindowsInstallerUpgradeTest(unittest.TestCase):
     APP_ID = 'com.oixcloud.clash.installer-fixture'
-    LEGACY_ASSET = Path('data/flutter_assets/assets/update/apply_unix.sh')
+    LEGACY_FILES = ('data/flutter_assets/assets/update/apply_unix.sh', 'rust_api.dll')
+    NEW_LIBRARIES = ('concord_tsnet.dll', 'native.dll')
 
     def build(self, root, version, *, cancel=False):
         stage = root / 'staged'
         stage.mkdir(exist_ok=True)
         (stage / 'version.txt').write_text(version, encoding='utf-8')
-        legacy = stage / self.LEGACY_ASSET
-        if version == '1.0':
-            legacy.parent.mkdir(parents=True)
-            legacy.write_bytes(b'legacy')
-        else:
-            legacy.unlink()
-        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', 'concord_tsnet.dll'):
-            if name != 'concord_tsnet.dll' or version != '1.0':
-                (stage / name).write_text(name + version, encoding='utf-8')
+        for name in self.LEGACY_FILES:
+            legacy = stage / name
+            if version == '1.0':
+                legacy.parent.mkdir(parents=True, exist_ok=True)
+                legacy.write_bytes(b'legacy')
+            else:
+                legacy.unlink()
+        libraries = self.NEW_LIBRARIES if version != '1.0' else ()
+        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', *libraries):
+            (stage / name).write_text(name + version, encoding='utf-8')
         source = Path('windows/packaging/exe/inno_setup.iss').read_text(encoding='utf-8')
-        files = source.split('[InstallDelete]', 1)[1].split('[Icons]', 1)[0].replace('{{SOURCE_DIR}}', 'staged')
+        files = re.search(r'^\[(?:InstallDelete|Files)\].*?(?=^\[Icons\])', source, re.M | re.S).group(0)
+        files = files.replace('{{SOURCE_DIR}}', 'staged')
         code = re.search(
             r'^function PreviousAppDirectory.*?^function InitializeSetup.*?^end;$',
             installer_code(), re.M | re.S,
         ).group(0).replace('{{APP_ID}}', self.APP_ID)
+        if version != '1.0':
+            code += '\n' + re.search(
+                r'^procedure RemoveRetiredFile\(.*?(?=^procedure CurStepChanged)',
+                installer_code(), re.M | re.S,
+            ).group(0)
+            code += r'''
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssPostInstall then RemoveRetiredFiles;
+end;
+'''
         if cancel:
             code += r'''
 procedure InitializeWizard;
@@ -939,10 +1001,9 @@ end;
         script.write_text(
             f'[Setup]\nAppId={self.APP_ID}\nAppName=Installer fixture\nAppVersion={version}\n'
             'DefaultDirName={autopf}\\FlClashInstallerFixture\nDisableDirPage=no\n'
-            'ArchitecturesInstallIn64BitMode=x64os\nSetupLogging=yes\n'
+            f'ArchitecturesInstallIn64BitMode={installer_architecture()}\nSetupLogging=yes\n'
             f'PrivilegesRequired=admin\nOutputDir=.\nOutputBaseFilename=fixture-{version}\n'
-            '[InstallDelete]' + files +
-            '[Code]\n' + code + '\n',
+            f'{files}[Code]\n{code}\n',
             encoding='utf-8-sig',
         )
         compiler = shutil.which('ISCC.exe') or str(
@@ -967,8 +1028,14 @@ end;
         first = self.build(self.root, '1.0')
         subprocess.run([first, '/VERYSILENT', '/SUPPRESSMSGBOXES'], check=True, timeout=120)
         self.addCleanup(self.uninstall)
+        self.assert_previous_installation()
+
+    def assert_previous_installation(self):
         self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '1.0')
-        self.assertFalse((self.installed / 'concord_tsnet.dll').exists())
+        for name in self.NEW_LIBRARIES:
+            self.assertFalse((self.installed / name).exists(), name)
+        for name in self.LEGACY_FILES:
+            self.assertEqual((self.installed / name).read_bytes(), b'legacy', name)
 
     def app_process(self, stop=False):
         command = (
@@ -984,7 +1051,8 @@ end;
         self.app_process(stop=True)
         subprocess.run([self.installed / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES'],
                        check=True, timeout=120)
-        for name in ('FlClash.exe', 'concord_tsnet.dll', 'FlClashCore.exe', 'FlClashHelperService.exe'):
+        for name in ('FlClash.exe', 'FlClashCore.exe', 'FlClashHelperService.exe',
+                     *self.LEGACY_FILES, *self.NEW_LIBRARIES):
             self.assertFalse((self.installed / name).exists(), name)
         # Inno's uninstaller deletes its own executable asynchronously.
         deadline = time.monotonic() + 15
@@ -996,18 +1064,31 @@ end;
         # A wizard would wait for a click and run into this timeout.
         subprocess.run([self.build(self.root, '2.0')], timeout=60)
         self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '2.0')
-        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', 'concord_tsnet.dll'):
+        for name in ('FlClashHelperService.exe', 'FlClashCore.exe', *self.NEW_LIBRARIES):
             self.assertEqual((self.installed / name).read_bytes(), (self.root / 'staged' / name).read_bytes())
-        self.assertFalse((self.installed / self.LEGACY_ASSET).exists())
+        for name in self.LEGACY_FILES:
+            self.assertFalse((self.installed / name).exists(), name)
         self.assertTrue(self.app_process())
 
     def test_cancelled_upgrade_does_not_reopen_the_previous_app(self):
         subprocess.run([self.build(self.root, '2.0', cancel=True)], timeout=60)
         self.assertTrue((self.root / 'cancelled.txt').is_file())
-        self.assertEqual((self.installed / 'version.txt').read_text(encoding='utf-8'), '1.0')
-        self.assertFalse((self.installed / 'concord_tsnet.dll').exists())
-        self.assertEqual((self.installed / self.LEGACY_ASSET).read_bytes(), b'legacy')
+        self.assert_previous_installation()
         self.assertFalse(self.app_process())
+
+    def test_blocked_first_copy_preserves_the_previous_installation_until_retry(self):
+        command = [self.build(self.root, '2.0'), '/VERYSILENT', '/SP-', '/SUPPRESSMSGBOXES',
+                   '/NORESTART', '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS']
+        helper = self.installed / 'FlClashHelperService.exe'
+        with helper.open('rb'):
+            attempt = subprocess.run(command, timeout=90)
+        self.assertNotEqual(attempt.returncode, 0)
+        self.assertEqual(helper.read_bytes(), b'FlClashHelperService.exe1.0')
+        self.assert_previous_installation()
+        subprocess.run(command, check=True, timeout=90)
+        self.assertEqual(helper.read_bytes(), b'FlClashHelperService.exe2.0')
+        for name in self.LEGACY_FILES:
+            self.assertFalse((self.installed / name).exists(), name)
 
 
 @unittest.skipUnless(shutil.which('fpc'), 'requires Free Pascal for isolated installer control-flow tests')
@@ -1051,6 +1132,8 @@ end;''', code, flags=re.M | re.S,
                          'foreign_app', 'identity_failure', 'quoted_directory', 'legacy_service_upgrade',
                          'legacy_service_cancel', 'legacy_service_crash', 'legacy_service_foreign', 'cleanup_failure', 'launch_failure', 'extraction_failure', 'retry',
                          'update', 'cancel_after_stop', 'fresh_install', 'owner_read_failure',
+                         'service_guard_missing', 'service_guard_other', 'service_guard_duplicate',
+                         'service_guard_flags', 'service_guard_foreign',
                          'legacy_owner_absent', 'uninstall_failure',
                          'missing_helper', 'uninstall_success', 'uninstall_cancel', 'lock_busy', 'lock_error',
                          'security_error', 'concurrent_installer', 'repeated_prepare',

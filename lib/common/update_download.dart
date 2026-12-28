@@ -13,6 +13,15 @@ typedef UpdatePackageCheck = Future<void> Function(File file);
 
 enum AppUpdateInstallPhase { verifying, preparing, waiting, restarting }
 
+enum DesktopUpdateFailure { failed, restored, unconfirmed, recovery }
+
+enum MacOSUpdateBlock implements Exception {
+  installed,
+  candidate,
+  verification,
+  stopped,
+}
+
 abstract interface class AppUpdateVerifier {
   /// Fetches the signed manifest before the package, from the first source
   /// that serves one for this release.
@@ -25,11 +34,17 @@ abstract interface class AppUpdateVerifier {
     String? betaTag,
   });
 
-  Future<void> verifyPackage(File file, int build, {String? betaTag});
+  Future<({int size, String digest})> verifyPackage(
+    File file,
+    int build, {
+    String? betaTag,
+  });
 }
 
 abstract interface class DesktopUpdateInstaller implements AppUpdateVerifier {
   bool appliesInPlace(File file);
+
+  Future<void> preflightMacOS();
 
   Future<void> install(
     File file,
@@ -39,9 +54,9 @@ abstract interface class DesktopUpdateInstaller implements AppUpdateVerifier {
     void Function(AppUpdateInstallPhase phase)? onProgress,
   });
 
-  Future<bool> takeFailure();
+  Future<DesktopUpdateFailure?> takeFailure();
 
-  Future<void> sweepStages();
+  Future<void> sweepStages({String? runningBuild});
 }
 
 /// Streams an installer to an isolated directory; partial files are never opened.
@@ -59,6 +74,7 @@ Future<File> downloadAppUpdate({
   if (maxBytes <= 0) throw ArgumentError.value(maxBytes, 'maxBytes');
   final sources = <String>{url, ...fallbackUrls}.toList();
   var sourceIndex = 0;
+  var verificationFailed = false;
   while (true) {
     File? file;
     try {
@@ -85,7 +101,11 @@ Future<File> downloadAppUpdate({
         }
       }
       if (cancelToken.isCancelled) throw cancelToken.cancelError!;
-      if (sourceIndex == sources.length - 1 || !_isUpdateSourceFailure(error)) {
+      final rejected = error == MacOSUpdateBlock.verification;
+      if (rejected) verificationFailed = true;
+      if (sourceIndex == sources.length - 1 ||
+          (!rejected && !_isUpdateSourceFailure(error))) {
+        if (verificationFailed) throw MacOSUpdateBlock.verification;
         rethrow;
       }
       sourceIndex++;

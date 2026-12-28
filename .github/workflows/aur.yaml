@@ -50,7 +50,8 @@ jobs:
             echo "::error::Select the same stable release tag (vX.Y.Z) for the run and the input" >&2
             exit 1
           fi
-          pacman -Sy --needed --noconfirm git openssh github-cli python
+          pacman -Sy --needed --noconfirm git openssh github-cli
+          command -v python3 || pacman -S --noconfirm python
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

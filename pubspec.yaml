@@ -1,7 +1,7 @@
 name: fl_clash
 description: A cross-platform proxy client powered by Concord.
 publish_to: 'none'
-version: 0.9.6+2026120808
+version: 0.9.7+2026120808
 environment:
   sdk: '>=3.13.7 <4.0.0'
   flutter: '>=3.50.1'
@@ -13,7 +13,10 @@ dependencies:
     path: plugins/setup/setup_hooks
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   intl: any
+  clock: ^1.1.3
   path_provider: ^2.1.6
   path: ^1.9.1
   shared_preferences: ^2.5.6
@@ -24,10 +27,10 @@ dependencies:
     path: plugins/prism_ui
   proxy:
     path: plugins/proxy
-  rust_api:
-    path: plugins/rust_api
+  native:
+    path: plugins/native
   json_annotation: ^4.12.0
-  file_picker: ^13.3.2
+  file_picker: ^13.3.3
   mobile_scanner: ^7.5.0
   collection: ^1.19.1
   package_info_plus: ^10.2.2
@@ -49,6 +52,9 @@ dependencies:
   riverpod: ^3.5.0
   material_ui: ^1.10.0
   flutter_svg: ^2.3.2
+  vector_graphics: ^1.3.2
+  circle_flags: ^7.0.0
+  path_parsing: ^1.1.0
   flutter_cache_manager: ^3.5.0
   crypto: ^3.0.8
   cryptography: ^2.9.0
@@ -65,6 +71,11 @@ dev_dependencies:
   flutter_rust_bridge: 2.13.0
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
+  analyzer: ^13.3.0
+  cross_file: ^0.3.5+5
+  xml: ^6.6.1
   flutter_lints: ^6.0.0
   json_serializable: ^6.15.2
   build_runner: ^2.16.1
@@ -79,6 +90,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  shaders:
+    - shaders/flag_globe.frag
   assets:
     - path: assets/update/apply_windows.ps1
       platforms: [windows]
@@ -87,6 +100,7 @@ flutter:
     - assets/data/
     - assets/fonts/
     - assets/images/
+    - assets/images/services/
     - path: assets/images/tray/unix/
       platforms: [linux, macos]
     - path: assets/images/tray/macos/
@@ -104,5 +118,5 @@ hooks:
   user_defines:
     setup:
       build_assets: true
-    rust_api:
+    native:
       build_assets: true

@@ -34,6 +34,10 @@ String routingIssueMessage(RoutingIssue issue, AppLocalizations l10n) =>
       RoutingIssueKind.missingTarget => l10n.invalidPolicy(issue.names.first),
       RoutingIssueKind.missingRuleSet => l10n.invalidRuleSet(issue.names.first),
       RoutingIssueKind.missingSubRule => l10n.invalidSubRule(issue.names.first),
+      RoutingIssueKind.incompleteChain => l10n.proxyChainMinimumNodes,
+      RoutingIssueKind.chainConflict => l10n.proxyChainConflictTip(
+        issue.names.first,
+      ),
       RoutingIssueKind.relay => l10n.relayGroupUnsupported,
     };
 

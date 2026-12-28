@@ -14,7 +14,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:path/path.dart' as p;
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 import 'core_manifest.dart';
 import 'model.dart';
@@ -26,17 +26,43 @@ typedef TimedHelperReadinessProbe = Future<HelperReadiness> Function(
   bool logFailure,
 );
 
+bool windowsHelperRegistered({
+  required int? start,
+  required int? deleteFlag,
+  required String? command,
+  required String bundled,
+  required String? installed,
+}) {
+  if ((start != 2 && start != 3) || deleteFlag == 1 || command == null) {
+    return false;
+  }
+  final match = RegExp(
+    r'^(?:"([^"\r\n]+)"|([^\s"]+)) --owner-sid S-1-(?:5-21|12-1)-'
+    r'([0-9]{1,10}(?:-[0-9]{1,10}){3})$',
+    caseSensitive: false,
+  ).firstMatch(command);
+  if (match == null ||
+      match[3]!.split('-').any((part) => int.parse(part) > 0xffffffff)) {
+    return false;
+  }
+  final binary = match[1] ?? match[2]!;
+  return p.windows.equals(binary, bundled) ||
+      (installed != null && p.windows.equals(binary, installed));
+}
+
 /// A service manager may report the install before the socket is bound.
 Future<bool> waitForHelperReady(
   TimedHelperReadinessProbe probe,
-  Duration timeout,
-) async {
+  Duration timeout, {
+  bool Function()? shouldContinue,
+}) async {
   final deadline = Stopwatch()..start();
   while (deadline.elapsed < timeout) {
-    if (await probe(timeout - deadline.elapsed, false) ==
-        HelperReadiness.ready) {
-      return true;
-    }
+    if (shouldContinue?.call() == false) return false;
+    final ready = await probe(timeout - deadline.elapsed, false);
+    if (shouldContinue?.call() == false) return false;
+    if (ready == HelperReadiness.ready) return true;
+    if (ready == HelperReadiness.manifestMissing) return false;
     if (deadline.elapsed + const Duration(milliseconds: 250) >= timeout) {
       break;
     }
@@ -156,7 +182,7 @@ final class HelperClient {
 
   static int? _readPublishedHelperPort() {
     if (!Platform.isWindows) return null;
-    return rust_api.readLocalMachineDword(
+    return native.readLocalMachineDword(
       key: helperPortKey,
       value: helperPortValue,
     );
@@ -212,18 +238,42 @@ final class HelperClient {
   }
 
   static String? _windowsProgramFiles() =>
-      Platform.isWindows ? rust_api.programFilesDir() : null;
+      Platform.isWindows ? native.programFilesDir() : null;
 
-  Future<bool> _matchesInstalledCopy(String reply, String bundled) async {
-    if (isUnix) return false;
+  String? get _installedHelperPath {
     final root = _programFiles();
-    if (root == null || !p.windows.isAbsolute(root)) return false;
-    final installed = p.windows.join(
+    if (root == null || !p.windows.isAbsolute(root)) return null;
+    return p.windows.join(
       root,
       windowsHelperServiceName,
       '$appHelperService.exe',
     );
-    if (!p.windows.equals(reply, installed)) return false;
+  }
+
+  bool get registeredOnWindows {
+    if (isUnix || !Platform.isWindows) return false;
+    try {
+      int? read(String value) =>
+          native.readLocalMachineDword(key: helperServiceKey, value: value);
+      return windowsHelperRegistered(
+        start: read('Start'),
+        deleteFlag: read('DeleteFlag'),
+        command: native.readLocalMachineString(
+          key: helperServiceKey,
+          value: 'ImagePath',
+        ),
+        bundled: _expectedHelperPath?.call() ?? _defaultHelperPath(),
+        installed: _installedHelperPath,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _matchesInstalledCopy(String reply, String bundled) async {
+    if (isUnix) return false;
+    final installed = _installedHelperPath;
+    if (installed == null || !p.windows.equals(reply, installed)) return false;
     final source = _helperFile(bundled);
     final copy = _helperFile(installed);
     final size = await source.length();

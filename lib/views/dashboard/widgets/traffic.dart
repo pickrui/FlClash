@@ -79,26 +79,25 @@ class _Figure extends StatelessWidget {
   }
 }
 
-/// The zero line is the chart's bottom: a card lets the chart bleed past its
-/// edge so idle traffic, or none sampled yet, leaves no line.
-class _SpeedChart extends StatelessWidget {
-  const _SpeedChart({required this.direction, required this.traffics});
+class _SpeedChart extends LineChart {
+  _SpeedChart(BuildContext context, TrafficDirection direction, this.traffics)
+    : super.monotone(
+        key: ValueKey(direction),
+        values: [for (final t in traffics.list) direction.of(t).toDouble()],
+        revision: traffics.revision,
+        capacity: traffics.maxLength,
+        minScale: _minSpeedScale,
+        color: direction.colorOf(context),
+      );
 
-  final TrafficDirection direction;
   final FixedList<Traffic> traffics;
 
   @override
-  Widget build(BuildContext context) {
-    return LineChart(
-      values: [
-        for (final traffic in traffics.list) direction.of(traffic).toDouble(),
-      ],
-      revision: traffics.revision,
-      capacity: traffics.maxLength,
-      minScale: _minSpeedScale,
-      baselineRatio: 1,
-      color: direction.colorOf(context),
-    );
+  int? appendedSince(_SpeedChart previous) {
+    if (revision == previous.revision && traffics != previous.traffics) {
+      return null;
+    }
+    return super.appendedSince(previous);
   }
 }
 
@@ -137,7 +136,7 @@ class SpeedCard extends ConsumerWidget {
             bottom: -_chartBleed,
             height: compact ? 62 : 88,
             child: RepaintBoundary(
-              child: _SpeedChart(direction: direction, traffics: traffics),
+              child: _SpeedChart(context, direction, traffics),
             ),
           ),
           Padding(
@@ -260,8 +259,6 @@ class NetworkSpeedCard extends ConsumerWidget {
   }
 }
 
-/// Keeps one shape at every width: the chart takes the height the tile's
-/// aspect ratio leaves under the text, down to [_minChartHeight].
 class _SpeedTile extends StatelessWidget {
   const _SpeedTile({
     required this.direction,
@@ -277,32 +274,24 @@ class _SpeedTile extends StatelessWidget {
   final FixedList<Traffic> traffics;
   final bool showChart;
 
-  static const _aspectRatio = 1.06;
-  static const _padding = EdgeInsets.fromLTRB(16, 14, 16, 0);
+  static const _aspectRatio = 1.45;
+  static const _padding = EdgeInsets.fromLTRB(16, 14, 16, 12);
   static const _titleGap = 4.0;
-  static const _chartGap = 12.0;
   static const _bleed = 2.0;
-  static const _minChartHeight = 36.0;
 
   @override
   Widget build(BuildContext context) {
     final color = direction.glyphColorOf(context);
     final show = speed.traffic;
     final scale = DashboardDensityScope.scaleOf(context);
-    final textHeight =
-        _padding.top +
-        _titleGap +
-        (AppTextStyle.footnote.leading +
-                AppTextStyle.title1.leading +
-                AppTextStyle.caption1.leading) *
-            scale;
+    final chartTop =
+        _padding.top + _titleGap + AppTextStyle.footnote.leading * scale;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final chartHeight = math.max(
-          _minChartHeight,
-          constraints.maxWidth / _aspectRatio - textHeight - _chartGap + _bleed,
-        );
         return Container(
+          constraints: BoxConstraints(
+            minHeight: showChart ? constraints.maxWidth / _aspectRatio : 0,
+          ),
           clipBehavior: Clip.antiAlias,
           decoration: ShapeDecoration(
             color: DashboardColors.of(context).tone,
@@ -314,21 +303,14 @@ class _SpeedTile extends StatelessWidget {
                 Positioned(
                   left: -_bleed,
                   right: -_bleed,
+                  top: chartTop,
                   bottom: -_bleed,
-                  height: chartHeight,
                   child: RepaintBoundary(
-                    child: _SpeedChart(
-                      direction: direction,
-                      traffics: traffics,
-                    ),
+                    child: _SpeedChart(context, direction, traffics),
                   ),
                 ),
               Padding(
-                padding: _padding.copyWith(
-                  bottom: showChart
-                      ? chartHeight - _bleed + _chartGap
-                      : _padding.top,
-                ),
+                padding: _padding,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

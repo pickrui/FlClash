@@ -108,6 +108,8 @@ void main() {
   testWidgets(
     'rejects invalid credentials and preserves special password characters',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       AuthenticationProps? saved;
       await tester.pumpWidget(
         _app(const Locale('en'), (value) async {

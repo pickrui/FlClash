@@ -5,7 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/window.dart';
 
 import '../helpers/fake_desktop_window.dart';
 

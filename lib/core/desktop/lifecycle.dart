@@ -274,8 +274,8 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
         return;
       }
       final launchEpoch = _revision;
-      final launcher = await launcherResolver.resolve();
-      if (!_wantsCore) {
+      final launcher = await _whileWanted(launcherResolver.resolve());
+      if (launcher == null || !_wantsCore) {
         return;
       }
       transport.expectSession(sessionId);

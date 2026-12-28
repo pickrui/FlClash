@@ -170,7 +170,7 @@ class _RuleTestViewState extends ConsumerState<RuleTestView> {
       body: ListView(
         controller: _scroll,
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 24 + context.bottomInset,
         ),
         children: [

@@ -13,7 +13,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rust_api/tray.dart' as native;
+import 'package:native/tray.dart' as native;
 
 import '../helpers/fake_tray_host.dart';
 
@@ -64,8 +64,6 @@ void main() {
   });
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', null);
   });
 
   test('background speed survives menu changes and disabling then enabling its title', () async {
@@ -111,6 +109,7 @@ void main() {
     final tray = Tray.forPlatform(isMacOS: true);
     final colored = running.copyWith(
       tunEnable: true,
+      tunActive: true,
       monochromeTrayIcon: false,
     );
     await tray.update(trayState: colored);
@@ -120,6 +119,11 @@ void main() {
     expect(
       image.pngs.first,
       File('assets/images/tray/unix/status_3.png').readAsBytesSync(),
+    );
+    await tray.update(trayState: colored.copyWith(tunActive: false));
+    expect(
+      host.lastShown!.image.pngs.first,
+      File('assets/images/tray/unix/status_2.png').readAsBytesSync(),
     );
     final toggle = tray
         .buildMenu(colored)
@@ -150,12 +154,11 @@ void main() {
     await tray.updateTraffic(speed);
     final showStarted = Completer<void>();
     final releaseShow = Completer<void>();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', (message) async {
-          if (!showStarted.isCompleted) showStarted.complete();
-          await releaseShow.future;
-          return ByteData.sublistView(Uint8List.fromList([1]));
-        });
+    mockTrayAssets((_) async {
+      if (!showStarted.isCompleted) showStarted.complete();
+      await releaseShow.future;
+      return [1];
+    });
     final older = tray.update(trayState: running.copyWith(mode: Mode.global));
     await showStarted.future;
     final disabled = tray.update(

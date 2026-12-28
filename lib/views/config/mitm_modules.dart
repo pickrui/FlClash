@@ -12,6 +12,7 @@ import 'package:fl_clash/common/mitm_module.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/mitm/module_editor.dart';
 import 'package:fl_clash/features/overwrite/rule.dart';
+import 'package:fl_clash/features/overwrite/exit_targets.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
@@ -19,6 +20,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/mitm.dart';
+import 'package:fl_clash/providers/state.dart' show currentProfileProvider;
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -295,6 +297,14 @@ class MitmModulesView extends ConsumerWidget {
   }
 }
 
+String? _moduleReadError(AppLocalizations l, AsyncValue<Object?> state) {
+  if (state.isLoading) return null;
+  if (state.error case final error?) {
+    return l.mitmModuleReadFailed(compactError(error));
+  }
+  return state.value == null ? l.mitmModuleFileMissing : null;
+}
+
 class _MitmModuleRow extends ConsumerWidget {
   const _MitmModuleRow({
     super.key,
@@ -327,6 +337,8 @@ class _MitmModuleRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final isUpdating = ref.watch(isUpdatingProvider(module.updatingKey));
+    final content = ref.watch(mitmModuleContentProvider(module.id));
+    final problem = _moduleReadError(appLocalizations, content);
     return SortableItem(
       index: index,
       child: ContextMenuRegion(
@@ -368,10 +380,17 @@ class _MitmModuleRow extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              module.isRemote
-                  ? appLocalizations.remote
-                  : appLocalizations.local,
-              style: context.listCaptionStyle,
+              problem ??
+                  (module.isRemote
+                      ? appLocalizations.remote
+                      : appLocalizations.local),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: problem == null
+                  ? context.listCaptionStyle
+                  : context.listCaptionStyle.copyWith(
+                      color: context.colorScheme.error,
+                    ),
             ),
             trailing: isUpdating
                 ? const ActivityIndicator(size: 24)
@@ -675,10 +694,25 @@ class MitmModuleView extends ConsumerWidget {
             ? const SizedBox()
             : ListView(
                 padding: context.listInsets.page().copyWith(
-                  top: context.sectionsTopPadding,
+                  top: context.contentTopPadding,
                   bottom: 16 + context.bottomInset,
                 ),
                 children: [
+                  if (_moduleReadError(appLocalizations, details)
+                      case final error?)
+                    generateSection(
+                      items: [
+                        ListItem(
+                          title: Text(appLocalizations.retry),
+                          subtitle: Text(
+                            error,
+                            style: TextStyle(color: context.colorScheme.error),
+                          ),
+                          onTap: () =>
+                              ref.invalidate(mitmModuleReaderProvider(id)),
+                        ),
+                      ],
+                    ),
                   generateSection(
                     items: [
                       ListItem.toggle(
@@ -700,6 +734,32 @@ class MitmModuleView extends ConsumerWidget {
                       footer: appLocalizations.mitmAttachmentsDesc,
                       last: content == null && networkChanges.isEmpty,
                     ),
+                  if (content != null && content.exits.isNotEmpty)
+                    if (ref.watch(currentProfileProvider) case final profile?)
+                      ProfileExitTargets(
+                        key: ValueKey(profile.id),
+                        profileId: profile.id,
+                        exits: content.exits,
+                        currentOnly: true,
+                      )
+                    else
+                      generateSection(
+                        title: appLocalizations.outboundExit,
+                        footer: appLocalizations.tailnetProxyNoProfile,
+                        items: [
+                          for (final exit in content.exits)
+                            Semantics(
+                              enabled: false,
+                              child: Opacity(
+                                opacity: 0.38,
+                                child: ListItem(
+                                  title: Text(exit),
+                                  trailing: Text(appLocalizations.exitDefault),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                   if (content != null && content.arguments.isNotEmpty)
                     generateSection(
                       title: appLocalizations.arguments,

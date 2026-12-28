@@ -27,6 +27,10 @@ class RecordFeedList<T> extends StatefulWidget {
   final double gap;
   final double estimatedItemExtent;
 
+  /// Joins the rows into one run, each told by [ItemPositionProvider] where
+  /// it stands in it.
+  final bool grouped;
+
   const RecordFeedList({
     super.key,
     required this.items,
@@ -40,6 +44,7 @@ class RecordFeedList<T> extends StatefulWidget {
     this.preserveOrder = false,
     this.shrinkWrap = false,
     this.gap = 0,
+    this.grouped = false,
   });
 
   @override
@@ -127,12 +132,22 @@ class _RecordFeedListState<T> extends State<RecordFeedList<T>>
         final item = widget.items[index];
         final key = widget.keyOf(item);
         _built[key] = index;
+        final row = widget.itemBuilder(item, (index + _stripeShift).isOdd, () {
+          final latest = _indexOf(key);
+          return latest == null ? item : widget.items[latest];
+        });
+        final length = widget.items.length;
         return KeyedSubtree(
           key: key,
-          child: widget.itemBuilder(item, (index + _stripeShift).isOdd, () {
-            final latest = _indexOf(key);
-            return latest == null ? item : widget.items[latest];
-          }),
+          child: widget.grouped
+              ? ItemPositionProvider(
+                  position: ItemPosition.get(
+                    widget.reverse ? length - 1 - index : index,
+                    length,
+                  ),
+                  child: row,
+                )
+              : row,
         );
       },
     );

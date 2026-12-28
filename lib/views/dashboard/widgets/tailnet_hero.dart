@@ -196,6 +196,8 @@ class TailnetHero extends StatelessWidget {
       TailnetPhase.connected => [
         if (summary.address case final address?)
           chip(appLocalizations.thisDeviceAddress(address), emphasized: true),
+        if (summary.exitName case final exit?)
+          chip(appLocalizations.exitNodeNamed(exit)),
         chip(appLocalizations.onlineOfTotal(summary.online, summary.total)),
       ],
       TailnetPhase.needsLogin => [chip(appLocalizations.notSignedIn)],

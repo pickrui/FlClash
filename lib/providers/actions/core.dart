@@ -334,6 +334,9 @@ extension CoreControllerExt on AppController {
       case AuthorizeCode.helperInstallFailed:
         _setPatchTunEnable(false);
         throw appLocalizations.tunHelperInstallFailed;
+      case AuthorizeCode.insecureInstallDir:
+        _setPatchTunEnable(false);
+        throw appLocalizations.helperInsecureDirTip;
       case AuthorizeCode.helperCorrupt:
         _setPatchTunEnable(false);
         throw appLocalizations.helperCorruptTip;
@@ -423,7 +426,9 @@ extension CoreControllerExt on AppController {
     }
   }
 
-  Future<void> restartCore([bool start = false]) async {
+  Future<void> restartCore([bool start = false]) => _restartCore(start);
+
+  Future<void> _restartCore(bool start, {bool reconnect = false}) async {
     if (startupRecovery.automaticSetupPaused) {
       if (!start) return;
       startupRecovery.resumeAutomaticSetup();
@@ -472,7 +477,11 @@ extension CoreControllerExt on AppController {
       );
       if (startGeneration == _startIntentGeneration &&
           (start || _ref.read(isStartProvider) || _resumeRunOnCoreRestart)) {
-        await updateStatus(true, isInit: true);
+        await updateStatus(
+          true,
+          isInit: true,
+          resume: reconnect && system.isAndroid,
+        );
       } else {
         await applyProfile(force: true);
       }
@@ -594,7 +603,8 @@ extension CoreControllerExt on AppController {
     final startGeneration = _startIntentGeneration;
     return _serializeCoreLifecycle(() async {
       if (_ref.read(coreHandlerProvider).isCompleted) return false;
-      await restartCore(start && startGeneration == _startIntentGeneration);
+      final requested = start && startGeneration == _startIntentGeneration;
+      await _restartCore(requested, reconnect: !requested);
       return true;
     });
   }

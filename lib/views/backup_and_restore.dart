@@ -325,7 +325,7 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore> {
       body: Builder(
         builder: (context) => ListView(
           padding: context.listInsets.page(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           children: [

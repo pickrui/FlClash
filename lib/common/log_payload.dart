@@ -6,7 +6,7 @@
 // Mirrors the wording of the routing and dial-failure lines in mihomo's
 // tunnel/tunnel.go; a line that stops matching falls back to plain text.
 const _endpoint =
-    r'((?:\[[^\]]+\]|[^\s\[\]()]+):\d+|mihomo|oix DNS)(?:\((.*)\))?';
+    r'((?:\[[^\]]+\]|[^\s\[\]()]+):\d+|concord|mihomo|oix DNS)(?:\((.*)\))?';
 
 final _tagPattern = RegExp(r'^\[([^\]]+)\] (.+)$', dotAll: true);
 

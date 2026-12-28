@@ -109,7 +109,7 @@ internal class NetworkDnsTracker<N>(
 
     private fun Info.score(time: Long) = priority + if (time < losingUntil) 10 else 0
 
-    private fun update() {
+    private fun update(delay: Long = SETTLE_DELAY_MILLIS) {
         if (networks.values.singleOrNull()?.let { it.selected && it.priority >= 90 } == true) {
             cancelPublish?.invoke()
             cancelPublish = null
@@ -138,7 +138,7 @@ internal class NetworkDnsTracker<N>(
         pendingNetwork = network
         pendingDns = dns
         publishRevision = revision
-        cancelPublish = schedule(SETTLE_DELAY_MILLIS) {
+        cancelPublish = schedule(delay) {
             synchronized(this) {
                 if (publishRevision !== revision) return@synchronized
                 cancelPublish = null
@@ -148,7 +148,7 @@ internal class NetworkDnsTracker<N>(
                 val moved = network != null && currentNetwork != null && currentNetwork != network
                 val changedDns = dns.takeIf { it != previousDns }
                 if ((moved || changedDns != null) && !publish(changedDns, moved)) {
-                    update()
+                    update(com.oixcloud.clash.core.SESSION_REOPEN_DELAY_MILLIS)
                     return@synchronized
                 }
                 previousDns = dns

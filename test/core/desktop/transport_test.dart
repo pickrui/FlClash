@@ -10,7 +10,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/core/desktop/ipc_auth.dart';
 import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 import 'ipc_peer.dart';
 

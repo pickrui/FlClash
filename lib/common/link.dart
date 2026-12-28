@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/link.dart';
+import 'package:native/link.dart';
 
 import 'constant.dart';
 import 'print.dart';

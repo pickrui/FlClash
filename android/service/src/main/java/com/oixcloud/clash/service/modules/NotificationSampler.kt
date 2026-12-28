@@ -18,11 +18,10 @@ import kotlinx.coroutines.flow.map
 internal fun <T : Any, R> notificationSamples(
     params: Flow<T?>,
     screenOn: Flow<Boolean>,
-    ticks: () -> Flow<Unit>,
-    sample: (T) -> R,
+    samples: (T) -> Flow<R>,
 ): Flow<R> = combine(params, screenOn.map { visible -> if (visible) Any() else null }) { value, shown ->
     // A fresh token per visible event lets a repeated one restart sampling and post again.
     if (value == null || shown == null) null else value to shown
 }.distinctUntilChanged().flatMapLatest { visible ->
-    if (visible == null) emptyFlow() else ticks().map { sample(visible.first) }.distinctUntilChanged()
+    if (visible == null) emptyFlow() else samples(visible.first).distinctUntilChanged()
 }.buffer(0)

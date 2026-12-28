@@ -14,7 +14,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/overwrite/proxy_chain.dart';
 import 'package:fl_clash/features/overwrite/rule.dart';
 import 'package:fl_clash/features/overwrite/routing_draft.dart';
-import 'package:fl_clash/features/overwrite/routing_target_picker.dart';
+import 'package:fl_clash/features/overwrite/exit_targets.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/models/models.dart';
@@ -184,7 +184,7 @@ class _OverwriteViewState extends ConsumerState<OverwriteView>
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
-            child: SizedBox(height: context.sectionsTopPadding),
+            child: SizedBox(height: context.contentTopPadding),
           ),
           OverwriteModeSelector(profileId: widget.profileId),
           const RulesRequireRuleModeHint(),
@@ -429,52 +429,6 @@ class _StandardContent extends ConsumerStatefulWidget {
 class _StandardContentState extends ConsumerState<_StandardContent> {
   final _key = uniqueId;
 
-  Future<void> _selectExitTarget(String exit) async {
-    final commonAction = context.commonAction;
-    final profile = ref.read(profileProvider(widget.profileId));
-    if (profile == null) return;
-    final raw = await commonAction.safeRun(
-      () => ref.read(routingSourceProvider(widget.profileId).future),
-    );
-    if (!mounted || raw == null) return;
-    final names = customRoutingTargets(
-      profile,
-      raw,
-      tailscaleNetworks: ref.read(tailscaleNetworksProvider),
-    );
-    final picked = profile.exitTargets[exit];
-    final selected = await showOverwriteSheet<RoutingPick>(
-      context: context,
-      builder: (_) => RoutingTargetPicker(
-        title: exit,
-        options: names,
-        value: picked == null ? routingDefault : (name: picked, exit: false),
-        allowDefault: true,
-        defaultTarget: exitTargetResolver(
-          targets: const {},
-          outbounds: names.toSet(),
-          fallback: routingMatchTarget(profile, raw),
-        )(exit),
-        groupNames: routingGroupTypes(profile, raw).keys.toSet(),
-      ),
-    );
-    if (selected == null || selected.exit || !mounted) return;
-    if (ref.read(profileProvider(widget.profileId)) != profile) {
-      context.showNotifier(appLocalizations.routingChanged);
-      return;
-    }
-    ref.read(profilesProvider.notifier).updateProfile(widget.profileId, (
-      profile,
-    ) {
-      final exitTargets = {...profile.exitTargets}..remove(exit);
-      return profile.copyWith(
-        exitTargets: selected.name.isEmpty
-            ? exitTargets
-            : {...exitTargets, exit: selected.name},
-      );
-    });
-  }
-
   Future<void> _addPresets() async {
     final notifier = ref.read(
       profileAddedRulesProvider(widget.profileId).notifier,
@@ -493,30 +447,79 @@ class _StandardContentState extends ConsumerState<_StandardContent> {
   Future<void> _handleAddOrUpdate([Rule? rule]) async {
     final profile = ref.read(profileProvider(widget.profileId));
     if (profile == null) return;
-    final raw =
-        ref.read(routingSourceProvider(widget.profileId)).asData?.value ??
-        const <String, dynamic>{};
+    final id = widget.profileId;
+    var validated = profile;
     final res = await showOverwriteSheet<Rule>(
       context: context,
-      builder: (_) => AddedRuleForm(
-        rule: rule,
-        preview: previewForRule(profile, RuleEditScope.profile, rule),
-        targets: customRoutingTargets(
-          profile,
-          raw,
-          tailscaleNetworks: ref.read(tailscaleNetworksProvider),
-        ),
-        groupNames: routingGroupTypes(profile, raw).keys.toSet(),
-        exits: customExitsOf([
-          ...?ref.read(profileAddedRulesProvider(widget.profileId)).value,
-          ...?ref.read(globalRulesProvider).value,
-        ]),
+      builder: (_) => RoutingSourceSheet(
+        title: rule == null
+            ? appLocalizations.addRule
+            : appLocalizations.editRule,
+        profileId: id,
+        builder: (ref, raw) {
+          final current = ref.watch(profileProvider(id));
+          final editing = current ?? profile;
+          final disabled = ref
+              .watch(profileDisabledRuleIdsProvider(id))
+              .asData
+              ?.value
+              .toSet();
+          final global = ref.watch(globalRulesProvider).asData?.value;
+          final targets = customRoutingTargets(
+            editing,
+            raw,
+            tailscaleNetworks: ref.watch(tailscaleNetworksProvider),
+          );
+          return AddedRuleForm(
+            rule: rule,
+            preview: previewForRule(editing, RuleEditScope.profile, rule),
+            targets: targets,
+            retainedTarget: retainedRoutingTarget(
+              editing,
+              rule,
+              addedSource: raw,
+            ),
+            isCurrent: () {
+              final source = ref.read(routingSourceProvider(id));
+              final latest = ref.read(profileProvider(id));
+              if (latest == null ||
+                  latest != editing ||
+                  latest.url != profile.url ||
+                  latest.overwriteType != profile.overwriteType ||
+                  source.isLoading ||
+                  source.hasError ||
+                  !identical(source.asData?.value, raw)) {
+                return false;
+              }
+              if (rule != null &&
+                  ref
+                          .read(profileAddedRulesProvider(id))
+                          .asData
+                          ?.value
+                          .contains(rule) !=
+                      true) {
+                return false;
+              }
+              validated = latest;
+              return true;
+            },
+            groupTypes: routingGroupTypes(editing, raw),
+            proxyTypes: routingProxyTypes(editing, raw),
+            exits: customExitsOf([
+              ...?ref.watch(profileAddedRulesProvider(id)).value,
+              if (disabled != null && global != null)
+                ...global.where((r) => !disabled.contains(r.id)),
+            ]),
+          );
+        },
       ),
     );
-    if (!mounted || res == null) {
+    if (!mounted || res == null) return;
+    if (widget.profileId != id || ref.read(profileProvider(id)) != validated) {
+      context.showNotifier(appLocalizations.routingChanged);
       return;
     }
-    ref.read(profileAddedRulesProvider(widget.profileId).notifier).put(res);
+    ref.read(profileAddedRulesProvider(id).notifier).put(res);
   }
 
   void _handleSelected(int ruleId) {
@@ -583,12 +586,7 @@ class _StandardContentState extends ConsumerState<_StandardContent> {
               target != null &&
               !rule.customExit &&
               parsed.ruleAction != RuleAction.SUB_RULE &&
-              !targets.contains(
-                ref
-                        .read(profileProvider(widget.profileId))
-                        ?.proxyAliases[target] ??
-                    target,
-              ),
+              !targets.contains(target),
         ),
       ),
     );
@@ -606,11 +604,15 @@ class _StandardContentState extends ConsumerState<_StandardContent> {
         ? null
         : source.asData?.value;
     final targets = profile != null && raw != null
-        ? customRoutingTargets(
-            profile,
-            raw,
-            tailscaleNetworks: ref.watch(tailscaleNetworksProvider),
-          ).toSet()
+        ? {
+            ...customRoutingTargets(
+              profile,
+              raw,
+              tailscaleNetworks: ref.watch(tailscaleNetworksProvider),
+              editingGroup: true,
+            ),
+            ...addedRuleAliasNames(profile, raw),
+          }
         : null;
     // A picked target stays listed after its rules go: it still keeps the
     // node it names from being removed.
@@ -732,98 +734,15 @@ class _StandardContentState extends ConsumerState<_StandardContent> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _ExitTargets(
+                child: ProfileExitTargets(
+                  profileId: widget.profileId,
                   exits: exits,
-                  exitTargets: profile.exitTargets,
-                  targets: targets,
-                  fallback: raw == null
-                      ? null
-                      : routingMatchTarget(profile, raw),
-                  onSelect: _selectExitTarget,
                 ),
               ),
             ),
           ],
         ],
       ),
-    );
-  }
-}
-
-class _ExitTargets extends StatelessWidget {
-  final Set<String> exits;
-  final Map<String, String> exitTargets;
-
-  /// Null until the profile's outbounds are read.
-  final Set<String>? targets;
-  final String? fallback;
-  final ValueChanged<String> onSelect;
-
-  const _ExitTargets({
-    required this.exits,
-    required this.exitTargets,
-    required this.targets,
-    required this.fallback,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final targets = this.targets;
-    final resolve = targets == null
-        ? null
-        : exitTargetResolver(
-            targets: exitTargets,
-            outbounds: targets,
-            fallback: fallback,
-          );
-    return LayoutBuilder(
-      builder: (context, constraints) => generateGroup([
-        for (final exit in exits)
-          _buildExit(context, exit, resolve, constraints.maxWidth / 2),
-      ]),
-    );
-  }
-
-  Widget _buildExit(
-    BuildContext context,
-    String exit,
-    String Function(String exit)? resolve,
-    double maxTrailingWidth,
-  ) {
-    final picked = exitTargets[exit];
-    final invalid =
-        targets != null && picked != null && !targets!.contains(picked);
-    final actual = resolve != null && (picked == null || invalid)
-        ? resolve(exit)
-        : null;
-    final trailing = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxTrailingWidth),
-      child: Text(
-        picked ?? appLocalizations.exitDefault,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyle.subheadline
-            .of(context)
-            .toJetBrainsMono
-            .copyWith(
-              color: invalid
-                  ? context.colorScheme.error
-                  : context.colorScheme.tertiary,
-            ),
-      ),
-    );
-    return ListItem(
-      key: ValueKey('exit-$exit'),
-      title: Text(exit),
-      subtitle: actual == null ? null : Text(actual),
-      trailing: invalid
-          ? Tooltip(
-              message: appLocalizations.outboundUnavailable,
-              child: trailing,
-            )
-          : trailing,
-      onTap: () => onSelect(exit),
     );
   }
 }

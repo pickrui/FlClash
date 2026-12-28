@@ -85,7 +85,13 @@ class BuildCache {
       return currentFingerprint.inputs;
     }
 
-    _log.warning('Rebuilding $key: $missReason');
+    final level = switch (missReason) {
+      'no cached build' ||
+      'cache schema changed' ||
+      'build inputs changed' => Level.INFO,
+      _ => Level.WARNING,
+    };
+    _log.log(level, 'Rebuilding $key: $missReason');
     await build();
     _writeRecord(
       recordFile: recordFile,
@@ -107,9 +113,15 @@ class BuildCache {
 
     try {
       final record = jsonDecode(recordFile.readAsStringSync());
-      if (record is! Map<String, dynamic>) return 'invalid cache record';
+      if (record is! Map<String, dynamic> || record['schema'] is! int) {
+        return 'invalid cache record';
+      }
       if (record['schema'] != schemaVersion) return 'cache schema changed';
-      if (record['fingerprint'] != fingerprint) return 'build inputs changed';
+      final cached = record['fingerprint'];
+      if (cached is! String || cached.trim().isEmpty) {
+        return 'invalid cache record';
+      }
+      if (cached != fingerprint) return 'build inputs changed';
 
       final output = record['output'];
       if (output is! Map<String, dynamic>) return 'cached output is missing';

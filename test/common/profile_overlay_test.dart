@@ -700,6 +700,85 @@ void main() {
     );
   });
 
+  test(
+    'custom profile scopes shared nodes but preserves referenced dependencies',
+    () async {
+      final state =
+          overlayState(
+            overwriteType: OverwriteType.custom,
+            rawConfig: const {
+              'proxies': [
+                {'name': 'Script result', 'type': 'direct'},
+              ],
+            },
+            profileProxies: const [
+              ProfileProxy(id: 1, proxy: {'name': 'Active', 'type': 'direct'}),
+              ProfileProxy(
+                id: 2,
+                proxy: {'name': 'Other profile', 'type': 'direct'},
+              ),
+              ProfileProxy(
+                id: 3,
+                proxy: {'name': 'Legacy rule', 'type': 'direct'},
+              ),
+              ProfileProxy(
+                id: 4,
+                proxy: {'name': 'Selected exit', 'type': 'direct'},
+              ),
+            ],
+            groups: const [
+              ProxyGroup(
+                name: 'Here',
+                type: GroupType.Selector,
+                proxies: ['Active'],
+              ),
+            ],
+            rules: const [
+              Rule(id: 1, value: 'DOMAIN,old.test,Legacy rule'),
+              Rule(id: 2, value: 'MATCH,Here'),
+            ],
+          ).copyWith(
+            customProfile: true,
+            exitTargets: const {'picked': 'Selected exit'},
+          );
+      Future<List<Object?>> names(MakeRealProfileState data) async {
+        final config = await makeRealProfileTask(data);
+        return (config['proxies'] as List)
+            .whereType<Map>()
+            .map((p) => p['name'])
+            .toList();
+      }
+
+      expect(
+        await names(state),
+        unorderedEquals([
+          'Active',
+          'Script result',
+          'Legacy rule',
+          'Selected exit',
+        ]),
+      );
+      expect(
+        await names(state.copyWith(customProfile: false)),
+        contains('Other profile'),
+      );
+      expect(
+        await names(
+          state.copyWith(
+            customProxyGroups: const [
+              ProxyGroup(
+                name: 'Here',
+                type: GroupType.Selector,
+                includeAllProxies: true,
+              ),
+            ],
+          ),
+        ),
+        contains('Other profile'),
+      );
+    },
+  );
+
   test('a rule picked by name keeps the node holding that name', () async {
     final result = await makeRealProfileTask(
       overlayState(

@@ -7,157 +7,166 @@ import 'dart:collection';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/core/api/dto.dart' show StatsView;
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/enum/enum.dart' show CoreStatus;
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
+
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:prism_ui/line_chart.dart'
+    show ChartMotion, chartStroke, monotonePath;
 
 import 'card.dart';
 import 'traffic_beat.dart';
 
+part 'memory_detail.dart';
+part 'memory_trend.dart';
+part 'memory_trend_graph.dart';
+
 @immutable
 class MemorySnapshot {
-  const MemorySnapshot({
-    this.app = 0,
-    this.coreTotal = 0,
-    this.core,
-    this.coreInProcess = false,
-  });
+  const MemorySnapshot({this.app = 0, this.coreTotal, this.core});
 
   final int app;
-  final int coreTotal;
+  final int? coreTotal;
   final CoreMemoryStats? core;
-  final bool coreInProcess;
 
-  int get total => app + coreTotal;
+  int get total => app + (coreTotal ?? 0);
 
-  int get coreOther => max(0, coreTotal - (core?.runtimeTotal ?? 0));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemorySnapshot &&
+          app == other.app &&
+          coreTotal == other.coreTotal &&
+          core == other.core;
 
-  /// On Android the Core shares the app process, so its runtime accounting is
-  /// carved out of the process RSS instead of added on top of it.
+  @override
+  int get hashCode => Object.hash(app, coreTotal, core);
+
   static MemorySnapshot resolve({
     required int rss,
     required CoreMemoryStats? core,
     required bool coreInProcess,
   }) {
-    rss = max(0, rss);
-    if (core == null) {
-      return MemorySnapshot(app: rss, coreInProcess: coreInProcess);
-    }
-    final coreTotal = coreInProcess
-        ? min(rss, max(0, core.runtimeTotal))
-        : max(0, core.rss);
     return MemorySnapshot(
-      app: coreInProcess ? rss - coreTotal : rss,
-      coreTotal: coreTotal,
+      app: rss,
+      coreTotal: coreInProcess ? null : core?.rss,
       core: core,
-      coreInProcess: coreInProcess,
     );
   }
 }
 
 typedef MemoryReader = Future<MemorySnapshot> Function();
 
-final memoryHistoryProvider = Provider((ref) {
-  ref.watch(
-    coreStatusProvider.select((status) => status == CoreStatus.connected),
-  );
-  ref.watch(runTimeProvider.select((time) => time != null));
-  ref.watch(runningVpnOptionsProvider.select((run) => run?.runId));
-  return MemoryHistory();
-});
-
-class MemoryHistory {
-  final _samples = ListQueue<({DateTime time, int bytes})>();
-  int revision = 0;
-
-  DateTime? get first => _samples.firstOrNull?.time;
-  DateTime? get last => _samples.lastOrNull?.time;
-
-  void add(DateTime now, int bytes) {
-    if (bytes <= 0) return;
-    if (_samples.isNotEmpty && now.isBefore(_samples.last.time)) {
-      _samples.clear();
-    }
-    final previousLength = _samples.length;
-    final cutoff = now.subtract(const Duration(hours: 1));
-    while (_samples.isNotEmpty && !_samples.first.time.isAfter(cutoff)) {
-      _samples.removeFirst();
-    }
-    if (_samples.isNotEmpty &&
-        now.difference(_samples.last.time).inSeconds < 5) {
-      if (bytes <= _samples.last.bytes) {
-        if (_samples.length != previousLength) revision++;
-        return;
-      }
-      now = _samples.removeLast().time;
-    }
-    _samples.add((time: now, bytes: bytes));
-    revision++;
-  }
-
-  List<double> get points {
-    final values = <double>[];
-    final length = _samples.length;
-    var i = 0;
-    for (final sample in _samples) {
-      final slot = i++ * min(length, 40) ~/ length;
-      final value = sample.bytes.toDouble();
-      if (values.length == slot) {
-        values.add(value);
-      } else {
-        values[slot] = max(values[slot], value);
-      }
-    }
-    return values;
-  }
-}
-
-Future<MemorySnapshot?> _readMemory(
-  WidgetRef ref,
-  MemoryReader? reader, {
-  bool detail = false,
-}) async {
-  try {
-    return reader != null
-        ? await reader()
-        : await _readSnapshot(ref.read(coreHandlerProvider), detail);
-  } catch (error) {
-    commonPrint.log(
-      'updateMemory error: $error',
-      logLevel: coreFailureLogLevel(error),
-    );
-    return null;
-  }
-}
-
 Future<MemorySnapshot> _readSnapshot(
-  CoreController controller,
-  bool detail,
+  WidgetRef ref,
+  StatsView view,
+  bool coreInProcess,
 ) async {
-  final core = controller.isCompleted
-      ? await controller.getMemoryStats(detail: detail)
+  final rss = ProcessInfo.currentRss;
+  final coreConnected = ref.read(coreStatusProvider) == CoreStatus.connected;
+  final core = coreConnected && (view == StatsView.detail || !coreInProcess)
+      ? await ref
+            .read(coreHandlerProvider)
+            .getMemoryStats(detail: view == StatsView.detail)
       : null;
   return MemorySnapshot.resolve(
-    rss: ProcessInfo.currentRss,
+    rss: rss,
     core: core,
-    coreInProcess: system.isAndroid,
+    coreInProcess: coreInProcess,
   );
+}
+
+bool _currentRoute(BuildContext context) =>
+    ModalRoute.isCurrentOf(context) ?? true;
+
+mixin _MemoryPolling<T extends ConsumerStatefulWidget>
+    on ConsumerState<T>, ActivePollingMixin<T> {
+  @override
+  Duration get pollInterval => _cadence.maxInterval;
+  @override
+  Duration get nextPollDelay => history.delay(_cadence);
+
+  bool get showTrend => true;
+
+  _Cadence get _cadence => showTrend ? _Cadence.trend : _Cadence.breakdown;
+
+  late final history = ref.read(_historyProvider.notifier);
+
+  Future<_Reading?> readMemory(
+    PollGuard isCurrent,
+    MemoryReader? reader, {
+    required bool coreInProcess,
+    StatsView view = StatsView.summary,
+  }) async {
+    final read = history.begin(_cadence);
+    MemorySnapshot? sample;
+    try {
+      sample = reader != null
+          ? await reader()
+          : await _readSnapshot(ref, view, coreInProcess);
+    } catch (error) {
+      commonPrint.log(
+        'updateMemory error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
+    if (!isCurrent()) return null;
+    final memory = history.complete(read, sample);
+    return memory == null ? null : (sample: memory, view: view);
+  }
+
+  bool _current = true;
+
+  @override
+  bool get canPoll => super.canPoll && _current;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = _currentRoute(context);
+    if (current != _current) {
+      _current = current;
+      restartPolling();
+    }
+  }
+
+  void invalidateSample() {}
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(_historyProvider.select((view) => view.session), (_, _) {
+      invalidateSample();
+      restartPolling();
+    });
+  }
 }
 
 class MemoryInfo extends ConsumerStatefulWidget {
   final MemoryReader? memoryReader;
 
-  const MemoryInfo({super.key, @visibleForTesting this.memoryReader});
+  final bool? coreInProcess;
+
+  const MemoryInfo({
+    super.key,
+    @visibleForTesting this.memoryReader,
+    @visibleForTesting this.coreInProcess,
+  });
 
   @override
   ConsumerState<MemoryInfo> createState() => _MemoryInfoState();
@@ -167,48 +176,38 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     with
         WidgetsBindingObserver,
         ActivePollingMixin<MemoryInfo>,
+        _MemoryPolling<MemoryInfo>,
+        RouteMotionHoldMixin<MemoryInfo>,
         TrafficBeatMixin<MemoryInfo> {
-  final _memoryStateNotifier = ValueNotifier<MemorySnapshot>(
-    const MemorySnapshot(),
-  );
   var _detailOpen = false;
 
   @override
-  void initState() {
-    super.initState();
-    ref.listenManual(memoryHistoryProvider, (_, _) {
-      _memoryStateNotifier.value = const MemorySnapshot();
-      restartPolling();
-    });
-  }
+  bool get showTrend =>
+      _coreInProcess || ref.read(appSettingProvider).memoryTrend;
 
-  @override
-  Duration get pollInterval => const Duration(seconds: 2);
+  bool get _coreInProcess => widget.coreInProcess ?? system.isAndroid;
 
   @override
   bool get canPoll => super.canPoll && !_detailOpen;
 
   @override
-  void dispose() {
-    _memoryStateNotifier.dispose();
-    super.dispose();
-  }
-
-  @override
   Future<void> poll(PollGuard isCurrent) async {
-    final session = ref.read(memoryHistoryProvider);
-    final memory = await _readMemory(ref, widget.memoryReader);
-    if (memory == null ||
-        !isCurrent() ||
-        session != ref.read(memoryHistoryProvider)) {
+    final memory = await readMemory(
+      isCurrent,
+      widget.memoryReader,
+      coreInProcess: _coreInProcess,
+    );
+    if (memory == null || !isCurrent()) {
       return;
     }
-    session.add(DateTime.now(), memory.total);
-    showOnBeat(() {
-      if (session == ref.read(memoryHistoryProvider)) {
-        _memoryStateNotifier.value = memory;
-      }
-    });
+    showOnBeat(
+      () => updateWhenRouteSettled(() {
+        if (isCurrent()) {
+          history.publish(memory);
+        }
+      }),
+      immediate: history.firstPoint,
+    );
   }
 
   // The sheet outlives the card when a resize swaps the dashboard layout, so it
@@ -219,18 +218,29 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     }
     _detailOpen = true;
     stopPolling();
-    await showNestedSheet(
-      context,
-      builder: (_) => MemoryDetailSheet(
-        initial: _memoryStateNotifier.value,
-        memoryReader: widget.memoryReader,
-      ),
-    );
-    if (!mounted) {
-      return;
+    try {
+      final reader = widget.memoryReader;
+      final coreInProcess = _coreInProcess;
+      await showSheet<void>(
+        context: context,
+        props: nestedPagedSheetProps,
+        builder: (context) => PageActivityScope(
+          isActive:
+              PageActivityScope.isActiveOf(context) && _currentRoute(context),
+          child: NestedPagedSheet(
+            builder: (_) => MemoryDetailSheet(
+              coreInProcess: coreInProcess,
+              memoryReader: reader,
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _detailOpen = false;
+      if (mounted) {
+        startPolling();
+      }
     }
-    _detailOpen = false;
-    restartPolling();
   }
 
   @override
@@ -238,14 +248,16 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     final appLocalizations = context.appLocalizations;
     final density = DashboardDensityScope.of(context);
     final mobile = !density.isDesktop;
-    final summary = ValueListenableBuilder(
-      valueListenable: _memoryStateNotifier,
-      builder: (_, memory, _) =>
-          _MemorySummary(memory: memory, density: density),
-    );
+    if (!_coreInProcess) {
+      ref.listen(appSettingProvider.select((s) => s.memoryTrend), (_, _) {
+        reschedulePoll();
+        setState(() {});
+      });
+    }
+    final summary = _MemorySummary(trend: showTrend, density: density);
     return DashboardCard(
       semanticLabel: appLocalizations.memoryInfo,
-      onTap: mobile ? _showDetail : null,
+      onTap: _showDetail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: mobile ? MainAxisSize.min : MainAxisSize.max,
@@ -282,32 +294,47 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   }
 }
 
-class _MemorySummary extends StatelessWidget {
-  const _MemorySummary({required this.memory, required this.density});
+typedef _MemoryPart = ({int? bytes, Color color});
 
-  final MemorySnapshot memory;
+List<_MemoryPart> _memoryParts(
+  BuildContext context,
+  MemorySnapshot? memory,
+  CoreStatus status,
+) {
+  return [
+    (bytes: memory?.app, color: context.colorScheme.primary),
+    if (memory == null
+        ? status == CoreStatus.connected
+        : memory.coreTotal != null)
+      (bytes: memory?.coreTotal, color: DashboardColors.of(context).series2),
+  ];
+}
+
+Widget _memoryBar(List<_MemoryPart> parts) => SizedBox(
+  width: double.infinity,
+  child: ProportionBar(
+    segments: [
+      for (final part in parts) (value: part.bytes ?? 0, color: part.color),
+    ],
+  ),
+);
+
+class _MemorySummary extends ConsumerWidget {
+  const _MemorySummary({required this.trend, required this.density});
+
+  final bool trend;
   final DashboardDensity density;
 
   @override
-  Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final colorScheme = context.colorScheme;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final memory = ref.watch(_historyProvider.select((view) => view.current));
+    final parts = trend
+        ? null
+        : _memoryParts(context, memory, ref.watch(coreStatusProvider));
     final mobile = !density.isDesktop;
     final compact = density.isCompact;
-    final total = memory.total.traffic;
+    final total = memory?.total.traffic;
     final figure = mobile ? AppTextStyle.title1 : AppTextStyle.title2;
-    final parts = [
-      (
-        label: appLocalizations.app,
-        bytes: memory.app,
-        color: colorScheme.primary,
-      ),
-      (
-        label: appLocalizations.core,
-        bytes: memory.coreTotal,
-        color: DashboardColors.of(context).series2,
-      ),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: mobile ? MainAxisSize.min : MainAxisSize.max,
@@ -316,470 +343,163 @@ class _MemorySummary extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: total.value,
+                text: total?.value ?? _pendingValue,
                 style: DashboardText.figure(context, figure),
               ),
-              TextSpan(
-                text: ' ${total.unit}',
-                style: DashboardText.unit(context, AppTextStyle.footnote),
-              ),
+              if (total != null)
+                TextSpan(
+                  text: ' ${total.unit}',
+                  style: DashboardText.unit(context, AppTextStyle.footnote),
+                ),
             ],
           ),
           maxLines: 1,
         ),
-        if (mobile) const SizedBox(height: 14) else const Spacer(),
-        ProportionBar(
-          segments: [
-            for (final part in parts) (value: part.bytes, color: part.color),
-          ],
-        ),
-        SizedBox(height: compact ? 8 : 10),
-        Wrap(
+        if (parts case final parts?) ...[
+          if (mobile) ...[
+            const SizedBox(height: 14),
+            _memoryBar(parts),
+            const SizedBox(height: 10),
+          ] else
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _memoryBar(parts),
+                  Flexible(child: SizedBox(height: compact ? 8 : 10)),
+                ],
+              ),
+            ),
+          _MemoryLegend(parts: parts),
+        ] else if (mobile)
+          const SizedBox(
+            height: _MemoryGraph.cardHeight,
+            child: _MemoryGraph(desktop: false),
+          )
+        else
+          const Expanded(child: _MemoryGraph(desktop: true)),
+      ],
+    );
+  }
+}
+
+class _MemoryLegend extends StatelessWidget {
+  const _MemoryLegend({required this.parts});
+
+  final List<_MemoryPart> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    const dot = 8.0;
+    final l = context.appLocalizations;
+    final bold = MediaQuery.boldTextOf(context);
+    final spacing = TextStyle(
+      letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+      wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+    );
+    final label = DashboardText.label(context).merge(spacing);
+    final value = AppTextStyle.footnote
+        .of(context, emphasized: true)
+        .toTabular
+        .merge(spacing);
+    final measure = MeasureScope.of(context);
+    double width(String text, TextStyle style) => bold
+        ? EmojiText.widthOf(context, text, style)
+        : measure.computeTextSize(Text(text, style: style)).width;
+
+    // Some fonts ignore tnum, and shaping digits separately misses pair spacing.
+    var digit = '0';
+    var widest = width(digit, value);
+    for (var i = 1; i < 10; i++) {
+      final candidate = width('$i', value);
+      if (candidate > widest) {
+        digit = '$i';
+        widest = candidate;
+      }
+    }
+    final valueWidth = [
+      for (final unit in TrafficUnit.values)
+        width('$digit$digit$digit$digit.$digit ${unit.name}', value),
+    ].reduce(max).ceilToDouble();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget entry(String name, _MemoryPart? part) {
+          final labelWidth = width(name, label);
+          final space = constraints.maxWidth - dot - labelWidth - valueWidth;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: (space / 2).clamp(2.0, 6.0),
+            children: [
+              if (part == null)
+                const SizedBox.square(dimension: dot)
+              else
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: part.color,
+                    shape: AppShape.circle,
+                  ),
+                  child: const SizedBox.square(dimension: dot),
+                ),
+              Flexible(
+                child: IndexedStack(
+                  index: part == null ? null : 0,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(name, maxLines: 1, style: label),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: valueWidth,
+                child: Text(
+                  part == null ? '' : _size(part.bytes) ?? _pendingValue,
+                  style: value,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final single = parts.length == 1;
+        return Wrap(
           spacing: 16,
           runSpacing: 4,
           children: [
-            for (final part in parts)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: part.color,
-                      shape: AppShape.circle,
-                    ),
-                    child: const SizedBox.square(dimension: 8),
-                  ),
-                  Text(part.label, style: DashboardText.label(context)),
-                  Text(
-                    '${part.bytes.traffic.value} ${part.bytes.traffic.unit}',
-                    style: AppTextStyle.footnote
-                        .of(context, emphasized: true)
-                        .toTabular,
-                  ),
-                ],
-              ),
+            entry(l.app, parts.first),
+            entry(l.core, single ? null : parts.last),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class MemoryDetailSheet extends ConsumerStatefulWidget {
-  const MemoryDetailSheet({
+class MemoryStylePreview extends StatelessWidget {
+  const MemoryStylePreview({
     super.key,
-    required this.initial,
-    @visibleForTesting this.memoryReader,
-    @visibleForTesting this.collectGarbage,
-  });
-
-  final MemorySnapshot initial;
-  final MemoryReader? memoryReader;
-  final Future<void> Function()? collectGarbage;
-
-  @override
-  ConsumerState<MemoryDetailSheet> createState() => _MemoryDetailSheetState();
-}
-
-class _MemoryDetailSheetState extends ConsumerState<MemoryDetailSheet>
-    with WidgetsBindingObserver, ActivePollingMixin<MemoryDetailSheet> {
-  late MemorySnapshot _snapshot = widget.initial;
-  late Map<String, int> _components = widget.initial.core?.concord ?? const {};
-  DateTime? _detailAt;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.listenManual(memoryHistoryProvider, (_, _) {
-      setState(() {
-        _snapshot = const MemorySnapshot();
-        _components = const {};
-        _detailAt = null;
-        _releasing = false;
-        _feedback = null;
-      });
-      restartPolling();
-    });
-  }
-
-  bool _current(MemoryHistory session) =>
-      mounted && session == ref.read(memoryHistoryProvider);
-
-  void _accept(MemorySnapshot memory, {required bool detail}) {
-    final now = DateTime.now();
-    ref.read(memoryHistoryProvider).add(now, memory.total);
-    setState(() {
-      _snapshot = memory;
-      if (detail || memory.core == null) {
-        _components = memory.core?.concord ?? const {};
-        _detailAt = memory.core == null ? null : now;
-      }
-    });
-  }
-
-  bool _releasing = false;
-  String? _feedback;
-
-  @override
-  Duration get pollInterval => const Duration(seconds: 2);
-
-  @override
-  Future<void> poll(PollGuard isCurrent) async {
-    if (_releasing) {
-      return;
-    }
-    final session = ref.read(memoryHistoryProvider);
-    final last = _detailAt;
-    final detail =
-        last == null || DateTime.now().difference(last).inSeconds >= 30;
-    final memory = await _readMemory(ref, widget.memoryReader, detail: detail);
-    if (memory == null || !isCurrent() || _releasing || !_current(session)) {
-      return;
-    }
-    _accept(memory, detail: detail);
-  }
-
-  /// Resolves to the bytes freed.
-  Future<int?> _releaseMemory(MemoryHistory session) async {
-    final before = await _readMemory(ref, widget.memoryReader);
-    if (!_current(session)) return null;
-    if (before == null) throw StateError('Memory could not be read');
-    await (widget.collectGarbage ?? ref.read(coreHandlerProvider).requestGc)();
-    if (!_current(session)) return null;
-    final after = await _readMemory(ref, widget.memoryReader, detail: true);
-    if (!_current(session)) return null;
-    if (after == null) throw StateError('Memory could not be read');
-    _accept(after, detail: true);
-    return max(0, before.total - after.total);
-  }
-
-  Future<void> _release() async {
-    if (_releasing) return;
-    setState(() {
-      _releasing = true;
-      _feedback = null;
-    });
-    final appLocalizations = context.appLocalizations;
-    final session = ref.read(memoryHistoryProvider);
-    String message;
-    try {
-      final bytes = await _releaseMemory(session);
-      if (bytes == null) return;
-      message = bytes > 0
-          ? appLocalizations.memoryReleasedSize(bytes.traffic.show)
-          : appLocalizations.memoryReleased;
-    } catch (error) {
-      commonPrint.log(
-        'releaseMemory error: $error',
-        logLevel: coreFailureLogLevel(error),
-      );
-      message = appLocalizations.releaseMemoryFailed;
-    }
-    if (_current(session)) {
-      setState(() {
-        _releasing = false;
-        _feedback = message;
-      });
-    }
-  }
-
-  List<Widget> _appItems(
-    AppLocalizations appLocalizations,
-    MemorySnapshot snapshot,
-  ) {
-    return [
-      _MemoryRow(
-        label: appLocalizations.memoryAppResident,
-        bytes: snapshot.app,
-        total: snapshot.app,
-      ),
-    ];
-  }
-
-  List<Widget> _coreItems(
-    AppLocalizations appLocalizations,
-    MemorySnapshot snapshot,
-  ) {
-    final core = snapshot.core;
-    if (core == null) {
-      return [ListItem(title: Text(appLocalizations.memoryCoreNotRunning))];
-    }
-    final total = snapshot.coreTotal;
-    return [
-      _MemoryRow(
-        label: appLocalizations.memoryCoreHeapInuse,
-        bytes: core.heapInuse,
-        total: total,
-      ),
-      _MemoryRow(
-        label: appLocalizations.memoryCoreHeapIdle,
-        bytes: core.heapIdle,
-        total: total,
-      ),
-      _MemoryRow(
-        label: appLocalizations.memoryCoreStack,
-        bytes: core.stackInuse,
-        total: total,
-      ),
-      _MemoryRow(
-        label: appLocalizations.memoryCoreRuntime,
-        bytes: core.runtimeOther,
-        total: total,
-      ),
-      if (snapshot.coreOther > 0)
-        _MemoryRow(
-          label: appLocalizations.other,
-          bytes: snapshot.coreOther,
-          total: total,
-        ),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final snapshot = _snapshot;
-    final feedback = _feedback;
-    return Scaffold(
-      title: appLocalizations.memoryInfo,
-      actions: [
-        AppBarActionButton(
-          data: IconButtonData(
-            glyph: AppGlyphs.broom,
-            tooltip: appLocalizations.releaseMemory,
-            isLoading: _releasing,
-            onPressed: _release,
-          ),
-        ),
-      ],
-      body: ListView(
-        padding: context.listInsets.page().copyWith(
-          top: context.contentTopPadding,
-          bottom: 20 + context.bottomInset,
-        ),
-        children: [
-          _MemoryOverview(snapshot: snapshot),
-          _MemoryTrend(history: ref.read(memoryHistoryProvider)),
-          if (feedback != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(feedback),
-            ),
-          _MemorySection(
-            title: snapshot.coreInProcess
-                ? appLocalizations.memoryAppShared
-                : appName,
-            bytes: snapshot.app,
-            items: _appItems(appLocalizations, snapshot),
-          ),
-          _MemorySection(
-            title: appLocalizations.core,
-            bytes: snapshot.coreTotal,
-            contentKey: ValueKey(snapshot.core != null),
-            items: _coreItems(appLocalizations, snapshot),
-          ),
-          if (_components.isNotEmpty)
-            generateSection(
-              title: appLocalizations.memoryEstimates,
-              items: [
-                for (final (key, label) in [
-                  ('connections', appLocalizations.connections),
-                  ('dns', 'DNS'),
-                  ('rules', appLocalizations.rules),
-                  ('shared', appLocalizations.memorySharedBuffers),
-                ])
-                  if (_components[key] case final int bytes)
-                    ListItem(
-                      title: Text(label),
-                      trailing: Text(bytes.traffic.show),
-                    ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MemoryTrend extends StatelessWidget {
-  const _MemoryTrend({required this.history});
-  final MemoryHistory history;
-
-  @override
-  Widget build(BuildContext context) {
-    final points = history.points;
-    if (points.length < 2) return const SizedBox.shrink();
-    String time(DateTime instant) =>
-        instant.toLocal().toIso8601String().substring(11, 19);
-    final span = '${time(history.first!)} – ${time(history.last!)}';
-    final low = points.reduce(min).toInt().traffic.show;
-    final high = points.reduce(max).toInt().traffic.show;
-    return Column(
-      children: [
-        ListHeader(
-          title: context.appLocalizations.memoryTrend,
-          trailing: Text(span),
-        ),
-        Semantics(
-          label: context.appLocalizations.memoryTrend,
-          value: '$low – $high',
-          child: SizedBox(
-            height: 88,
-            width: double.infinity,
-            child: RepaintBoundary(
-              child: LineChart.monotone(
-                key: ValueKey(history.revision),
-                values: points,
-                capacity: points.length,
-                revision: history.revision,
-                minScale: 5242880,
-                color: context.colorScheme.primary,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MemorySection extends StatelessWidget {
-  const _MemorySection({
+    required this.trend,
     required this.title,
-    required this.bytes,
-    required this.items,
-    this.contentKey,
   });
 
+  final bool trend;
   final String title;
-  final int bytes;
-  final List<Widget> items;
-
-  /// A change cross-fades the rows instead of swapping them in place.
-  final Key? contentKey;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        ListHeader(
-          title: title,
-          trailing: Text(
-            bytes.traffic.show,
-            style: AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
-        ),
-        AnimatedSize(
-          alignment: Alignment.topCenter,
-          duration: context.motionDuration(commonDuration),
-          curve: Easing.standard,
-          child: FadeThroughBox(
-            alignment: Alignment.topCenter,
-            child: KeyedSubtree(key: contentKey, child: generateGroup(items)),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MemoryOverview extends StatelessWidget {
-  const _MemoryOverview({required this.snapshot});
-
-  final MemorySnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final colorScheme = context.colorScheme;
-    final total = snapshot.total.traffic;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.listInsets.leading)
-          .copyWith(top: infoSectionContentGap),
+    final density = DashboardDensityScope.of(context);
+    final summary = _MemorySummary(trend: trend, density: density);
+    return DashboardCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            appLocalizations.total,
-            style: AppTextStyle.headline
-                .of(context)
-                .copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                total.value,
-                style: AppTextStyle.title1
-                    .of(context, emphasized: true)
-                    .copyWith(color: colorScheme.onSurface),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                total.unit,
-                style: AppTextStyle.headline
-                    .of(context)
-                    .copyWith(color: colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ProportionBar(
-            segments: [
-              (value: snapshot.app, color: colorScheme.primary),
-              (
-                value: snapshot.coreTotal,
-                color: DashboardColors.of(context).series2,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            snapshot.coreInProcess
-                ? appLocalizations.memoryEstimateSharedDesc
-                : appLocalizations.memoryEstimateDesc,
-            style: AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MemoryRow extends StatelessWidget {
-  const _MemoryRow({
-    required this.label,
-    required this.bytes,
-    required this.total,
-  });
-
-  final String label;
-  final int bytes;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final percent = total <= 0 ? 0 : (bytes * 100 / total).clamp(0, 100);
-    return ListItem(
-      subtitle: Text(bytes.traffic.show),
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: 20,
-        children: [
-          Flexible(child: Text(label)),
-          Text(
-            '${percent.fixed(decimals: 1)}%',
-            style: AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
+          DashboardCardHeader(glyph: AppGlyphs.memory, title: title),
+          SizedBox(height: density.isDesktop ? 6 : 12),
+          if (density.isDesktop) Expanded(child: summary) else summary,
         ],
       ),
     );

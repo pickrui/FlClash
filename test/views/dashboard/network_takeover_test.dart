@@ -89,6 +89,36 @@ void main() {
   Finder switchOf(_RowCase testCase) =>
       find.byType(DashboardSwitch).at(testCase.name == 'TUN' ? 1 : 0);
 
+  testWidgets(
+    'a denied TUN keeps the switch, clears the icon and can be disabled or retried',
+    (tester) async {
+      final row = _rowCases.singleWhere((r) => r.name == 'TUN');
+      await pumpCard(tester, row.card);
+      final patch = container.read(patchClashConfigProvider.notifier);
+      final tray = container.listen(trayStateProvider, (_, _) {});
+      addTearDown(tray.close);
+      patch.setTun(true);
+      container.read(realTunEnableProvider.notifier).value = true;
+      await tester.pumpAndSettle();
+      expect(container.read(trayStateProvider).tunActive, isTrue);
+      container.read(realTunEnableProvider.notifier).value = false;
+      patch.disableTunThisRun();
+      await tester.pumpAndSettle();
+      expect(container.read(trayStateProvider).tunEnable, isTrue);
+      expect(container.read(trayStateProvider).tunActive, isFalse);
+      expect(tester.widget<DashboardSwitch>(switchOf(row)).value, isTrue);
+      expect(row.read(container), isFalse);
+      await tester.tap(switchOf(row));
+      await tester.pumpAndSettle();
+      expect(container.read(savedTunEnableProvider), isFalse);
+      expect(container.read(trayStateProvider).tunEnable, isFalse);
+      await tester.tap(switchOf(row));
+      await tester.pumpAndSettle();
+      expect(row.read(container), isTrue);
+      expect(container.read(trayStateProvider).tunActive, isFalse);
+    },
+  );
+
   for (final testCase in _rowCases) {
     testWidgets('the ${testCase.name} switch flips its setting both ways', (
       tester,

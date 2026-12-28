@@ -27,7 +27,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const AppViewScope(child: SizedBox(key: key)),
+        child: const AppViewScope(
+          size: Size(390, 840),
+          child: SizedBox(key: key),
+        ),
       ),
     );
     ListLeadingStyle? style() =>

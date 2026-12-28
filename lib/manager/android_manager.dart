@@ -14,16 +14,30 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AndroidSharedSync {
-  AndroidSharedSync(this.read, this.send);
-  final SharedState? Function() read;
-  final Future<String> Function(SharedState) send;
+class AndroidStateSync {
+  AndroidStateSync(this._sync, {this.firstDelayMs = 250});
+
+  factory AndroidStateSync.shared(
+    SharedState? Function() read,
+    Future<String> Function(SharedState) send,
+  ) => AndroidStateSync(() async {
+    final current = read();
+    if (current == null) return;
+    final error = await send(current.needSyncSharedState);
+    if (error.isNotEmpty) throw StateError(error);
+  }, firstDelayMs: 4000);
+
+  final Future<void> Function() _sync;
+  final int firstDelayMs;
+  static const _maxDelayMs = 4000;
   bool _disposed = false;
   Timer? _retry;
   int _revision = 0;
   bool _syncing = false;
 
-  Future<void> refresh() async {
+  Future<void> refresh() => _refresh(firstDelayMs);
+
+  Future<void> _refresh(int delayMs) async {
     _retry?.cancel();
     _revision++;
     if (_syncing || _disposed) return;
@@ -31,22 +45,19 @@ class AndroidSharedSync {
     try {
       while (!_disposed) {
         final version = _revision;
-        final current = read();
-        if (current == null) return;
         try {
-          final error = await send(current.needSyncSharedState);
-          if (error.isNotEmpty) throw StateError(error);
+          await _sync();
         } catch (error) {
           if (!_disposed && version == _revision) {
-            commonPrint.log(
-              'Android shared state sync failed: ${error.runtimeType}',
-            );
+            commonPrint.log('Android state sync failed: ${error.runtimeType}');
+            final nextDelay = (delayMs * 2).clamp(1, _maxDelayMs);
             _retry = Timer(
-              const Duration(seconds: 4),
-              () => unawaited(refresh()),
+              Duration(milliseconds: delayMs),
+              () => unawaited(_refresh(nextDelay)),
             );
           }
         }
+        delayMs = firstDelayMs;
         if (version == _revision) return;
       }
     } finally {
@@ -71,7 +82,10 @@ class AndroidManager extends ConsumerStatefulWidget {
 
 class _AndroidContainerState extends ConsumerState<AndroidManager>
     with ServiceListener {
-  late final _sync = AndroidSharedSync(() {
+  late final _readState = AndroidStateSync(
+    appController.syncAndroidServiceState,
+  );
+  late final _sync = AndroidStateSync.shared(() {
     final state = ref.read(androidServiceStateProvider);
     return state?.vpnOptions != null ? state : null;
   }, (state) async => await service?.syncState(state) ?? '');
@@ -120,6 +134,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
 
   @override
   void dispose() {
+    _readState.dispose();
     _sync.dispose();
     service?.removeListener(this);
     super.dispose();
@@ -127,9 +142,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
 
   @override
   void onServiceStateChanged() {
-    appController.syncAndroidServiceState().catchError((Object error) {
-      commonPrint.log('Android service state sync failed: $error');
-    });
+    unawaited(_readState.refresh());
   }
 
   @override

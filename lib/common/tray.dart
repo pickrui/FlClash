@@ -8,7 +8,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:rust_api/tray.dart' as native;
+import 'package:native/tray.dart' as native;
 
 import 'app_localizations.dart';
 import 'constant.dart';
@@ -154,7 +154,7 @@ class Tray {
         icon: native.TrayIcon.asset(
           getTryIcon(
             isStart: trayState.isStart && !trayState.suspended,
-            tunEnable: trayState.tunEnable,
+            tunEnable: trayState.tunActive,
             monochrome: trayState.monochromeTrayIcon,
           ),
           isTemplate: _isTemplate(trayState.monochromeTrayIcon),

@@ -161,18 +161,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  Future<void> waitForEditor(WidgetTester tester) async {
-    final editor = find.byType(CodeForge);
-    for (
-      var attempt = 0;
-      attempt < 100 && editor.evaluate().isEmpty;
-      attempt++
-    ) {
-      await settle(tester, 1);
-    }
-    expect(editor, findsOneWidget);
-  }
-
   testWidgets(
     'missing saved script reports failure and can reopen after recovery',
     (tester) async {

@@ -8,7 +8,37 @@ import io
 import struct
 import unittest
 import zipfile
-from tool.check_apk_version import verify_metadata, verify_native_abi, verify_page_alignment
+from pathlib import Path
+from unittest.mock import patch
+from tool.check_apk_version import (
+    RELEASE_CERTIFICATE_SHA256, verify_dart_symbols, verify_metadata, verify_native_abi,
+    verify_page_alignment, verify_signer,
+)
+
+
+class ReleaseIdentityTest(unittest.TestCase):
+    def test_release_requires_a_single_historical_signer_and_v2(self):
+        verified = "Verified using v2 scheme (APK Signature Scheme v2): true\n"
+        cert = f"Signer #1 certificate SHA-256 digest: {RELEASE_CERTIFICATE_SHA256}\n"
+        self.assertEqual(verify_signer(verified + cert), RELEASE_CERTIFICATE_SHA256)
+        for invalid in (verified, cert, verified + cert + cert.replace("#1", "#2"),
+                        verified + cert.replace(RELEASE_CERTIFICATE_SHA256, "0" * 64)):
+            with self.assertRaises(ValueError):
+                verify_signer(invalid)
+
+    def test_stripped_dart_image_requires_matching_external_symbols(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as apk:
+            apk.writestr("lib/x86_64/libapp.so", b"fixture")
+        valid = {".debug_info", ".debug_line"}
+        def verify(library, symbols):
+            with patch("tool.check_apk_version._elf_symbols", side_effect=[library, symbols]):
+                return verify_dart_symbols(archive, "x86_64", Path("app.android-x64.symbols"))
+        self.assertEqual(verify(("abc", set()), ("abc", valid)), "abc")
+        for library, symbols in [(("abc", valid), ("abc", valid)), (("abc", set()), ("bad", valid)),
+                                 (("abc", set()), ("abc", {".debug_info"}))]:
+            with self.assertRaises(ValueError):
+                verify(library, symbols)
 
 
 def elf(alignment, bits=2, machine=183):
@@ -69,7 +99,7 @@ class NativeAbiTest(unittest.TestCase):
     def libraries(self, abi):
         bits, machine = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}[abi]
         return {f"lib__{abi}__{name}": elf(0x4000, bits, machine) for name in
-                ("libapp.so", "libflutter.so", "librust_api.so", *self.runtime, "libsqlite3.so")}
+                ("libapp.so", "libflutter.so", "libnative.so", *self.runtime, "libsqlite3.so")}
 
     def test_accepts_complete_single_abi_apks(self):
         for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
@@ -79,7 +109,7 @@ class NativeAbiTest(unittest.TestCase):
                 verify_native_abi(apk(**libs), abi, digest)
 
     def test_rejects_mislabeled_libraries_even_with_matching_digest(self):
-        for name in (*self.runtime, "libsqlite3.so", "librust_api.so"):
+        for name in (*self.runtime, "libsqlite3.so", "libnative.so"):
             for invalid in (b"invalid", elf(0x4000, 1), elf(0x4000, 2, 62)):
                 libs = self.libraries("arm64-v8a")
                 libs[f"lib__arm64-v8a__{name}"] = invalid
@@ -109,7 +139,7 @@ class NativeAbiTest(unittest.TestCase):
                 verify_native_abi(apk(**libraries), "arm64-v8a", {})
 
     def test_rejects_missing_runtime_libraries_or_all_native_assets(self):
-        for name in ("libapp.so", "libflutter.so", "librust_api.so", *self.runtime):
+        for name in ("libapp.so", "libflutter.so", "libnative.so", *self.runtime):
             libraries = self.libraries("arm64-v8a")
             del libraries[f"lib__arm64-v8a__{name}"]
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):

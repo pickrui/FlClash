@@ -9,6 +9,7 @@ import 'dart:io' show InternetAddress, NetworkInterface, SocketException;
 import 'package:flutter/foundation.dart' show setEquals;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/models/config.dart';
@@ -18,6 +19,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:native/native.dart'
+    as native
+    show NetworkState, networkChanges, isRustLibInitialized;
+
+import 'windows_network.dart';
 
 String networkTransportOf(Set<ConnectivityResult> links) {
   if (links.contains(ConnectivityResult.wifi)) return 'wifi';
@@ -49,8 +55,11 @@ class ConnectivityManager extends ConsumerStatefulWidget {
   final Stream<List<ConnectivityResult>>? connectivityStream;
   final Future<List<ConnectivityResult>> Function()? checkConnectivity;
   final Stream<void>? networkChanges;
+  final Stream<native.NetworkState>? networkStates;
   final SsidReader? readSsid;
   final Future<Set<String>> Function()? readPaths;
+  final Future<Map<String, String>?> Function()? readNetworkIds;
+  final VoidCallback? onDesktopNetworkChange;
   final Widget child;
 
   const ConnectivityManager({
@@ -59,8 +68,11 @@ class ConnectivityManager extends ConsumerStatefulWidget {
     this.connectivityStream,
     this.checkConnectivity,
     this.networkChanges,
+    this.networkStates,
     this.readSsid,
     this.readPaths,
+    this.readNetworkIds,
+    this.onDesktopNetworkChange,
     required this.child,
   });
 
@@ -77,7 +89,22 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
   int _revision = 0;
   int _networkRevision = 0;
   bool _pathChanged = false;
+  bool _uplinkChanged = false;
+  native.NetworkState? _nativeState;
   Set<String>? _paths;
+  final _networkIds = <String, String>{};
+  Future<Map<String, String>?> _readNetworkIds() async {
+    if (widget.readNetworkIds case final reader?) return reader();
+    if (!_watchPaths || !system.isWindows || widget.readPaths != null) {
+      return null;
+    }
+    try {
+      return await windowsNetworkIds();
+    } catch (_) {
+      return null;
+    }
+  }
+
   bool get _watchPaths =>
       widget.readPaths != null ||
       (system.isDesktop &&
@@ -141,13 +168,20 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
         },
       );
     }
-    final pathChanges =
-        widget.networkChanges ??
-        (system.isAndroid && !safeModeBuild ? App().networkChanges : null);
-    _networkChanges = pathChanges?.listen((_) {
-      _pathChanged = true;
-      unawaited(_refreshNetwork());
-    });
+    final pathChanges = widget.networkChanges;
+    if (pathChanges != null) {
+      _networkChanges = pathChanges.listen((_) {
+        _pathChanged = true;
+        unawaited(_refreshNetwork());
+      });
+    } else {
+      _networkChanges = (widget.networkStates ?? _nativeChanges())?.listen(
+        _handlePath,
+        onError: (Object error) {
+          commonPrint.log('Network observer failed: ${errorLabel(error)}');
+        },
+      );
+    }
     final callbackZone = Zone.current;
     // Plugin onListen failures bypass stream onError when NetworkManager is absent.
     runZonedGuarded(() {
@@ -181,6 +215,31 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
     );
   }
 
+  Stream<native.NetworkState>? _nativeChanges() {
+    if (safeModeBuild ||
+        widget.connectivityStream != null ||
+        widget.checkConnectivity != null ||
+        widget.readPaths != null) {
+      return null;
+    }
+    if (system.isAndroid) return App().networkChanges;
+    if (system.isDesktop && native.isRustLibInitialized) {
+      return native.networkChanges();
+    }
+    return null;
+  }
+
+  void _handlePath(native.NetworkState state) {
+    final previous = _nativeState;
+    _nativeState = state;
+    if (system.isDesktop) {
+      if (previous == state) return;
+      _uplinkChanged |= previous != null && state.uplink != previous.uplink;
+    }
+    _pathChanged |= previous != null;
+    unawaited(_refreshNetwork());
+  }
+
   void _handleConnectivityError(Object error, StackTrace stack) {
     if (!mounted) return;
     ++_networkRevision;
@@ -203,22 +262,42 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
           await (widget.checkConnectivity ??
               Connectivity().checkConnectivity)();
       if (!mounted || revision != _networkRevision) return;
-      final paths = await _readPaths();
+      final (paths, networks) = await (_readPaths(), _readNetworkIds()).wait;
       if (!mounted || revision != _networkRevision) return;
       final moved =
-          paths != null && _paths != null && !setEquals(paths, _paths);
+          _uplinkChanged ||
+          (paths != null && _paths != null && !setEquals(paths, _paths)) ||
+          (networks != null &&
+              networks.entries.any(
+                (entry) =>
+                    _networkIds.containsKey(entry.key) &&
+                    _networkIds[entry.key] != entry.value,
+              ));
       if (paths != null) _paths = paths;
+      if (networks != null) _networkIds.addAll(networks);
+      final vpnChanged =
+          (_lastResults?.contains(ConnectivityResult.vpn) ?? false) !=
+          results.contains(ConnectivityResult.vpn);
       final first = _lastResults == null;
       final previousSsid = ref.read(currentSSIDProvider);
       final changed = _updateAvailability(results);
-      _onWifi = results.contains(ConnectivityResult.wifi);
+      _onWifi = _nativeState?.wifi ?? results.contains(ConnectivityResult.wifi);
       final refresh =
           changed ||
           _pathChanged ||
           moved ||
           (event != null && (first || !system.isDesktop));
       _pathChanged = false;
-      if (refresh) widget.onConnectivityChanged?.call(results);
+      _uplinkChanged = false;
+      if (refresh) {
+        if ((moved || !vpnChanged) && ref.read(routeTrackerProvider.exists)) {
+          ref.read(routeTrackerProvider.notifier).bumpHostEpoch();
+        }
+        if (system.isDesktop && (moved || !vpnChanged)) {
+          widget.onDesktopNetworkChange?.call();
+        }
+        widget.onConnectivityChanged?.call(results);
+      }
       await _updateSsid();
       if (mounted &&
           revision == _networkRevision &&
@@ -228,6 +307,10 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager>
           previousSsid != null) {
         final ssid = ref.read(currentSSIDProvider);
         if (ssid != null && ssid != previousSsid) {
+          if (ref.read(routeTrackerProvider.exists)) {
+            ref.read(routeTrackerProvider.notifier).bumpHostEpoch();
+          }
+          widget.onDesktopNetworkChange?.call();
           widget.onConnectivityChanged?.call(results);
         }
       }

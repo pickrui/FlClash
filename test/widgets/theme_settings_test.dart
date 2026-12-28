@@ -286,13 +286,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Finder onCard(String text) => find.descendant(
+      of: find.byType(PressSurface),
+      matching: find.text(text),
+    );
+
     Future<void> tapFontCard(WidgetTester tester) async {
-      while (find.text('Aa').evaluate().isEmpty) {
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
-        await tester.pump();
-      }
-      await _scrollTo(tester, find.text('Aa').first);
-      await tester.tap(find.text('Aa').first);
+      await _scrollTo(tester, onCard('Aa'));
+      await tester.tap(onCard('Aa'));
     }
 
     Future<void> openFonts(WidgetTester tester) async {
@@ -378,16 +379,13 @@ void main() {
           .read(themeSettingProvider.notifier)
           .update((state) => state.copyWith(fontFamily: 'Beta Serif'));
       await tester.pumpAndSettle();
-      await _scrollTo(tester, find.text('Beta Serif'));
+      await _scrollTo(tester, onCard('Beta Serif'));
 
       expect(
-        tester.widget<Text>(find.text('Beta Serif')).style?.fontFamily,
+        tester.widget<Text>(onCard('Beta Serif')).style?.fontFamily,
         'Beta Serif',
       );
-      expect(
-        tester.widget<Text>(find.text('Aa').first).style?.fontFamily,
-        'Beta Serif',
-      );
+      expect(tester.widget<Text>(onCard('Aa')).style?.fontFamily, 'Beta Serif');
     });
 
     testWidgets('gives each name its own font one per frame', (tester) async {

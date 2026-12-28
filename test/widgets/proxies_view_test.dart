@@ -454,9 +454,7 @@ void main() {
         expect(reads, [0]);
         expect(find.byType(ProxyCard).evaluate().length, lessThan(128));
         final scroll = tester
-            .widget<ScrollView>(
-              find.byType(tab ? GridView : CustomScrollView).first,
-            )
+            .widget<ScrollView>(find.byType(CustomScrollView).first)
             .controller!;
         scroll.jumpTo(scroll.position.maxScrollExtent);
         await tester.pumpAndSettle();
@@ -1781,7 +1779,7 @@ void main() {
   ) async {
     await pumpPagedTab(tester, pagedGroup(40));
     final tabs = tester.getRect(_tabOf('B'));
-    final grid = tester.getRect(find.byType(GridView));
+    final grid = tester.getRect(find.byType(RefreshScrollView));
 
     expect(grid.top, tabs.bottom + 16);
     expect(tester.getRect(find.byType(ProxyCard).first).top, grid.top);

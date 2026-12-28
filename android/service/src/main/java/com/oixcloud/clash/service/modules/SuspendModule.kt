@@ -38,7 +38,7 @@ class SuspendModule(private val service: Service) : Module() {
         }
 
     private fun onUpdate(isScreenOn: Boolean) = synchronized(lock) {
-        if (!installed) return
+        if (!installed) return@synchronized
         val idle = !isScreenOn && isDeviceIdleMode
         if (!idle) NetworkPolicyController.onWake()
         Core.suspended(idle)

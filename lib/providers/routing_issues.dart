@@ -21,19 +21,22 @@ part 'generated/routing_issues.g.dart';
 
 @riverpod
 Future<Map<String, dynamic>?> routingSource(Ref ref, int profileId) {
+  if (!ref.watch(initProvider)) return Future.value(null);
   final scriptId = ref
       .watch(
         profileProvider(profileId).select((profile) {
           return (
             profile?.lastUpdateDate,
             profile?.url,
+            profile?.proxyAliases,
+            profile?.profileProxies,
             profile?.overwriteType == OverwriteType.script
                 ? profile?.scriptId
                 : null,
           );
         }),
       )
-      .$3;
+      .$5;
   if (scriptId != null) {
     ref.watch(
       scriptsProvider.select(
@@ -55,7 +58,6 @@ Future<Map<String, dynamic>?> routingSource(Ref ref, int profileId) {
     ),
   );
   ref.watch(clashProvidersProvider);
-  if (!ref.watch(initProvider)) return Future.value(null);
   return ref
       .read(setupActionProvider.notifier)
       .getRoutingProfileConfig(profileId);
@@ -64,14 +66,21 @@ Future<Map<String, dynamic>?> routingSource(Ref ref, int profileId) {
 const _inlineCheckWork = 2000;
 final _profileWork = Expando<int>();
 
+RoutingIssues watchCustomIssues(WidgetRef ref, int id) {
+  final custom = ref.watch(profileProvider(id).select(checksCustomSettings));
+  return custom ? ref.watch(routingIssuesProvider(id)) : const RoutingIssues();
+}
+
 typedef _RoutingInput = ({
   Profile profile,
+  NetworkSettings? settings,
   Map<String, dynamic>? raw,
   List<String> additionalTargets,
 });
 
 RoutingIssues _inspectRouting(_RoutingInput input) => inspectCustomRouting(
   input.profile,
+  settings: input.settings,
   raw: input.raw,
   additionalTargets: input.additionalTargets,
 );
@@ -116,6 +125,13 @@ class RoutingIssuesState extends _$RoutingIssuesState {
     final source = ref.watch(routingSourceProvider(profileId));
     final input = (
       profile: profile,
+      settings: checksCustomSettings(profile)
+          ? ref.watch(
+              patchClashConfigProvider.select(
+                (app) => customNetworkSettings(profile.overrides, app),
+              ),
+            )
+          : null,
       raw: source.isLoading || source.hasError ? null : source.asData?.value,
       additionalTargets: tailscaleRoutingTargets(
         ref.watch(tailscaleNetworksProvider),
@@ -126,8 +142,8 @@ class RoutingIssuesState extends _$RoutingIssuesState {
       return _inspectRouting(input);
     }
     _check.run(input);
-    return input.raw == null
-        ? const RoutingIssues()
-        : stateOrNull ?? const RoutingIssues();
+    final previous = stateOrNull;
+    if (input.raw == null || previous == null) return const RoutingIssues();
+    return RoutingIssues(groups: previous.groups, rules: previous.rules);
   }
 }

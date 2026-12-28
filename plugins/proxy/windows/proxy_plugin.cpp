@@ -115,6 +115,7 @@ struct ConnectionProxyState
   DWORD flags;
   std::wstring proxyServer;
   std::wstring proxyBypass;
+  std::wstring autoConfigUrl;
 };
 
 struct ConnectionRestoreState
@@ -123,6 +124,7 @@ struct ConnectionRestoreState
   ConnectionProxyState applied;
   std::optional<ConnectionProxyState> pending;
   bool abandoned = false;
+  bool tracksPac = true;
 };
 
 struct ProxyRestoreSnapshot
@@ -140,7 +142,7 @@ constexpr wchar_t kPendingRestoreRegistryPath[] =
 constexpr wchar_t kRestoreRegistryParentPath[] = L"Software\\FlClash";
 constexpr wchar_t kRestoreRegistryName[] = L"ProxyRestore";
 constexpr wchar_t kPendingRestoreRegistryName[] = L"ProxyRestorePending";
-constexpr DWORD kRestoreRegistryVersion = 2;
+constexpr DWORD kRestoreRegistryVersion = 3;
 
 bool WriteRegistryDword(HKEY key, const std::wstring& name, DWORD value)
 {
@@ -287,7 +289,10 @@ bool WriteRestoreSnapshot(
         WriteRegistryDword(
           key, prefix + L"HasPending", state.pending.has_value() ? 1 : 0);
     success = success && WriteRegistryDword(
-        key, prefix + L"Abandoned", state.abandoned ? 1 : 0);
+        key, prefix + L"Abandoned", state.abandoned ? 1 : 0) &&
+        WriteRegistryDword(key, prefix + L"TracksPac", state.tracksPac ? 1 : 0) &&
+        WriteRegistryString(key, prefix + L"BeforePac", state.before.autoConfigUrl) &&
+        WriteRegistryString(key, prefix + L"AppliedPac", state.applied.autoConfigUrl);
       if (success && state.pending.has_value())
       {
         success = WriteRegistryDword(
@@ -295,7 +300,8 @@ bool WriteRestoreSnapshot(
           WriteRegistryString(
             key, prefix + L"PendingServer", state.pending->proxyServer) &&
           WriteRegistryString(
-            key, prefix + L"PendingBypass", state.pending->proxyBypass);
+            key, prefix + L"PendingBypass", state.pending->proxyBypass) &&
+          WriteRegistryString(key, prefix + L"PendingPac", state.pending->autoConfigUrl);
       }
   }
   if (success)
@@ -382,7 +388,7 @@ PersistedRestoreResult LoadRestoreSnapshotAtPath(
   }
   DWORD needsNotify = 0;
   const bool legacy = version == 1;
-  if ((!legacy && version != kRestoreRegistryVersion) || count > 256 ||
+  if ((!legacy && version != 2 && version != kRestoreRegistryVersion) || count > 256 ||
       (legacy && count == 0) ||
       (!legacy &&
        (!ReadRegistryDword(key, L"NeedsNotify", needsNotify) ||
@@ -430,6 +436,20 @@ PersistedRestoreResult LoadRestoreSnapshotAtPath(
       RegCloseKey(key);
       return PersistedRestoreResult::invalid;
     }
+    state.tracksPac = false;
+    if (version >= 3)
+    {
+      DWORD tracksPac = 0;
+      if (!ReadRegistryDword(key, prefix + L"TracksPac", tracksPac) ||
+          tracksPac > 1 ||
+          !ReadRegistryString(key, prefix + L"BeforePac", state.before.autoConfigUrl) ||
+          !ReadRegistryString(key, prefix + L"AppliedPac", state.applied.autoConfigUrl))
+      {
+        RegCloseKey(key);
+        return PersistedRestoreResult::invalid;
+      }
+      state.tracksPac = tracksPac != 0;
+    }
     state.before.target.isDefault = isDefault == 1;
     state.applied.target = state.before.target;
     if (legacy)
@@ -458,7 +478,9 @@ PersistedRestoreResult LoadRestoreSnapshotAtPath(
           !ReadRegistryString(
               key, prefix + L"PendingServer", pending.proxyServer) ||
           !ReadRegistryString(
-              key, prefix + L"PendingBypass", pending.proxyBypass))
+              key, prefix + L"PendingBypass", pending.proxyBypass) ||
+          (version >= 3 &&
+           !ReadRegistryString(key, prefix + L"PendingPac", pending.autoConfigUrl)))
       {
         RegCloseKey(key);
         return PersistedRestoreResult::invalid;
@@ -599,10 +621,11 @@ bool CaptureConnectionState(
     ConnectionTarget target,
     ConnectionProxyState& state)
 {
-  std::vector<INTERNET_PER_CONN_OPTION> options(3);
+  std::vector<INTERNET_PER_CONN_OPTION> options(4);
   options[0].dwOption = INTERNET_PER_CONN_FLAGS_UI;
   options[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
   options[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
+  options[3].dwOption = INTERNET_PER_CONN_AUTOCONFIG_URL;
 
   INTERNET_PER_CONN_OPTION_LIST list = {};
   list.dwSize = sizeof(list);
@@ -621,6 +644,7 @@ bool CaptureConnectionState(
     options[0].dwOption = INTERNET_PER_CONN_FLAGS;
     options[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
     options[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
+    options[3].dwOption = INTERNET_PER_CONN_AUTOCONFIG_URL;
     size = sizeof(list);
     success = InternetQueryOption(
         nullptr,
@@ -638,6 +662,9 @@ bool CaptureConnectionState(
     state.proxyBypass = options[2].Value.pszValue == nullptr
         ? L""
         : options[2].Value.pszValue;
+    state.autoConfigUrl = options[3].Value.pszValue == nullptr
+        ? L""
+        : options[3].Value.pszValue;
   }
   FreeOptionStrings(options);
   return success;
@@ -674,28 +701,12 @@ bool CaptureConnectionStates(
   return true;
 }
 
-bool ApplyConnectionState(ConnectionProxyState& state)
-{
-  std::vector<INTERNET_PER_CONN_OPTION> options(3);
-  options[0].dwOption = INTERNET_PER_CONN_FLAGS;
-  options[0].Value.dwValue = state.flags;
-  options[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
-  options[1].Value.pszValue = state.proxyServer.data();
-  options[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
-  options[2].Value.pszValue = state.proxyBypass.data();
-
-  INTERNET_PER_CONN_OPTION_LIST list = {};
-  list.dwSize = sizeof(list);
-  list.dwOptionCount = static_cast<DWORD>(options.size());
-  list.pOptions = options.data();
-  return SetOptionsForConnection(list, ConnectionName(state.target));
-}
-
 bool ApplyConnectionStateFields(
     ConnectionProxyState& state,
     bool restoreFlags,
     bool restoreServer,
-    bool restoreBypass)
+    bool restoreBypass,
+    bool restorePac)
 {
   std::vector<INTERNET_PER_CONN_OPTION> options;
   if (restoreFlags)
@@ -717,6 +728,13 @@ bool ApplyConnectionStateFields(
     INTERNET_PER_CONN_OPTION option = {};
     option.dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
     option.Value.pszValue = state.proxyBypass.data();
+    options.push_back(option);
+  }
+  if (restorePac)
+  {
+    INTERNET_PER_CONN_OPTION option = {};
+    option.dwOption = INTERNET_PER_CONN_AUTOCONFIG_URL;
+    option.Value.pszValue = state.autoConfigUrl.data();
     options.push_back(option);
   }
   if (options.empty())
@@ -741,7 +759,8 @@ bool SameConnectionState(
   return SameConnectionTarget(left.target, right.target) &&
       left.flags == right.flags &&
       left.proxyServer == right.proxyServer &&
-      left.proxyBypass == right.proxyBypass;
+      left.proxyBypass == right.proxyBypass &&
+         left.autoConfigUrl == right.autoConfigUrl;
 }
 
 bool NotifySettingsChanged();
@@ -783,16 +802,34 @@ const ConnectionRestoreState* FindRestoreState(
 }
 
 ConnectionProxyState ManagedConnectionState(
-    const ConnectionTarget& target,
+    ConnectionProxyState current,
     const std::wstring& server,
-    const std::wstring& bypass)
+    const std::wstring& bypass,
+    const std::wstring& pacUrl)
 {
-  return {
-      target,
-      PROXY_TYPE_DIRECT | PROXY_TYPE_PROXY,
-      server,
-      bypass,
-  };
+  if (pacUrl.empty())
+  {
+    current.flags = PROXY_TYPE_DIRECT | PROXY_TYPE_PROXY;
+    current.proxyServer = server;
+    current.proxyBypass = bypass;
+  }
+  else
+  {
+    current.flags = PROXY_TYPE_DIRECT | PROXY_TYPE_AUTO_PROXY_URL;
+    current.autoConfigUrl = pacUrl;
+  }
+  return current;
+}
+
+bool ApplyConnectionDelta(
+    const ConnectionProxyState& current,
+    ConnectionProxyState& next)
+{
+  return ApplyConnectionStateFields(
+      next, current.flags != next.flags,
+      current.proxyServer != next.proxyServer,
+      current.proxyBypass != next.proxyBypass,
+      current.autoConfigUrl != next.autoConfigUrl);
 }
 
 bool LoadRestoreSnapshotIfNeeded()
@@ -842,6 +879,7 @@ bool RestoreOwnedProxyState()
     bool flags;
     bool server;
     bool bypass;
+    bool pac;
   };
   auto collectOwnedFields = [&]() {
     std::vector<OwnedFields> fields;
@@ -858,10 +896,11 @@ bool RestoreOwnedProxyState()
         continue;
       }
       const auto* pending = state.pending.has_value() ? &*state.pending : nullptr;
-      const bool restoreFlags = proxy::internal::ShouldRestoreOwnedField(
-          current->flags == state.before.flags,
-          current->flags == state.applied.flags,
-          pending != nullptr && current->flags == pending->flags);
+      const bool ownsMode = proxy::internal::OwnsProxyMode(
+          *current, state.applied, pending, state.tracksPac);
+      const bool restoreFlags = ownsMode && current->flags != state.before.flags;
+      const bool restorePac = ownsMode && state.tracksPac &&
+          current->autoConfigUrl != state.before.autoConfigUrl;
       const bool restoreServer = proxy::internal::ShouldRestoreOwnedField(
           current->proxyServer == state.before.proxyServer,
           current->proxyServer == state.applied.proxyServer,
@@ -870,9 +909,9 @@ bool RestoreOwnedProxyState()
           current->proxyBypass == state.before.proxyBypass,
           current->proxyBypass == state.applied.proxyBypass,
           pending != nullptr && current->proxyBypass == pending->proxyBypass);
-      if (restoreFlags || restoreServer || restoreBypass)
+      if (restoreFlags || restoreServer || restoreBypass || restorePac)
       {
-        fields.push_back({index, restoreFlags, restoreServer, restoreBypass});
+        fields.push_back({index, restoreFlags, restoreServer, restoreBypass, restorePac});
       }
     }
     return fields;
@@ -894,7 +933,7 @@ bool RestoreOwnedProxyState()
     changed = true;
     auto& before = restoreSnapshot->states[owned.index].before;
     restored = ApplyConnectionStateFields(
-        before, owned.flags, owned.server, owned.bypass) && restored;
+        before, owned.flags, owned.server, owned.bypass, owned.pac) && restored;
   }
   const bool notified =
     (!changed && !restoreSnapshot->needsNotify) || NotifySettingsChanged();
@@ -917,10 +956,9 @@ bool NotifySettingsChanged()
   return changed && refreshed;
 }
 
-bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
+bool HasUnfinishedProxyTransition()
 {
-  const bool hasUnfinishedTransition =
-    restoreSnapshot.has_value() &&
+  return restoreSnapshot.has_value() &&
     (restoreSnapshot->needsNotify ||
      std::any_of(
        restoreSnapshot->states.begin(),
@@ -928,7 +966,12 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
        [](const ConnectionRestoreState& state) {
          return state.pending.has_value();
        }));
-  if ((!restoreSnapshot.has_value() || hasUnfinishedTransition) &&
+}
+
+bool startProxy(const int port, const flutter::EncodableList& bypassDomain,
+                const std::wstring& pacUrl = {})
+{
+  if ((!restoreSnapshot.has_value() || HasUnfinishedProxyTransition()) &&
     !RestoreOwnedProxyState())
   {
     return false;
@@ -964,8 +1007,13 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
         continue;
       }
       auto next = restoreState;
-      const bool ownsFlags =
-          current->flags == restoreState.applied.flags;
+      const bool ownsFlags = current->flags == restoreState.applied.flags &&
+          current->autoConfigUrl == restoreState.applied.autoConfigUrl;
+      if (!ownsFlags && (!pacUrl.empty() ||
+          (restoreState.applied.flags & PROXY_TYPE_AUTO_PROXY_URL) != 0))
+      {
+        return false;
+      }
       const bool ownsServer =
           current->proxyServer == restoreState.applied.proxyServer;
       const bool ownsBypass =
@@ -979,16 +1027,19 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
         continue;
       }
       const auto managed = ManagedConnectionState(
-          restoreState.before.target, server, bypassList);
+          *current, server, bypassList, pacUrl);
       auto pending = *current;
       if (ownsFlags)
       {
         pending.flags = managed.flags;
+        pending.autoConfigUrl = managed.autoConfigUrl;
       }
       else
       {
         next.before.flags = current->flags;
         next.applied.flags = current->flags;
+        next.before.autoConfigUrl = current->autoConfigUrl;
+        next.applied.autoConfigUrl = current->autoConfigUrl;
       }
       if (ownsServer)
       {
@@ -1019,7 +1070,7 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
         next.before = current;
         next.applied = current;
         next.pending = ManagedConnectionState(
-            current.target, server, bypassList);
+            current, server, bypassList, pacUrl);
         transition.states.push_back(std::move(next));
       }
     }
@@ -1032,7 +1083,7 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
       next.before = current;
       next.applied = current;
       next.pending = ManagedConnectionState(
-          current.target, server, bypassList);
+          current, server, bypassList, pacUrl);
       transition.states.push_back(std::move(next));
     }
   }
@@ -1079,7 +1130,7 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
       break;
     }
     rollbackStates.push_back(*current);
-    if (!ApplyConnectionState(*state.pending))
+    if (!ApplyConnectionDelta(*current, *state.pending))
     {
       applied = false;
       break;
@@ -1135,7 +1186,7 @@ bool startProxy(const int port, const flutter::EncodableList& bypassDomain)
     }
     if (SameConnectionState(*current, *pending))
     {
-      rolledBack = ApplyConnectionState(rollbackStates[i]) && rolledBack;
+      rolledBack = ApplyConnectionDelta(*current, rollbackStates[i]) && rolledBack;
     }
   }
   const bool rollbackNotified = NotifySettingsChanged();
@@ -1256,7 +1307,16 @@ namespace proxy
     }
     // Return no bypass list, saved PAC URL, or connection names. Dart classifies
     // the flags and address; the diagnostic report contains only that result.
+    std::string pacUrl;
+    if (internal::IsLocalPacUrl(state.autoConfigUrl))
+    {
+      for (const auto ch : state.autoConfigUrl)
+      {
+        pacUrl.push_back(static_cast<char>(ch));
+      }
+    }
     return flutter::EncodableMap{
+        {flutter::EncodableValue("pacUrl"), flutter::EncodableValue(pacUrl)},
       {flutter::EncodableValue("flags"),
        flutter::EncodableValue(static_cast<int32_t>(state.flags))},
       {flutter::EncodableValue("proxyServer"), flutter::EncodableValue(server)},
@@ -1289,6 +1349,27 @@ namespace proxy
       if (arguments == nullptr)
       {
         result->Error("bad_args", "StartProxy requires argument map");
+        return;
+      }
+      const auto pacIt = arguments->find(flutter::EncodableValue("pacUrl"));
+      if (pacIt != arguments->end())
+      {
+        const auto* value = std::get_if<std::string>(&pacIt->second);
+        if (value == nullptr || value->size() > 96 || arguments->size() != 1 ||
+            !internal::IsLocalPacUrl(Utf8ToWide(*value)))
+        {
+          result->Error("bad_args", "Expected a local PAC URL");
+          return;
+        }
+        const bool applied = startProxy(0, {}, Utf8ToWide(*value));
+        if (!applied && HasUnfinishedProxyTransition())
+        {
+          result->Success();
+        }
+        else
+        {
+          result->Success(applied);
+        }
         return;
       }
       auto portIt = arguments->find(flutter::EncodableValue("port"));

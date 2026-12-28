@@ -215,6 +215,7 @@ void main() {
             'patchClashConfig': {
               'mitm': {'trusted-fingerprint': 'another-device'},
             },
+            'networkProps': {'pacMode': true, 'pacScript': 'saved script'},
           }),
         ),
       )
@@ -270,6 +271,10 @@ void main() {
         'mitm/modules/1.txt',
         'mitm/modules/2.txt',
         'mitm/resources/local.js',
+      });
+      expect(data.configMap!['networkProps'], {
+        'pacMode': false,
+        'pacScript': 'saved script',
       });
       expect(
         ((data.configMap!['patchClashConfig'] as Map)['mitm']

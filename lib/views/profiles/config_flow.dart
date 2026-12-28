@@ -161,7 +161,7 @@ class ConfigFlowView extends ConsumerWidget {
       title: l.configFlow,
       body: PrismListView(
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: context.bottomInset + 24,
         ),
         itemCount: 1 + order.length,

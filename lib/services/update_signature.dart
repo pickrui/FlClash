@@ -14,6 +14,43 @@ import 'package:path/path.dart' as p;
 const appUpdatePublicKey = 'BUpWdgdMYCJt0crRLQfvmmrxlwIhu3pCzNYaSUM31Ms=';
 const maxUpdateManifestBytes = 16 * 1024;
 
+// This public pin is provisioned only after independent review of a clean build.
+const macOSProjectPublicKey = '2MyNOJQFlioKEoxr4BZwsej0L3IH3jIrcpmm7dVJdug=';
+const macOSBundleID = 'com.oixcloud.clash';
+
+String macOSProjectID(String publicKey, String otaKey) {
+  final key = base64Decode(publicKey);
+  if (key.length != 32 ||
+      base64Encode(key) != publicKey ||
+      publicKey == base64Encode(base64Decode(otaKey))) {
+    throw const FormatException('Missing or invalid macOS project identity');
+  }
+  return sha256.convert(key).toString();
+}
+
+Future<void> verifyMacOSOrigin(
+  List<int> payload,
+  Object? proof, {
+  String projectKey = macOSProjectPublicKey,
+  String otaKey = appUpdatePublicKey,
+}) async {
+  macOSProjectID(projectKey, otaKey);
+  final signature = proof is String ? base64Decode(proof) : const <int>[];
+  if (signature.length != 64 ||
+      !await Ed25519().verify(
+        [...utf8.encode('FlClash/macOS/origin/v1\n'), ...payload],
+        signature: Signature(
+          signature,
+          publicKey: SimplePublicKey(
+            base64Decode(projectKey),
+            type: KeyPairType.ed25519,
+          ),
+        ),
+      )) {
+    throw const FormatException('Unverified macOS project origin');
+  }
+}
+
 class SignedAppUpdate {
   const SignedAppUpdate(this.name, this.build, this.size, this.digest);
 
@@ -27,6 +64,7 @@ class SignedAppUpdate {
     required String name,
     required int build,
     String publicKey = appUpdatePublicKey,
+    String macOSProjectKey = macOSProjectPublicKey,
     String? betaTag,
   }) async {
     if (source.length > maxUpdateManifestBytes || publicKey.isEmpty) {
@@ -58,14 +96,26 @@ class SignedAppUpdate {
     }
     final size = data['size'];
     final digest = data['sha256'];
+    final mac = name.toLowerCase().endsWith('.dmg');
+    if (mac) {
+      if (!RegExp(r'^flclash-macos-(?:arm64|amd64)\.dmg$').hasMatch(name) ||
+          data['bundleID'] != macOSBundleID ||
+          data['project'] != macOSProjectID(macOSProjectKey, publicKey)) {
+        throw const FormatException('Unexpected macOS project or package');
+      }
+      await verifyMacOSOrigin(
+        payload,
+        envelope['projectSignature'],
+        projectKey: macOSProjectKey,
+        otaKey: publicKey,
+      );
+    }
+    final schema = mac ? 3 : (betaTag == null ? 1 : 2);
     final matchesChannel = betaTag == null
-        ? data['schema'] == 1 &&
-              !data.containsKey('channel') &&
-              !data.containsKey('tag')
-        : data['schema'] == 2 &&
-              data['channel'] == 'beta' &&
-              data['tag'] == betaTag;
-    if (!matchesChannel ||
+        ? !data.containsKey('channel') && !data.containsKey('tag')
+        : data['channel'] == 'beta' && data['tag'] == betaTag;
+    if (data['schema'] != schema ||
+        !matchesChannel ||
         data['name'] != name ||
         data['build'] != build ||
         build <= 0 ||

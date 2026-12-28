@@ -440,7 +440,7 @@ class _ProfileProviderOptionsDialogState
           child: Builder(
             builder: (context) => ListView(
               padding: context.listInsets.page().copyWith(
-                top: context.sectionsTopPadding,
+                top: context.contentTopPadding,
                 bottom: 20 + context.bottomInset,
               ),
               children: [

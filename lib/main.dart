@@ -36,8 +36,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/app.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:rust_api/rust_api.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/native.dart';
+import 'package:native/window.dart';
 
 import 'application.dart';
 import 'common/common.dart';
@@ -51,7 +51,14 @@ Future<void> main(List<String> arguments) async {
   try {
     FlClashWidgetsBinding.ensureInitialized();
     CoreController.bindPlatform(
-      () => system.isAndroid ? CoreLib() : CoreService(),
+      () => system.isAndroid
+          ? CoreLib()
+          : CoreService(
+              windowsTunWanted: () => globalState.container
+                  .read(patchClashConfigProvider)
+                  .tun
+                  .enable,
+            ),
     );
     if (safeModeBuild && !system.isDesktop) {
       throw UnsupportedError('SAFE_MODE currently requires a desktop build');

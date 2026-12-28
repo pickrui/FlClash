@@ -13,6 +13,8 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'filter_preview.dart' show filterCandidates;
+
 Iterable<String> _rawNames(Map<String, dynamic> raw, String key) =>
     raw[key] is List
     ? (raw[key] as List)
@@ -58,18 +60,57 @@ Set<String> _routingChainTargets(
   );
 }
 
+Iterable<String> addedRuleAliasNames(
+  Profile profile,
+  Map<String, dynamic> raw,
+) {
+  if (profile.proxyAliases.isEmpty) return const [];
+  return activeCustomProxyAliases(
+    raw,
+    profile.proxyAliases,
+    activeNames: {
+      for (final node in profile.profileProxies)
+        if (node.isValid) node.name,
+    },
+    managedNames: profile.isoixCloudProfile
+        ? _rawNames(raw, 'proxies').toSet()
+        : const {},
+  ).keys;
+}
+
+String? retainedRoutingTarget(
+  Profile profile,
+  Rule? rule, {
+  Map<String, dynamic>? addedSource,
+}) {
+  if (rule == null || rule.customExit) return null;
+  final name = ruleTarget(rule.value);
+  if (name == null) return null;
+  if (addedSource != null &&
+      addedRuleAliasNames(profile, addedSource).contains(name)) {
+    return name;
+  }
+  return profile.profileProxies.any((node) => node.isValid && node.name == name)
+      ? name
+      : null;
+}
+
 List<String> customRoutingTargets(
   Profile profile,
   Map<String, dynamic> raw, {
   Iterable<TailscaleNetwork> tailscaleNetworks = const [],
+  bool editingGroup = false,
 }) {
+  final members = profile.type == ProfileType.custom && !editingGroup
+      ? customGroupNodes(profile.customProxyGroups)
+      : null;
   return <String>{
     ...RuleTarget.ruleTargetNames,
     ..._routingGroups(profile, raw),
     ..._routingChainTargets(profile, raw, tailscaleNetworks: tailscaleNetworks),
-    ...profile.profileProxies
-        .where((node) => node.isValid)
-        .map((node) => node.name),
+    for (final node in profile.profileProxies)
+      if (node.isValid && (members == null || members.contains(node.name)))
+        node.name,
     ..._rawNames(raw, 'proxies'),
     ...tailscaleRoutingTargets(tailscaleNetworks),
   }.toList();
@@ -93,10 +134,27 @@ Map<String, String> routingGroupTypes(
       raw['proxy-groups'] is List)
     for (final group in (raw['proxy-groups'] as List).whereType<Map>())
       if (group['name'] is String)
-        group['name'] as String: group['type']?.toString() ?? '',
+        group['name'] as String: switch (group['type']) {
+          final String type => type,
+          _ => '',
+        },
   if (_appliesCustomGroups(profile))
     for (final group in profile.customProxyGroups) group.name: group.type.name,
 };
+
+Map<String, String> routingProxyTypes(
+  Profile profile,
+  Map<String, dynamic> raw,
+) => filterCandidates(
+  profile,
+  raw,
+  const [],
+  originalNames: profile.proxyAliases.isEmpty
+      ? const {}
+      : raw is AliasedRoutingSource
+      ? raw.originalNames
+      : rawProxyNames(raw),
+);
 
 Map<String, String> routingProviderSources(
   Profile profile,

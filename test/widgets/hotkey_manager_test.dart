@@ -16,7 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';

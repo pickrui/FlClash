@@ -5,4 +5,7 @@
     <string name="quick_paused">En pause</string>
     <string name="quick_stopped">Arrêté</string>
     <string name="vpn_unexpected_stop">La connexion VPN a été interrompue de façon inattendue</string>
+    <string name="vpn_device_read_failed">VPN déconnecté, lecture de l’interface réseau impossible</string>
+    <string name="vpn_device_poll_failed">VPN déconnecté, échec de la surveillance de l’interface réseau</string>
+    <string name="vpn_device_start_failed">Le VPN n’a pas pu démarrer l’interface réseau</string>
 </resources>

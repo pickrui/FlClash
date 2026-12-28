@@ -72,6 +72,11 @@ class RemoteService : Service(),
     internal var transport: FrameTransport = NativeCore
     private val eventLock = Any()
     private var eventForwarder: EventForwarder? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            GlobalState.log(if (value == null) "Core session closed" else "Core session opened")
+        }
 
     private fun replaceEventForwarder(listener: IEventInterface?) {
         synchronized(eventLock) {
@@ -321,7 +326,6 @@ class RemoteService : Service(),
         }
 
         override fun setEventListener(eventListener: IEventInterface?) {
-            GlobalState.log("RemoveEventListener ${eventListener == null}")
             replaceEventForwarder(eventListener)
         }
 

@@ -11,8 +11,14 @@ use tokio::runtime::Runtime;
 mod service;
 
 #[cfg(all(feature = "windows-service", target_os = "windows"))]
-pub fn main() -> anyhow::Result<()> {
-    service::windows::main()
+pub fn main() -> std::process::ExitCode {
+    match service::windows::main() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error:?}");
+            std::process::ExitCode::from(service::acl::exit_code(&error))
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]

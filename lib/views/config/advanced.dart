@@ -21,6 +21,7 @@ import 'providers.dart';
 
 import 'rules.dart';
 import 'mitm.dart';
+import 'mitm_certificate.dart';
 import 'mitm_modules.dart';
 
 class AdvancedConfigView extends ConsumerWidget {
@@ -67,7 +68,7 @@ class AdvancedConfigView extends ConsumerWidget {
       isLoading: ref.watch(loadingProvider(LoadingTag.mitm)),
       body: ListView(
         padding: context.listInsets.page().copyWith(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 16 + context.bottomInset,
         ),
         children: [
@@ -104,12 +105,13 @@ class AdvancedConfigView extends ConsumerWidget {
               last: true,
               items: [
                 const MitmEnableItem(),
+                MitmCertificateItem(isAndroid: isAndroid),
                 const MitmModulesItem(),
                 const MitmHostnameItem(),
                 ListItem.open(
                   title: Text(appLocalizations.options),
                   leading: const GlyphIcon(AppGlyphs.sliders),
-                  widget: MitmOptionsView(isAndroid: isAndroid),
+                  widget: const MitmOptionsView(),
                 ),
               ],
             ),

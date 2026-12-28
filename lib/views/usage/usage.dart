@@ -242,7 +242,11 @@ class _UsageViewState extends ConsumerState<UsageView>
         bars: bars,
         selected: selected,
         wide: wide,
-        onSelect: (index) => setState(() => _selected = index),
+        onSelect: (index) {
+          if (range == UsageRange(_period, _offset, _today)) {
+            setState(() => _selected = index);
+          }
+        },
         onOlder:
             UsageRange(_period, _offset + 1, _today).last.isBefore(
               DateTime(_today.year, _today.month, _today.day - 89),

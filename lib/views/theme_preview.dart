@@ -13,6 +13,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import 'theme_summary.dart';
+
 class PreviewChoice<T> {
   const PreviewChoice({
     required this.value,
@@ -118,7 +120,6 @@ class ThemeLivePreview extends ConsumerStatefulWidget {
 
 class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
     with SingleTickerProviderStateMixin {
-  static const double _phoneWidth = 168;
   static const _duration = Duration(milliseconds: 300);
 
   late final AnimationController _slide = AnimationController(
@@ -188,39 +189,34 @@ class _ThemeLivePreviewState extends ConsumerState<ThemeLivePreview>
         (state) => state.liquidGlass != LiquidGlassMode.none,
       ),
     );
-    final corner = AppCorner.fit(_phoneWidth);
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
-        shape: AppShape.xxl,
-      ),
-      child: SizedBox(
-        width: _phoneWidth,
-        child: AspectRatio(
-          aspectRatio: 9 / 17,
-          child: ClipRSuperellipse(
-            borderRadius: AppRadius.all(corner),
-            child: TweenAnimationBuilder<ColorScheme>(
-              tween: _ColorSchemeTween(end: colorScheme),
+    return ThemeSummary(
+      colorScheme: colorScheme,
+      floating: floatingBar,
+      screen: AspectRatio(
+        aspectRatio: 9 / 17,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: ShapeDecoration(
+            shape: AppShape.lg,
+            shadows: dockShadows(context.colorScheme),
+          ),
+          child: TweenAnimationBuilder<ColorScheme>(
+            tween: _ColorSchemeTween(end: colorScheme),
+            duration: _duration,
+            builder: (_, colorScheme, _) => AnimatedSwitcher(
               duration: _duration,
-              builder: (_, colorScheme, _) => AnimatedSwitcher(
-                duration: _duration,
-                child: AnimatedBuilder(
-                  key: ValueKey((floatingBar, liquidGlass)),
-                  animation: _slideCurve,
-                  builder: (_, _) => MiniScreen(
-                    colorScheme: colorScheme,
-                    floatingBar: floatingBar,
-                    liquidGlass: liquidGlass,
-                    selected: _selected,
-                    previous: _previous,
-                    progress: _previous == null ? 1 : _slideCurve.value,
-                    tabAnimation: tabAnimation,
-                    onSelect: _select,
-                  ),
+              child: AnimatedBuilder(
+                key: ValueKey((floatingBar, liquidGlass)),
+                animation: _slideCurve,
+                builder: (_, _) => MiniScreen(
+                  colorScheme: colorScheme,
+                  floatingBar: floatingBar,
+                  liquidGlass: liquidGlass,
+                  selected: _selected,
+                  previous: _previous,
+                  progress: _previous == null ? 1 : _slideCurve.value,
+                  tabAnimation: tabAnimation,
+                  onSelect: _select,
                 ),
               ),
             ),

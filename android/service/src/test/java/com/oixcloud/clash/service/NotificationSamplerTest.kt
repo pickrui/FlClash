@@ -9,6 +9,8 @@ import com.oixcloud.clash.service.modules.notificationSamples
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import com.oixcloud.clash.service.models.Traffic
+import com.oixcloud.clash.service.models.speedText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -34,16 +36,17 @@ class NotificationSamplerTest {
         var starts = 0
         var samples = 0
         val job = launch {
-            notificationSamples(params, screen, ticks = {
+            notificationSamples(params, screen, samples = { value ->
                 flow {
                     active++
                     starts++
                     try {
-                        emit(Unit)
-                        for (tick in ticks) emit(tick)
+                        samples++
+                        emit(value)
+                        for (tick in ticks) { samples++; emit(value) }
                     } finally { active-- }
                 }
-            }, sample = { samples++; it }).collect { updates.add(it) }
+            }).collect { updates.add(it) }
         }
         repeat(20) { yield() }
         assertEquals(0, starts)
@@ -74,15 +77,15 @@ class NotificationSamplerTest {
         val updates = mutableListOf<Int>()
         var active = 0
         val job = launch {
-            notificationSamples(params, screen, ticks = {
+            notificationSamples(params, screen, samples = { value ->
                 flow {
                     active++
                     try {
-                        emit(Unit)
-                        for (tick in ticks) emit(tick)
+                        emit(value)
+                        for (tick in ticks) emit(value)
                     } finally { active-- }
                 }
-            }, sample = { it }).collect { updates.add(it) }
+            }).collect { updates.add(it) }
         }
         settleUntil { updates.size == 1 }
         params.value = null
@@ -99,12 +102,12 @@ class NotificationSamplerTest {
         val screen = Channel<Boolean>(Channel.UNLIMITED)
         val updates = mutableListOf<Int>()
         val job = launch {
-            notificationSamples(MutableStateFlow<Int?>(1), screen.receiveAsFlow(), ticks = {
+            notificationSamples(MutableStateFlow<Int?>(1), screen.receiveAsFlow(), samples = { value ->
                 flow {
-                    emit(Unit)
+                    emit(value)
                     awaitCancellation()
                 }
-            }, sample = { it }).collect { updates.add(it) }
+            }).collect { updates.add(it) }
         }
         screen.send(true)
         settleUntil { updates.size == 1 }
@@ -114,28 +117,37 @@ class NotificationSamplerTest {
         job.cancelAndJoin()
     }
 
-    @Test fun idleTunnelStopsAskingTheCoreUntilItsCountersMove() {
-        var millis = 0L
-        var bytes = 0L
-        var coreText = idleSpeedText
-        var coreReads = 0
-        val reader = SpeedTextReader(
-            uidBytes = { bytes },
-            readText = { coreReads++; coreText },
-            clock = { millis },
-        )
-        fun tick(): String {
-            millis += 1_000
-            return reader.read(false)
+    @Test fun changedSamplesReachTheNotificationAfterIdleAndAfterReconnect() = runBlocking {
+        var open = 0
+        var closed = 0
+        lateinit var sample: (Long, Long) -> Unit
+        lateinit var lost: () -> Unit
+        val texts = mutableListOf<String>()
+        val collecting = launch {
+            speedTexts(true) { onlyProxy, onLost, onSample ->
+                check(onlyProxy)
+                open++
+                lost = onLost
+                sample = onSample
+                AutoCloseable { closed++ }
+            }.collect { texts.add(it) }
         }
-
-        reader.read(false)
-        repeat(5) { assertEquals(idleSpeedText, tick()) }
-        assertEquals(2, coreReads)
-
-        bytes += 4096
-        coreText = "4.0KB/s↑  0B/s↓"
-        assertEquals(coreText, tick())
-        assertEquals(3, coreReads)
+        settleUntil { open == 1 }
+        repeat(60) { sample(0, 0) }
+        sample(1_048_576, 0)
+        sample(1_048_576, 0)
+        val busy = Traffic(1_048_576, 0).speedText
+        settleUntil { texts.lastOrNull() == busy }
+        val first = sample
+        lost()
+        settleUntil { closed == 1 }
+        assertEquals(1, open)
+        settleUntil { open == 2 }
+        first(128, 0)
+        sample(0, 0)
+        settleUntil { texts.lastOrNull() == idleSpeedText }
+        assertEquals(listOf(idleSpeedText, idleSpeedText, busy, idleSpeedText), texts)
+        collecting.cancelAndJoin()
+        assertEquals(2, closed)
     }
 }

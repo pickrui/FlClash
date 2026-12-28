@@ -116,8 +116,7 @@ class SubscriptionInfoDetailView extends StatelessWidget {
     final expire =
         subscriptionInfo.expireTime?.show ?? appLocalizations.infiniteTime;
     return SelectionArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: SectionColumn(
         children: [
           generateSection(
             title: appLocalizations.trafficUsage,

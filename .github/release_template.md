@@ -32,7 +32,7 @@
                 <a href="https://github.com/pickrui/FlClash/releases/download/vVERSION/flclash-windows-arm64.zip"><img src="https://img.shields.io/badge/Portable-arm64-67b7d1.svg?logo=windows"></a>
             </td>
         </tr>
-        <tr>
+        <tr data-platform="macos">
             <td>macOS 13+</td>
             <td>
                 <a href="https://github.com/pickrui/FlClash/releases/download/vVERSION/flclash-macos-arm64.dmg"><img src="https://img.shields.io/badge/DMG-Apple%20Silicon-%23000000.svg?logo=apple"></a><br>
@@ -50,7 +50,7 @@
                 <a href="https://github.com/pickrui/FlClash/releases/download/vVERSION/flclash-linux-arm64.rpm"><img src="https://img.shields.io/badge/RpmPackage-arm64-F1B42F.svg?logo=redhat"> </a>
             </td>
         </tr>
-        <tr>
+        <tr data-platform="docker">
             <td>Docker</td>
             <td>
                 <a href="https://ghcr.io/pickrui/flclash"><img src="https://img.shields.io/badge/GHCR-multiarch-2496ED.svg?logo=docker"></a>

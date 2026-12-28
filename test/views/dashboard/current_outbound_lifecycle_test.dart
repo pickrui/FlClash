@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -91,6 +92,9 @@ void main() {
       final active = ValueNotifier(true);
       final container = ProviderContainer(
         overrides: [
+          ipQualityProvider.overrideWith(
+            (_, _) => throw StateError('quality is separate'),
+          ),
           profilesProvider.overrideWithValue(const []),
           suspendProvider.overrideWithValue(false),
           coreHandlerProvider.overrideWithValue(core),

@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:setup_hooks/src/build_cache.dart';
 import 'package:setup_hooks/src/fingerprint.dart';
 import 'package:test/test.dart';
@@ -68,6 +69,35 @@ void main() {
     await runBuild();
 
     expect(buildCount, 1);
+  });
+
+  test('only expected cache misses are informational', () async {
+    final levels = <Level>[];
+    final sub = Logger(
+      'build_cache',
+    ).onRecord.listen((event) => levels.add(event.level));
+    addTearDown(sub.cancel);
+    await runBuild();
+    await runBuild(fingerprint: 'fingerprint-b');
+    final record = File('${cache.cacheDir}/macos-arm64-core.json');
+    record.writeAsStringSync('{"schema":1}');
+    await runBuild();
+    expect(levels, [Level.INFO, Level.INFO, Level.INFO]);
+
+    const schema = BuildCache.schemaVersion;
+    for (final invalid in [
+      '{}',
+      '{"schema":"$schema"}',
+      '{"schema":$schema}',
+      '{"schema":$schema,"fingerprint":42}',
+      '{"schema":$schema,"fingerprint":" "}',
+    ]) {
+      levels.clear();
+      record.writeAsStringSync(invalid);
+      await runBuild();
+      await runBuild();
+      expect(levels, [Level.WARNING, Level.INFO], reason: invalid);
+    }
   });
 
   test('rebuilds when fingerprint changes', () async {

@@ -86,8 +86,11 @@ object Core {
         }
     }
 
-    fun getTraffic(onlyProxy: Boolean): String =
-        client.snapshot("traffic.watch", mapOf("onlyProxy" to onlyProxy))?.get("snapshot").toString()
+    fun watchTraffic(
+        onlyProxy: Boolean,
+        onLost: () -> Unit,
+        onTraffic: (Long, Long) -> Unit,
+    ): AutoCloseable = client.watchTraffic(onlyProxy, onLost, onTraffic)
 
     fun validate(init: JsonObject, frame: JsonObject): JsonElement? {
         val method = frame.get("method").asString
@@ -117,8 +120,8 @@ object Core {
         }
     }
 
-    fun watchTunFault(onLost: () -> Unit, onFault: () -> Unit): AutoCloseable =
-        client.watchTunFault(onLost) { onFault() }
+    fun watchTunFault(onLost: () -> Unit, onFault: (String) -> Unit): AutoCloseable =
+        client.watchTunFault(onLost, onFault)
 
     fun stopTun() = synchronized(tunLock) {
         try {

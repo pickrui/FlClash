@@ -18,6 +18,8 @@ enum RoutingIssueKind {
   missingTarget,
   missingRuleSet,
   missingSubRule,
+  incompleteChain,
+  chainConflict,
   relay,
 }
 
@@ -30,13 +32,154 @@ class RoutingIssue {
 class RoutingIssues {
   final Map<int, List<RoutingIssue>> groups;
   final Map<int, List<RoutingIssue>> rules;
-  const RoutingIssues({this.groups = const {}, this.rules = const {}});
+  final Map<int, RoutingIssue> chains;
+  final Map<Enum, RoutingIssue> settings;
+  const RoutingIssues({
+    this.groups = const {},
+    this.rules = const {},
+    this.chains = const {},
+    this.settings = const {},
+  });
+
+  bool get hasDnsIssue => settings.keys.any((key) => key is DnsOverrideKey);
+  bool get hasNtpIssue => settings.containsKey(NtpOverrideKey.dialerProxy);
+  int get customIssueCount =>
+      chains.length + (hasDnsIssue ? 1 : 0) + (hasNtpIssue ? 1 : 0);
+}
+
+typedef NetworkSettings = ({bool dns, bool ntp});
+
+NetworkSettings customNetworkSettings(
+  ProfileOverrides own,
+  ClashConfig app,
+) => (
+  dns: own.dnsOverrideKeys.contains(DnsOverrideKey.enable)
+      ? own.dns.enable
+      : !app.dnsOverrideKeys.contains(DnsOverrideKey.enable) || app.dns.enable,
+  ntp: own.ntpOverrideKeys.contains(NtpOverrideKey.enable)
+      ? own.ntp.enable
+      : app.ntpOverrideKeys.contains(NtpOverrideKey.enable) && app.ntp.enable,
+);
+
+bool checksCustomSettings(Profile? profile) =>
+    profile != null &&
+    profile.type == ProfileType.custom &&
+    !profile.isoixCloudProfile;
+
+Map<int, RoutingIssue> _inspectChains(Profile profile, Set<String> proxies) {
+  final chains = profile.proxyChains.where((chain) => chain.enable);
+  if (chains.isEmpty) return const {};
+  final groups = [
+    for (final group in profile.customProxyGroups) group.toJson(),
+  ];
+  final names = profile.customProxyGroups.map((g) => g.name).toSet();
+  final scope = ProxyChainNameScope({
+    ...proxies.difference(names),
+    for (final group in groups)
+      if (isProxyChainPolicyGroup(group['type'])) group['name'] as String,
+  });
+  final issues = <int, RoutingIssue>{};
+  final valid = <ProxyChain>[];
+  for (final chain in chains) {
+    final hops = chain.normalizedProxies;
+    if (hops.length < 2) {
+      issues[chain.id] = const RoutingIssue(RoutingIssueKind.incompleteChain);
+    } else if (chain.hasDuplicateProxy) {
+      issues[chain.id] = RoutingIssue(RoutingIssueKind.chainConflict, [
+        chain.label,
+      ]);
+    } else if (scope.getInvalidName(hops) case final missing?) {
+      issues[chain.id] = RoutingIssue(RoutingIssueKind.missingProxies, [
+        missing,
+      ]);
+    } else {
+      valid.add(chain);
+    }
+  }
+  if (valid.isEmpty) return issues;
+  final members = proxyChainGroupDependencies({
+    'proxy-groups': groups,
+    'proxies': [
+      for (final name in proxies) {'name': name},
+    ],
+  });
+  if (findProxyChainConflictName(valid, groupMembers: members) == null) {
+    return issues;
+  }
+  final edges = <String, Map<String, List<int>>>{};
+  for (final chain in valid) {
+    for (final edge in chain.scopedDialerProxyRelations(names).entries) {
+      final byDialer = edges.putIfAbsent(edge.key, () => {});
+      byDialer.putIfAbsent(edge.value, () => []).add(chain.id);
+    }
+  }
+
+  // A chain owns only the edges it installs. A cycle elsewhere in a group
+  // or a conflicting first hop does not make this chain part of that cycle.
+  bool closesLoop(String target, String dialer) {
+    final pending = [dialer];
+    final seen = <String>{};
+    while (pending.isNotEmpty) {
+      final next = pending.removeLast();
+      if (next == target) return true;
+      if (!seen.add(next)) continue;
+      final hops = edges[next];
+      final children = members[next] ?? const [];
+      if (hops == null) {
+        pending.addAll(children);
+      } else {
+        if (hops.length == 1) pending.add(hops.keys.single);
+        pending.addAll(children.where(names.contains));
+      }
+    }
+    return false;
+  }
+
+  for (final MapEntry(key: target, value: hops) in edges.entries) {
+    if (hops.length == 1 && !closesLoop(target, hops.keys.single)) continue;
+    for (final id in hops.values.expand((ids) => ids)) {
+      issues.putIfAbsent(
+        id,
+        () => RoutingIssue(RoutingIssueKind.chainConflict, [target]),
+      );
+    }
+  }
+  return issues;
+}
+
+Map<Enum, RoutingIssue> _inspectSettings(
+  ProfileOverrides overrides,
+  NetworkSettings enabled,
+  Set<String> targets,
+) {
+  final issues = <Enum, RoutingIssue>{};
+  if (enabled.dns) {
+    for (final key in overrides.dnsOverrideKeys) {
+      final references = overrides.copyWith(dnsOverrideKeys: {key}).dnsProxies;
+      final missing = references.difference(targets);
+      if (missing.isNotEmpty) {
+        issues[key] = RoutingIssue(
+          RoutingIssueKind.missingProxies,
+          missing.toList(),
+        );
+      }
+    }
+  }
+  final ntp = overrides.ntpProxy;
+  if (enabled.ntp && ntp != null && !targets.contains(ntp)) {
+    issues[NtpOverrideKey.dialerProxy] = RoutingIssue(
+      RoutingIssueKind.missingTarget,
+      [ntp],
+    );
+  }
+  return issues;
 }
 
 RoutingIssues inspectCustomRouting(
   Profile profile, {
   Map<String, dynamic>? raw,
   Iterable<String> additionalTargets = const [],
+  NetworkSettings? settings,
 }) {
   Iterable<String> names(String key) => raw?[key] is List
       ? (raw![key] as List)
@@ -59,12 +202,16 @@ RoutingIssues inspectCustomRouting(
   };
   final providers = keys('proxy-providers');
   final allGroups = {...rawGroups, ...groups.map((group) => group.name)};
+  final custom = raw != null && checksCustomSettings(profile);
+  final chainIssues = custom
+      ? _inspectChains(profile, proxies)
+      : const <int, RoutingIssue>{};
   final targets = {
     ...RuleTarget.ruleTargets,
     ...allGroups,
     ...proxies,
     ...proxyChainRoutingTargets(
-      profile.proxyChains,
+      profile.proxyChains.where((chain) => !chainIssues.containsKey(chain.id)),
       groupNames: allGroups,
       outbounds: {
         ...RuleTarget.ruleTargets,
@@ -167,11 +314,10 @@ RoutingIssues inspectCustomRouting(
     for (final rule in profile.customRules) {
       final parts = rule.value.split(',').map((part) => part.trim()).toList();
       final issues = <RoutingIssue>[
-        if (parts.first == 'RULE-SET' &&
-            parts.length >= 3 &&
-            !ruleSets.contains(parts[1]))
-          RoutingIssue(RoutingIssueKind.missingRuleSet, [parts[1]]),
-        if (parts.first == 'SUB-RULE' &&
+        for (final name in ruleSetReferences(rule.value))
+          if (!ruleSets.contains(name))
+            RoutingIssue(RoutingIssueKind.missingRuleSet, [name]),
+        if (parts.first.toUpperCase() == 'SUB-RULE' &&
             parts.length >= 3 &&
             !subRules.contains(parts.last))
           RoutingIssue(RoutingIssueKind.missingSubRule, [parts.last]),
@@ -182,5 +328,17 @@ RoutingIssues inspectCustomRouting(
       if (issues.isNotEmpty) ruleIssues[rule.id] = issues;
     }
   }
-  return RoutingIssues(groups: groupIssues, rules: ruleIssues);
+  return RoutingIssues(
+    groups: groupIssues,
+    rules: ruleIssues,
+    chains: chainIssues,
+    settings: custom
+        ? _inspectSettings(
+            profile.overrides,
+            settings ??
+                customNetworkSettings(profile.overrides, defaultClashConfig),
+            targets,
+          )
+        : const {},
+  );
 }

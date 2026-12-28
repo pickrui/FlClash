@@ -7,7 +7,6 @@
 import hashlib
 import json
 import os
-import plistlib
 import re
 import shutil
 import stat
@@ -20,8 +19,12 @@ from pathlib import Path
 
 
 if __package__:
+    from .check_macos_release import verify_component
+    from .native_architecture import verify_elf_architecture, verify_pe_architecture
     from .native_inputs import ANDROID_LIBRARIES, LIBRARY, desktop_inputs, desktop_names, manifest_for, read_regular, verify_hashes
 else:
+    from check_macos_release import verify_component
+    from native_architecture import verify_elf_architecture, verify_pe_architecture
     from native_inputs import ANDROID_LIBRARIES, LIBRARY, desktop_inputs, desktop_names, manifest_for, read_regular, verify_hashes
 
 
@@ -53,18 +56,21 @@ def check_elf(path, executable=False):
         raise ValueError(f"{path.name}: {error}") from error
 
 
-def check_windows(data):
-    if len(data) < 64 or data[:2] != b"MZ":
-        raise ValueError("Expected a Windows executable")
+def check_windows(data, name, arch):
+    verify_pe_architecture(data, arch, name)
     pe, = struct.unpack_from("<I", data, 0x3c)
+    characteristics, = struct.unpack_from("<H", data, pe + 22)
+    if not characteristics & 2 or bool(characteristics & 0x2000) != name.endswith(".dll"):
+        raise ValueError("Wrong PE executable or DLL type")
     optional = pe + 24
-    if (len(data) < optional + 72 or data[pe:pe + 4] != b"PE\0\0"
-            or struct.unpack_from("<H", data, optional)[0] != 0x20b):
-        raise ValueError("Expected a PE32+ runner")
     flags, = struct.unpack_from("<H", data, optional + 70)
-    required = 0x0020 | 0x0040 | 0x0100 | 0x4000
+    required = 0x0020 | 0x0040 | 0x0100
     if flags & required != required:
-        raise ValueError("Runner requires high-entropy ASLR, dynamic base, NX and Control Flow Guard")
+        raise ValueError("Expected high-entropy ASLR, dynamic base and NX")
+    if not flags & 0x4000:
+        if name == LIBRARY["windows"]:
+            return  # Go's c-shared toolchain does not instrument indirect calls for CFG.
+        raise ValueError("Missing Control Flow Guard")
     sections, = struct.unpack_from("<H", data, pe + 6)
     size, = struct.unpack_from("<H", data, pe + 20)
     if size < 200 or len(data) < optional + size + sections * 40:
@@ -74,12 +80,20 @@ def check_windows(data):
     if directories <= 10:
         raise ValueError("Missing PE load configuration")
 
+    ranges = []
+    executable = []
+    for index in range(sections):
+        start = optional + size + index * 40
+        virtual_size, address, raw_size, raw_start = struct.unpack_from("<IIII", data, start + 8)
+        extent = min(virtual_size or raw_size, raw_size, len(data) - raw_start)
+        ranges.append((address, extent, raw_start))
+        if struct.unpack_from("<I", data, start + 36)[0] & 0x20000000:
+            executable.append(range(address, address + extent))
+
     def file_offset(rva, length):
-        for index in range(sections):
-            start = optional + size + index * 40
-            address, raw_size, raw_start = struct.unpack_from("<III", data, start + 12)
+        for address, extent, raw_start in ranges:
             delta = rva - address
-            if 0 <= delta and delta + length <= raw_size and raw_start + delta + length <= len(data):
+            if 0 <= delta and delta + length <= extent:
                 return raw_start + delta
         raise ValueError("Missing CFG data in the packaged PE sections")
 
@@ -91,7 +105,14 @@ def check_windows(data):
     table, count, guard = struct.unpack_from("<QQI", data, config + 128)
     if guard & 0x500 != 0x500 or not count:
         raise ValueError("Missing CFG instrumentation or function table")
-    file_offset(table - image_base, count * (4 + (guard >> 28)))
+    stride = 4 + (guard >> 28)
+    offset = file_offset(table - image_base, count * stride)
+    previous = 0
+    for index in range(count):
+        target, = struct.unpack_from("<I", data, offset + index * stride)
+        if target <= previous or not any(target in code for code in executable):
+            raise ValueError("Invalid or unordered CFG target")
+        previous = target
 
 
 def check_distribution(directory):
@@ -177,27 +198,9 @@ def check_macos_signatures(app):
     subprocess.run(["codesign", "--verify", "--strict", "--deep", "--all-architectures", app], check=True)
     binaries = app / "Contents/MacOS"
     frameworks = app / "Contents/Frameworks"
-    team = None
     for item in (app, *(binaries / name for name in desktop_names("macos")),
-                 frameworks / "App.framework", frameworks / "rust_api.framework"):
-        report = subprocess.run(
-            ["codesign", "--display", "--verbose=3", "--entitlements", "-", "--xml", item],
-            check=True, capture_output=True,
-        )
-        entitlements = plistlib.loads(report.stdout) if report.stdout else {}
-        if entitlements.get("com.apple.security.get-task-allow"):
-            raise ValueError(f"Unexpected debugger entitlement: {item.name}")
-        info = report.stderr.decode()
-        signer = re.search(r"^TeamIdentifier=([A-Z0-9]{10})$", info, re.M)
-        if not signer or not re.search(r"^Authority=Developer ID Application:", info, re.M):
-            raise ValueError(f"Expected a Developer ID Application signature: {item.name}")
-        if team is not None and signer[1] != team:
-            raise ValueError(f"Unexpected signing team: {item.name}")
-        team = signer[1]
-        if not re.search(r"^Timestamp=.+", info, re.M):
-            raise ValueError(f"Missing secure timestamp: {item.name}")
-        if item.suffix != ".framework" and not re.search(r"^CodeDirectory .*flags=.*\bruntime\b", info, re.M):
-            raise ValueError(f"Missing Hardened Runtime: {item.name}")
+                 frameworks / "App.framework", frameworks / "native.framework"):
+        verify_component(item)
 
 
 def check_macos(app, dmg=None):
@@ -268,41 +271,81 @@ def check_helper_binding(inputs, suffix):
             raise ValueError(f"Helper is not bound to this {target}")
 
 
-def check_library_pe(data):
-    if len(data) < 64 or data[:2] != b"MZ":
-        raise ValueError("Invalid companion image")
-    pe, = struct.unpack_from("<I", data, 0x3c)
-    if len(data) < pe + 96 or data[pe:pe + 4] != b"PE\0\0":
-        raise ValueError("Missing companion PE header")
-    if not struct.unpack_from("<H", data, pe + 22)[0] & 0x2000 or struct.unpack_from("<H", data, pe + 24)[0] != 0x20b:
-        raise ValueError("Expected a 64-bit companion DLL")
-    flags, = struct.unpack_from("<H", data, pe + 24 + 70)
-    if flags & 0x140 != 0x140:
-        raise ValueError("Companion library requires dynamic base and NX")
+def windows_arch(package):
+    match = re.fullmatch(r"flclash-windows-(amd64|arm64)\.zip", package.name, re.I)
+    if not match:
+        raise ValueError("Expected a Windows ZIP for one architecture")
+    return match.group(1).lower()
+
+
+def check_windows_images(archive, arch):
+    names = archive.namelist()
+    machine = "x86_64" if arch == "amd64" else arch
+    for name in ("FlClash.exe", *desktop_names("windows"), "native.dll"):
+        matches = [n for n in names if n.replace("\\", "/").split("/")[-1].casefold() == name.casefold()]
+        if matches != [name]:
+            raise ValueError(f"Expected exactly one {name} at the root of the Windows ZIP")
+        try:
+            check_windows(archive.read(name), name, machine)
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from error
+    print(f"Verified Windows {arch} CFG for the runner, Core, Helper and native.dll")
+
+
+def linux_package_arch(package):
+    match = re.fullmatch(r"flclash-linux-(amd64|arm64)\.(?:deb|rpm|AppImage)", package.name, re.I)
+    if not match:
+        raise ValueError("Expected a Linux package for one architecture")
+    return "x86_64" if match.group(1).lower() == "amd64" else "arm64"
+
+
+def check_linux_native(names, read, prefix, root, arch):
+    library = "lib/libnative.so"
+    matches = [name.removeprefix("./") for name in names
+               if name.replace("\\", "/").split("/")[-1].casefold() == "libnative.so"]
+    if matches != [prefix + library]:
+        raise ValueError(f"Expected exactly one {prefix}{library} in the Linux package")
+    data = read(library)
+    verify_elf_architecture(data, arch, library)
+    extracted = root / "libnative.so"
+    extracted.write_bytes(data)
+    check_elf(extracted)
 
 
 def linux_runner(package, root, inputs=None):
-    directory = "usr/share/flclash-oixcloud"
+    prefix = "usr/share/flclash-oixcloud/"
+    arch = linux_package_arch(package)
     if package.suffix == ".deb":
-        subprocess.run(["dpkg-deb", "-x", package, root], check=True)
-        check_package_files(str(p.relative_to(root)) for p in root.rglob("*"))
-        check_native_inputs(lambda name: (root / directory / name).read_bytes(), inputs)
-        return root / directory / "flclash-oixcloud"
-    if package.suffix == ".rpm":
+        extracted = root / "deb"
+        extracted.mkdir()
+        subprocess.run(["dpkg-deb", "-x", package, extracted], check=True)
+        names = [p.relative_to(extracted).as_posix() for p in extracted.rglob("*")]
+        check_package_files(names)
+
+        def read(name):
+            path = extracted / prefix / name
+            if any(_reparse(extracted / parent) for parent in path.relative_to(extracted).parents):
+                raise ValueError("Unexpected link in Debian package")
+            return read_regular(path)
+    elif package.suffix == ".rpm":
         tool = shutil.which("bsdtar") or "tar"
         names = subprocess.check_output([tool, "-tf", package], text=True).splitlines()
         check_package_files(names)
 
         def read(name):
-            entry, = [p for p in names if p.removeprefix("./") == f"{directory}/{name}"]
+            entry, = [p for p in names if p.removeprefix("./") == prefix + name]
             return subprocess.check_output([tool, "-xOf", package, entry])
     else:
+        prefix = ""
         names, read = seven_zip_files(package)
         if "flclash-oixcloud" not in names:
             raise ValueError("Missing AppImage runner")
     check_native_inputs(read, inputs)
+    check_linux_native(names, read, prefix, root, arch)
     runner = root / "flclash-oixcloud"
-    runner.write_bytes(read(runner.name))
+    data = read(runner.name)
+    verify_elf_architecture(data, arch, runner.name)
+    runner.write_bytes(data)
     return runner
 
 
@@ -316,16 +359,14 @@ def verify(package, installer_input=None, inputs=None, *, installed=False):
         elif package.suffix == ".zip":
             with zipfile.ZipFile(package) as archive:
                 check_package_files(archive.namelist())
-                runner, = [item for item in archive.infolist() if Path(item.filename).name == "FlClash.exe"]
-                check_windows(archive.read(runner))
-                check_library_pe(archive.read(LIBRARY["windows"]))
+                check_windows_images(archive, windows_arch(package))
                 check_native_inputs(archive.read, inputs, ".exe")
                 if installer_input is not None:
                     check_installer_input(archive, installer_input, installed=installed)
         elif package.suffix == ".apk":
             with zipfile.ZipFile(package) as archive:
                 check_package_files(archive.namelist())
-                for name in (*ANDROID_LIBRARIES, "librust_api.so"):
+                for name in (*ANDROID_LIBRARIES, "libnative.so"):
                     library, = [item for item in archive.infolist()
                                 if re.fullmatch(r"lib/[^/]+/" + re.escape(name), item.filename)]
                     (root / name).write_bytes(archive.read(library))
@@ -350,12 +391,7 @@ if __name__ == "__main__":
         sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] in ("--installer-input", "--windows-installed"):
         package = Path(sys.argv[3])
-        if package.suffix != ".zip":
-            raise SystemExit("Expected a Windows ZIP")
-        match = re.fullmatch(r"flclash-windows-(amd64|arm64)\.zip", package.name, re.I)
-        if not match:
-            raise SystemExit("Expected a Windows ZIP for one architecture")
-        inputs = desktop_inputs(Path("libclash"), "windows", match.group(1).lower())
+        inputs = desktop_inputs(Path("libclash"), "windows", windows_arch(package))
         verify(package, Path(sys.argv[2]), inputs, installed=sys.argv[1] == "--windows-installed")
         sys.exit(0)
     if sys.argv[1:2] == ["--linux-input"] and len(sys.argv) >= 4:

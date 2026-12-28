@@ -11,6 +11,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +25,8 @@ import 'pages.dart';
 class ProxiesTabView extends ConsumerStatefulWidget {
   final ValueChanged<String>? onGroupChanged;
 
-  const ProxiesTabView({super.key, this.onGroupChanged});
+  final bool picker;
+  const ProxiesTabView({super.key, this.onGroupChanged, this.picker = false});
 
   @override
   ConsumerState<ProxiesTabView> createState() => ProxiesTabViewState();
@@ -187,6 +190,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                           children: [
                             for (final group in groups)
                               ProxyGroupView(
+                                pullEnabled: !widget.picker,
                                 key: _groupViewKeys.putIfAbsent(
                                   group.name,
                                   GlobalKey.new,
@@ -259,6 +263,7 @@ class _ProxyGroupPickerState extends ConsumerState<ProxyGroupPicker> {
 class ProxyGroupView extends ConsumerStatefulWidget {
   final Group group;
   final String storageKey;
+  final bool pullEnabled;
   final bool pickOnly;
   final String? query;
   final int columns;
@@ -268,6 +273,7 @@ class ProxyGroupView extends ConsumerStatefulWidget {
     super.key,
     required this.group,
     required this.storageKey,
+    this.pullEnabled = false,
     this.pickOnly = false,
     this.query,
     required this.columns,
@@ -332,67 +338,99 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
         illustration: NullStatusIllustration.proxies,
       );
     }
+    final pull =
+        widget.pullEnabled &&
+        getViewMode(MediaQuery.sizeOf(context).width) == ViewMode.mobile;
+    final profileId = ref.watch(currentProfileIdProvider);
+    final busy =
+        pull &&
+        ref.watch(
+          delayTestingGroupsProvider.select(
+            (groups) =>
+                groups.contains((profileId: profileId, groupName: group.name)),
+          ),
+        );
+    final count = max(pages.initialized ? 0 : 1, pages.total);
     return Scrollbar(
       controller: _controller,
       thumbVisibility: true,
       child: ArrivalCacheExtentBuilder(
-        builder: (cacheExtent) => GridView.builder(
+        builder: (cacheExtent) => RefreshScrollView(
+          glyph: AppGlyphs.bolt,
+          label: context.appLocalizations.delayTest,
+          refreshingLabel: context.appLocalizations.testingDelay,
+          refreshing: busy,
+          onRefresh: pull
+              ? () async {
+                  if (!mounted ||
+                      ref.read(currentProfileIdProvider) != profileId) {
+                    return;
+                  }
+                  final source = ref.read(groupsProvider).getGroup(group.name);
+                  if (source == null) return;
+                  HapticFeedback.selectionClick();
+                  await delayTestGroup(ref, source);
+                }
+              : null,
+          semanticChildCount: count,
           key: PageStorageKey<String>(widget.storageKey),
           controller: _controller,
           scrollCacheExtent: cacheExtent,
           padding: context.listInsets.page(bottom: 16 + context.bottomInset),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: widget.columns,
-            mainAxisSpacing: proxyGridSpacing,
-            crossAxisSpacing: 8,
-            mainAxisExtent: getItemHeight(widget.cardType),
-          ),
-          itemCount: max(pages.initialized ? 0 : 1, pages.total),
-          addAutomaticKeepAlives: false,
-          findChildIndexCallback: proxyIndexFinder(pages),
-          itemBuilder: (_, index) {
-            final proxy = pages.at(index);
-            if (proxy == null) {
-              return NodePagePlaceholder(pages: pages, index: index);
-            }
-            if (widget.pickOnly) {
-              return Card(
-                key: ProxyKey(proxy.name, index),
-                onPressed: () => Navigator.of(context).pop(proxy),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      proxy.displayNameVia(group.dialerProxy),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: widget.columns,
+              mainAxisSpacing: proxyGridSpacing,
+              crossAxisSpacing: 8,
+              mainAxisExtent: getItemHeight(widget.cardType),
+            ),
+            itemCount: count,
+            addAutomaticKeepAlives: false,
+            findChildIndexCallback: proxyIndexFinder(pages),
+            itemBuilder: (_, index) {
+              final proxy = pages.at(index);
+              if (proxy == null) {
+                return NodePagePlaceholder(pages: pages, index: index);
+              }
+              if (widget.pickOnly) {
+                return Card(
+                  key: ProxyKey(proxy.name, index),
+                  onPressed: () => Navigator.of(context).pop(proxy),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        proxy.displayNameVia(group.dialerProxy),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
+                );
+              }
+              final cardType = widget.cardType;
+              return MemoBuilder(
+                key: ProxyKey(proxy.name, index),
+                inputs: [
+                  proxy,
+                  group.name,
+                  group.type,
+                  group.testUrl,
+                  group.dialerProxy,
+                  cardType,
+                ],
+                builder: (_) => ProxyCard(
+                  testUrl: group.testUrl,
+                  dialerProxy: group.dialerProxy,
+                  groupType: group.type,
+                  type: cardType,
+                  proxy: proxy,
+                  groupName: group.name,
                 ),
               );
-            }
-            final cardType = widget.cardType;
-            return MemoBuilder(
-              key: ProxyKey(proxy.name, index),
-              inputs: [
-                proxy,
-                group.name,
-                group.type,
-                group.testUrl,
-                group.dialerProxy,
-                cardType,
-              ],
-              builder: (_) => ProxyCard(
-                testUrl: group.testUrl,
-                dialerProxy: group.dialerProxy,
-                groupType: group.type,
-                type: cardType,
-                proxy: proxy,
-                groupName: group.name,
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );

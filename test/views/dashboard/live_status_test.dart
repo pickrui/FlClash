@@ -149,6 +149,169 @@ void main() {
     expect(find.textContaining('2 proxies'), findsOneWidget);
   });
 
+  Future<void> openByKey(
+    WidgetTester tester, [
+    LogicalKeyboardKey key = LogicalKeyboardKey.select,
+  ]) async {
+    final inner = find.descendant(
+      of: find.byType(LiveStatusButton),
+      matching: find.byType(Row),
+    );
+    Focus.of(tester.element(inner.first)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(key);
+    await settle(tester);
+  }
+
+  group('embedded Core', () {
+    setUp(() {
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [separateCoreProvider.overrideWithValue(false)],
+      );
+    });
+
+    testWidgets('only actionable states appear when connected', (tester) async {
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      await pumpButton(tester);
+      expect(find.byTooltip('Live status'), findsNothing);
+      downloading();
+      await settle(tester);
+      expect(badge('Downloading update, 25%'), findsOneWidget);
+      expect(find.byGlyph(AppGlyphs.check), findsNothing);
+    });
+
+    testWidgets(
+      'a lost link does not report that a running Android service stopped',
+      (tester) async {
+        container.read(runTimeProvider.notifier).value = 8;
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.disconnected;
+        await pumpButton(tester);
+        expect(badge('Core disconnected'), findsOneWidget);
+        await open(tester);
+        expect(
+          find.text(
+            'The service is still running. Reconnect to the core to manage it.',
+          ),
+          findsOneWidget,
+        );
+        container.read(runTimeProvider.notifier).value = null;
+        await settle(tester);
+        expect(find.text('Core stopped'), findsOneWidget);
+      },
+    );
+
+    group('a focused button that leaves', () {
+      Finder neighbor() => find.text('Neighbor');
+      Finder earlier() => find.text('Earlier');
+
+      bool holdsFocus(WidgetTester tester, Finder finder) =>
+          Focus.of(tester.element(finder)).hasPrimaryFocus;
+
+      Future<void> pumpBar(WidgetTester tester, {required bool remote}) async {
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.disconnected;
+        tester.view.physicalSize = const Size(960, 540);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: TestApp(
+              locale: const Locale('en'),
+              remoteFocus: remote,
+              child: Scaffold(
+                title: 'Status',
+                body: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(height: 44, child: LiveStatusButton()),
+                        TextButton(
+                          onPressed: () {},
+                          child: const Text('Neighbor'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 300),
+                    TextButton(onPressed: () {}, child: const Text('Earlier')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        Focus.of(tester.element(earlier())).requestFocus();
+        await tester.pump();
+      }
+
+      Future<void> clear(WidgetTester tester) async {
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(LiveStatusDeck), findsNothing);
+        expect(find.byTooltip('Live status'), findsNothing);
+      }
+
+      for (final remote in [false, true]) {
+        final device = remote ? ' on a TV' : '';
+
+        testWidgets(
+          'for its closing deck hands focus to the next control$device',
+          (tester) async {
+            await pumpBar(tester, remote: remote);
+            await openByKey(tester);
+            expect(find.byType(LiveStatusDeck), findsOneWidget);
+
+            await clear(tester);
+
+            expect(holdsFocus(tester, neighbor()), isTrue);
+            expect(holdsFocus(tester, earlier()), isFalse);
+          },
+        );
+
+        testWidgets(
+          'with its last status hands focus to the next control$device',
+          (tester) async {
+            await pumpBar(tester, remote: remote);
+            final inner = find.descendant(
+              of: find.byType(LiveStatusButton),
+              matching: find.byType(Row),
+            );
+            final button = Focus.of(tester.element(inner.first));
+            button.requestFocus();
+            await tester.pump();
+            expect(button.hasPrimaryFocus, isTrue);
+
+            container.read(coreStatusProvider.notifier).value =
+                CoreStatus.connected;
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+
+            expect(find.byTooltip('Live status'), findsOneWidget);
+            expect(holdsFocus(tester, neighbor()), isTrue);
+
+            await clear(tester);
+            expect(holdsFocus(tester, neighbor()), isTrue);
+          },
+        );
+      }
+
+      testWidgets('takes no focus it did not hold', (tester) async {
+        await pumpBar(tester, remote: false);
+
+        await clear(tester);
+
+        expect(holdsFocus(tester, earlier()), isTrue);
+      });
+    });
+  });
+
   testWidgets('the running check is centered in the live status button', (
     tester,
   ) async {
@@ -596,7 +759,14 @@ void main() {
         }
         return TailscaleStatus(
           rawState: 'Running',
-          peers: [TailscaleDevice(name: 'desk', rx: calls, online: true)],
+          peers: [
+            TailscaleDevice(
+              name: 'desk',
+              rx: calls,
+              online: true,
+              exitNode: true,
+            ),
+          ],
         );
       };
       container.dispose();
@@ -617,6 +787,8 @@ void main() {
 
       expect(states().map((s) => s.id), ['one', 'two']);
       expect(states().last.phase, TailnetPhase.needsLogin);
+      expect(states().last.stateId, b.stateId);
+      expect(states().first.exitName, 'desk');
       expect(states().first.flowing, isFalse);
       expect(calls, 2);
       await tester.tap(find.byTooltip('Live status'));

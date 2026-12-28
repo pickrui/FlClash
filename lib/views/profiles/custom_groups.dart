@@ -277,6 +277,7 @@ class _CustomProxyGroupsSectionState
         availableMembers: customRoutingTargets(
           profile,
           rawConfig,
+          editingGroup: true,
           tailscaleNetworks: ref.read(tailscaleNetworksProvider),
         ).where((name) => name != group?.name).toList(),
         availableProviders: availableProviders,

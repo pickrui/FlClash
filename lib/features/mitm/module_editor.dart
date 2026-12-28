@@ -70,7 +70,7 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
   final overrides = ref.read(
     profileOverridesProvider(ref.read(currentProfileIdProvider)),
   );
-  final hosts = ref.read(patchClashConfigProvider).hosts;
+  final config = ref.read(patchClashConfigProvider);
   final content = ref.listenManual(
     mitmModuleContentProvider(module.id).future,
     (_, _) {},
@@ -98,7 +98,14 @@ Future<bool> answerMitmModule(WidgetRef ref, MitmModule module) async {
     final value = mitmNetworkChangeValue(appLocalizations, change);
     return [
       '• $title: $value',
-      if (mitmChangeOverridesUser(change, overrides: overrides, hosts: hosts))
+      if (mitmChangeOverridesUser(
+        change,
+        overrides: overrides,
+        hosts: config.hosts,
+        androidExclusions: system.isAndroid
+            ? config.tun.routeExcludeAddress
+            : null,
+      ))
         '  ${appLocalizations.mitmChangeOverridesYours}',
     ].join('\n');
   }

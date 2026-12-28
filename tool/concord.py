@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
-REVISION = "1a5fa60285bc2a864a5cd539c55a81f13b31eba0"
+REVISION = "75f4014f32e149732979cf167485820199263400"
 TOOLCHAIN = "1.100.0"
 SOURCE = ROOT / ".private-build" / "concord"
 DIGEST = ROOT / "tool/concord/source.sha256"

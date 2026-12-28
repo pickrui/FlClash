@@ -263,13 +263,17 @@ void main() {
           child: RoutingTargetPicker(
             title: 'Target',
             options: ['DIRECT', 'Group', 'Node'],
-            groupNames: {'Group'},
+            groupTypes: {'Group': 'url-test'},
+            proxyTypes: {'Node': 'socks5', 'Hidden': 'hidden-kind'},
             value: (name: 'Missing', exit: false),
             allowDefault: true,
           ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('url-test'), findsOneWidget);
+      expect(find.text('hidden-kind'), findsNothing);
+      expect(find.text('Hidden'), findsNothing);
       expect(find.text(currentAppLocalizations.basicStrategy), findsOneWidget);
       expect(find.text(currentAppLocalizations.proxyGroup), findsOneWidget);
       expect(
@@ -289,7 +293,11 @@ void main() {
       await tester.enterText(find.byType(TextField), 'node');
       await tester.pumpAndSettle();
       expect(find.widgetWithText(ListItem, 'Node'), findsOneWidget);
+      expect(find.text('socks5'), findsOneWidget);
       expect(find.widgetWithText(ListItem, 'Group'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'hidden');
+      await tester.pumpAndSettle();
+      expect(find.text(currentAppLocalizations.noData), findsOneWidget);
       final sources = routingProviderSources(
         _profile.copyWith(url: 'https://example.com/sub'),
         {

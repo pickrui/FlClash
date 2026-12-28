@@ -326,7 +326,6 @@ class TrackerTimeline extends ConsumerWidget {
     final timed = trackerInfo.timing != null;
     final times = timed ? _timeLabels(context, events) : null;
     return generateSection(
-      atTop: true,
       items: [
         for (final (index, event) in events.indexed)
           _EventRow(

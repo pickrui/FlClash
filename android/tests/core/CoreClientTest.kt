@@ -323,7 +323,12 @@ class CoreClientTest {
         val setup = JsonParser.parseString("""{"options":{"mitmTrustedCa":"imported"},"profile-key":"fixture"}""").asJsonObject
         CoreClient(core).quickSetup(init, setup).get(5, TimeUnit.SECONDS)
         assertEquals(listOf("core.init", "config.protect", "config.apply", "engine.start"), core.methods().takeLast(4))
-        val apply = core.sent.single { it.get("method").asString == "config.apply" }.getAsJsonObject("params")
+        val params = core.sent.single { it.get("method").asString == "config.apply" }.getAsJsonObject("params")
+        assertEquals(setOf("source"), params.keySet())
+        val source = params.getAsJsonObject("source")
+        assertEquals(setOf("app"), source.keySet())
+        val apply = source.getAsJsonObject("app")
+        assertFalse(apply.has("overlay"))
         assertFalse(apply.getAsJsonObject("options").has("mitmTrustedCa"))
         assertFalse(apply.getAsJsonObject("options")["mitmCapture"].asBoolean)
         assertEquals("fixture", apply.getAsJsonObject("host")["profileKey"].asString)

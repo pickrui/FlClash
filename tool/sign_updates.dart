@@ -13,6 +13,40 @@ import 'package:path/path.dart' as p;
 import 'package:fl_clash/services/update_signature.dart';
 
 Future<void> main(List<String> args) async {
+  if (args case [
+    '--macos-request',
+    final app,
+    final image,
+    final tag,
+    final number,
+  ]) {
+    final file = File(image);
+    final build = int.parse(number);
+    final beta = tag.contains('-pre.') ? tag : '';
+    final payload = await updatePayload(file, build, beta);
+    final result = await Process.run('python3', [
+      'tool/check_macos_release.py',
+      '--candidate',
+      app,
+      image,
+      tag,
+      number,
+    ]);
+    if (result.exitCode != 0) {
+      stderr.write(result.stderr);
+      throw StateError('macOS release candidate was not accepted');
+    }
+    if (sha256.convert(payload) !=
+        sha256.convert(await updatePayload(file, build, beta))) {
+      throw StateError('macOS package changed during verification');
+    }
+    final dir = await Directory('build/macos-origin-request')
+        .create(recursive: true);
+    final id = sha256.convert(payload).toString();
+    await File(p.join(dir.path, '$id.json')).writeAsBytes(payload, flush: true);
+    stdout.writeln(id);
+    return;
+  }
   if (args.length == 2 && args.first == '--generate-key') {
     final file = File(args[1]);
     await file.create(exclusive: true);
@@ -59,7 +93,9 @@ Future<void> main(List<String> args) async {
     throw ArgumentError('Invalid beta tag');
   }
   var count = 0;
-  for (final entry in await Directory(args[0]).list().toList()) {
+  for (final entry in await Directory(
+    args[0],
+  ).list(followLinks: false).toList()) {
     if (entry is! File || !isUpdatePackage(p.basename(entry.path))) {
       continue;
     }
@@ -67,20 +103,20 @@ Future<void> main(List<String> args) async {
     final file = name == p.basename(entry.path)
         ? entry
         : await entry.rename(p.join(p.dirname(entry.path), name));
-    final payload = utf8.encode(
-      jsonEncode({
-        'schema': betaTag.isEmpty ? 1 : 2,
-        if (betaTag.isNotEmpty) ...{'channel': 'beta', 'tag': betaTag},
-        'name': p.basename(file.path),
-        'build': build,
-        'size': await file.length(),
-        'sha256': (await sha256.bind(file.openRead()).first).toString(),
-      }),
-    );
+    final mac = name.endsWith('.dmg');
+    final payload = await updatePayload(file, build, betaTag);
+    String? proof;
+    if (mac) {
+      final approval = File(
+        p.join(file.parent.parent.path, 'macos-origin', '$name.sig'),
+      );
+      proof = await readMacOSApproval(approval, payload);
+    }
     final signature = await Ed25519().sign(payload, keyPair: key);
     final source = jsonEncode({
       'payload': base64Encode(payload),
       'signature': base64Encode(signature.bytes),
+      'projectSignature': ?proof,
     });
     final update = await SignedAppUpdate.parse(
       source,
@@ -89,11 +125,79 @@ Future<void> main(List<String> args) async {
       betaTag: betaTag.isEmpty ? null : betaTag,
     );
     await update.verifyFile(file);
-    await File('${file.path}.update.json').writeAsString('$source\n');
+    await writeUpdateManifest(
+      file,
+      update,
+      source,
+      output: Platform.environment['GITHUB_OUTPUT'],
+    );
     count++;
   }
   if (count == 0) throw StateError('No update packages found');
   stdout.writeln('Signed $count update packages');
+}
+
+Future<void> writeUpdateManifest(
+  File file,
+  SignedAppUpdate update,
+  String source, {
+  String? output,
+}) async {
+  final bytes = utf8.encode('$source\n');
+  await File('${file.path}.update.json').writeAsBytes(bytes);
+  if (!update.name.endsWith('.dmg') || output == null || output.isEmpty) {
+    return;
+  }
+  final arch = p.basenameWithoutExtension(update.name).split('-').last;
+  await File(output).writeAsString(
+    'macos_$arch=${update.digest}:${sha256.convert(bytes)}\n',
+    mode: FileMode.append,
+  );
+}
+
+Future<String> readMacOSApproval(
+  File file,
+  List<int> payload, {
+  String projectKey = macOSProjectPublicKey,
+  String otaKey = appUpdatePublicKey,
+}) async {
+  if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file ||
+      await file.length() > 128) {
+    throw StateError('Missing independent macOS project signature');
+  }
+  final proof = (await file.readAsString()).trim();
+  await verifyMacOSOrigin(
+    payload,
+    proof,
+    projectKey: projectKey,
+    otaKey: otaKey,
+  );
+  return proof;
+}
+
+Future<List<int>> updatePayload(
+  File file,
+  int build,
+  String betaTag, {
+  String projectKey = macOSProjectPublicKey,
+  String otaKey = appUpdatePublicKey,
+}) async {
+  final mac = p.basename(file.path).endsWith('.dmg');
+  return utf8.encode(
+    jsonEncode({
+      'schema': mac ? 3 : (betaTag.isEmpty ? 1 : 2),
+      if (mac) ...{
+        'bundleID': macOSBundleID,
+        'project': macOSProjectID(projectKey, otaKey),
+      },
+      if (betaTag.isNotEmpty) ...{'channel': 'beta', 'tag': betaTag},
+      'name': p.basename(file.path),
+      'build': build,
+      'size': await file.length(),
+      'sha256': (await sha256.bind(file.openRead()).first).toString(),
+    }),
+  );
 }
 
 bool isUpdatePackage(String name) =>

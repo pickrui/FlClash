@@ -5,13 +5,13 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 import 'print.dart';
 
 @visibleForTesting
 Future<List<String>> Function() systemFontFamiliesReader =
-    rust_api.systemFontFamilies;
+    native.systemFontFamilies;
 
 /// The font families the engine resolves by name on this host, sorted for the
 /// picker.

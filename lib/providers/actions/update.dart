@@ -146,6 +146,39 @@ Future<bool> mayInstallAppUpdateApk({
   return false;
 }
 
+String macOSUpdateBlockMessage(MacOSUpdateBlock reason, AppLocalizations l) =>
+    switch (reason) {
+      MacOSUpdateBlock.installed => l.updateMacInstalledRejected,
+      MacOSUpdateBlock.candidate => l.updateMacCandidateRejected,
+      MacOSUpdateBlock.verification => l.updateMacVerificationFailed,
+      MacOSUpdateBlock.stopped => l.updateMacStopped,
+    };
+
+@visibleForTesting
+Future<bool> mayHandOffDesktopUpdate({
+  required bool macOS,
+  required Future<void> Function()? install,
+}) async {
+  if (install != null) {
+    try {
+      await install();
+      return false;
+    } on MacOSUpdateBlock {
+      rethrow;
+    } on FormatException {
+      if (macOS) throw MacOSUpdateBlock.verification;
+      rethrow;
+    } catch (error) {
+      commonPrint.log(
+        'in-place update unavailable: ${errorLabel(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+  if (macOS) throw MacOSUpdateBlock.stopped;
+  return true;
+}
+
 /// Called only after the user explicitly chooses to install a ready update.
 Future<void> openAppUpdateDownload({
   required File file,
@@ -204,6 +237,7 @@ Future<void> runBootAttempt(
   required Future<bool> Function() connect,
   required Future<void> Function() initStatus,
   required void Function() onInitialized,
+  void Function()? onRunning,
 }) async {
   try {
     if (!await connect() || !recovery.isCurrent(attempt)) return;
@@ -211,6 +245,7 @@ Future<void> runBootAttempt(
     if (!recovery.isCurrent(attempt)) return;
     onInitialized();
     await recovery.markRunning(attempt);
+    if (recovery.isCurrent(attempt)) onRunning?.call();
   } catch (error) {
     await recovery.markFailed(attempt);
     commonPrint.log(
@@ -279,11 +314,24 @@ extension InitControllerExt on AppController {
           fatal: false,
         )
         .ignore();
-    if (await desktopUpdateInstaller?.takeFailure() ?? false) {
+    if (await desktopUpdateInstaller?.takeFailure() case final failure?) {
       await window?.show();
-      globalState.showNotifier(appLocalizations.updateApplyFailed);
+      globalState.showNotifier(
+        !Platform.isMacOS
+            ? appLocalizations.updateApplyFailed
+            : switch (failure) {
+                DesktopUpdateFailure.failed =>
+                  appLocalizations.updateMacStopped,
+                DesktopUpdateFailure.restored =>
+                  appLocalizations.updateMacRestored,
+                DesktopUpdateFailure.unconfirmed =>
+                  appLocalizations.updateMacUnconfirmed,
+                DesktopUpdateFailure.recovery =>
+                  appLocalizations.updateMacRecovery,
+              },
+      );
     }
-    unawaited(desktopUpdateInstaller?.sweepStages());
+    if (!Platform.isMacOS) unawaited(desktopUpdateInstaller?.sweepStages());
     unawaited(checkUpdate());
     await _handleFailedPreference();
     final bootAttempt = await startupRecovery.begin(
@@ -307,6 +355,15 @@ extension InitControllerExt on AppController {
       }),
       initStatus: _initStatus,
       onInitialized: () => _ref.read(initProvider.notifier).value = true,
+      onRunning: () {
+        if (Platform.isMacOS) {
+          unawaited(
+            desktopUpdateInstaller?.sweepStages(
+              runningBuild: globalState.packageInfo.buildNumber,
+            ),
+          );
+        }
+      },
     );
     if (!startupRecovery.isCurrent(bootAttempt)) return;
     for (final notice in globalState.startupNotices) {
@@ -541,9 +598,12 @@ extension InitControllerExt on AppController {
         _startUpdateDownloadFuture = null;
       }
     }
-    if (!info.returnToStable && action == UpdateDownloadAction.browser) {
+    final url = task.downloadUrl;
+    if (!info.returnToStable &&
+        action == UpdateDownloadAction.browser &&
+        url != null) {
       await safeRun(
-        () => _openUpdateDownloadUrl(task.downloadUrl!),
+        () => _openUpdateDownloadUrl(url),
         title: appLocalizations.checkUpdate,
       );
       return;
@@ -645,6 +705,12 @@ extension InitControllerExt on AppController {
     unawaited(
       task.startDownload(
         (token, onProgress) async {
+          if (Platform.isMacOS) {
+            final installer = desktopUpdateInstaller;
+            if (installer == null) throw MacOSUpdateBlock.stopped;
+            await installer.preflightMacOS();
+            if (token.isCancelled) throw token.cancelError!;
+          }
           // Route the transfer through the proxy once the core has started.
           await waitForAppUpdateStartup(
             isReady: () => _ref.read(initProvider),
@@ -742,29 +808,37 @@ extension InitControllerExt on AppController {
         }
         final installer = desktopUpdateInstaller;
         final build = info.remoteBuildNumber;
-        if (installer != null && installer.appliesInPlace(file)) {
+        if (system.isDesktop) {
           try {
-            await installer.install(
-              file,
-              build,
-              () => handleExit(),
-              betaTag: info.betaTag,
-              onProgress: task.reportInstallPhase,
+            if (installer == null) {
+              if (Platform.isMacOS) throw MacOSUpdateBlock.stopped;
+              throw StateError('Desktop updater is unavailable');
+            }
+            final handOff = await mayHandOffDesktopUpdate(
+              macOS: Platform.isMacOS,
+              install: installer.appliesInPlace(file)
+                  ? () => installer.install(
+                      file,
+                      build,
+                      () => handleExit(),
+                      betaTag: info.betaTag,
+                      onProgress: task.reportInstallPhase,
+                    )
+                  : null,
             );
+            if (!handOff) return;
+          } on MacOSUpdateBlock catch (reason) {
+            await task.rejectPackage(file, reason);
+            if (_updateDetailsFuture == null) {
+              globalState.showNotifier(
+                macOSUpdateBlockMessage(reason, appLocalizations),
+                level: MessageLevel.warning,
+              );
+            }
             return;
           } on FormatException catch (error) {
             await task.rejectPackage(file, error);
             rethrow;
-          } catch (error) {
-            commonPrint.log(
-              'in-place update unavailable: $error',
-              logLevel: LogLevel.warning,
-            );
-          }
-        }
-        if (system.isDesktop) {
-          if (installer == null) {
-            throw StateError('Desktop updater is unavailable');
           }
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
           await task.recheckPackage(
@@ -785,6 +859,7 @@ extension InitControllerExt on AppController {
                   text: appLocalizations.updateInstallPermissionDesc,
                 ),
                 confirmText: appLocalizations.openSettings,
+                autofocusConfirm: true,
               ),
               openSettings: app!.openInstallPermissionSettings,
               unavailable: () => globalState.showNotifier(
@@ -796,7 +871,7 @@ extension InitControllerExt on AppController {
         }
         if (system.isAndroid) {
           task.reportInstallPhase(AppUpdateInstallPhase.verifying);
-          await task.recheckPackage(
+          final verified = await task.recheckPackage(
             file,
             () => androidUpdateVerifier!.verifyPackage(
               file,
@@ -804,17 +879,34 @@ extension InitControllerExt on AppController {
               betaTag: info.betaTag,
             ),
           );
+          if (task.value.file != file ||
+              !identical(_appUpdateDownloadInfo, info)) {
+            return;
+          }
+          task.reportInstallPhase(AppUpdateInstallPhase.waiting);
+          final result = await app!.installPackage(
+            file.path,
+            size: verified.size,
+            digest: verified.digest,
+          );
+          if (result == AndroidInstallResult.success) {
+            task.handedOff(file);
+          } else if (result == AndroidInstallResult.failed) {
+            globalState.showNotifier(
+              appLocalizations.updateInstallFailed,
+              level: MessageLevel.error,
+            );
+          }
+          return;
         }
         task.reportInstallPhase(AppUpdateInstallPhase.waiting);
         await openAppUpdateDownload(
           file: file,
           openFile: (file) async {
-            final opened = system.isAndroid
-                ? await app!.openFile(file.path)
-                : await launchUrl(
-                    Uri.file(file.path),
-                    mode: LaunchMode.externalApplication,
-                  );
+            final opened = await launchUrl(
+              Uri.file(file.path),
+              mode: LaunchMode.externalApplication,
+            );
             if (opened) task.handedOff(file);
             return opened;
           },

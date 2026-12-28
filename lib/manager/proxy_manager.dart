@@ -9,6 +9,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/state.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,30 +28,45 @@ class _ProxyManagerState extends ConsumerState<ProxyManager> {
     final systemProxy = proxyState.systemProxy;
     final port = proxyState.port;
     if (isStart && systemProxy && port > 0) {
-      final result = await startSystemProxy(port, proxyState.bassDomain);
+      final result = await startSystemProxy(
+        port,
+        proxyState.bassDomain,
+        pacScript: proxyState.pacScript,
+      );
       switch (result) {
         case SystemProxyStartResult.success:
         case SystemProxyStartResult.closed:
           break;
         case SystemProxyStartResult.mixedProxyUnavailable:
+          _showError(proxyState, appLocalizations.diagListenerFailed);
           commonPrint.log(
             'system proxy skipped: mixed proxy is unavailable on port $port',
             logLevel: LogLevel.warning,
           );
         case SystemProxyStartResult.systemProxySetupFailed:
+          _showError(proxyState, appLocalizations.systemProxyWriteError);
           commonPrint.log(
             'system proxy setup failed after retry',
             logLevel: LogLevel.warning,
           );
         case SystemProxyStartResult.systemProxyRestoreFailed:
+          _showError(proxyState, appLocalizations.systemProxyRestoreError);
           commonPrint.log(
             'system proxy skipped: previous proxy settings could not be restored',
             logLevel: LogLevel.warning,
           );
       }
-    } else {
-      await stopSystemProxyIfNeeded();
+    } else if (!await stopSystemProxyIfNeeded()) {
+      _showError(proxyState, appLocalizations.systemProxyRestoreError);
     }
+  }
+
+  void _showError(ProxyState state, String reason) {
+    if (!mounted || ref.read(proxyStateProvider) != state) return;
+    globalState.showNotifier(
+      appLocalizations.systemProxyFailed(reason),
+      level: MessageLevel.error,
+    );
   }
 
   @override
@@ -60,6 +76,7 @@ class _ProxyManagerState extends ConsumerState<ProxyManager> {
       if (prev != next) {
         unawaited(
           _updateProxy(next).catchError((Object error, StackTrace stackTrace) {
+            _showError(next, appLocalizations.systemProxyWriteError);
             commonPrint.log(
               'system proxy update failed: $error\n$stackTrace',
               logLevel: LogLevel.warning,

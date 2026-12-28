@@ -9,18 +9,22 @@ class ListenerStateScheduler {
   ListenerStateScheduler(this.setRunning);
 
   final Future<void> Function(bool running) setRunning;
-  Future<void> _pending = Future.value();
+  Future<void>? _pending;
   int _revision = 0;
 
   Future<void> apply({required bool running, required bool suspended}) {
     final revision = ++_revision;
-    final operation = _pending.then((_) async {
+    final operation = (_pending ?? Future<void>.value()).then((_) async {
       if (revision != _revision) return;
       await setRunning(running && !suspended);
     });
+    void finished() {
+      if (revision == _revision) _pending = null;
+    }
+
     _pending = operation.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
+      (_) => finished(),
+      onError: (Object _, StackTrace _) => finished(),
     );
     return operation;
   }

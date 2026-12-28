@@ -621,7 +621,7 @@ final class ProxyStateProvider
   }
 }
 
-String _$proxyStateHash() => r'c6ba8e8685abb1d727910bd2519a15e6216edc11';
+String _$proxyStateHash() => r'45c12f1def2e1a9f43701f32803227e3a861d3e0';
 
 @ProviderFor(trayDelays)
 final trayDelaysProvider = TrayDelaysProvider._();
@@ -711,7 +711,7 @@ final class TrayStateProvider
   }
 }
 
-String _$trayStateHash() => r'7c001329ba3ab4bca1074e28708dd812bab8c5ac';
+String _$trayStateHash() => r'08f8e40aac894c305ff1dfd14361f4a897fc573a';
 
 @ProviderFor(vpnState)
 final vpnStateProvider = VpnStateProvider._();
@@ -916,7 +916,7 @@ final class CheckIpProvider
   }
 }
 
-String _$checkIpHash() => r'f2dc3716714cebfc66cbcac341bc65cb3119c363';
+String _$checkIpHash() => r'c40aa07bf9e0504e23f6e4a546bf674f524d075e';
 
 @ProviderFor(autoSetSystemDnsState)
 final autoSetSystemDnsStateProvider = AutoSetSystemDnsStateProvider._();
@@ -1092,7 +1092,7 @@ final class VpnRouteAddressProvider
   }
 }
 
-String _$vpnRouteAddressHash() => r'af788a70f87695b287c8c4401e25e4b2a7c380bd';
+String _$vpnRouteAddressHash() => r'3fbac11f39b0e93a63355f3ce388447389d19cb3';
 
 @ProviderFor(vpnOptions)
 final vpnOptionsProvider = VpnOptionsProvider._();
@@ -1133,7 +1133,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'a264c20e3a96c8032a5381cb68d1021349d6180a';
+String _$vpnOptionsHash() => r'5330a39ee834b60e42465baa7f43169e38baaa96';
 
 /// Keeps a start on screen for [minimumStart] so a fast restart does not flash.
 
@@ -2988,7 +2988,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'3061acae989dae33e81315d43dedd8779604f9c8';
+String _$setupStateHash() => r'10b21920f7f4bc6967e97772b712eef141107408';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {
@@ -3007,6 +3007,47 @@ final class SetupStateFamily extends $Family
   @override
   String toString() => r'setupStateProvider';
 }
+
+@ProviderFor(mitmModuleSources)
+final mitmModuleSourcesProvider = MitmModuleSourcesProvider._();
+
+final class MitmModuleSourcesProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<MitmModuleSource>>,
+          List<MitmModuleSource>,
+          FutureOr<List<MitmModuleSource>>
+        >
+    with
+        $FutureModifier<List<MitmModuleSource>>,
+        $FutureProvider<List<MitmModuleSource>> {
+  MitmModuleSourcesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mitmModuleSourcesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mitmModuleSourcesHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<List<MitmModuleSource>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<MitmModuleSource>> create(Ref ref) {
+    return mitmModuleSources(ref);
+  }
+}
+
+String _$mitmModuleSourcesHash() => r'9e70dfe7e12761c7361d84674835acd10494a548';
 
 @ProviderFor(genColorScheme)
 final genColorSchemeProvider = GenColorSchemeFamily._();

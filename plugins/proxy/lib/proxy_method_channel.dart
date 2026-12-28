@@ -29,6 +29,10 @@ class MethodChannelProxy extends ProxyPlatform {
       methodChannel.invokeMapMethod<String, dynamic>('GetProxySettings');
 
   @override
+  Future<bool?> startPac(String url) =>
+      methodChannel.invokeMethod<bool>('StartProxy', {'pacUrl': url});
+
+  @override
   Future<bool?> stopProxy() async {
     return await methodChannel.invokeMethod<bool>("StopProxy");
   }

@@ -9,6 +9,8 @@ export 'current_outbound.dart';
 export 'insights.dart';
 export 'intranet_ip.dart';
 export 'live_status.dart';
+export 'service_status.dart';
+export 'status_card.dart';
 export 'memory_info.dart';
 export 'network_takeover.dart';
 export 'outbound_mode.dart';

@@ -8,7 +8,6 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/proxies/delay_history.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -19,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -34,7 +34,6 @@ void main() {
         profilesProvider.overrideWithValue(const [
           Profile(id: 1, autoUpdateDuration: Duration.zero),
         ]),
-        nodeProfileIdProvider.overrideWithValue(1),
         coreCommandsProvider.overrideWithValue(core),
       ],
     );
@@ -65,20 +64,32 @@ void main() {
       c.read(viewSizeProvider.notifier).value = const Size(980, 800);
       await tester.binding.setSurfaceSize(const Size(980, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      Finder choice(String label) => find
+          .ancestor(
+            of: find.bySemanticsLabel(label),
+            matching: find.byType(PressSurface),
+          )
+          .first;
       final before = c.read(appSettingProvider).dashboardWidgets;
-      await show(tester, const DashboardView(platform: SupportPlatform.MacOS));
+      await show(tester, const DashboardSummaryPicker());
       final l = currentAppLocalizations;
-      expect(find.byType(NodeQualityCard), findsNothing);
-      await tester.tap(find.byTooltip(l.dashboardSummaries));
+      final original = c.read(appSettingProvider).dashboardSlots;
+      expect(find.text(l.lastRunTraffic), findsNothing);
+      await tester.tap(find.text(l.memoryInfo));
       await settle();
-      await tester.tap(find.text(l.nodeQuality));
+      await tester.ensureVisible(choice(l.lastRunTraffic));
+      await tester.tap(choice(l.lastRunTraffic));
       await settle();
-      expect(c.read(appSettingProvider).dashboardWidgets, [
-        ...before,
-        DashboardWidget.nodeQuality,
+      expect(c.read(appSettingProvider).dashboardSlots, [
+        ...original.take(3),
+        DashboardWidget.previousRun,
       ]);
-      await tester.tap(find.text(l.nodeQuality).last);
+      expect(c.read(appSettingProvider).dashboardWidgets, before);
+      await tester.tap(find.text(l.lastRunTraffic));
       await settle();
+      await tester.tap(choice(l.memoryInfo));
+      await settle();
+      expect(c.read(appSettingProvider).dashboardSlots, original);
       expect(c.read(appSettingProvider).dashboardWidgets, before);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
@@ -210,72 +221,6 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(calls, 6);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 5));
-    },
-  );
-
-  testWidgets(
-    'node card honors leaf members with group names and uses GLOBAL in global mode',
-    (tester) async {
-      c.read(groupsProvider.notifier).value = const [
-        Group(
-          name: 'Main',
-          type: GroupType.Selector,
-          now: 'Office',
-          all: [Proxy(name: 'Office', type: 'Shadowsocks')],
-        ),
-        Group(name: 'Office', type: GroupType.Selector, now: 'Other'),
-        Group(name: 'GLOBAL', type: GroupType.Selector, now: 'World'),
-      ];
-      await show(tester, const NodeQualityCard());
-      expect(find.text('Office'), findsOneWidget);
-      expect(find.text('Other'), findsNothing);
-      final patch = c.read(patchClashConfigProvider.notifier);
-      patch.value = patch.value.copyWith(mode: Mode.global);
-      await tester.pumpAndSettle();
-      expect(find.text('World'), findsOneWidget);
-      expect(find.text('Office'), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  testWidgets(
-    'node card resolves nested selections and separates automatic and manual histories',
-    (tester) async {
-      const url = 'https://test.invalid/';
-      c.read(groupsProvider.notifier).value = const [
-        Group(name: 'Main', type: GroupType.Selector, now: 'Nested'),
-        Group(
-          name: 'Nested',
-          type: GroupType.URLTest,
-          now: 'Exit',
-          testUrl: url,
-        ),
-      ];
-      final data = c.read(delayDataSourceProvider.notifier);
-      for (final value in [100, 40]) {
-        data.setDelay(Delay(name: 'Exit', url: url, value: value));
-      }
-      await show(tester, const NodeQualityCard());
-      expect(find.text('Exit'), findsOneWidget);
-      expect(find.text('70 ms'), findsOneWidget);
-      data.setDelay(
-        const Delay(
-          name: 'Exit',
-          url: url,
-          value: -1,
-          failure: DelayFailure.dns,
-        ),
-        generation: data.begin(),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('0/1'), findsOneWidget);
-      expect(find.text('70 ms'), findsNothing);
-      await tester.tap(find.text('Exit'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DelayHistorySheet), findsOneWidget);
-      verifyNever(() => core.usage(any()));
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     },

@@ -105,7 +105,11 @@ void main() {
       flow.app.changes.singleWhere((s) => s.section == 'rules').reordered,
       isTrue,
     );
-    expect(flow.app.paths, {'Δ rules[1]': 1, 'Δ rules[2]': 1, '+ tun': 1});
+    expect(flow.app.paths, {
+      'Δ rules[1]': 1,
+      'Δ rules[2]': 1,
+      '+ tun.enable': 1,
+    });
     for (final private in [
       'before.example',
       'after.example',

@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../plugins/rust_api/hook/build.dart' as hook;
+import '../../plugins/native/hook/build.dart' as hook;
 
 void main() {
   late Directory ndk;

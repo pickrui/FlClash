@@ -241,10 +241,18 @@ void main() {
       'enable': true,
       'inbound-interface': 'br-lan.10',
     });
-    final injected = await _make({
-      'iptables': {'enable': true, 'inbound-interface': 'lo -j ACCEPT'},
-    });
-    expect(injected['iptables'], {'enable': false});
+    for (final invalid in [
+      'lo -j ACCEPT',
+      '-i',
+      'br\tlan',
+      'br\nlan',
+      'eth0\x00',
+    ]) {
+      final injected = await _make({
+        'iptables': {'enable': true, 'inbound-interface': invalid},
+      });
+      expect(injected['iptables'], {'enable': false});
+    }
   });
 
   group('withControllerSecret', () {

@@ -154,7 +154,7 @@ class _RulePresetSheetState extends State<RulePresetSheet> {
           controller: _scroll,
           shrinkWrap: true,
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 20 + context.bottomInset,
           ),
           children: [

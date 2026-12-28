@@ -61,6 +61,36 @@ void main() {
     },
   );
 
+  test('v4 upgrade retains profiles and adds the resource library', () async {
+    final temp = await Directory.systemTemp.createTemp('flclash-provider-v4-');
+    addTearDown(() => temp.delete(recursive: true));
+    final file = File('${temp.path}/database.sqlite');
+    final old = Database(NativeDatabase(file));
+    try {
+      await old.putProfile(profile);
+      await old.customStatement('DROP TABLE clash_providers');
+      await old.customStatement('DROP TABLE custom_proxies');
+      await old.customStatement(
+        'ALTER TABLE profiles DROP COLUMN proxy_aliases',
+      );
+      await old.customStatement('PRAGMA user_version = 4');
+    } finally {
+      await old.close();
+    }
+    final upgraded = Database(NativeDatabase(file));
+    try {
+      expect(await upgraded.profilesDao.all().getSingle(), profile);
+      await upgraded.clashProvidersDao.put(resource());
+      expect(await upgraded.clashProvidersDao.all().getSingle(), resource());
+    } finally {
+      await upgraded.close();
+    }
+  });
+
+  group('in-memory library', _libraryTests);
+}
+
+void _libraryTests() {
   late Database db;
   late ClashProviderLibrary library;
   late Map<int, Map<String, dynamic>> sources;
@@ -387,25 +417,23 @@ void main() {
     },
   );
 
-  test('v4 upgrade retains profiles and adds the resource library', () async {
-    final temp = await Directory.systemTemp.createTemp('flclash-provider-v4-');
-    addTearDown(() => temp.delete(recursive: true));
-    final file = File('${temp.path}/database.sqlite');
-    final old = Database(NativeDatabase(file));
-    await old.putProfile(profile);
-    await old.customStatement('DROP TABLE clash_providers');
-    await old.customStatement('DROP TABLE custom_proxies');
-    await old.customStatement('ALTER TABLE profiles DROP COLUMN proxy_aliases');
-    await old.customStatement('PRAGMA user_version = 4');
-    await old.close();
-    final upgraded = Database(NativeDatabase(file));
-    try {
-      expect(await upgraded.profilesDao.all().getSingle(), profile);
-      await upgraded.clashProvidersDao.put(resource());
-      expect(await upgraded.clashProvidersDao.all().getSingle(), resource());
-    } finally {
-      await upgraded.close();
-    }
+  test('library recognizes spaced nested references in rules and filters', () {
+    final result = withLibraryProviders(
+      {
+        'rules': ['AND,((rule-set , Rules),(NETWORK,TCP)),DIRECT'],
+        'dns': {
+          'fake-ip-filter': [' Rule-Set , Filter ,real-ip'],
+        },
+      },
+      [
+        resource(),
+        resource(id: 2, label: 'Filter'),
+        resource(id: 3, label: 'rules'),
+      ],
+      '/fixture',
+      referencedOnly: true,
+    );
+    expect((result['rule-providers'] as Map).keys, ['Rules', 'Filter']);
   });
 
   test('configuration injects only referenced library resources and keeps source precedence', () {

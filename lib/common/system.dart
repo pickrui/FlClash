@@ -16,7 +16,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 bool isFlClashDockerEnvironment(Map<String, String> environment) {
   final value = environment['FLCLASH_DOCKER']?.trim().toLowerCase();
@@ -57,7 +57,7 @@ class System {
       _isTV = info.isTelevision;
       return info.sdkInt;
     }
-    return rust_api.osMajorVersion();
+    return native.osMajorVersion();
   }
 
   Future<String> get deviceName async {
@@ -211,14 +211,50 @@ class System {
 
 final system = System();
 
+const helperInsecureInstallDirExitCode = 78;
+
+enum HelperInstallResult { launched, failed, insecureInstallDir }
+
+final class _ShellExecuteInfoW extends Struct {
+  @Uint32()
+  external int cbSize;
+  @Uint32()
+  external int fMask;
+  @IntPtr()
+  external int hwnd;
+  external Pointer<Utf16> lpVerb;
+  external Pointer<Utf16> lpFile;
+  external Pointer<Utf16> lpParameters;
+  external Pointer<Utf16> lpDirectory;
+  @Int32()
+  external int nShow;
+  @IntPtr()
+  external int hInstApp;
+  external Pointer<Void> lpIDList;
+  external Pointer<Utf16> lpClass;
+  @IntPtr()
+  external int hkeyClass;
+  @Uint32()
+  external int dwHotKey;
+  @IntPtr()
+  external int hIconOrMonitor;
+  @IntPtr()
+  external int hProcess;
+}
+
 class Windows {
   static Windows? _instance;
   static const _swHide = 0;
   static const _swShowNormal = 1;
+  static const _seeMaskNoCloseProcess = 0x00000040;
+  static const _seeMaskFlagNoUi = 0x00000400;
+  static const _stillActive = 259;
   late DynamicLibrary _shell32;
+  late DynamicLibrary _kernel32;
 
   Windows._internal() {
     _shell32 = DynamicLibrary.open('shell32.dll');
+    _kernel32 = DynamicLibrary.open('kernel32.dll');
   }
 
   factory Windows() {
@@ -226,59 +262,102 @@ class Windows {
     return _instance!;
   }
 
-  bool runas(String command, String arguments, {bool showWindow = true}) {
+  /// Returns `null` if launching fails (including UAC cancel); returns `0` when
+  /// [waitExit] is omitted or no process handle is returned, or the child exit
+  /// code (259 if still running when [waitExit] elapses).
+  Future<int?> runas(
+    String command,
+    String arguments, {
+    bool showWindow = true,
+    Duration? waitExit,
+  }) async {
     final commandPtr = command.toNativeUtf16();
     final argumentsPtr = arguments.toNativeUtf16();
     final operationPtr = 'runas'.toNativeUtf16();
-
-    final shellExecute = _shell32
-        .lookupFunction<
-          Int32 Function(
-            Pointer<Utf16> hwnd,
-            Pointer<Utf16> lpOperation,
-            Pointer<Utf16> lpFile,
-            Pointer<Utf16> lpParameters,
-            Pointer<Utf16> lpDirectory,
-            Int32 nShowCmd,
-          ),
-          int Function(
-            Pointer<Utf16> hwnd,
-            Pointer<Utf16> lpOperation,
-            Pointer<Utf16> lpFile,
-            Pointer<Utf16> lpParameters,
-            Pointer<Utf16> lpDirectory,
-            int nShowCmd,
-          )
-        >('ShellExecuteW');
-
-    final result = shellExecute(
-      nullptr,
-      operationPtr,
-      commandPtr,
-      argumentsPtr,
-      nullptr,
-      showWindow ? _swShowNormal : _swHide,
-    );
-
-    calloc.free(commandPtr);
-    calloc.free(argumentsPtr);
-    calloc.free(operationPtr);
-
-    commonPrint.log(
-      'windows runas: [command masked] resultCode:$result',
-      logLevel: LogLevel.warning,
-    );
-
-    if (result <= 32) {
-      return false;
+    final info = calloc<_ShellExecuteInfoW>();
+    final exitCode = calloc<Uint32>();
+    try {
+      info.ref
+        ..cbSize = sizeOf<_ShellExecuteInfoW>()
+        ..fMask =
+            _seeMaskFlagNoUi | (waitExit != null ? _seeMaskNoCloseProcess : 0)
+        ..lpVerb = operationPtr
+        ..lpFile = commandPtr
+        ..lpParameters = argumentsPtr
+        ..nShow = showWindow ? _swShowNormal : _swHide;
+      final shellExecuteEx = _shell32
+          .lookupFunction<
+            Int32 Function(Pointer<_ShellExecuteInfoW>),
+            int Function(Pointer<_ShellExecuteInfoW>)
+          >('ShellExecuteExW');
+      if (shellExecuteEx(info) == 0) {
+        commonPrint.log(
+          'windows runas failed: [command masked]',
+          logLevel: LogLevel.warning,
+        );
+        return null;
+      }
+      if (waitExit == null) {
+        return 0;
+      }
+      final process = info.ref.hProcess;
+      if (process == 0) {
+        return 0;
+      }
+      final getExitCodeProcess = _kernel32
+          .lookupFunction<
+            Int32 Function(IntPtr, Pointer<Uint32>),
+            int Function(int, Pointer<Uint32>)
+          >('GetExitCodeProcess');
+      final closeHandle = _kernel32
+          .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+            'CloseHandle',
+          );
+      try {
+        final stopwatch = Stopwatch()..start();
+        while (true) {
+          if (getExitCodeProcess(process, exitCode) == 0) return null;
+          if (exitCode.value != _stillActive || stopwatch.elapsed >= waitExit) {
+            return exitCode.value;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      } finally {
+        closeHandle(process);
+      }
+    } finally {
+      calloc.free(info);
+      calloc.free(exitCode);
+      calloc.free(commandPtr);
+      calloc.free(argumentsPtr);
+      calloc.free(operationPtr);
     }
-    return true;
   }
 
   /// The installer may be another administrator, so this process names the owner.
   @visibleForTesting
   static String installArguments(int ownerPid) =>
       'install --owner-pid $ownerPid';
+
+  @visibleForTesting
+  static HelperInstallResult helperInstallResultOf(int? exitCode) =>
+      switch (exitCode) {
+        null => HelperInstallResult.failed,
+        helperInsecureInstallDirExitCode =>
+          HelperInstallResult.insecureInstallDir,
+        0 || _stillActive => HelperInstallResult.launched,
+        _ => HelperInstallResult.failed,
+      };
+
+  Future<HelperInstallResult> _runasInstall() async {
+    final exitCode = await runas(
+      appPath.helperPath,
+      installArguments(pid),
+      showWindow: false,
+      waitExit: const Duration(seconds: 12),
+    );
+    return helperInstallResultOf(exitCode);
+  }
 
   Future<AuthorizeCode> registerService() async {
     if (safeModeBuild) return AuthorizeCode.error;
@@ -295,8 +374,13 @@ class Windows {
       case HelperReadiness.notReady:
         break;
     }
-    if (!runas(appPath.helperPath, installArguments(pid), showWindow: false)) {
-      return AuthorizeCode.error;
+    switch (await _runasInstall()) {
+      case HelperInstallResult.failed:
+        return AuthorizeCode.error;
+      case HelperInstallResult.insecureInstallDir:
+        return AuthorizeCode.insecureInstallDir;
+      case HelperInstallResult.launched:
+        break;
     }
     return await _waitForHelperService()
         ? AuthorizeCode.success

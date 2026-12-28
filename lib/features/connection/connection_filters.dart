@@ -46,6 +46,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   final _counted = ValueNotifier(0);
 
   final List<S> statuses;
+  final bool offerFacetOptions;
   final List<RecordField<T>> fields;
   final String Function(S status) labelOf;
   final bool Function(S status, T item) _statusHolds;
@@ -63,6 +64,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   ConditionFilterController({
     required super.facets,
     required this.statuses,
+    this.offerFacetOptions = false,
     required this.fields,
     required this.labelOf,
     required this._statusHolds,
@@ -315,6 +317,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   @override
   void offer(Iterable<T> items) {
     final offered = items is List<T> ? items : items.toList();
+    if (offerFacetOptions) super.offer(offered);
     final statusCounts = {for (final status in statuses) status: 0};
     for (final item in offered) {
       for (final status in statuses) {

@@ -435,6 +435,8 @@ abstract class Group with _$Group {
     String? fixed,
     String? sceneBase,
     @Default(false) bool hasSelection,
+    @Default(false) bool selectionPending,
+    @Default(false) bool selectionCleared,
     @Default({}) Map<String, int> avoided,
     bool? hidden,
     String? testUrl,
@@ -464,8 +466,10 @@ extension GroupExt on Group {
 
   String get realNow => now ?? '';
 
-  String get savedSelection =>
-      type.isComputedSelected ? fixed ?? '' : sceneBase ?? realNow;
+  String get savedSelection {
+    if (selectionCleared) return '';
+    return type.isComputedSelected ? fixed ?? '' : sceneBase ?? realNow;
+  }
 
   String displayNameFor(String proxyName) {
     final proxy = all.firstWhereOrNull((item) => item.name == proxyName);
@@ -1043,33 +1047,79 @@ RuleProviderFormat? ruleProviderFormatOf(String source) {
   };
 }
 
-RegExp providerRulePattern(String name) =>
-    RegExp('(^|[,(])RULE-SET,\\s*${RegExp.escape(name)}\\s*(?=[,)])');
-
-bool ruleReferencesProvider(String rule, String name) =>
-    providerRulePattern(name).hasMatch(rule);
-
-String renameRuleProvider(String rule, String before, String after) =>
-    rule.replaceAllMapped(
-      providerRulePattern(before),
-      (match) => '${match[1]}RULE-SET,$after',
-    );
-
-final _ruleSetReference = RegExp(
-  r'(^|[,(])RULE-SET,(\s*)([^,()]+?)(?=\s*[,)])',
+final _ruleHead = RegExp(
+  r'\s*(RULE-SET|AND|OR|NOT|SUB-RULE)\s*,',
+  caseSensitive: false,
 );
 
-/// Renames every RULE-SET of [rule] in one pass, so renames cannot chain.
-String renamedRuleSetReferences(String rule, Map<String, String> names) =>
-    rule.replaceAllMapped(
-      _ruleSetReference,
-      (match) =>
-          '${match[1]}RULE-SET,${match[2]}${names[match[3]] ?? match[3]}',
+// Match the Core's clause boundaries and nesting limit. A regex payload can
+// contain a literal "(RULE-SET,...)" without introducing another rule.
+Iterable<(int, String)> _ruleSetLabels(
+  String rule, [
+  int start = 0,
+  int? limit,
+  int remaining = 32,
+]) sync* {
+  final end = limit ?? rule.length;
+  final head = _ruleHead.matchAsPrefix(rule, start);
+  if (remaining == 0 || head == null || head.end >= end) return;
+  final kind = head[1]!.toUpperCase();
+  if (kind == 'RULE-SET') {
+    final comma = rule.indexOf(',', head.end);
+    final raw = rule.substring(
+      head.end,
+      comma < 0 || comma > end ? end : comma,
     );
+    final name = raw.trim();
+    if (name.isNotEmpty) yield (head.end + raw.indexOf(name), name);
+    return;
+  }
+  if (kind == 'SUB-RULE' && limit != null) return;
+  final childDepth = kind == 'SUB-RULE' ? 1 : 2;
+  var quoted = false;
+  var depth = 0;
+  var child = 0;
+  for (var i = head.end; i < end; i++) {
+    final char = rule[i];
+    if (char == '"') quoted = !quoted;
+    if (quoted) continue;
+    if (char == '(') {
+      if (++depth == childDepth) child = i + 1;
+    } else if (char == ')') {
+      if (depth == childDepth) {
+        yield* _ruleSetLabels(rule, child, i, remaining - 1);
+      }
+      if (--depth <= 0) return;
+    }
+  }
+}
 
-/// The rule sets [rule] names with RULE-SET, logic rules' included.
+bool ruleReferencesProvider(String rule, String name) =>
+    _ruleSetLabels(rule).any((entry) => entry.$2 == name);
+
+String renameRuleProvider(String rule, String before, String after) =>
+    renamedRuleSetReferences(rule, {before: after});
+
+/// Renames every RULE-SET of [rule] in one pass, so renames cannot chain.
+String renamedRuleSetReferences(String rule, Map<String, String> names) {
+  if (names.isEmpty) return rule;
+  final result = StringBuffer();
+  var offset = 0;
+  for (final (start, name) in _ruleSetLabels(rule)) {
+    final renamed = names[name];
+    if (renamed == null) continue;
+    result
+      ..write(rule.substring(offset, start))
+      ..write(renamed);
+    offset = start + name.length;
+  }
+  if (offset == 0) return rule;
+  result.write(rule.substring(offset));
+  return result.toString();
+}
+
 Set<String> ruleSetReferences(String rule) => {
-  for (final match in _ruleSetReference.allMatches(rule)) match[3]!.trim(),
+  for (final (_, name) in _ruleSetLabels(rule)) name,
 };
 
 const _ruleSetPrefix = 'rule-set:';

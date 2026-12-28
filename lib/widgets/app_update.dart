@@ -17,10 +17,11 @@ export 'package:fl_clash/common/update_download_task.dart'
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/app_glyphs.dart';
+import 'package:fl_clash/ui/alert_scope.dart' show remoteAutofocus;
 import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:fl_clash/common/update_download_task.dart';
 import 'package:fl_clash/common/update_download.dart'
-    show AppUpdateInstallPhase;
+    show AppUpdateInstallPhase, MacOSUpdateBlock;
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/update_download.dart';
 import 'package:flutter/gestures.dart';
@@ -593,21 +594,24 @@ class _UpdateDownloadBar extends StatelessWidget {
         ),
         FilledButton(
           onPressed: installing ? null : onInstall,
-          child: Text(_willRestart ? l.updateRestart : l.updateInstall),
+          child: remoteAutofocus(
+            context,
+            Text(_willRestart ? l.updateRestart : l.updateInstall),
+          ),
         ),
       ],
       _DownloadStage.failed => [
         TextButton(onPressed: close, child: Text(l.close)),
         FilledButton(
           onPressed: () => unawaited(task.retry()),
-          child: Text(l.configRecoveryRetry),
+          child: remoteAutofocus(context, Text(l.configRecoveryRetry)),
         ),
       ],
       _DownloadStage.idle || _DownloadStage.preparing => [
         TextButton(onPressed: close, child: Text(l.updateLater)),
         FilledButton(
           onPressed: stage == _DownloadStage.preparing ? null : onDownload,
-          child: Text(l.updateDownloadConfirm),
+          child: remoteAutofocus(context, Text(l.updateDownloadConfirm)),
         ),
       ],
     };
@@ -617,6 +621,21 @@ class _UpdateDownloadBar extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: task,
     builder: (context, state, _) {
+      if (state.error case final MacOSUpdateBlock reason) {
+        final l = context.appLocalizations;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(macOSUpdateBlockMessage(reason, l)),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => _close(context),
+              child: remoteAutofocus(context, Text(l.close)),
+            ),
+          ],
+        );
+      }
       final stage = _stage(state.phase);
       return Column(
         mainAxisSize: MainAxisSize.min,

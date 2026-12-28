@@ -5,54 +5,75 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/views/config/filters.dart';
+import 'package:fl_clash/views/config/icon_sets.dart';
+import 'package:fl_clash/views/config/providers.dart';
+import 'package:fl_clash/views/config/rules.dart';
+import 'package:fl_clash/views/config/scripts.dart';
+import 'package:fl_clash/features/overwrite/profile_proxy.dart';
 import 'package:flutter/widgets.dart';
 
-import 'filters.dart';
-import 'icon_sets.dart';
-import 'providers.dart';
-import 'scripts.dart';
-
 class CustomResourcesView extends StatelessWidget {
-  const CustomResourcesView({super.key});
+  const CustomResourcesView({super.key, this.fromProfiles = false});
+
+  final bool fromProfiles;
+
   @override
   Widget build(BuildContext context) {
-    final l = context.appLocalizations;
+    final appLocalizations = context.appLocalizations;
     return Scaffold(
-      title: l.customProfileResources,
-      body: Builder(
-        builder: (context) => ListView(
-          padding: context.listInsets.page(
-            top: context.sectionsTopPadding,
-            bottom: 16 + context.bottomInset,
+      title: fromProfiles
+          ? appLocalizations.profileResources
+          : appLocalizations.customProfileResources,
+      body: SectionsView(
+        children: [
+          generateSection(
+            title: appLocalizations.resourcesBasic,
+            items: [
+              ListItem.open(
+                title: Text(appLocalizations.addedRules),
+                leading: const GlyphIcon(AppGlyphs.rules),
+                widget: const AddedRulesView(),
+              ),
+              ListItem.open(
+                title: Text(appLocalizations.script),
+                leading: const GlyphIcon(AppGlyphs.code),
+                widget: const ScriptsView(),
+              ),
+            ],
           ),
-          children: [
-            generateSection(
-              items: [
-                ListItem.open(
-                  title: Text(l.appProviderLibrary),
-                  leading: const GlyphIcon(AppGlyphs.resources),
-                  widget: const ClashProvidersView(),
+          generateSection(
+            title: appLocalizations.resourcesAdvanced,
+            last: true,
+            items: [
+              ListItem.open(
+                title: Text(appLocalizations.proxies),
+                leading: const GlyphIcon(AppGlyphs.proxies),
+                widget: const CustomProxiesView(),
+              ),
+              ListItem.open(
+                title: Text(
+                  fromProfiles
+                      ? appLocalizations.ruleProviders
+                      : appLocalizations.appProviderLibrary,
                 ),
-                ListItem.open(
-                  title: Text(l.filters),
-                  leading: const GlyphIcon(AppGlyphs.filter),
-                  widget: const FiltersView(),
-                ),
-                ListItem.open(
-                  title: Text(l.iconSets),
-                  leading: const GlyphIcon(AppGlyphs.photos),
-                  widget: const IconSetsView(),
-                ),
-                ListItem.open(
-                  title: Text(l.script),
-                  leading: const GlyphIcon(AppGlyphs.compose),
-                  widget: const ScriptsView(),
-                ),
-              ],
-            ),
-          ],
-        ),
+                leading: const GlyphIcon(AppGlyphs.resources),
+                widget: const ClashProvidersView(),
+              ),
+              ListItem.open(
+                title: Text(appLocalizations.filters),
+                leading: const GlyphIcon(AppGlyphs.filter),
+                widget: const FiltersView(),
+              ),
+              ListItem.open(
+                title: Text(appLocalizations.iconSets),
+                leading: const GlyphIcon(AppGlyphs.photos),
+                widget: const IconSetsView(),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

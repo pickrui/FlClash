@@ -177,9 +177,12 @@ class AddedRuleForm extends StatefulWidget {
   final Rule? rule;
 
   final List<String> targets;
+  final bool Function()? isCurrent;
+  final String? retainedTarget;
 
   /// Profile rules can name hundreds of outbounds, so they get a search.
-  final Set<String>? groupNames;
+  final Map<String, String>? groupTypes;
+  final Map<String, String> proxyTypes;
 
   /// The custom exits other added rules already go to.
   final Iterable<String> exits;
@@ -197,7 +200,10 @@ class AddedRuleForm extends StatefulWidget {
     super.key,
     this.rule,
     this.targets = const [],
-    this.groupNames,
+    this.isCurrent,
+    this.retainedTarget,
+    this.groupTypes,
+    this.proxyTypes = const {},
     this.exits = const [],
   });
 
@@ -225,7 +231,8 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
     if (widget.temporary) ...const ['DIRECT', 'REJECT', 'REJECT-DROP'] else
       ...RuleTarget.ruleTargetNames,
     ...widget.targets,
-    if (!_target.exit && _target.name.isNotEmpty) _target.name,
+    if (widget.isCurrent == null && !_target.exit && _target.name.isNotEmpty)
+      _target.name,
   }.toList();
   List<String> get _exits => {
     ...widget.exits,
@@ -294,6 +301,9 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
 
   ({_RuleField field, String message})? get _issue {
     final l = context.appLocalizations;
+    if (widget.isCurrent?.call() == false) {
+      return (field: _RuleField.target, message: l.routingChanged);
+    }
     String? contentError;
     if (_savedContent.isEmpty) {
       contentError = l.emptyTip(l.content);
@@ -319,6 +329,14 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
       }
     } else if (_target.name.trim().isEmpty) {
       return (field: _RuleField.target, message: l.emptyTip(l.ruleTarget));
+    } else if (widget.isCurrent != null &&
+        !_target.exit &&
+        _target.name != widget.retainedTarget &&
+        !_targetItems.contains(_target.name)) {
+      return (
+        field: _RuleField.target,
+        message: l.customRuleUnavailableTarget(_target.name),
+      );
     }
     return null;
   }
@@ -394,8 +412,14 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
       builder: (_) => RoutingTargetPicker(
         title: title,
         options: _targetItems,
-        value: _target,
-        groupNames: widget.groupNames,
+        value:
+            !_target.exit &&
+                _target.name == widget.retainedTarget &&
+                !_targetItems.contains(_target.name)
+            ? null
+            : _target,
+        groupTypes: widget.groupTypes,
+        proxyTypes: widget.proxyTypes,
         exits: widget.presets.isEmpty && !widget.temporary ? _exits : null,
       ),
     );
@@ -528,7 +552,7 @@ class _AddedRuleFormState extends State<AddedRuleForm> {
                 title: l.ruleTarget,
                 value: _targetLabel(_target),
                 invalid: issue?.field == _RuleField.target,
-                onPressed: () => widget.groupNames == null
+                onPressed: () => widget.groupTypes == null
                     ? _choose<RoutingPick>(
                         title: l.ruleTarget,
                         sections: [

@@ -23,6 +23,35 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  for (final raw in [false, true]) {
+    testWidgets(
+      'an existing valid ungrouped target survives editing raw=$raw',
+      (tester) async {
+        Rule? result;
+        const original = Rule(id: 12, value: 'DOMAIN,old.test,Kept');
+        await _open(
+          tester,
+          rule: original,
+          retainedTarget: 'Kept',
+          onResult: (r) => result = r,
+        );
+        if (raw) {
+          await tester.tap(find.text('Rule text'));
+          await tester.pumpAndSettle();
+          final field = find.byKey(const Key('custom-rule-raw'));
+          await tester.enterText(field, 'DOMAIN,new.test,Not offered');
+          await _save(tester);
+          expect(result, isNull);
+          await tester.enterText(field, 'DOMAIN,new.test,Kept');
+        } else {
+          await tester.enterText(_payload('DOMAIN'), 'new.test');
+        }
+        await _save(tester);
+        expect(result, original.copyWith(value: 'DOMAIN,new.test,Kept'));
+      },
+    );
+  }
+
   testWidgets(
     'impact checks the same custom draft without saving, closing or validating it',
     (tester) async {
@@ -661,6 +690,7 @@ Future<void> _chooseTarget(
 Future<void> _open(
   WidgetTester tester, {
   Rule? rule,
+  String? retainedTarget,
   ValueChanged<Rule?>? onResult,
   void Function(BuildContext, Rule)? preview,
   Future<String> Function(Rule)? validate,
@@ -695,6 +725,7 @@ Future<void> _open(
                     builder: (_) => CustomRuleEditorDialog(
                       rule: rule,
                       targets: targets,
+                      retainedTarget: retainedTarget,
                       ruleProviders: ruleProviders,
                       subRules: subRules,
                       validate: validate,

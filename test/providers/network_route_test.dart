@@ -21,18 +21,32 @@ class _Probe extends Fake implements CoreController {
   final tickets = <String?>[];
   int emptyResponses = 0;
   bool starting = false;
+  String? failure;
+  int? routeVersion;
   @override
   Future<Map<String, dynamic>?> probeOutboundIp(
     List<String> urls, {
+    String proxy = '',
+    Duration timeout = const Duration(seconds: 8),
     Future<void>? cancelled,
     String? ticket,
   }) async {
     tickets.add(ticket);
     if (starting) return {'ready': false};
     if (tickets.length <= emptyResponses) return null;
+    if (failure != null) {
+      return {
+        'core-epoch': 1,
+        'picks-version': routeVersion ?? tickets.length,
+        'ready': true,
+        'url': '',
+        'body': '',
+        'error': failure,
+      };
+    }
     return {
       'core-epoch': 1,
-      'picks-version': tickets.length,
+      'picks-version': routeVersion ?? tickets.length,
       'url': urls.first,
       'ticket': 'known',
       if (ticket != null) 'reused': true else 'body': 'ip=1.1.1.1\nloc=AU\n',
@@ -41,6 +55,59 @@ class _Probe extends Fake implements CoreController {
 }
 
 void main() {
+  for (final timedOut in [false, true]) {
+    testWidgets(
+      'failed Core IP lookup recovers on an unchanged route (timeout=$timedOut)',
+      (tester) async {
+        final probe = _Probe()
+          ..routeVersion = 1
+          ..failure = timedOut ? 'timeout' : 'failed';
+        final container = ProviderContainer(
+          overrides: [
+            initProvider.overrideWithBuild((_, _) => true),
+            isStartProvider.overrideWith((_) => true),
+            coreHandlerProvider.overrideWithValue(probe),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        final detection = container.read(networkDetectionProvider.notifier);
+        detection.setProbeActive(probe, true);
+        detection.startCheck();
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(probe.tickets, [null]);
+        expect(container.read(networkDetectionProvider).isLoading, !timedOut);
+        detection.updateRoute({'core-epoch': 1, 'picks-version': 1});
+        await tester.pump(const Duration(seconds: 1));
+        final attempts = timedOut ? 1 : 2;
+        expect(probe.tickets, hasLength(attempts));
+        expect(container.read(networkDetectionProvider).isLoading, isFalse);
+        await tester.pump(const Duration(seconds: 58));
+        expect(probe.tickets, hasLength(attempts));
+        probe.failure = null;
+        await tester.pump(const Duration(seconds: 2));
+        expect(probe.tickets, hasLength(attempts + 1));
+        expect(container.read(networkDetectionProvider).ipInfo?.ip, '1.1.1.1');
+        await tester.pump(const Duration(minutes: 6));
+        expect(probe.tickets, hasLength(attempts + 1));
+
+        probe.failure = 'failed';
+        detection.startCheck();
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(container.read(networkDetectionProvider).isLoading, isTrue);
+        detection.setProbeActive(probe, false);
+        await tester.pump(const Duration(minutes: 6));
+        expect(probe.tickets, hasLength(attempts + 2));
+        probe.failure = null;
+        detection.setProbeActive(probe, true);
+        await tester.pump(const Duration(seconds: 1));
+        expect(container.read(networkDetectionProvider).ipInfo?.ip, '1.1.1.1');
+        expect(probe.tickets, hasLength(attempts + 3));
+      },
+    );
+  }
+
   for (final (starting, empty) in [(false, 1), (true, 1), (false, 2)]) {
     testWidgets(
       'first usable route retries an unready IP check once ($starting, $empty)',

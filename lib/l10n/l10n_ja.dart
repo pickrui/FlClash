@@ -446,6 +446,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get updateChannelBeta => 'ベータ版';
 
   @override
+  String get macOSStableChannelHint =>
+      '正式版を選ぶと更新チャンネルのみが切り替わります。現在の macOS 正式版にはアプリ内で戻せません。';
+
+  @override
   String get updateChannelHint =>
       'ベータ版は動作が不安定な場合があります。正式版を選ぶと、端末のデータを残したまま戻せます。';
 
@@ -3308,6 +3312,27 @@ class AppLocalizationsJa extends AppLocalizations {
       'DNS の上書き設定を確認し、別のネットワークでも試してください。システム DNS のみ成功する場合は設定内の DNS を確認してください';
 
   @override
+  String get diagNodeDns => '選択中のノードの DNS';
+
+  @override
+  String get diagNodeConnection => '選択中のノードの HTTPS';
+
+  @override
+  String get diagNodeTlsReady => 'TLS ハンドシェイク成功';
+
+  @override
+  String get diagLastDnsPaths => '直近の管理対象 DNS クエリ';
+
+  @override
+  String get diagNamedDns => '優先暗号化 DNS';
+
+  @override
+  String get diagDnsRecovery => '復旧用アドレス取得';
+
+  @override
+  String get diagRecoveredDns => '予備暗号化 DNS';
+
+  @override
   String get diagOixDnsHint =>
       'クライアントのバージョンとシステム時刻を確認し、サブスクリプションを更新してください。解決しない場合は診断レポートをサポートへ共有してください';
 
@@ -3376,6 +3401,31 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateApplyFailed => '自動更新を完了できませんでした。再試行するか、ダウンロードページから更新してください。';
+
+  @override
+  String get updateMacInstalledRejected =>
+      'macOS が現在のアプリをブロックしたため、更新を中止しました。アプリと設定は変更されていません';
+
+  @override
+  String get updateMacCandidateRejected =>
+      'macOS が新しいバージョンをブロックしました。現在のアプリと設定は維持されています';
+
+  @override
+  String get updateMacVerificationFailed =>
+      'macOS のセキュリティチェックを完了できなかったため、インストールを中止しました';
+
+  @override
+  String get updateMacStopped => 'macOS で自動更新を完了できませんでした';
+
+  @override
+  String get updateMacRestored => '更新が完了しなかったため、以前のアプリを復元しました';
+
+  @override
+  String get updateMacUnconfirmed =>
+      '新しいバージョンの起動を確認できなかったため、以前のアプリのコピーを保持しています';
+
+  @override
+  String get updateMacRecovery => '以前のアプリを自動復元できませんでした。バックアップは保持されています';
 
   @override
   String get updateReadyHint => '更新のダウンロードが完了しました。都合のよいときにインストールできます';
@@ -3610,6 +3660,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tailscalePassthrough => 'TUN 経由のポートパススルー';
+
+  @override
+  String get tailscalePassthroughDnsReserved =>
+      'ポート 53 は DNS 専用のため、パススルーできません。';
 
   @override
   String get tailscalePassthroughPorts => 'パススルーポート';
@@ -4707,7 +4761,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get coreBlockedBySmartAppControlTip =>
-      'Windows が FlClashCore.exe をブロックし、スマート アプリ コントロールが有効になっています。Windows セキュリティ → アプリとブラウザーの制御で詳細を確認し、信頼できる検証済みのリリースを使用してください';
+      'Windows が FlClashCore.exe をブロックしました。Windows セキュリティ → アプリとブラウザーの制御でスマート アプリ コントロールの状態とブロックの詳細を確認し、信頼できる検証済みのリリースを使用してください';
 
   @override
   String get helperCorruptTip =>
@@ -7016,9 +7070,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get lastRunTraffic => 'リセット前の通信量';
 
   @override
-  String get nodeQuality => 'ノードの品質';
-
-  @override
   String get dashboardSummaries => '概要カード';
 
   @override
@@ -7580,4 +7631,1390 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get usageNotRecording => '新しい通信は記録しません';
+
+  @override
+  String get noProfileDirect => 'プロファイル未使用、すべて直接接続';
+
+  @override
+  String get serviceStatus => 'サービスの状態';
+
+  @override
+  String get serviceRestricted => 'アクセス制限';
+
+  @override
+  String get serviceAvailable => '利用可能';
+
+  @override
+  String get serviceUnavailable => '利用不可';
+
+  @override
+  String get serviceDisallowedIsp => '許可されていない ISP';
+
+  @override
+  String get serviceBlocked => 'ブロック済み';
+
+  @override
+  String get serviceUnsupportedRegion => '対象外の地域';
+
+  @override
+  String get serviceOriginalsOnly => 'オリジナル作品のみ';
+
+  @override
+  String get serviceComingSoon => '近日提供予定';
+
+  @override
+  String get servicePending => '未検査';
+
+  @override
+  String get serviceManage => 'サービスを管理';
+
+  @override
+  String get serviceCheckAll => 'すべて検査';
+
+  @override
+  String get usedTraffic => '使用済みトラフィック';
+
+  @override
+  String get zhCN => '簡体字中国語';
+
+  @override
+  String get extend => '拡張';
+
+  @override
+  String get tailscale => 'Tailscale';
+
+  @override
+  String get autoCheckUpdate => '更新の自動チェック';
+
+  @override
+  String get updateChannelPre => 'プレリリース版';
+
+  @override
+  String get checkCertificate => 'TLS証明書を検証';
+
+  @override
+  String get checkCertificateDesc =>
+      'TLS 証明書の検証を無効にすると、サブスクリプションとバックアップが中間者攻撃にさらされます。';
+
+  @override
+  String get updatingProfiles => 'プロファイルを更新中';
+
+  @override
+  String get systemProxyWriteError => '新しい設定を適用できませんでした';
+
+  @override
+  String get systemProxyRestoreError => '以前の設定を復元できませんでした';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return 'システムプロキシの設定に失敗しました：$reason';
+  }
+
+  @override
+  String get developerNoSystemChanges => 'システム設定を変更しません';
+
+  @override
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
+  }
+
+  @override
+  String get ui => 'UI';
+
+  @override
+  String get discoverNewVersion => '新しいバージョンが見つかりました';
+
+  @override
+  String get goDownload => 'ダウンロードへ';
+
+  @override
+  String get country => '地域';
+
+  @override
+  String get externalControllerSecret => '外部コントローラーのシークレット';
+
+  @override
+  String get captureSnapshot => 'HTTP スナップショット';
+
+  @override
+  String get captureUnread => 'HTTP 未取得';
+
+  @override
+  String get captureRecording => '記録中';
+
+  @override
+  String get captureInactive => 'HTTP 記録オフ';
+
+  @override
+  String get captureHttpMean => 'HTTP 平均';
+
+  @override
+  String get captureSuccessRate => '成功率';
+
+  @override
+  String captureSamples(Object count) {
+    return '直近の HTTP リクエスト $count 件';
+  }
+
+  @override
+  String get alwaysFindProcess => '常にプロセスを検出';
+
+  @override
+  String get otherContributors => 'その他の貢献者';
+
+  @override
+  String get appIconDesign => 'アプリアイコンのデザイン';
+
+  @override
+  String get actionView => '表示/非表示';
+
+  @override
+  String get actionStart => '開始/停止';
+
+  @override
+  String get actionMode => 'モード切替';
+
+  @override
+  String get actionProxy => 'システムプロキシ';
+
+  @override
+  String get actionTun => 'TUN';
+
+  @override
+  String get actionRuleMode => 'ルールモード';
+
+  @override
+  String get actionGlobalMode => 'グローバルモード';
+
+  @override
+  String get actionDirectMode => 'ダイレクトモード';
+
+  @override
+  String get actionDelayTest => 'すべての遅延をテスト';
+
+  @override
+  String get actionUpdateProfiles => 'プロファイルを更新';
+
+  @override
+  String get disclaimer => '免責事項';
+
+  @override
+  String get disclaimerDesc =>
+      'FlClash（以下「本ソフトウェア」）を使用する前に、本声明をよくお読みのうえ十分に理解してください。「同意する」をタップすると、以下の内容を読み理解したことになります。続行しない場合は「終了」をタップしてください。';
+
+  @override
+  String get disclaimerSoftwareTitle => 'ソフトウェアの性質';
+
+  @override
+  String get disclaimerSoftwareContent =>
+      '本ソフトウェアは Concord コアをベースとしたオープンソースのネットワークプロキシクライアントであり、設定管理、ルールによる振り分け、トラフィック転送などのローカルツール機能のみを提供します。';
+
+  @override
+  String get disclaimerNoServiceStatement =>
+      '本ソフトウェア自体は、プロキシサーバー、ノード、サブスクリプション、ネットワーク接続サービスを一切提供しておらず、それらのサービス提供者と提携、代理、保証の関係はありません。';
+
+  @override
+  String get disclaimerUsageTitle => '使用について';
+
+  @override
+  String get disclaimerUsageContent =>
+      '有料配布、抱き合わせ販売、商用サービスの一部としての利用など、本ソフトウェアを用いて誰かが行う商業活動は本ソフトウェアの開発者とは無関係であり、開発者はそれを推奨、支援、保証しません。\n\nお住まいの国または地域の法令はご自身で遵守してください。本ソフトウェアの違法な使用により生じた結果はご自身の責任となります。';
+
+  @override
+  String get disclaimerResponsibilityTitle => '利用者の責任';
+
+  @override
+  String get disclaimerResponsibilityContent =>
+      'お住まいの国または地域で本ソフトウェアの使用が合法であることはご自身で確認する必要があり、本ソフトウェアを使用したすべての行為とその結果について、ご自身が単独で法的責任を負います。\n\nインポートするサブスクリプション、ノード、設定はご自身の判断で選択したものです。その出所の適法性、内容の安全性、サービスの安定性については、利用者と各提供者の間で解決してください。';
+
+  @override
+  String get disclaimerThirdPartyTitle => 'サードパーティのコンテンツ';
+
+  @override
+  String get disclaimerThirdPartyContent =>
+      'サブスクリプションリンク、設定ファイル、ルールセット、スクリプト、外部リソース、外部リンクはすべて第三者が提供するものであり、開発者はその適法性、正確性、安全性、可用性を審査または保証することはできず、また行いません。\n\nサードパーティのコンテンツの使用に起因する情報漏えい、財産上の損失、アカウント停止その他の損失は、利用者と第三者の間で解決するものとし、開発者は一切責任を負いません。';
+
+  @override
+  String get disclaimerWarrantyTitle => '無保証';
+
+  @override
+  String get disclaimerWarrantyContent =>
+      '本ソフトウェアは「現状のまま」かつ「提供可能な範囲で」提供され、商品性、特定目的への適合性、非侵害、継続的な可用性、エラーやセキュリティ上の脆弱性がないことの保証を含め、明示または黙示を問わずいかなる保証も伴いません。\n\n開発者は、本ソフトウェアが利用者の要件を満たすこと、また中断やエラーなく動作することを保証しません。';
+
+  @override
+  String get disclaimerLiabilityTitle => '責任の制限';
+
+  @override
+  String get disclaimerLiabilityContent =>
+      '適用法で認められる最大限の範囲において、開発者およびすべての貢献者は、本ソフトウェアの使用または使用不能に起因する直接的、間接的、偶発的、特別、懲罰的または結果的な損害（データの消失、機器の損傷、ネットワーク障害、業務の中断、逸失利益、およびそれに起因する法的紛争を含むがこれらに限らない）について、その可能性を知らされていた場合であっても、一切責任を負いません。';
+
+  @override
+  String get disclaimerPrivacyTitle => 'データ収集とプライバシー';
+
+  @override
+  String get disclaimerPrivacyContent =>
+      '本ソフトウェアは、サブスクリプション URL、ノード情報、設定内容、閲覧したウェブサイト、接続記録、通信内容、ログを収集またはアップロードしません。これらのデータは端末内にのみ保存され、開発者がアクセスすることはできません。\n\n本ソフトウェアが外部ネットワークにアクセスするのは、プロファイル更新時に指定されたサブスクリプション URL へアクセスする場合や、アップデート確認時に GitHub へアクセスする場合など、該当する機能を使用したときのみです。\n\n本ソフトウェアには、どのプラットフォームでも統計やクラッシュレポートのサービスは一切組み込まれていません。';
+
+  @override
+  String get disclaimerLicenseTitle => 'オープンソースライセンス';
+
+  @override
+  String get disclaimerLicenseContent =>
+      '本ソフトウェアは GPL-3.0 ライセンスのもとで公開されたオープンソースソフトウェアです。同ライセンスに従って実行、研究、改変、配布することができます。本ソフトウェアまたはその改変版を配布する場合は、同じく GPL-3.0 のもとでソースコードを提供し、元の著作権表示を保持する必要があります。\n\n本ソフトウェアに含まれるサードパーティコンポーネント（Concord コアを含む）は、それぞれのライセンスに従います。他者が改変または配布したバージョンにより生じた問題について、原作者は責任を負いません。';
+
+  @override
+  String get disclaimerChangesTitle => '本声明の変更';
+
+  @override
+  String get disclaimerChangesContent =>
+      '本声明は今後のバージョンで改訂されることがあり、各バージョンに付属する内容が適用されます。';
+
+  @override
+  String get disclaimerAcceptTitle => 'オープンソースライセンスとの関係';
+
+  @override
+  String get disclaimerAcceptContent =>
+      '本声明は本ソフトウェアの性質、リスク、責任を説明するものであり、GPL-3.0 に加わる追加条項ではなく、同ライセンスがあなたに与える実行、複製、改変、配布などのいかなる権利も制限しません。両者が異なる場合は GPL-3.0 が優先します。';
+
+  @override
+  String get disclaimerRestateTitle => '声明の復唱';
+
+  @override
+  String get disclaimerRestateTip =>
+      '内容を理解したことを確認するため、以下の声明を下の入力欄に正確に入力してください：';
+
+  @override
+  String get disclaimerRestateHint => '上記の声明を入力';
+
+  @override
+  String get disclaimerRestateMismatch => '声明の内容と一致しません';
+
+  @override
+  String get disclaimerAcknowledgeTitle => '声明の確認';
+
+  @override
+  String get disclaimerAcknowledgeTip =>
+      '内容を理解したことを確認するため、以下の声明を読み、下のチェックボックスをオンにしてください：';
+
+  @override
+  String get disclaimerAcknowledgeLabel => 'この声明を読み、理解しました';
+
+  @override
+  String get agree => '同意する';
+
+  @override
+  String get pacMode => 'PACモード';
+
+  @override
+  String get pacScript => 'PACスクリプト';
+
+  @override
+  String get interfaceNameModeClear => 'クリア';
+
+  @override
+  String get interfaceNameModeFollow => '設定に従う';
+
+  @override
+  String get interfaceNameModeCustom => 'カスタム';
+
+  @override
+  String get memoryCardSettings => 'メモリカードの設定';
+
+  @override
+  String get memoryDistribution => '内訳';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '$count 秒前';
+  }
+
+  @override
+  String get memoryStale => '更新できませんでした。前回の値を表示しています。';
+
+  @override
+  String get memoryBody => 'MITM 本文プール';
+
+  @override
+  String get memoryCapture => 'キャプチャ記録';
+
+  @override
+  String get memoryQuickJs => 'QuickJS 割り当て';
+
+  @override
+  String get memoryJq => 'jq 構文木';
+
+  @override
+  String get memoryUdpFlows => 'UDP フロー';
+
+  @override
+  String get memoryDns => 'メイン DNS キャッシュ';
+
+  @override
+  String get memoryRules => 'メインルール表';
+
+  @override
+  String get memoryProgramEstimated => 'ルールプログラム（主表含む）';
+
+  @override
+  String get memoryProviderCount => 'ルールセット数';
+
+  @override
+  String get memoryProviderEstimated => 'ルールセット（推定）';
+
+  @override
+  String get memoryCachedLeafCount => 'キャッシュ内のリーフ証明書数';
+
+  @override
+  String get memoryCachedLeafDer => 'リーフ証明書（DER）';
+
+  @override
+  String get memoryRecordEstimated => '接続記録（推定）';
+
+  @override
+  String get memoryUdpStateEstimated => 'UDP 状態（推定）';
+
+  @override
+  String get memoryCacheEntries => 'DNS キャッシュ件数';
+
+  @override
+  String get memoryCacheStorageEstimated => 'DNS キャッシュ（推定）';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP（IPv4）';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP（IPv6）';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Fake-IP ストレージ（推定）';
+
+  @override
+  String get memoryIpSource => 'GeoIP データサイズ';
+
+  @override
+  String get memoryAsnSource => 'ASN データサイズ';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite（推定）';
+
+  @override
+  String get memorySiteCount => 'GeoSite セット数';
+
+  @override
+  String get memoryRssAnon => '匿名 RSS';
+
+  @override
+  String get memoryRssFile => 'ファイル RSS';
+
+  @override
+  String get memoryRssShmem => '共有メモリ RSS';
+
+  @override
+  String get memoryPhysicalFootprint => '物理メモリ使用量';
+
+  @override
+  String get memoryPrivateCommit => 'プライベートコミット';
+
+  @override
+  String get memoryNativeHeapInUse => 'ネイティブヒープ使用量';
+
+  @override
+  String get memoryNativeHeapReserved => 'ネイティブヒープ予約量';
+
+  @override
+  String get memoryProcess => 'プロセスメモリ';
+
+  @override
+  String get memoryTailscale => 'Tailscale（Go ランタイムを含む）';
+
+  @override
+  String get memoryGoNote => 'Tailscale の値は Go ランタイムが報告したもので、システムの集計方法とは異なります。';
+
+  @override
+  String get memoryBuffers => '未使用の共有バッファ';
+
+  @override
+  String get memoryJsSlots => 'QuickJS 同時実行数';
+
+  @override
+  String get memoryJqSlots => 'jq 同時実行数';
+
+  @override
+  String get memoryNat => 'NAT スロット';
+
+  @override
+  String get memoryRuleCount => 'メインルール数';
+
+  @override
+  String get memoryDiagnostics => '診断';
+
+  @override
+  String get memoryScriptNetwork => 'スクリプトとネットワーク';
+
+  @override
+  String get memoryRx => '受信パケット';
+
+  @override
+  String get memoryDrop => '破棄パケット';
+
+  @override
+  String get memoryTxErrors => '送信エラー';
+
+  @override
+  String get memoryHijack => 'DNS インターセプト';
+
+  @override
+  String get memoryIcmp => 'ICMP エコー';
+
+  @override
+  String get memoryTcpActive => 'アクティブな TCP 接続';
+
+  @override
+  String get memoryTcpAccepted => '受け入れた TCP 接続';
+
+  @override
+  String get memoryTcpRefused => '拒否した TCP 接続';
+
+  @override
+  String get memoryUdpSessions => 'UDP セッション';
+
+  @override
+  String get memoryUdpPackets => 'UDP 受信パケット';
+
+  @override
+  String get memoryUdpReplies => 'UDP 応答';
+
+  @override
+  String get memoryUdpOversize => 'サイズ超過 UDP パケット';
+
+  @override
+  String get memoryRuntime => 'Tokio ランタイム';
+
+  @override
+  String get memoryWorkers => 'ワーカースレッド';
+
+  @override
+  String get memoryTasks => '生存タスク';
+
+  @override
+  String get memoryQueue => 'グローバル実行待ちキュー';
+
+  @override
+  String get hasCacheChange => '変更をキャッシュしますか？';
+
+  @override
+  String get detectionTip => 'サードパーティAPIに依存しているため、参考値です';
+
+  @override
+  String get existingExits => '既存の出口';
+
+  @override
+  String get scriptFailed => 'スクリプトの実行に失敗しました';
+
+  @override
+  String get applied => '適用しました';
+
+  @override
+  String get cannotSave => '保存できません';
+
+  @override
+  String get crashDetected => 'クラッシュを検出しました';
+
+  @override
+  String crashDetectedTip(Object name) {
+    return 'アプリの起動が2回連続で完了しませんでした。クラッシュループを断ち切るため、プロファイル $name の選択を解除し、今回の自動セットアップをスキップしました。いつでも選択し直せます。';
+  }
+
+  @override
+  String get launchInterrupted => '起動が完了しませんでした';
+
+  @override
+  String get launchInterruptedTip =>
+      '前回、アプリは起動中に予期せず終了しました。今回の自動セットアップはスキップしました。手動で起動して再試行できます。';
+
+  @override
+  String get restoreStrategyOverride => '上書き';
+
+  @override
+  String get restoreStrategyCompatible => '互換';
+
+  @override
+  String get singleImport => '個別インポート';
+
+  @override
+  String get batchImport => '一括インポート';
+
+  @override
+  String get batchUrlInputTip => '1行に1つのURLを入力してください';
+
+  @override
+  String get pleaseEnterScriptName => 'スクリプト名を入力してください';
+
+  @override
+  String get extendScript => '拡張スクリプト';
+
+  @override
+  String get noLongerRemind => '今後表示しない';
+
+  @override
+  String networkRequestFailed(Object detail) {
+    return 'ネットワークリクエストに失敗しました：$detail';
+  }
+
+  @override
+  String backupTooManyFiles(Object count) {
+    return 'バックアップのファイル数が上限（$count 件）を超えています';
+  }
+
+  @override
+  String backupTooLarge(Object size) {
+    return 'バックアップの展開後サイズが上限（$size MB）を超えています';
+  }
+
+  @override
+  String get testingDelay => '遅延をテスト中';
+
+  @override
+  String get excludeFilter => '除外フィルター';
+
+  @override
+  String get helperInsecureDirTip =>
+      'Helper のコピー先ディレクトリ（Program Files 内の FlClashOixCloudHelper）が他のアカウントから変更可能なため、Helper サービスを登録できません。このディレクトリの権限を確認してからやり直してください。';
+
+  @override
+  String get sudoPasswordTitle => 'sudo のパスワードを入力';
+
+  @override
+  String get inputRuleContent => 'ルールの内容を入力してください';
+
+  @override
+  String get ruleSet => 'ルールセット';
+
+  @override
+  String get selectRuleSet => 'ルールセットを選択してください';
+
+  @override
+  String get splitStrategy => '振り分け戦略';
+
+  @override
+  String get selectSplitStrategy => '振り分け戦略を選択してください';
+
+  @override
+  String get noResolveHostname => 'ホスト名を解決しない';
+
+  @override
+  String get matchSourceIp => '送信元IPにマッチ';
+
+  @override
+  String get editProxy => 'プロキシを編集';
+
+  @override
+  String get iconRecords => 'アイコン履歴';
+
+  @override
+  String get contentNotEmpty => '内容は空にできません';
+
+  @override
+  String get splitStrategyNotEmpty => '振り分け戦略は空にできません';
+
+  @override
+  String get delayFailed => '失敗';
+
+  @override
+  String vpnAddress(Object family) {
+    return '$family アドレス（CIDR）';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return '有効な $family アドレスとプレフィックスを入力してください。';
+  }
+
+  @override
+  String get vpnAddressHint => 'カスタムアドレスは fake-ip の範囲外にしてください。';
+
+  @override
+  String get vpnAddressSpace4 => 'IP と DNS（+1）に使えるホストが必要です';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS（+1）がサブネット範囲外です';
+
+  @override
+  String invalidProxy(Object proxyName) {
+    return '$proxyName は無効なプロキシです';
+  }
+
+  @override
+  String get locationPermissionDesc =>
+      'システムの要件により、Wi-Fi 名の取得には位置情報の権限が必要です。Android では「常に許可」を選択してください。そうしないと、アプリがバックグラウンドにあるときに Wi-Fi 名を取得できません。';
+
+  @override
+  String get locationPermissionDeniedMessage =>
+      '位置情報の権限が拒否されたため、現在の Wi-Fi 名を取得できません。システム設定で位置情報の権限を手動で有効にしてください。';
+
+  @override
+  String get resourceUpdateInterval => '自動更新間隔';
+
+  @override
+  String get resourceUpdateIntervalTip => '自動更新間隔は0より大きくしてください';
+
+  @override
+  String proxiesCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プロキシ $label 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ルール $label 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String proxyGroupsCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プロキシグループ $label 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get changelogBreaking => '破壊的変更';
+
+  @override
+  String get changelogFeatures => '新機能';
+
+  @override
+  String get changelogFixes => '不具合修正';
+
+  @override
+  String get changelogPerformance => 'パフォーマンス';
+
+  @override
+  String get changelogReverts => '取り消し';
+
+  @override
+  String get torch => 'ライト';
+
+  @override
+  String get scrollToSelected => '選択項目へスクロール';
+
+  @override
+  String viewAllInApp(Object count) {
+    return 'アプリですべて表示（全 $count 件）';
+  }
+
+  @override
+  String get authorize => '許可';
+
+  @override
+  String get outboundIp => 'アウトバウンド IP';
+
+  @override
+  String get ipAddress => 'IP アドレス';
+
+  @override
+  String get ipQualityGood => '良好';
+
+  @override
+  String get ipQualityNormal => '普通';
+
+  @override
+  String get ipQualityRisky => 'リスクあり';
+
+  @override
+  String get ipTypeResidential => '住宅';
+
+  @override
+  String get ipTypeMobile => 'モバイル回線';
+
+  @override
+  String get ipTypeBusiness => 'ビジネス';
+
+  @override
+  String get ipTypeHosting => 'データセンター';
+
+  @override
+  String get ipFlagProxy => 'プロキシ';
+
+  @override
+  String get ipFlagVpn => 'VPN';
+
+  @override
+  String get ipFlagTor => 'Tor';
+
+  @override
+  String get ipFlagAbuser => '不正利用の履歴';
+
+  @override
+  String get ipOrganization => '組織';
+
+  @override
+  String get ipAsn => 'ASN';
+
+  @override
+  String get ipQualitySources => '各ソース';
+
+  @override
+  String get ipQualityFailed => 'IP タイプを判定できませんでした';
+
+  @override
+  String get ipQualityRetry => '再確認';
+
+  @override
+  String get ipSourceNoType => '判定不可';
+
+  @override
+  String get ipSourceRateLimited => 'レート制限';
+
+  @override
+  String get ipSourceIpMismatch => 'アウトバウンド IP が不一致';
+
+  @override
+  String get ipScore => 'クリーン度';
+
+  @override
+  String get ipScoreBreakdown => 'スコア内訳';
+
+  @override
+  String get ipScoreClear => '記録なし';
+
+  @override
+  String ipScoreHits(Object hits, Object total) {
+    return '$hits/$total ソースが検出';
+  }
+
+  @override
+  String get ipScoreUnavailable => 'スコアなし';
+
+  @override
+  String get ipScoreNoDeductions => '減点なし';
+
+  @override
+  String get addCustomProxy => 'プロキシを追加';
+
+  @override
+  String get ruleTextInvalid =>
+      'ルールは対応する種類で始めてください。例：DOMAIN,example.com,DIRECT';
+
+  @override
+  String get shareLinksInvalid => 'リンクからプロキシを読み取れませんでした';
+
+  @override
+  String shareLinkUnreadable(Object link) {
+    return '$link からプロキシを読み取れませんでした';
+  }
+
+  @override
+  String proxiesProfileLabel(Object name, Object count) {
+    return '$name など$count件のプロキシ';
+  }
+
+  @override
+  String get singleShareLinkOnly =>
+      'ここにはリンクを 1 つだけ入力してください。複数の場合は一覧のクイック編集を使ってください';
+
+  @override
+  String get appProxiesEmpty => 'ローカルプロキシがありません';
+
+  @override
+  String get localProxies => 'ローカルプロキシ';
+
+  @override
+  String get customIssueEmptyName => '名前が空です';
+
+  @override
+  String customIssueReservedName(Object name) {
+    return '$name は組み込みポリシー名のため使用できません';
+  }
+
+  @override
+  String customIssueDuplicateName(Object name) {
+    return '名前 $name は他のプロキシまたはプロキシグループで使用されています';
+  }
+
+  @override
+  String customIssueCoreRejected(Object message) {
+    return 'コアがこのプロキシを解析できません：$message';
+  }
+
+  @override
+  String customIssueMissingProxies(Object names) {
+    return '次のプロキシまたはポリシーは存在しません：$names';
+  }
+
+  @override
+  String customIssueMissingProviders(Object names) {
+    return '次のプロキシプロバイダーは存在しません：$names';
+  }
+
+  @override
+  String get customIssueNoProxySource =>
+      'プロキシもプロキシプロバイダーも選択されていないため、コアはこのグループを拒否します';
+
+  @override
+  String customIssueGroupLoop(Object path) {
+    return 'プロキシグループが循環参照しています：$path';
+  }
+
+  @override
+  String customIssueInvalidEmptyFallback(Object name) {
+    return '空グループのフォールバックはプロキシである必要がありますが、$name は存在しないかプロキシグループです';
+  }
+
+  @override
+  String customIssueInvalidFilter(Object name, Object message) {
+    return '$nameは有効な正規表現ではありません：$message';
+  }
+
+  @override
+  String customIssueMissingDialer(Object name) {
+    return 'ダイヤラープロキシ $name が存在しません';
+  }
+
+  @override
+  String customIssueDialerLoop(Object proxy, Object target) {
+    return '$proxy は $target 経由で接続しますが、$target から再び $proxy に戻るため、ループになります';
+  }
+
+  @override
+  String scriptNotification(Object script, Object text) {
+    return 'スクリプト $script\n$text';
+  }
+
+  @override
+  String providerInUseConfirm(Object label, Object profiles) {
+    return '$label は $profiles でまだ使用されており、削除するとそれらが正常に動作しなくなります。削除してもよろしいですか？';
+  }
+
+  @override
+  String proxyGroupInUse(Object label) {
+    return '$label はこのプロファイルのルール、プロキシグループ、ダイヤラープロキシ、DNS または NTP からまだ参照されており、削除するとそれらの参照は無効になります。削除してもよろしいですか？';
+  }
+
+  @override
+  String proxiesRemovedTip(Object removed) {
+    return '次のプロキシが削除されます：$removed。名前を変えた行は新しいプロキシとして扱われ、削除されたプロキシを参照するカスタムプロファイルでは見つからないと表示されます。適用しますか？';
+  }
+
+  @override
+  String proxiesReplacedTip(Object removed, Object added) {
+    return '次のプロキシが削除されます：$removed。次のプロキシが追加されます：$added。名前を変えた行は新しいプロキシとして扱われ、削除されたプロキシを参照するカスタムプロファイルでは見つからないと表示されます。適用しますか？';
+  }
+
+  @override
+  String get invalidIconSet => '有効なアイコンセットではありません';
+
+  @override
+  String get clearDataAndExitTip =>
+      'すべてのプロファイル、設定、ローカルデータを削除してアプリを終了します。もう一度開くと最初から始められます。';
+
+  @override
+  String clearDataFailed(Object detail) {
+    return 'データを消去できませんでした：$detail';
+  }
+
+  @override
+  String get valueSet => '設定済み';
+
+  @override
+  String get addFilters => 'フィルターを追加';
+
+  @override
+  String get ageEncryptedProfile => '暗号化されたプロファイル';
+
+  @override
+  String get ipQuality => '品質';
+
+  @override
+  String get ipTypeResidentialShort => '住宅';
+
+  @override
+  String get ipTypeMobileShort => 'モバイル';
+
+  @override
+  String get ipTypeBusinessShort => '企業';
+
+  @override
+  String get ipTypeHostingShort => 'サーバー';
+
+  @override
+  String get ipQualityGoodShort => '良好';
+
+  @override
+  String get ipQualityNormalShort => '普通';
+
+  @override
+  String get ipQualityRiskyShort => '危険';
+
+  @override
+  String get ipTypeUnknown => 'タイプ不明';
+
+  @override
+  String serviceAbnormalCount(num count) {
+    return '$count 件に問題';
+  }
+
+  @override
+  String get serviceAllAvailable => 'すべて利用可能';
+
+  @override
+  String get serviceShownOnDashboard => 'ダッシュボードに表示';
+
+  @override
+  String groupTimeoutCount(Object count) {
+    return '$count 件タイムアウト';
+  }
+
+  @override
+  String get proxyGroupsShort => 'グループ';
+
+  @override
+  String get statusCardSettings => 'ステータスカードの設定';
+
+  @override
+  String get statusExitAddress => '出口 IP の確認';
+
+  @override
+  String get statusExitAddressDesc => 'オフにすると稼働時間、プロファイル、アウトバウンドモードを表示します';
+
+  @override
+  String get statusStyleClassic => 'クラシック';
+
+  @override
+  String get statusStyleBloom => '開花';
+
+  @override
+  String dashboardReplaceCard(Object name) {
+    return '「$name」を置き換え';
+  }
+
+  @override
+  String customImportSkipped(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '編集画面で対応していない設定を $count 件スキップしました',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get allReferencedProxies => '参照されているすべてのプロキシ';
+
+  @override
+  String get allReferencedProxyProviders => '参照されているすべてのプロキシプロバイダー';
+
+  @override
+  String mitmActionModule(Object module) {
+    return '$module から';
+  }
+
+  @override
+  String mitmExitProfileNote(Object name) {
+    return '現在のプロファイル「$name」にのみ適用され、切り替えると各プロファイルの設定が使われます。';
+  }
+
+  @override
+  String get mitmSkipNoSection => 'この行はどのセクションにも属していません';
+
+  @override
+  String get mitmSkipRequirementUnreadable => 'この行の動作条件を読み取れません';
+
+  @override
+  String get mitmSkipPolicy => 'このルールのポリシーが何も指していません';
+
+  @override
+  String get mitmSkipNestedRuleSet => 'ルールセットの中に別のルールセットは入れられません';
+
+  @override
+  String get mitmSkipCondition => 'この条件は判定できません';
+
+  @override
+  String get mitmSkipRuntimeValue => 'この行には処理中のリクエストにしかない値が必要です';
+
+  @override
+  String get mitmResources => 'リモートファイル';
+
+  @override
+  String get mitmResourceOk => 'ダウンロード済み';
+
+  @override
+  String get mitmResourceFetching => 'ダウンロード中';
+
+  @override
+  String get mitmResourceMissing => 'まだダウンロードされていません';
+
+  @override
+  String get mitmFetchDns => 'ダウンロード失敗：ホスト名を解決できませんでした';
+
+  @override
+  String get mitmFetchTls => 'ダウンロード失敗：安全な接続を確立できませんでした';
+
+  @override
+  String get mitmFetchTimeout => 'ダウンロード失敗：サーバーの応答が遅すぎます';
+
+  @override
+  String get mitmFetchConnection => 'ダウンロード失敗：接続が切れました';
+
+  @override
+  String get mitmFetchOther => 'ダウンロード失敗';
+
+  @override
+  String get mitmResourcesFetch => '再ダウンロード';
+
+  @override
+  String mitmFetchHttp(Object status) {
+    return 'ダウンロード失敗：サーバーの応答 $status';
+  }
+
+  @override
+  String get mitmScriptDns => 'DNS';
+
+  @override
+  String get mitmModuleHostsUnread => 'このモジュールのホスト名を読み込めませんでした';
+
+  @override
+  String mitmModuleReadFailed(Object error) {
+    return '読み込めません: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'モジュールファイルが見つかりません';
+
+  @override
+  String get downloadingUpdate => '更新をダウンロード中';
+
+  @override
+  String get updateFailed => '更新に失敗しました';
+
+  @override
+  String get updateDownloadTest => 'アップデートのダウンロードテスト';
+
+  @override
+  String get updateDownloadStarted =>
+      'アップデートのダウンロードを開始しました。進行状況はダッシュボードで確認できます。';
+
+  @override
+  String get updateReadyTip => 'アップデートをダウンロードしました。タップしてインストールします。';
+
+  @override
+  String get updateInstallFailed => '更新をインストールできませんでした。リリースページからダウンロードできます。';
+
+  @override
+  String get updateNotVerified => 'ダウンロードした更新を検証できませんでした。';
+
+  @override
+  String get updateRestartTip => '更新をインストールするため FlClash を終了し、完了後に再び起動します。';
+
+  @override
+  String get updateFileMissing => 'リリースに更新ファイルがありません。リリースページから手動でダウンロードしてください。';
+
+  @override
+  String get coreDisconnected => 'コアとの接続が切れました';
+
+  @override
+  String get serviceStillRunning => 'サービスは引き続き実行中です。コアに再接続できます。';
+
+  @override
+  String get coreUnavailableTip => 'コアが動いていません。起動してからもう一度お試しください。';
+
+  @override
+  String get installUpdate => 'アップデートをインストール';
+
+  @override
+  String get httpPort => 'HTTPポート';
+
+  @override
+  String get dnsServer => 'DNS サーバー';
+
+  @override
+  String get tunStartFailed => 'TUN を起動できませんでした。今回の実行では再試行しません。';
+
+  @override
+  String get enableTailscale => 'Tailscale を有効にする';
+
+  @override
+  String get tailnetProxy => '上流プロキシ';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale 自体の接続にこのプロキシを使います。現在のプロファイル「$name」にのみ適用され、切り替えると各プロファイルの設定が使われます。';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => 'プロファイルを選択すると設定できます。';
+
+  @override
+  String get tailnetSettings => 'Tailscale 設定';
+
+  @override
+  String get tailnetThisDevice => 'このデバイス';
+
+  @override
+  String get tailnetEnableHint => 'Tailscale を有効にすると、同じネットワークのデバイスに接続できます。';
+
+  @override
+  String get tailnetWaiting => 'サービスの起動を待っています';
+
+  @override
+  String get tailnetLoginFailed => 'ログインできませんでした';
+
+  @override
+  String get tailnetNewLink => '新しいリンクを取得';
+
+  @override
+  String get tailnetStartHint => 'FlClash サービスの起動後に Tailscale が自動的に接続します。';
+
+  @override
+  String get tailnetSuspendedDesc => 'FlClash の一時停止が終わると、Tailscale は自動的に接続します。';
+
+  @override
+  String get tailnetRetryHint => '再試行すると、再接続せずに Tailscale の状態を再取得します。';
+
+  @override
+  String get tailnetFailureHint => 'ネットワーク接続とコントロールサーバーのアドレスを確認してください。';
+
+  @override
+  String get tailnetWatchFailed => 'ネットワークの状態を取得できません';
+
+  @override
+  String get tailnetEmpty => 'ほかのデバイスはありません';
+
+  @override
+  String get tailnetPeerGone => 'このデバイスは利用できなくなりました。';
+
+  @override
+  String get tailnetCurrentExit => '使用中の出口';
+
+  @override
+  String get tailnetExitOption => '出口に使用可';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return 'サブネット経路 $count 件';
+  }
+
+  @override
+  String get tailnetNoExit => '使用しない';
+
+  @override
+  String get tailnetUnavailable => '利用不可';
+
+  @override
+  String get tailnetNoCandidates => '利用できるデバイスなし';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return '$name に切り替え中';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return '保存済みの出口は $name です';
+  }
+
+  @override
+  String get tailnetCheckExit => '現在の出口ノードを確認してから再試行してください。';
+
+  @override
+  String get tailnetRouting => 'ルーティング';
+
+  @override
+  String get tailnetInboundPorts => '着信ポート';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'tailnet のデバイスは、このデバイスの Tailscale アドレス経由でこれらのポートに接続できます。';
+
+  @override
+  String get tailnetInboundPortInvalid => '1～65535 のポートをカンマ区切りで入力してください。';
+
+  @override
+  String get tailnetInboundTcpReserved => 'ポート 46152 は Tailscale 用に予約されています。';
+
+  @override
+  String get tailnetOfficial => 'Tailscale 公式';
+
+  @override
+  String get tailnetBrowser => 'ブラウザでログイン';
+
+  @override
+  String get tailnetChange => 'Tailscale の設定を変更しますか？';
+
+  @override
+  String get tailnetTurnOff => 'Tailscale をオフにしますか？';
+
+  @override
+  String get tailnetReconnect => '変更して再接続';
+
+  @override
+  String get tailnetReconnectTip => 'Tailscale の接続を切って再接続します。';
+
+  @override
+  String get tailnetMayInterrupt => '現在の Tailscale 接続が中断される場合があります。';
+
+  @override
+  String get tailnetJoinAgain => 'Tailscale の接続をやり直します。再ログインや再承認が必要になる場合があります。';
+
+  @override
+  String get tailnetStopTip => 'Tailscale の接続を終了します。このデバイスは自動で再接続しません。';
+
+  @override
+  String get tailnetSignInAgain => '再ログインが必要になる場合があります。';
+
+  @override
+  String get tailnetSend => '送信';
+
+  @override
+  String get tailnetReceive => '受信';
+
+  @override
+  String get tailnetOff => 'オフ';
+
+  @override
+  String get tailnetIdle => '起動後に接続';
+
+  @override
+  String get needsSignIn => 'ログインが必要';
+
+  @override
+  String get needsApproval => '承認待ち';
+
+  @override
+  String get tailnetFailed => 'エラー';
+
+  @override
+  String get meshTunOffNote => 'TUN がオフの場合、プロキシ対応アプリだけがこのネットワークにアクセスできます。';
+
+  @override
+  String get exitNode => '出口ノード';
+
+  @override
+  String get acceptSubnetRoutes => 'サブネットルートを受け入れる';
+
+  @override
+  String get meshDevices => 'デバイス';
+
+  @override
+  String get meshExitNodeNote =>
+      '出口ノードは、ルールやプロキシグループが TAILSCALE に向けた通信にのみ使われます。';
+
+  @override
+  String get deviceName => 'デバイス名';
+
+  @override
+  String get authKey => '認証キー';
+
+  @override
+  String optionalUsesNamed(Object name) {
+    return '任意。空欄なら $name';
+  }
+
+  @override
+  String get optionalUsesOfficialControl => '任意。空欄なら Tailscale 公式';
+
+  @override
+  String get ephemeralDevice => '一時的なデバイス';
+
+  @override
+  String get exitNodeLanAccess => '出口ノード使用中も LAN アクセスを許可';
+
+  @override
+  String get signOut => 'ログアウト';
+
+  @override
+  String get signOutTailscaleTip => '再度ログインするまで、このデバイスは tailnet から外れます。';
+
+  @override
+  String get signOutAuthKeyTip => 'このデバイスの現在のノードでは、この認証キーは今後自動で使われません。';
+
+  @override
+  String onlineDevices(Object count) {
+    return 'オンライン $count';
+  }
+
+  @override
+  String offlineDevices(Object count) {
+    return 'オフライン $count';
+  }
+
+  @override
+  String lastSeenAt(Object time) {
+    return '最終接続 $time';
+  }
+
+  @override
+  String get subnetRoutes => 'サブネットルート';
+
+  @override
+  String get keyExpiry => 'キーの有効期限';
+
+  @override
+  String get ping => 'Ping';
+
+  @override
+  String pingRelayed(Object via) {
+    return '$via 経由で中継';
+  }
+
+  @override
+  String pingViaPeer(Object via) {
+    return 'ピア $via 経由で中継';
+  }
+
+  @override
+  String get tailnetConnectingDesc => 'コントロールサーバーからネットワーク情報を取得しています。';
+
+  @override
+  String get tailnetSignInDesc => 'ブラウザでログインすると自動的に接続します。';
+
+  @override
+  String get tailnetSignInPending => 'ログインリンクを取得中…';
+
+  @override
+  String get tailnetApprovalDesc => 'ログイン済みです。管理者がこのデバイスを承認すると接続します。';
+
+  @override
+  String exitNodeNamed(Object name) {
+    return '出口ノード：$name';
+  }
+
+  @override
+  String get profileResources => 'プロファイルリソース';
+
+  @override
+  String get resourcesBasic => '基本';
+
+  @override
+  String get resourcesAdvanced => '詳細';
+
+  @override
+  String get coreGroup => 'コア';
+
+  @override
+  String get mitmTrustUnknown => '状態不明';
+
+  @override
+  String get certificate => '証明書';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'HTTPS の復号には、FlClash がこの端末で生成するルート証明書が必要です。';
+
+  @override
+  String get generate => '生成';
+
+  @override
+  String get mitmTrustNotGenerated => '未生成';
 }

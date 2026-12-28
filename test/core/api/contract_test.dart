@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/common/recipe.dart';
 import 'package:fl_clash/core/api/core_api.dart';
 import 'package:fl_clash/core/api/dto.dart';
 import 'package:fl_clash/core/api/errors.dart';
@@ -16,6 +17,7 @@ import 'schema_core.dart';
 
 // Methods handled through the native session, platform host or controller.
 const _outsideTypedApi = {
+  'config.compose',
   'config.controllerSettings',
   'config.decryptBytes',
   'config.managedDevice',
@@ -101,8 +103,11 @@ final Map<String, _Call> _calls = {
   'config.apply': (api) async {
     try {
       return await api.applyConfig(
-        profilePath: '/profile.yaml',
-        overlay: const {'rules': <Object?>[]},
+        profile: ComposeProfile(
+          const Recipe(source: '/profile.yaml', inbounds: false).withPatch([
+            const PatchEntry.prepend(['rules'], ['MATCH,DIRECT']),
+          ], hostEffects: false),
+        ),
         selection: const {'g': 'p'},
         options: const CoreOptionsArg(
           testUrl: 'http://t',
@@ -110,15 +115,16 @@ final Map<String, _Call> _calls = {
           delayTestTimeout: 3000,
           mitmCapture: true,
         ),
-        host: const {
-          'externalController': '127.0.0.1:9090',
-          'secret': 's',
-          'externalControllerCors': {
-            'allowOrigins': ['*'],
-            'allowPrivateNetwork': true,
-          },
-          'hostCredential': 'h:s',
-        },
+        host: const HostSettings(
+          externalController: '127.0.0.1:9090',
+          secret: 's',
+          externalControllerCors: ControllerCorsArg(
+            allowOrigins: ['*'],
+            allowPrivateNetwork: true,
+          ),
+          hostCredential: 'h:s',
+        ),
+        tailscaleInbound: const {'tcp': <int>[], 'udp': <int>[]},
       );
     } on CoreMethodException catch (error) {
       if (!error.configInstalled) rethrow;
@@ -157,8 +163,17 @@ final Map<String, _Call> _calls = {
   'config.decrypt': (api) => api.decryptConfig('/p.yaml', 'key'),
   'config.read': (api) => api.readConfig('/p.yaml'),
   'profile.inspect': (api) => api.inspectProfile('/p.yaml'),
-  'profile.outbounds': (api) => api.profileOutbounds('/p.yaml'),
-  'profile.build': (api) => api.buildProfile('/p.yaml', const {'rules': []}),
+  'profile.preview': (api) async {
+    await api.previewProfile(const Recipe(source: '/p.yaml'));
+    await api.previewProfile(
+      const Recipe(source: '/p.yaml'),
+      scriptInput: true,
+    );
+    return api.previewProfile(
+      const Recipe(source: '/p.yaml', script: '/s.js'),
+      document: true,
+    );
+  },
   'profile.clearEffect': (api) => api.clearEffect(1),
   'proxy.watch': (api) async => (await api.watchProxies().first.timeout(
     const Duration(seconds: 2),

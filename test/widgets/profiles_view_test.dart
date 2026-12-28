@@ -18,6 +18,7 @@ import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/providers/clash_providers.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -26,6 +27,7 @@ import 'package:fl_clash/services/cloud_api_service.dart'
 import 'package:fl_clash/views/profiles/custom_profile.dart';
 import 'package:fl_clash/views/profiles/overwrite.dart';
 import 'package:fl_clash/views/profiles/profiles.dart';
+import 'package:fl_clash/views/profiles/batch_update.dart';
 import 'package:fl_clash/views/profiles/profile_history.dart';
 import 'package:fl_clash/views/profiles/custom_groups.dart';
 import 'package:material_ui/material_ui.dart'
@@ -193,11 +195,13 @@ class _Scripts extends Scripts {
 Future<ProviderContainer> _pushRoute(
   WidgetTester tester,
   List<Override> overrides,
-  Widget Function() page,
-) async {
-  const size = Size(800, 1200);
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  Widget Function() page, {
+  Size size = const Size(800, 1200),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   final container = ProviderContainer(
     overrides: [
       viewSizeProvider.overrideWithBuild((_, _) => size),
@@ -287,6 +291,61 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('an empty profile list still opens the resource library', (
+    tester,
+  ) async {
+    await openUpdatingProfiles(tester, _UpdatingProfileAction(), []);
+    final l = currentAppLocalizations;
+    await tester.tap(find.byTooltip(l.profileResources));
+    await tester.pumpAndSettle();
+    for (final label in [
+      l.addedRules,
+      l.script,
+      l.proxies,
+      l.ruleProviders,
+      l.filters,
+      l.iconSets,
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
+  testWidgets('on a phone pulling refreshes only available subscriptions', (
+    tester,
+  ) async {
+    final action = _UpdatingProfileAction();
+    await _pushRoute(
+      tester,
+      [
+        profilesProvider.overrideWith(
+          () => _Profiles([
+            _first.copyWith(
+              overrides: const ProfileOverrides(
+                pendingSubscriptionScript: true,
+              ),
+            ),
+            _second,
+          ]),
+        ),
+        profileActionProvider.overrideWith(() => action),
+      ],
+      () => const ProfilesView(),
+      size: const Size(390, 830),
+    );
+    final actions = tester.widget<Scaffold>(find.byType(Scaffold)).iconActions;
+    expect(actions.map((item) => item.tooltip), isNot(contains('Update')));
+    expect(find.byType(SliverRefresh, skipOffstage: false), findsOneWidget);
+    final l = currentAppLocalizations;
+    expect(find.byTooltip(l.profileResources), findsOneWidget);
+    expect(find.byTooltip(l.profilesSort), findsOneWidget);
+    await tester.drag(find.byType(ProfileItem).first, const Offset(0, 330));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(action.calls, [_second.id]);
+    action.pending[_second.id]!.complete(_second);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('batch refresh skips profiles awaiting a script', (tester) async {
     final pending = _first.copyWith(
       overrides: const ProfileOverrides(pendingSubscriptionScript: true),
@@ -357,6 +416,12 @@ void main() {
         .first;
     expect(updating.onPressed, isNull);
     expect(updating.isLoading, isTrue);
+    final context = tester.element(find.byType(ProfilesView));
+    final batch = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(batchProfileUpdateProvider.notifier);
+    await batch.run(context);
     expect(action.calls, [1]);
     action.pending[1]!.complete(_first);
     await tester.pumpAndSettle();
@@ -718,6 +783,41 @@ void main() {
       },
     );
   }
+
+  testWidgets('custom overview counts DNS, NTP and broken chains by section', (
+    tester,
+  ) async {
+    final profile = Profile.custom(label: 'Local').copyWith(
+      id: 9,
+      overrides: const ProfileOverrides(
+        dns: Dns(nameserver: ['9.9.9.9#First', '1.1.1.1#Second']),
+        dnsOverrideKeys: {DnsOverrideKey.nameserver},
+        ntp: Ntp(enable: true, dialerProxy: 'Missing'),
+        ntpOverrideKeys: {NtpOverrideKey.enable, NtpOverrideKey.dialerProxy},
+      ),
+      proxyChains: const [
+        ProxyChain(id: 1, proxies: ['First', 'Second']),
+      ],
+    );
+    await tester.pumpWidget(
+      TestApp(
+        overrides: [
+          profilesProvider.overrideWith(() => _Profiles([profile])),
+          profileActionProvider.overrideWith(_CustomProfileAction.new),
+          setupActionProvider.overrideWith(_SetupAction.new),
+          clashProvidersProvider.overrideWith((_) => Stream.value([])),
+          routingSourceProvider(9).overrideWith((_) async => {}),
+        ],
+        child: const CustomProfileView(profileId: 9),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('3 items have problems, and applying this profile may fail'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('custom profile builds groups a frame after its overview '
       'without holding its arrival', (tester) async {

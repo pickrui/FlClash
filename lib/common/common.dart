@@ -48,7 +48,6 @@ export 'yaml.dart';
 export 'secrets.dart';
 export 'oix_params_storage.dart';
 
-export 'package:fl_clash/ui/delay_color.dart';
 export 'package:fl_clash/ui/fonts.dart';
 export 'package:prism_ui/color.dart';
 export 'package:prism_ui/measure.dart';

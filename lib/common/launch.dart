@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 import 'constant.dart';
 import 'print.dart';
@@ -187,14 +187,14 @@ class _SystemAutostartEntry implements AutostartEntry {
 
   @override
   Future<bool> isEnabled() =>
-      rust_api.isAutostartEnabled(id: appName, executable: _command);
+      native.isAutostartEnabled(id: appName, executable: _command);
 
   @override
   Future<bool> setEnabled(bool enabled) async {
     if (safeModeBuild) {
       throw StateError('Login items are disabled in safe mode');
     }
-    return rust_api.setAutostart(
+    return native.setAutostart(
       id: appName,
       displayName: appName,
       executable: _command,

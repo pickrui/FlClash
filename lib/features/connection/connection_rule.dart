@@ -64,7 +64,9 @@ Future<void> addConnectionRule(
     context.showNotifier(l.diagProfileHint);
     return;
   }
-  final groups = ref.read(groupsProvider).map((group) => group.name).toSet();
+  final groups = {
+    for (final g in ref.read(groupsProvider)) g.name: g.type.name,
+  };
   final custom = profile.overwriteType == OverwriteType.custom;
   final rule = await showOverwriteSheet<Rule>(
     context: context,
@@ -78,8 +80,8 @@ Future<void> addConnectionRule(
       presets: connectionRulePresets(metadata),
       destination:
           '${profile.realLabel} · ${custom ? l.prependCustomRule : l.prependProfileRule}',
-      targets: groups.toList(),
-      groupNames: groups,
+      targets: groups.keys.toList(),
+      groupTypes: groups,
     ),
   );
   if (!context.mounted || rule == null) return;

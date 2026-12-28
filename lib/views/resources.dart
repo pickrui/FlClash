@@ -231,7 +231,7 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
                 slivers: [
                   SliverPadding(
                     padding: context.listInsets.page(
-                      top: context.sectionsTopPadding,
+                      top: context.contentTopPadding,
                       bottom: 16 + context.bottomInset,
                     ),
                     sliver: SliverMainAxisGroup(

@@ -12,31 +12,79 @@ stage=$4
 result=$5
 verification=$6
 next="$stage/next"
+if [ "$mode" = macos ]; then
+  next="$stage/next.app"
+  current_seal=$7
+  new_seal=$8
+  build=$9
+fi
 backup="$stage/previous"
 exited=0
 report=0
 installed=0
+accepted=0
 success=0
 exec >>"$stage/update.log" 2>&1
 unset APPIMAGE APPDIR OWD ARGV0 LD_LIBRARY_PATH LD_PRELOAD
 
+mac_tool() {
+  "$@" &
+  tool_pid=$!
+  tool_ticks=600
+  while kill -0 "$tool_pid" 2>/dev/null; do
+    if [ "$tool_ticks" -le 0 ]; then
+      kill -KILL "$tool_pid" 2>/dev/null || true
+      wait "$tool_pid" 2>/dev/null || true
+      return 124
+    fi
+    tool_ticks=$((tool_ticks - 1))
+    /bin/sleep 0.1
+  done
+  wait "$tool_pid"
+}
+
 launch() {
   if [ "$mode" = macos ]; then
-    /usr/bin/open "$target"
+    mac_tool /usr/bin/open "$target"
   else
     "$target" </dev/null >/dev/null 2>&1 &
   fi
 }
 
+verify_app() {
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  mac_tool /usr/bin/codesign --verify --deep --strict --all-architectures -R "=$verification" "$1" || return 1
+  details=$(mac_tool /usr/bin/codesign -dv --verbose=4 "$1" 2>&1) || return 1
+  printf '%s\n' "$details" | /usr/bin/grep -Fxq 'Signature=adhoc' || return 1
+  actual=$(printf '%s\n' "$details" | /usr/bin/awk -F= '$1 == "CandidateCDHashFull sha256" { print $2 }') || return 1
+  [ "${#actual}" = 64 ] && [ "$actual" = "$2" ] || return 1
+  policy=$(LC_ALL=C mac_tool /usr/sbin/spctl --status) || return 1
+  [ "$policy" = "assessments enabled" ] || return 1
+  mac_tool /usr/sbin/spctl --assess --type execute "$1"
+}
+
 finish() {
   if [ "$success" != 1 ]; then
-    if [ -e "$backup" ]; then
+    outcome=failed
+    if [ "$accepted" = 1 ]; then
+      outcome=unconfirmed
+    elif [ -e "$backup" ] && [ ! -L "$backup" ]; then
+      if [ "$mode" = macos ]; then outcome=recovery; fi
       if [ "$installed" = 1 ]; then /bin/mv "$target" "$stage/failed" || true; fi
-      if [ ! -e "$target" ]; then /bin/mv "$backup" "$target" || true; fi
+      if [ ! -e "$target" ] && [ ! -L "$target" ] && /bin/mv "$backup" "$target"; then
+        if [ "$mode" = macos ]; then outcome=restored; fi
+      fi
     fi
-    if [ "$report" = 1 ]; then printf failed >"$result" || true; fi
+    restart=0
+    if [ "$accepted" = 0 ] && [ "$exited" = 1 ] && [ -e "$target" ]; then
+      if [ "$mode" = appimage ] || { [ "$mode" = macos ] && verify_app "$target" "$current_seal"; }; then
+        restart=1
+      fi
+    fi
+    if [ "$restart" = 0 ] && [ "$outcome" = restored ]; then outcome=failed; fi
+    if [ "$report" = 1 ]; then printf '%s' "$outcome" >"$result" || true; fi
     touch "$stage/error" || true
-    if [ "$exited" = 1 ] && [ -e "$target" ]; then launch || true; fi
+    if [ "$restart" = 1 ]; then launch || true; fi
   fi
 }
 trap finish EXIT
@@ -44,7 +92,10 @@ trap 'exit 1' HUP INT TERM
 
 verify() {
   if [ "$mode" = macos ]; then
-    /usr/bin/codesign --verify --deep --strict -R "=$verification" "$next"
+    verify_app "$target" "$current_seal"
+    verify_app "$next" "$new_seal"
+    version=$(mac_tool /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$next/Contents/Info.plist")
+    [ "$build" = "$version" ]
   elif [ "$mode" = appimage ]; then
     actual=$(/usr/bin/sha256sum "$next")
     [ "${actual%% *}" = "$verification" ]
@@ -73,10 +124,31 @@ done
 exited=1
 report=1
 verify
+[ ! -L "$target" ] && [ ! -L "$next" ] && [ ! -L "$backup" ] && [ ! -e "$backup" ] || exit 1
 /bin/mv "$target" "$backup"
 /bin/mv "$next" "$target"
 installed=1
-launch
+if [ "$mode" = macos ]; then
+  verify_app "$target" "$new_seal"
+  [ ! -e "$stage/started" ] && [ ! -L "$stage/started" ] || exit 1
+  (set -C; printf '%s\n%s\n%s' "$new_seal" "$build" "$target" >"$stage/launch")
+  accepted=1
+  launch || {
+    if [ "$?" != 124 ]; then accepted=0; fi
+    exit 1
+  }
+  # Launch Services can accept an app that dies before the Core is ready.
+  attempt=0
+  while [ "$attempt" -lt 120 ]; do
+    [ ! -f "$stage/started" ] || break
+    sleep 1
+    attempt=$((attempt + 1))
+  done
+  [ -f "$stage/started" ] && [ ! -L "$stage/started" ] || exit 1
+  printf '%s\n%s\n%s' "$new_seal" "$build" "$target" | /usr/bin/cmp -s - "$stage/started" || exit 1
+else
+  launch
+fi
 printf success >"$result" || true
 success=1
 trap - EXIT

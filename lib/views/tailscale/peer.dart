@@ -18,8 +18,29 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/tailscale.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class TailscaleDeviceValue extends StatelessWidget {
+  const TailscaleDeviceValue(this.title, this.value, {super.key});
+
+  final String title;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => ListItem(
+    title: Text(title),
+    subtitle: SelectableText(value, style: context.listSubtitleStyle),
+    trailing: value.isEmpty
+        ? null
+        : IconButton(
+            tooltip: '${context.appLocalizations.copy} · $title',
+            icon: const GlyphIcon(AppGlyphs.copy, size: 20),
+            onPressed: () => copyAndNotify(value),
+          ),
+  );
+}
 
 List<String> tailscalePeerRules(
   TailscaleNetwork network,
@@ -91,13 +112,15 @@ class TailscalePeerPage extends ConsumerStatefulWidget {
 
 class _PeerPageState extends ConsumerState<TailscalePeerPage>
     with WidgetsBindingObserver, ActivePollingMixin<TailscalePeerPage> {
-  TailscaleStatus? _status;
+  TailnetSession? _session;
+  TailscaleStatus? get _status =>
+      _session?.current() == true ? _session!.status : null;
   bool _loaded = false;
   bool _testing = false;
   bool _saving = false;
 
   @override
-  bool get canPoll => super.canPoll && !_saving;
+  bool get canPoll => super.canPoll && !_saving && !ref.read(suspendProvider);
   int _generation = 0;
   _PeerPing? _probe;
 
@@ -107,7 +130,8 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
   bool _bound(TailscaleNetwork? network) =>
       network?.copyWith(magicDnsSuffix: widget.network.magicDnsSuffix) ==
           widget.network &&
-      ref.read(tailscaleBackendProvider).isApplied(widget.network);
+      !ref.read(suspendProvider) &&
+      ref.read(tailscaleActionProvider).isApplied(widget.network);
 
   TailscaleDevice? _device(TailscaleStatus? status) {
     if (status == null ||
@@ -119,20 +143,31 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     return status.peers.where((p) => p.ticket == widget.ticket).firstOrNull;
   }
 
+  bool _canPing(TailscaleStatus? status, TailscaleDevice? device) =>
+      status != null &&
+      !status.keyExpired &&
+      device != null &&
+      !device.expired &&
+      device.online &&
+      device.addresses.any((value) => InternetAddress.tryParse(value) != null);
+
   @override
   Future<void> poll(PollGuard isCurrent) async {
+    final action = ref.read(tailscaleActionProvider);
+    final current = action.sessionGuard();
     TailscaleStatus? status;
     try {
-      status = await ref.read(tailscaleActionProvider).status(widget.network);
+      status = await action.status(widget.network);
     } catch (_) {
       status = null;
     }
-    if (!isCurrent()) return;
+    if (!isCurrent() || !current()) return;
     final device = _device(status);
+    final changed = !listEquals(_device(_status)?.addresses, device?.addresses);
     setState(() {
       _loaded = true;
-      _status = status;
-      if (device == null || device.expired || status!.keyExpired) _resetProbe();
+      _session = status == null ? null : action.capture(widget.network, status);
+      if (changed || !_canPing(status, device)) _resetProbe();
     });
   }
 
@@ -151,10 +186,12 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
   Future<void> _ping() async {
     if (_testing ||
         !canPoll ||
+        !_canPing(_status, _device(_status)) ||
         !_bound(ref.read(tailscaleActionProvider).network(widget.network.id))) {
       return;
     }
     final generation = ++_generation;
+    final current = ref.read(tailscaleActionProvider).sessionGuard();
     setState(() {
       _testing = true;
       _probe = null;
@@ -172,9 +209,10 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     if (!canPoll || generation != _generation) return;
     setState(() {
       _testing = false;
-      if (_bound(
-        ref.read(tailscaleActionProvider).network(widget.network.id),
-      )) {
+      if (current() &&
+          _bound(
+            ref.read(tailscaleActionProvider).network(widget.network.id),
+          )) {
         _probe = result;
       }
     });
@@ -190,6 +228,7 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     }
     final network = widget.network;
     final revision = ref.read(pushedConfigRevisionProvider);
+    final session = ref.read(tailscaleActionProvider).sessionGuard();
     final choices = tailscalePeerRules(network, device);
     if (choices.isEmpty) return;
     final destination = profile.overwriteType == OverwriteType.custom
@@ -209,6 +248,7 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     bool current() =>
         mounted &&
         super.canPoll &&
+        session() &&
         context.isCurrentPage &&
         ref.read(nodeProfileIdProvider) == profile.id &&
         ref.read(pushedConfigRevisionProvider) == revision &&
@@ -273,6 +313,7 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
         : DateTime.fromMillisecondsSinceEpoch(ms).showFull;
     final ping = _probe;
     final expired = peer.expired || status.keyExpired;
+    final name = status.deviceName(peer);
     return ListView(
       padding: context.listInsets.page(
         top: context.contentTopPadding,
@@ -280,10 +321,12 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
       ),
       children: [
         generateSection(
-          atTop: true,
           items: [
+            TailscaleDeviceValue(l.tailscaleDeviceName, name),
+            if (peer.dnsName.isNotEmpty && peer.dnsName != name)
+              TailscaleDeviceValue(l.domain, peer.dnsName),
             ListItem(
-              title: Text(peer.name.isEmpty ? peer.displayName : peer.name),
+              title: Text(l.status),
               subtitle: Text(
                 [
                   if (peer.os.isNotEmpty) peer.os,
@@ -292,14 +335,8 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
                 ].join(' · '),
               ),
             ),
-            if (peer.addresses.isNotEmpty)
-              ListItem(
-                title: const Text('Tailscale IP'),
-                subtitle: SelectableText(
-                  peer.addresses.join('\n'),
-                  style: context.listSubtitleStyle,
-                ),
-              ),
+            for (final address in peer.addresses)
+              TailscaleDeviceValue('Tailscale IP', address),
             if (peer.direct || peer.peerRelay)
               ListItem(
                 title: Text(l.tailscaleReportedPath),
@@ -311,6 +348,13 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
               ListItem(
                 title: Text(l.tailscaleRelayRegion),
                 subtitle: Text(peer.relay),
+              ),
+            if (peer.lastSeen != null && !peer.online)
+              ListItem(title: Text(l.lastSeenAt(time(peer.lastSeen)))),
+            if (peer.keyExpiry != null)
+              ListItem(
+                title: Text(l.keyExpiry),
+                subtitle: Text(time(peer.keyExpiry)),
               ),
             ListItem(
               title: Text(l.tailscaleLastHandshake),
@@ -332,7 +376,9 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
                   : ping == null
                   ? null
                   : Text(ping.label(l)),
-              onTap: _testing || expired || _saving ? null : _ping,
+              onTap: _testing || _saving || !_canPing(status, peer)
+                  ? null
+                  : _ping,
             ),
             if (!expired && tailscalePeerRules(widget.network, peer).isNotEmpty)
               ListItem(
@@ -351,14 +397,13 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
               title: Text(l.tailscaleAutoRoute),
               subtitle: Text(widget.network.autoRoute ? l.enabled : l.disabled),
             ),
-            ListItem(
-              title: Text(l.tailscalePrimaryRoutes),
-              subtitle: Text(
-                peer.primaryRoutes.isEmpty
-                    ? l.noData
-                    : peer.primaryRoutes.join('\n'),
+            if (peer.primaryRoutes.isEmpty)
+              ListItem(
+                title: Text(l.tailscalePrimaryRoutes),
+                subtitle: Text(l.noData),
               ),
-            ),
+            for (final route in peer.primaryRoutes)
+              TailscaleDeviceValue(l.tailscalePrimaryRoutes, route),
             if (peer.primaryRoutes.isNotEmpty)
               ListItem(
                 title: Text(
@@ -376,6 +421,17 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
+    final paused = ref.watch(suspendProvider);
+    ref.listen(tailnetPageSessionProvider(widget.network.id), (_, _) {
+      setState(() {
+        _session = null;
+        _loaded = !_bound(
+          ref.read(tailscaleActionProvider).network(widget.network.id),
+        );
+      });
+      restartPolling();
+    });
+    ref.watch(appliedRulesProvider);
     final saved = ref
         .watch(tailscaleNetworksProvider)
         .where((n) => n.id == widget.network.id)
@@ -383,13 +439,19 @@ class _PeerPageState extends ConsumerState<TailscalePeerPage>
     final peer = _bound(saved) ? _device(_status) : null;
     return Scaffold(
       title: peer == null ? widget.network.name : _status!.deviceName(peer),
-      isLoading: !_loaded || _saving,
+      isLoading: !_loaded && !paused || _saving,
       body: peer != null
           ? _details(l, _status!, peer)
           : Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(_loaded ? l.tailscalePeerChanged : ''),
+                child: Text(
+                  paused
+                      ? l.suspended
+                      : _loaded
+                      ? l.tailscalePeerChanged
+                      : '',
+                ),
               ),
             ),
     );

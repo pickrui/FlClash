@@ -71,7 +71,6 @@ class FingerprintBuilder {
 
 List<String> collectFiles(
   String rootDir, {
-  bool Function(String relativePath)? include,
   Set<String> excludedDirectories = const {},
 }) {
   final root = Directory(rootDir);
@@ -84,12 +83,11 @@ List<String> collectFiles(
     final entries = directory.listSync(followLinks: false).toList()
       ..sort((a, b) => a.path.compareTo(b.path));
     for (final entity in entries) {
-      final relativePath = p.relative(entity.path, from: rootDir);
       if (entity is Directory) {
         if (!excludedDirectories.contains(p.basename(entity.path))) {
           pending.add(entity);
         }
-      } else if (entity is File && (include?.call(relativePath) ?? true)) {
+      } else if (entity is File) {
         files.add(entity.path);
       }
     }

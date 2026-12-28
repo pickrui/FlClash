@@ -13,6 +13,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/requests.dart';
+import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
@@ -398,9 +399,13 @@ class _CoreManagerState extends ConsumerState<CoreManager>
   void onRouteChanged(Map<String, dynamic> route) {
     if (mounted &&
         !safeModeBuild &&
-        ref.read(coreStatusProvider) == CoreStatus.connected &&
-        ref.read(networkDetectionProvider.exists)) {
-      ref.read(networkDetectionProvider.notifier).updateRoute(route);
+        ref.read(coreStatusProvider) == CoreStatus.connected) {
+      if (ref.read(routeTrackerProvider.exists)) {
+        ref.read(routeTrackerProvider.notifier).applySnapshot(route);
+      }
+      if (ref.read(networkDetectionProvider.exists)) {
+        ref.read(networkDetectionProvider.notifier).updateRoute(route);
+      }
     }
   }
 

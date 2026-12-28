@@ -5,4 +5,7 @@
     <string name="quick_paused">일시 중지됨</string>
     <string name="quick_stopped">중지됨</string>
     <string name="vpn_unexpected_stop">VPN 연결이 예기치 않게 끊어졌습니다</string>
+    <string name="vpn_device_read_failed">네트워크 인터페이스를 읽을 수 없어 VPN 연결이 끊어졌습니다</string>
+    <string name="vpn_device_poll_failed">네트워크 인터페이스 감시에 실패하여 VPN 연결이 끊어졌습니다</string>
+    <string name="vpn_device_start_failed">VPN이 네트워크 인터페이스를 시작하지 못했습니다</string>
 </resources>

@@ -535,7 +535,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
                           slivers: [
                             SliverPadding(
                               padding: context.listInsets.page(
-                                top: context.sectionsTopPadding,
+                                top: context.contentTopPadding,
                               ),
                               sliver: SliverList.list(
                                 children: [

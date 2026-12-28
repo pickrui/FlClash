@@ -270,7 +270,10 @@ class _PrimaryColorItem extends ConsumerWidget {
           ),
           actions: [
             if (!themeColors.isDefault)
-              _ResetButton(onPressed: () => _handleReset(context, ref)),
+              _themeResetAction(
+                context,
+                onPressed: () => _handleReset(context, ref),
+              ),
           ],
         ),
         Padding(
@@ -633,7 +636,7 @@ class _NavigationBarItem extends ConsumerWidget {
     return PreviewChoiceGroup<bool>(
       info: Info(
         label: appLocalizations.navigationBarStyle,
-        glyph: AppGlyphs.layers,
+        glyph: AppGlyphs.appsList,
       ),
       value: floatingBar,
       choices: [
@@ -945,7 +948,7 @@ class _TextScaleFactorItemState extends ConsumerState<_TextScaleFactorItem> {
         .clamp(minTextScale, maxTextScale)
         .toDouble();
     final scale = _draft ?? (textScale.enable ? textScale.scale : systemScale);
-    final percent = '${(scale * 100).round()}%';
+    final percent = scale.percentText;
     final level = context.raisedSurfaceLevel;
     final divisions =
         ((maxTextScale - minTextScale) / _TextScaleFactorItem._step).round();
@@ -959,7 +962,8 @@ class _TextScaleFactorItemState extends ConsumerState<_TextScaleFactorItem> {
           ),
           actions: [
             if (textScale.enable && textScale.scale != 1)
-              _ResetButton(
+              _themeResetAction(
+                context,
                 onPressed: () => _update((state) => state.copyWith(scale: 1)),
               ),
           ],
@@ -1099,25 +1103,14 @@ class _TextScaleFactorItemState extends ConsumerState<_TextScaleFactorItem> {
   }
 }
 
-class _ResetButton extends StatelessWidget {
-  const _ResetButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TonalButtonTheme(
-      size: TonalButtonSize.compact,
-      child: ElasticPress(
-        child: IconButton(
-          tooltip: context.appLocalizations.reset,
-          onPressed: onPressed,
-          icon: const GlyphIcon(AppGlyphs.reset),
-        ),
-      ),
-    );
-  }
-}
+IconButtonData _themeResetAction(
+  BuildContext context, {
+  required VoidCallback onPressed,
+}) => IconButtonData(
+  glyph: AppGlyphs.reset,
+  tooltip: context.appLocalizations.reset,
+  onPressed: onPressed,
+);
 
 class _CustomColorSheet extends StatefulWidget {
   const _CustomColorSheet({

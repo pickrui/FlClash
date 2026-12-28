@@ -11,6 +11,7 @@ import 'package:fl_clash/utils/safe_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_paths.dart';
@@ -78,6 +79,100 @@ void main() {
     },
     skip: Platform.isWindows,
   );
+
+  test(
+    'macOS never replaces known device keys after an interrupted read',
+    () async {
+      String? saved = 'prior-device-record';
+      String? error;
+      var writes = 0;
+      var creations = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'read') {
+          if (error != null) throw PlatformException(code: error);
+          return saved;
+        }
+        if (call.method == 'write') writes++;
+        return null;
+      });
+      String generate() {
+        creations++;
+        return 'replacement';
+      }
+
+      await SafeStorage.write('cloud_token', 'still-signed-in');
+      await SafeStorage.write('config_age_seed', 'local-config');
+      expect(await SafeStorage.managedDeviceKeys(generate), saved);
+      for (final failure in ['locked', 'cancelled', 'denied']) {
+        error = failure;
+        await expectLater(
+          SafeStorage.managedDeviceKeys(generate),
+          throwsA(isA<PlatformException>()),
+        );
+      }
+      error = null;
+      for (final missing in <String?>[null, '']) {
+        saved = missing;
+        await expectLater(
+          SafeStorage.managedDeviceKeys(generate),
+          throwsStateError,
+        );
+      }
+      saved = 'prior-device-record';
+      expect(await SafeStorage.managedDeviceKeys(generate), saved);
+      expect(await SafeStorage.read('cloud_token'), 'still-signed-in');
+      expect(await SafeStorage.read('config_age_seed'), 'local-config');
+      expect(writes, 0);
+      expect(creations, 0);
+    },
+    skip: Platform.isWindows,
+  );
+
+  test('first macOS upgrade with a legacy login never replaces a temporarily missing record', () async {
+    final record = File(p.join(tempDir.path, '.managed-device.lock'));
+    await record.create();
+    await mockPreferences({
+      'cloud_token': 'saved-account',
+      'config_age_seed': 'existing-seed',
+    });
+    String? stored;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      keychainCalls.add(call);
+      if (call.method == 'write') stored = call.arguments['value'] as String;
+      return stored;
+    });
+    await expectLater(
+      SafeStorage.managedDeviceKeys(() => 'wrong-new-key'),
+      throwsStateError,
+    );
+    expect(keychainCalls.map((call) => call.method), ['read']);
+    expect(await SafeStorage.read('cloud_token'), 'saved-account');
+    expect(await SafeStorage.read('config_age_seed'), 'existing-seed');
+    stored = 'original-record';
+    expect(await SafeStorage.managedDeviceKeys(() => 'wrong-new-key'), stored);
+    expect(keychainCalls.map((call) => call.method), ['read', 'read']);
+  }, skip: Platform.isWindows);
+
+  test('first macOS provisioning can follow a newly rebound login', () async {
+    final record = File(p.join(tempDir.path, '.managed-device.lock'));
+    if (await record.exists()) await record.delete();
+    await mockPreferences({'cloud_token': 'newly-rebound-account'});
+    String? stored;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      keychainCalls.add(call);
+      if (call.method == 'write') stored = call.arguments['value'] as String;
+      return stored;
+    });
+    expect(
+      await SafeStorage.managedDeviceKeys(() => 'new-record'),
+      'new-record',
+    );
+    expect(
+      await SafeStorage.managedDeviceKeys(() => 'unreachable'),
+      'new-record',
+    );
+    expect(keychainCalls.where((call) => call.method == 'write'), hasLength(1));
+  }, skip: Platform.isWindows);
 
   test('macOS fallback write clears a previous deletion marker', () async {
     await mockPreferences({SafeStorage.deletionMarkerKey('cloud_token'): true});

@@ -6,9 +6,73 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:fl_clash/common/recipe.dart';
 import 'package:fl_clash/enum/enum.dart';
 
 import 'dto.dart';
+
+sealed class ApplyProfile {
+  const ApplyProfile();
+
+  (String, JsonMap) get source;
+
+  JsonMap params({
+    required JsonMap options,
+    required Map<String, String> selection,
+    required JsonMap host,
+    JsonMap? tailscaleInbound,
+  }) {
+    final (kind, fields) = source;
+    return {
+      'source': {
+        kind: {
+          ...fields,
+          'selection': selection,
+          'options': options,
+          'host': host,
+          'tailscaleInbound': ?tailscaleInbound,
+        },
+      },
+    };
+  }
+}
+
+/// If [recipe] fails to load, the Core reports rejection and uses the built-in default.
+final class ComposeProfile extends ApplyProfile {
+  final Recipe recipe;
+
+  const ComposeProfile(this.recipe);
+
+  @override
+  (String, JsonMap) get source => ('compose', {'compose': recipe.toJson()});
+}
+
+final class AppProfile extends ApplyProfile {
+  const AppProfile([this.overlay]);
+
+  final Object? overlay;
+
+  @override
+  (String, JsonMap) get source => ('app', {'overlay': ?overlay});
+}
+
+final class WholeProfile extends ApplyProfile {
+  const WholeProfile(this.path);
+
+  final String path;
+
+  @override
+  (String, JsonMap) get source => ('whole', {'path': path});
+}
+
+final class FallbackProfile extends ApplyProfile {
+  final String reason;
+
+  const FallbackProfile(this.reason);
+
+  @override
+  (String, JsonMap) get source => ('fallback', {'reason': reason});
+}
 
 final class CoreOptionsArg {
   final String testUrl;
@@ -222,14 +286,13 @@ abstract interface class CoreApi {
 
   Future<void> stopEngine();
 
-  /// Defaults to the home config.yaml and current host settings.
-  /// [generation] restricts the apply to that connection.
-  Future<List<WarningInfo>> applyConfig({
-    String? profilePath,
-    JsonMap? overlay,
-    Map<String, String> selection = const {},
+  /// With [generation], the apply is for that connection only.
+  Future<ConfigApplyResult> applyConfig({
+    required ApplyProfile profile,
+    required Map<String, String> selection,
     required CoreOptionsArg options,
-    JsonMap? host,
+    required HostSettings host,
+    required JsonMap tailscaleInbound,
     int? generation,
   });
 
@@ -250,12 +313,10 @@ abstract interface class CoreApi {
 
   Future<ProfileInspect> inspectProfile(String profilePath);
 
-  Future<ProfileOutbounds> profileOutbounds(String profilePath);
-
-  Future<TextOutput> buildProfile(
-    String profilePath,
-    JsonMap overlay, {
-    String? outputFile,
+  Future<ProfilePreview> previewProfile(
+    Recipe recipe, {
+    bool document = false,
+    bool scriptInput = false,
   });
 
   Future<void> clearEffect(int profileId);
@@ -349,6 +410,7 @@ abstract interface class CoreApi {
   Future<OutboundIp> outboundIp(
     String proxy,
     List<String> urls, {
+    String? reuse,
     required int timeout,
     Duration? guard,
   });

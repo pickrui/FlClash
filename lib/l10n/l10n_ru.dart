@@ -456,6 +456,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get updateChannelBeta => 'Бета';
 
   @override
+  String get macOSStableChannelHint =>
+      'Выбор стабильной версии меняет только канал обновлений. Вернуться к текущей стабильной версии для macOS из приложения нельзя.';
+
+  @override
   String get updateChannelHint =>
       'Бета-версия может работать нестабильно. Выберите стабильную версию, чтобы вернуться к ней с сохранением локальных данных.';
 
@@ -3492,6 +3496,27 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверьте переопределения DNS и попробуйте другую сеть. Если системный DNS работает, а DNS ядра нет, проверьте DNS в конфигурации.';
 
   @override
+  String get diagNodeDns => 'DNS выбранного узла';
+
+  @override
+  String get diagNodeConnection => 'HTTPS выбранного узла';
+
+  @override
+  String get diagNodeTlsReady => 'Соединение TLS установлено';
+
+  @override
+  String get diagLastDnsPaths => 'Последний запрос управляемого DNS';
+
+  @override
+  String get diagNamedDns => 'Основной зашифрованный DNS';
+
+  @override
+  String get diagDnsRecovery => 'Поиск резервных адресов';
+
+  @override
+  String get diagRecoveredDns => 'Резервный зашифрованный DNS';
+
+  @override
   String get diagOixDnsHint =>
       'Проверьте версию клиента и системное время, обновите подписку. Если ошибка остаётся, передайте отчёт поддержке.';
 
@@ -3565,6 +3590,34 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get updateApplyFailed =>
       'Автоматическое обновление не завершено. Повторите попытку или обновите приложение со страницы загрузки.';
+
+  @override
+  String get updateMacInstalledRejected =>
+      'macOS заблокировала установленное приложение. Обновление остановлено. Приложение и настройки не изменены.';
+
+  @override
+  String get updateMacCandidateRejected =>
+      'macOS заблокировала новую версию. Текущее приложение и настройки сохранены.';
+
+  @override
+  String get updateMacVerificationFailed =>
+      'Не удалось завершить проверку безопасности macOS. Установка остановлена.';
+
+  @override
+  String get updateMacStopped =>
+      'Автоматическое обновление в macOS не завершено.';
+
+  @override
+  String get updateMacRestored =>
+      'Обновление не завершено. Предыдущая версия приложения восстановлена.';
+
+  @override
+  String get updateMacUnconfirmed =>
+      'Запуск новой версии не подтверждён. Копия предыдущей версии сохранена.';
+
+  @override
+  String get updateMacRecovery =>
+      'Не удалось автоматически восстановить предыдущую версию приложения. Резервная копия сохранена.';
 
   @override
   String get updateReadyHint =>
@@ -3808,6 +3861,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailscalePassthrough => 'Сквозная передача через TUN';
+
+  @override
+  String get tailscalePassthroughDnsReserved =>
+      'Порт 53 предназначен для DNS, его нельзя пробрасывать напрямую.';
 
   @override
   String get tailscalePassthroughPorts => 'Порты сквозной передачи';
@@ -4959,7 +5016,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get coreBlockedBySmartAppControlTip =>
-      'Windows заблокировала FlClashCore.exe; Smart App Control включён. Проверьте сведения в разделе «Безопасность Windows → Управление приложениями и браузером» и используйте проверенный выпуск из доверенного источника.';
+      'Windows заблокировала FlClashCore.exe. Проверьте состояние Smart App Control и сведения о блокировке в разделе «Безопасность Windows → Управление приложениями и браузером». Используйте проверенный выпуск из доверенного источника.';
 
   @override
   String get helperCorruptTip =>
@@ -7426,9 +7483,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get lastRunTraffic => 'Трафик до сброса';
 
   @override
-  String get nodeQuality => 'Качество узла';
-
-  @override
   String get dashboardSummaries => 'Сводные карточки';
 
   @override
@@ -8018,4 +8072,1439 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get usageNotRecording => 'Не записывается';
+
+  @override
+  String get noProfileDirect => 'Без профиля, весь трафик напрямую';
+
+  @override
+  String get serviceStatus => 'Состояние сервисов';
+
+  @override
+  String get serviceRestricted => 'Доступ ограничен';
+
+  @override
+  String get serviceAvailable => 'Доступен';
+
+  @override
+  String get serviceUnavailable => 'Недоступен';
+
+  @override
+  String get serviceDisallowedIsp => 'Недопустимый провайдер';
+
+  @override
+  String get serviceBlocked => 'Заблокировано';
+
+  @override
+  String get serviceUnsupportedRegion => 'Регион не поддерживается';
+
+  @override
+  String get serviceOriginalsOnly => 'Только оригиналы';
+
+  @override
+  String get serviceComingSoon => 'Скоро появится';
+
+  @override
+  String get servicePending => 'Не проверено';
+
+  @override
+  String get serviceManage => 'Управление сервисами';
+
+  @override
+  String get serviceCheckAll => 'Проверить все';
+
+  @override
+  String get usedTraffic => 'Использованный трафик';
+
+  @override
+  String get zhCN => 'Упрощённый китайский';
+
+  @override
+  String get extend => 'Расширение';
+
+  @override
+  String get tailscale => 'Tailscale';
+
+  @override
+  String get autoCheckUpdate => 'Автопроверка обновлений';
+
+  @override
+  String get updateChannelPre => 'Предварительный';
+
+  @override
+  String get checkCertificate => 'Проверять TLS-сертификаты';
+
+  @override
+  String get checkCertificateDesc =>
+      'Без проверки TLS-сертификатов подписки и резервные копии уязвимы для атаки «человек посередине».';
+
+  @override
+  String get updatingProfiles => 'Обновление профилей';
+
+  @override
+  String get systemProxyWriteError => 'Не удалось применить новые настройки';
+
+  @override
+  String get systemProxyRestoreError =>
+      'Не удалось восстановить предыдущие настройки';
+
+  @override
+  String systemProxyFailed(Object reason) {
+    return 'Не удалось настроить системный прокси: $reason';
+  }
+
+  @override
+  String get developerNoSystemChanges => 'Не изменяет системные настройки';
+
+  @override
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
+  }
+
+  @override
+  String get ui => 'UI';
+
+  @override
+  String get discoverNewVersion => 'Доступна новая версия';
+
+  @override
+  String get goDownload => 'Скачать';
+
+  @override
+  String get country => 'Регион';
+
+  @override
+  String get externalControllerSecret => 'Секрет внешнего контроллера';
+
+  @override
+  String get captureSnapshot => 'Снимок HTTP';
+
+  @override
+  String get captureUnread => 'HTTP ещё не загружен';
+
+  @override
+  String get captureRecording => 'Запись';
+
+  @override
+  String get captureInactive => 'Захват HTTP выкл.';
+
+  @override
+  String get captureHttpMean => 'HTTP в среднем';
+
+  @override
+  String get captureSuccessRate => 'Успех';
+
+  @override
+  String captureSamples(Object count) {
+    return 'Последние HTTP-запросы ($count)';
+  }
+
+  @override
+  String get alwaysFindProcess => 'Всегда искать процесс';
+
+  @override
+  String get otherContributors => 'Другие участники';
+
+  @override
+  String get appIconDesign => 'Дизайн значка приложения';
+
+  @override
+  String get actionView => 'Показать/Скрыть';
+
+  @override
+  String get actionStart => 'Старт/Стоп';
+
+  @override
+  String get actionMode => 'Переключить режим';
+
+  @override
+  String get actionProxy => 'Системный прокси';
+
+  @override
+  String get actionTun => 'TUN';
+
+  @override
+  String get actionRuleMode => 'Режим правил';
+
+  @override
+  String get actionGlobalMode => 'Глобальный режим';
+
+  @override
+  String get actionDirectMode => 'Прямой режим';
+
+  @override
+  String get actionDelayTest => 'Проверить все задержки';
+
+  @override
+  String get actionUpdateProfiles => 'Обновить профили';
+
+  @override
+  String get disclaimer => 'Отказ от ответственности';
+
+  @override
+  String get disclaimerDesc =>
+      'Перед использованием FlClash («Программа») внимательно прочитайте это заявление и убедитесь, что понимаете его. Нажимая «Согласен», вы подтверждаете, что прочитали и поняли изложенное ниже. Если не хотите продолжать, нажмите «Выход».';
+
+  @override
+  String get disclaimerSoftwareTitle => 'Характер программы';
+
+  @override
+  String get disclaimerSoftwareContent =>
+      'Программа — это клиент сетевого прокси с открытым исходным кодом на основе ядра Concord. Она предоставляет только локальные инструменты: управление конфигурациями, маршрутизацию по правилам и пересылку трафика.';
+
+  @override
+  String get disclaimerNoServiceStatement =>
+      'Сама Программа не предоставляет прокси-серверы, узлы, подписки или услуги доступа к сети и не состоит в партнёрских, агентских или гарантийных отношениях с поставщиками таких услуг.';
+
+  @override
+  String get disclaimerUsageTitle => 'Об использовании';
+
+  @override
+  String get disclaimerUsageContent =>
+      'Любая коммерческая деятельность с использованием Программы, включая платное распространение, продажу в комплекте или использование в составе коммерческого сервиса, не связана с разработчиками Программы, которые её не одобряют, не поддерживают и не гарантируют.\n\nВы сами отвечаете за соблюдение законов страны или региона, где находитесь, и несёте последствия любого незаконного использования Программы.';
+
+  @override
+  String get disclaimerResponsibilityTitle => 'Ваша ответственность';
+
+  @override
+  String get disclaimerResponsibilityContent =>
+      'Вы самостоятельно убеждаетесь, что использование Программы законно в вашей стране или регионе, и единолично несёте юридическую ответственность за все действия с ней и их последствия.\n\nПодписки, узлы и конфигурации, которые вы импортируете, выбираете вы сами. Законность их источника, безопасность содержимого и надёжность сервиса — вопрос между вами и их поставщиками.';
+
+  @override
+  String get disclaimerThirdPartyTitle => 'Сторонний контент';
+
+  @override
+  String get disclaimerThirdPartyContent =>
+      'Ссылки на подписки, файлы конфигурации, наборы правил, скрипты, внешние ресурсы и внешние ссылки предоставляются третьими лицами. Разработчики не могут проверять и не проверяют их законность, точность, безопасность и доступность и не дают на них никаких гарантий.\n\nУтечка данных, финансовые потери, блокировка аккаунта или иной ущерб, вызванные сторонним контентом, урегулируются между вами и третьим лицом; разработчики не несут за это никакой ответственности.';
+
+  @override
+  String get disclaimerWarrantyTitle => 'Отсутствие гарантий';
+
+  @override
+  String get disclaimerWarrantyContent =>
+      'Программа предоставляется «как есть» и «по мере доступности», без каких-либо явных или подразумеваемых гарантий, включая, помимо прочего, гарантии товарной пригодности, пригодности для определённой цели, ненарушения прав, бесперебойной работы, отсутствия ошибок и уязвимостей.\n\nРазработчики не гарантируют, что Программа будет соответствовать вашим потребностям или работать без сбоев и ошибок.';
+
+  @override
+  String get disclaimerLiabilityTitle => 'Ограничение ответственности';
+
+  @override
+  String get disclaimerLiabilityContent =>
+      'В максимальной степени, допустимой применимым законодательством, ни разработчики, ни участники проекта не несут ответственности за любой прямой, косвенный, случайный, особый, штрафной или последующий ущерб, возникший в результате использования или невозможности использования Программы, включая, помимо прочего, потерю данных, повреждение устройства, сбои сети, прерывание деятельности, упущенную выгоду или связанные с этим правовые споры, даже если они были предупреждены о возможности такого ущерба.';
+
+  @override
+  String get disclaimerPrivacyTitle => 'Сбор данных и конфиденциальность';
+
+  @override
+  String get disclaimerPrivacyContent =>
+      'Программа не собирает и не отправляет адреса ваших подписок, сведения об узлах, содержимое конфигураций, посещённые сайты, записи о подключениях, содержимое трафика и журналы. Эти данные хранятся только на вашем устройстве, и у разработчиков нет к ним доступа.\n\nПрограмма обращается к сети только при использовании соответствующих функций, например загружает указанный вами адрес подписки при обновлении профиля или обращается к GitHub при проверке обновлений.\n\nПрограмма не содержит никаких сервисов статистики или отчётов о сбоях ни на одной платформе.';
+
+  @override
+  String get disclaimerLicenseTitle => 'Лицензия с открытым исходным кодом';
+
+  @override
+  String get disclaimerLicenseContent =>
+      'Программа распространяется с открытым исходным кодом по лицензии GPL-3.0. По этой лицензии вы можете запускать, изучать, изменять и распространять её; распространяя Программу или её изменённую версию, вы должны также предоставить исходный код по GPL-3.0 и сохранить исходные уведомления об авторских правах.\n\nСторонние компоненты Программы, включая ядро Concord, распространяются по своим лицензиям. Исходные авторы не отвечают за проблемы версий, изменённых или распространяемых другими.';
+
+  @override
+  String get disclaimerChangesTitle => 'Изменения заявления';
+
+  @override
+  String get disclaimerChangesContent =>
+      'Это заявление может меняться в следующих версиях; к каждой версии относится заявление, поставляемое с ней.';
+
+  @override
+  String get disclaimerAcceptTitle => 'Связь с открытой лицензией';
+
+  @override
+  String get disclaimerAcceptContent =>
+      'Это заявление описывает характер, риски и ответственность при использовании Программы. Оно не является дополнительным условием к GPL-3.0 и не ограничивает никаких прав, которые даёт вам эта лицензия, включая право запускать, копировать, изменять и распространять Программу. При расхождении действует GPL-3.0.';
+
+  @override
+  String get disclaimerRestateTitle => 'Повторите заявление';
+
+  @override
+  String get disclaimerRestateTip =>
+      'Чтобы подтвердить, что вы ознакомились с ним, полностью введите следующее заявление в поле ниже:';
+
+  @override
+  String get disclaimerRestateHint => 'Введите заявление выше';
+
+  @override
+  String get disclaimerRestateMismatch => 'Не совпадает с текстом заявления';
+
+  @override
+  String get disclaimerAcknowledgeTitle => 'Подтвердите заявление';
+
+  @override
+  String get disclaimerAcknowledgeTip =>
+      'Чтобы подтвердить, что вы ознакомились с ним, прочитайте следующее заявление и отметьте пункт ниже:';
+
+  @override
+  String get disclaimerAcknowledgeLabel =>
+      'Я прочитал(а) и понимаю это заявление';
+
+  @override
+  String get agree => 'Согласен';
+
+  @override
+  String get pacMode => 'Режим PAC';
+
+  @override
+  String get pacScript => 'Скрипт PAC';
+
+  @override
+  String get interfaceNameModeClear => 'Очистить';
+
+  @override
+  String get interfaceNameModeFollow => 'Как в конфигурации';
+
+  @override
+  String get interfaceNameModeCustom => 'Вручную';
+
+  @override
+  String get memoryCardSettings => 'Настройки карточки памяти';
+
+  @override
+  String get memoryDistribution => 'Распределение';
+
+  @override
+  String secondsAgoShort(Object count) {
+    return '$count с назад';
+  }
+
+  @override
+  String get memoryStale =>
+      'Не удалось обновить данные. Показаны предыдущие значения.';
+
+  @override
+  String get memoryBody => 'Пул тел MITM';
+
+  @override
+  String get memoryCapture => 'Записи захвата';
+
+  @override
+  String get memoryQuickJs => 'Квота QuickJS';
+
+  @override
+  String get memoryJq => 'Деревья разбора jq';
+
+  @override
+  String get memoryUdpFlows => 'Потоки UDP';
+
+  @override
+  String get memoryDns => 'Основной кеш DNS';
+
+  @override
+  String get memoryRules => 'Основная таблица правил';
+
+  @override
+  String get memoryProgramEstimated => 'Программа правил с таблицей';
+
+  @override
+  String get memoryProviderCount => 'Число наборов правил';
+
+  @override
+  String get memoryProviderEstimated => 'Наборы правил (оценка)';
+
+  @override
+  String get memoryCachedLeafCount => 'Конечные сертификаты в кеше';
+
+  @override
+  String get memoryCachedLeafDer => 'Сертификаты (DER)';
+
+  @override
+  String get memoryRecordEstimated => 'Записи соединений (оценка)';
+
+  @override
+  String get memoryUdpStateEstimated => 'Состояние UDP (оценка)';
+
+  @override
+  String get memoryCacheEntries => 'Записи кеша DNS';
+
+  @override
+  String get memoryCacheStorageEstimated => 'Кеш DNS (оценка)';
+
+  @override
+  String get memoryFakeIpV4 => 'Fake-IP (IPv4)';
+
+  @override
+  String get memoryFakeIpV6 => 'Fake-IP (IPv6)';
+
+  @override
+  String get memoryFakeIpStorageEstimated => 'Хранилище Fake-IP (оценка)';
+
+  @override
+  String get memoryIpSource => 'Размер источника GeoIP';
+
+  @override
+  String get memoryAsnSource => 'Размер источника ASN';
+
+  @override
+  String get memorySiteEstimated => 'GeoSite (оценка)';
+
+  @override
+  String get memorySiteCount => 'Наборы GeoSite';
+
+  @override
+  String get memoryRssAnon => 'Анонимная RSS';
+
+  @override
+  String get memoryRssFile => 'Файловая RSS';
+
+  @override
+  String get memoryRssShmem => 'RSS общей памяти';
+
+  @override
+  String get memoryPhysicalFootprint => 'Физическая память';
+
+  @override
+  String get memoryPrivateCommit => 'Частная выделенная память';
+
+  @override
+  String get memoryNativeHeapInUse => 'Занято в нативной куче';
+
+  @override
+  String get memoryNativeHeapReserved => 'Резерв нативной кучи';
+
+  @override
+  String get memoryProcess => 'Память процесса';
+
+  @override
+  String get memoryTailscale => 'Tailscale (включая среду Go)';
+
+  @override
+  String get memoryGoNote =>
+      'Это значение для Tailscale сообщает среда Go. Система измеряет память иначе.';
+
+  @override
+  String get memoryBuffers => 'Свободные общие буферы';
+
+  @override
+  String get memoryJsSlots => 'Слоты QuickJS';
+
+  @override
+  String get memoryJqSlots => 'Слоты jq';
+
+  @override
+  String get memoryNat => 'Слоты NAT';
+
+  @override
+  String get memoryRuleCount => 'Основные правила';
+
+  @override
+  String get memoryDiagnostics => 'Диагностика';
+
+  @override
+  String get memoryScriptNetwork => 'Скрипты и сеть';
+
+  @override
+  String get memoryRx => 'Принято пакетов';
+
+  @override
+  String get memoryDrop => 'Отброшено пакетов';
+
+  @override
+  String get memoryTxErrors => 'Ошибки отправки';
+
+  @override
+  String get memoryHijack => 'Перехваты DNS';
+
+  @override
+  String get memoryIcmp => 'Эхо ICMP';
+
+  @override
+  String get memoryTcpActive => 'Активные подключения TCP';
+
+  @override
+  String get memoryTcpAccepted => 'Принято подключений TCP';
+
+  @override
+  String get memoryTcpRefused => 'Отклонено подключений TCP';
+
+  @override
+  String get memoryUdpSessions => 'Сеансы UDP';
+
+  @override
+  String get memoryUdpPackets => 'Принято пакетов UDP';
+
+  @override
+  String get memoryUdpReplies => 'Ответы UDP';
+
+  @override
+  String get memoryUdpOversize => 'Слишком большие пакеты UDP';
+
+  @override
+  String get memoryRuntime => 'Среда Tokio';
+
+  @override
+  String get memoryWorkers => 'Рабочие потоки';
+
+  @override
+  String get memoryTasks => 'Активные задачи';
+
+  @override
+  String get memoryQueue => 'Общая очередь готовых задач';
+
+  @override
+  String get hasCacheChange => 'Кэшировать изменения?';
+
+  @override
+  String get detectionTip => 'Использует сторонний API; только для справки';
+
+  @override
+  String get existingExits => 'Существующие выходы';
+
+  @override
+  String get scriptFailed => 'Не удалось выполнить скрипт';
+
+  @override
+  String get applied => 'Применено';
+
+  @override
+  String get cannotSave => 'Не удалось сохранить';
+
+  @override
+  String get crashDetected => 'Обнаружен сбой';
+
+  @override
+  String crashDetectedTip(Object name) {
+    return 'Приложение два раза подряд не смогло завершить запуск. Чтобы разорвать цикл, профиль $name снят с выбора, а автоматическая настройка пропущена. Вы можете выбрать его снова в любой момент.';
+  }
+
+  @override
+  String get launchInterrupted => 'Запуск не завершён';
+
+  @override
+  String get launchInterruptedTip =>
+      'В прошлый раз приложение неожиданно завершилось во время запуска. Автоматическая настройка для этого запуска пропущена; вы можете запустить её вручную.';
+
+  @override
+  String get restoreStrategyOverride => 'Перезапись';
+
+  @override
+  String get restoreStrategyCompatible => 'Совместимость';
+
+  @override
+  String get singleImport => 'По одному';
+
+  @override
+  String get batchImport => 'Массовый импорт';
+
+  @override
+  String get batchUrlInputTip => 'По одному URL на строку';
+
+  @override
+  String get pleaseEnterScriptName => 'Введите название скрипта';
+
+  @override
+  String get extendScript => 'Скрипт расширения';
+
+  @override
+  String get noLongerRemind => 'Больше не напоминать';
+
+  @override
+  String networkRequestFailed(Object detail) {
+    return 'Сетевой запрос не выполнен: $detail';
+  }
+
+  @override
+  String backupTooManyFiles(Object count) {
+    return 'Резервная копия превышает лимит в $count файлов';
+  }
+
+  @override
+  String backupTooLarge(Object size) {
+    return 'Размер распакованной резервной копии превышает лимит $size МБ';
+  }
+
+  @override
+  String get testingDelay => 'Проверка задержки';
+
+  @override
+  String get excludeFilter => 'Фильтр исключения';
+
+  @override
+  String get helperInsecureDirTip =>
+      'Каталог, в который копируется Helper (FlClashOixCloudHelper в Program Files), доступен для изменения другим учётным записям, поэтому службу Helper нельзя зарегистрировать. Проверьте права доступа к этому каталогу и повторите попытку.';
+
+  @override
+  String get sudoPasswordTitle => 'Введите пароль для sudo';
+
+  @override
+  String get inputRuleContent => 'Введите содержимое правила';
+
+  @override
+  String get ruleSet => 'Набор правил';
+
+  @override
+  String get selectRuleSet => 'Выберите набор правил';
+
+  @override
+  String get splitStrategy => 'Стратегия распределения';
+
+  @override
+  String get selectSplitStrategy => 'Выберите стратегию распределения';
+
+  @override
+  String get noResolveHostname => 'Не разрешать имя хоста';
+
+  @override
+  String get matchSourceIp => 'Сопоставлять IP источника';
+
+  @override
+  String get editProxy => 'Редактировать прокси';
+
+  @override
+  String get iconRecords => 'История значков';
+
+  @override
+  String get contentNotEmpty => 'Содержимое не может быть пустым';
+
+  @override
+  String get splitStrategyNotEmpty =>
+      'Стратегия распределения не может быть пустой';
+
+  @override
+  String get delayFailed => 'Сбой';
+
+  @override
+  String vpnAddress(Object family) {
+    return 'CIDR $family';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return 'Введите корректный адрес $family и префикс.';
+  }
+
+  @override
+  String get vpnAddressHint =>
+      'Выбирайте адреса за пределами диапазона fake-ip.';
+
+  @override
+  String get vpnAddressSpace4 => 'Нужны два узла для IP и DNS (+1).';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS (+1) вне подсети.';
+
+  @override
+  String invalidProxy(Object proxyName) {
+    return '$proxyName — недопустимый прокси';
+  }
+
+  @override
+  String get locationPermissionDesc =>
+      'По требованию системы для получения имени сети Wi-Fi необходимо разрешение на геолокацию. На Android выберите «Разрешить всегда», иначе имя сети Wi-Fi нельзя получить, пока приложение в фоне.';
+
+  @override
+  String get locationPermissionDeniedMessage =>
+      'Разрешение на геолокацию отклонено, поэтому невозможно получить имя текущей сети Wi-Fi. Включите разрешение на геолокацию вручную в системных настройках.';
+
+  @override
+  String get resourceUpdateInterval => 'Интервал автообновления';
+
+  @override
+  String get resourceUpdateIntervalTip =>
+      'Интервал автообновления должен быть больше 0';
+
+  @override
+  String proxiesCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label прокси',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label правила',
+      many: '$label правил',
+      few: '$label правила',
+      one: '$label правило',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String proxyGroupsCountWithLabel(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label группы прокси',
+      many: '$label групп прокси',
+      few: '$label группы прокси',
+      one: '$label группа прокси',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get changelogBreaking => 'Важные изменения';
+
+  @override
+  String get changelogFeatures => 'Новые функции';
+
+  @override
+  String get changelogFixes => 'Исправления';
+
+  @override
+  String get changelogPerformance => 'Производительность';
+
+  @override
+  String get changelogReverts => 'Откаты';
+
+  @override
+  String get torch => 'Фонарик';
+
+  @override
+  String get scrollToSelected => 'Прокрутить к выбранному';
+
+  @override
+  String viewAllInApp(Object count) {
+    return 'Показать все в приложении (всего $count)';
+  }
+
+  @override
+  String get authorize => 'Разрешить';
+
+  @override
+  String get outboundIp => 'Исходящий IP';
+
+  @override
+  String get ipAddress => 'IP-адрес';
+
+  @override
+  String get ipQualityGood => 'Хороший';
+
+  @override
+  String get ipQualityNormal => 'Обычный';
+
+  @override
+  String get ipQualityRisky => 'Рискованный';
+
+  @override
+  String get ipTypeResidential => 'Домашний';
+
+  @override
+  String get ipTypeMobile => 'Мобильная сеть';
+
+  @override
+  String get ipTypeBusiness => 'Бизнес';
+
+  @override
+  String get ipTypeHosting => 'Дата-центр';
+
+  @override
+  String get ipFlagProxy => 'Прокси';
+
+  @override
+  String get ipFlagVpn => 'VPN';
+
+  @override
+  String get ipFlagTor => 'Tor';
+
+  @override
+  String get ipFlagAbuser => 'Злоупотребления';
+
+  @override
+  String get ipOrganization => 'Организация';
+
+  @override
+  String get ipAsn => 'ASN';
+
+  @override
+  String get ipQualitySources => 'Источники';
+
+  @override
+  String get ipQualityFailed => 'Не удалось определить тип IP';
+
+  @override
+  String get ipQualityRetry => 'Проверить снова';
+
+  @override
+  String get ipSourceNoType => 'Тип не определён';
+
+  @override
+  String get ipSourceRateLimited => 'Лимит запросов';
+
+  @override
+  String get ipSourceIpMismatch => 'Другой исходящий IP';
+
+  @override
+  String get ipScore => 'Чистота';
+
+  @override
+  String get ipScoreBreakdown => 'Расчёт оценки';
+
+  @override
+  String get ipScoreClear => 'Нет записей';
+
+  @override
+  String ipScoreHits(Object hits, Object total) {
+    return 'Источники: $hits/$total';
+  }
+
+  @override
+  String get ipScoreUnavailable => 'Нет оценки';
+
+  @override
+  String get ipScoreNoDeductions => 'Без вычетов';
+
+  @override
+  String get addCustomProxy => 'Добавить прокси';
+
+  @override
+  String get ruleTextInvalid =>
+      'Правило должно начинаться с поддерживаемого типа, например DOMAIN,example.com,DIRECT';
+
+  @override
+  String get shareLinksInvalid => 'Не удалось прочитать прокси из ссылок';
+
+  @override
+  String shareLinkUnreadable(Object link) {
+    return 'Не удалось прочитать прокси из $link';
+  }
+
+  @override
+  String proxiesProfileLabel(Object name, Object count) {
+    return '$name и другие ($count прокси)';
+  }
+
+  @override
+  String get singleShareLinkOnly =>
+      'Здесь укажите одну ссылку, несколько можно задать в быстром редактировании списка';
+
+  @override
+  String get appProxiesEmpty => 'Нет локальных прокси';
+
+  @override
+  String get localProxies => 'Локальные прокси';
+
+  @override
+  String get customIssueEmptyName => 'Имя не задано';
+
+  @override
+  String customIssueReservedName(Object name) {
+    return '$name — встроенное имя политики, его нельзя использовать';
+  }
+
+  @override
+  String customIssueDuplicateName(Object name) {
+    return 'Имя $name уже занято другим прокси или группой прокси';
+  }
+
+  @override
+  String customIssueCoreRejected(Object message) {
+    return 'Ядро не может разобрать этот прокси: $message';
+  }
+
+  @override
+  String customIssueMissingProxies(Object names) {
+    return 'Эти прокси или политики не существуют: $names';
+  }
+
+  @override
+  String customIssueMissingProviders(Object names) {
+    return 'Эти провайдеры прокси не существуют: $names';
+  }
+
+  @override
+  String get customIssueNoProxySource =>
+      'Не выбраны ни прокси, ни провайдеры прокси, поэтому ядро отклонит эту группу';
+
+  @override
+  String customIssueGroupLoop(Object path) {
+    return 'Группы прокси ссылаются друг на друга по кругу: $path';
+  }
+
+  @override
+  String customIssueInvalidEmptyFallback(Object name) {
+    return 'Резервом для пустой группы может быть только прокси, а $name не существует или является группой прокси';
+  }
+
+  @override
+  String customIssueInvalidFilter(Object name, Object message) {
+    return '$name: недопустимое регулярное выражение: $message';
+  }
+
+  @override
+  String customIssueMissingDialer(Object name) {
+    return 'Прокси для подключения $name не существует';
+  }
+
+  @override
+  String customIssueDialerLoop(Object proxy, Object target) {
+    return '$proxy подключается через $target, а $target снова ведёт к $proxy, поэтому подключение зацикливается';
+  }
+
+  @override
+  String scriptNotification(Object script, Object text) {
+    return 'Скрипт $script\n$text';
+  }
+
+  @override
+  String providerInUseConfirm(Object label, Object profiles) {
+    return '«$label» всё ещё используется профилями: $profiles. После удаления они будут работать неправильно. Вы уверены, что хотите удалить его?';
+  }
+
+  @override
+  String proxyGroupInUse(Object label) {
+    return 'На «$label» всё ещё ссылаются правила, группы прокси, прокси для подключения, DNS или NTP этого профиля, и после удаления эти ссылки перестанут работать. Вы уверены, что хотите удалить её?';
+  }
+
+  @override
+  String proxiesRemovedTip(Object removed) {
+    return 'Будут удалены прокси: $removed. Строка с изменённым именем считается новым прокси, а пользовательские профили, ссылающиеся на удалённые, пометят их как отсутствующие. Применить?';
+  }
+
+  @override
+  String proxiesReplacedTip(Object removed, Object added) {
+    return 'Будут удалены прокси: $removed. Будут добавлены: $added. Строка с изменённым именем считается новым прокси, а пользовательские профили, ссылающиеся на удалённые, пометят их как отсутствующие. Применить?';
+  }
+
+  @override
+  String get invalidIconSet => 'Это не набор значков';
+
+  @override
+  String get clearDataAndExitTip =>
+      'Все профили, настройки и локальные данные будут удалены, после чего приложение закроется. Откройте его снова, чтобы начать заново.';
+
+  @override
+  String clearDataFailed(Object detail) {
+    return 'Не удалось очистить данные: $detail';
+  }
+
+  @override
+  String get valueSet => 'Задано';
+
+  @override
+  String get addFilters => 'Добавить фильтры';
+
+  @override
+  String get ageEncryptedProfile => 'Зашифрованный профиль';
+
+  @override
+  String get ipQuality => 'Качество';
+
+  @override
+  String get ipTypeResidentialShort => 'Дом';
+
+  @override
+  String get ipTypeMobileShort => 'Моб.';
+
+  @override
+  String get ipTypeBusinessShort => 'Офис';
+
+  @override
+  String get ipTypeHostingShort => 'ЦОД';
+
+  @override
+  String get ipQualityGoodShort => 'Хорошо';
+
+  @override
+  String get ipQualityNormalShort => 'Норма';
+
+  @override
+  String get ipQualityRiskyShort => 'Риск';
+
+  @override
+  String get ipTypeUnknown => 'Тип неизвестен';
+
+  @override
+  String serviceAbnormalCount(num count) {
+    return 'Проблем: $count';
+  }
+
+  @override
+  String get serviceAllAvailable => 'Все доступны';
+
+  @override
+  String get serviceShownOnDashboard => 'Показан на панели';
+
+  @override
+  String groupTimeoutCount(Object count) {
+    return 'Тайм-аут: $count';
+  }
+
+  @override
+  String get proxyGroupsShort => 'Группы';
+
+  @override
+  String get statusCardSettings => 'Настройки карточки статуса';
+
+  @override
+  String get statusExitAddress => 'Проверка выходного IP';
+
+  @override
+  String get statusExitAddressDesc =>
+      'Если выключено, карточка показывает время работы, профиль и режим исходящего трафика';
+
+  @override
+  String get statusStyleClassic => 'Классический';
+
+  @override
+  String get statusStyleBloom => 'Цветение';
+
+  @override
+  String dashboardReplaceCard(Object name) {
+    return 'Заменить «$name»';
+  }
+
+  @override
+  String customImportSkipped(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Пропущено $count настройки, которые не поддерживает редактор',
+      many: 'Пропущено $count настроек, которые не поддерживает редактор',
+      few: 'Пропущены $count настройки, которые не поддерживает редактор',
+      one: 'Пропущена $count настройка, которую не поддерживает редактор',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get allReferencedProxies => 'Все используемые прокси';
+
+  @override
+  String get allReferencedProxyProviders =>
+      'Все используемые провайдеры прокси';
+
+  @override
+  String mitmActionModule(Object module) {
+    return 'Из $module';
+  }
+
+  @override
+  String mitmExitProfileNote(Object name) {
+    return 'Настройка действует только для профиля «$name». У каждого профиля своя настройка.';
+  }
+
+  @override
+  String get mitmSkipNoSection => 'Эта строка не входит ни в один раздел';
+
+  @override
+  String get mitmSkipRequirementUnreadable =>
+      'Не удалось прочитать условие этой строки';
+
+  @override
+  String get mitmSkipPolicy => 'Политика этого правила ни на что не указывает';
+
+  @override
+  String get mitmSkipNestedRuleSet =>
+      'Набор правил не может включать другой набор';
+
+  @override
+  String get mitmSkipCondition => 'Это условие нельзя проверить';
+
+  @override
+  String get mitmSkipRuntimeValue =>
+      'Этой строке нужно значение, которое есть только у текущего запроса';
+
+  @override
+  String get mitmResources => 'Удалённые файлы';
+
+  @override
+  String get mitmResourceOk => 'Загружено';
+
+  @override
+  String get mitmResourceFetching => 'Загрузка';
+
+  @override
+  String get mitmResourceMissing => 'Ещё не загружено';
+
+  @override
+  String get mitmFetchDns => 'Ошибка загрузки: не удалось разрешить имя хоста';
+
+  @override
+  String get mitmFetchTls =>
+      'Ошибка загрузки: не удалось установить защищённое соединение';
+
+  @override
+  String get mitmFetchTimeout =>
+      'Ошибка загрузки: сервер отвечал слишком долго';
+
+  @override
+  String get mitmFetchConnection => 'Ошибка загрузки: соединение прервано';
+
+  @override
+  String get mitmFetchOther => 'Ошибка загрузки';
+
+  @override
+  String get mitmResourcesFetch => 'Загрузить снова';
+
+  @override
+  String mitmFetchHttp(Object status) {
+    return 'Ошибка загрузки: сервер ответил $status';
+  }
+
+  @override
+  String get mitmScriptDns => 'DNS';
+
+  @override
+  String get mitmModuleHostsUnread => 'Не удалось прочитать хосты этого модуля';
+
+  @override
+  String mitmModuleReadFailed(Object error) {
+    return 'Не удалось прочитать: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'Файл модуля не найден';
+
+  @override
+  String get downloadingUpdate => 'Загрузка обновления';
+
+  @override
+  String get updateFailed => 'Не удалось обновить';
+
+  @override
+  String get updateDownloadTest => 'Тест загрузки обновления';
+
+  @override
+  String get updateDownloadStarted =>
+      'Загрузка обновления началась. Следите за ходом на главной странице.';
+
+  @override
+  String get updateReadyTip =>
+      'Обновление загружено. Нажмите, чтобы установить.';
+
+  @override
+  String get updateInstallFailed =>
+      'Не удалось установить обновление. Его можно скачать на странице релиза.';
+
+  @override
+  String get updateNotVerified =>
+      'Не удалось проверить загруженное обновление.';
+
+  @override
+  String get updateRestartTip =>
+      'FlClash закроется для установки обновления и снова откроется после завершения.';
+
+  @override
+  String get updateFileMissing =>
+      'В релизе нет файла обновления. Скачайте его вручную со страницы релиза.';
+
+  @override
+  String get coreDisconnected => 'Соединение с ядром потеряно';
+
+  @override
+  String get serviceStillRunning =>
+      'Служба продолжает работать. Можно снова подключиться к ядру.';
+
+  @override
+  String get coreUnavailableTip =>
+      'Ядро не запущено. Повторите попытку после его запуска.';
+
+  @override
+  String get installUpdate => 'Установить обновление';
+
+  @override
+  String get httpPort => 'HTTP-порт';
+
+  @override
+  String get dnsServer => 'DNS-сервер';
+
+  @override
+  String get tunStartFailed =>
+      'Не удалось запустить TUN, в этом запуске попыток больше не будет.';
+
+  @override
+  String get enableTailscale => 'Включить Tailscale';
+
+  @override
+  String get tailnetProxy => 'Вышестоящий прокси';
+
+  @override
+  String tailnetProxyNote(Object name) {
+    return 'Tailscale использует этот прокси для собственных подключений. Настройка действует только для профиля «$name». У каждого профиля своя настройка.';
+  }
+
+  @override
+  String get tailnetProxyNoProfile => 'Выберите профиль для настройки прокси.';
+
+  @override
+  String get tailnetSettings => 'Настройки Tailscale';
+
+  @override
+  String get tailnetThisDevice => 'Это устройство';
+
+  @override
+  String get tailnetEnableHint =>
+      'Включите Tailscale для подключения к устройствам вашей сети.';
+
+  @override
+  String get tailnetWaiting => 'Ожидание запуска службы';
+
+  @override
+  String get tailnetLoginFailed => 'Не удалось войти';
+
+  @override
+  String get tailnetNewLink => 'Получить новую ссылку';
+
+  @override
+  String get tailnetStartHint =>
+      'Tailscale подключится автоматически после запуска службы FlClash.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'Tailscale подключится автоматически, когда FlClash выйдет из режима приостановки.';
+
+  @override
+  String get tailnetRetryHint =>
+      'При повторной попытке приложение проверит состояние Tailscale без переподключения.';
+
+  @override
+  String get tailnetFailureHint =>
+      'Проверьте подключение к сети и адрес сервера управления.';
+
+  @override
+  String get tailnetWatchFailed => 'Не удалось получить состояние сети';
+
+  @override
+  String get tailnetEmpty => 'Других устройств нет';
+
+  @override
+  String get tailnetPeerGone => 'Устройство больше недоступно.';
+
+  @override
+  String get tailnetCurrentExit => 'Текущий выход';
+
+  @override
+  String get tailnetExitOption => 'Доступен для выхода';
+
+  @override
+  String tailnetRouteCount(Object count) {
+    return 'Маршруты подсетей ($count)';
+  }
+
+  @override
+  String get tailnetNoExit => 'Не использовать';
+
+  @override
+  String get tailnetUnavailable => 'Недоступен';
+
+  @override
+  String get tailnetNoCandidates => 'Нет доступных устройств';
+
+  @override
+  String tailnetSwitching(Object name) {
+    return 'Переключение на $name…';
+  }
+
+  @override
+  String tailnetSavedExit(Object name) {
+    return 'Сохранённый выход — $name';
+  }
+
+  @override
+  String get tailnetCheckExit =>
+      'Проверьте текущий выходной узел и повторите попытку.';
+
+  @override
+  String get tailnetRouting => 'Маршрутизация';
+
+  @override
+  String get tailnetInboundPorts => 'Входящие порты';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'Устройства вашего tailnet могут подключаться к этим портам данного устройства по его адресу Tailscale.';
+
+  @override
+  String get tailnetInboundPortInvalid =>
+      'Введите порты от 1 до 65535 через запятую.';
+
+  @override
+  String get tailnetInboundTcpReserved =>
+      'Порт 46152 зарезервирован для Tailscale.';
+
+  @override
+  String get tailnetOfficial => 'Tailscale';
+
+  @override
+  String get tailnetBrowser => 'Вход через браузер';
+
+  @override
+  String get tailnetChange => 'Изменить настройки Tailscale?';
+
+  @override
+  String get tailnetTurnOff => 'Выключить Tailscale?';
+
+  @override
+  String get tailnetReconnect => 'Изменить и переподключиться';
+
+  @override
+  String get tailnetReconnectTip =>
+      'Tailscale отключится и подключится заново.';
+
+  @override
+  String get tailnetMayInterrupt =>
+      'Текущее подключение Tailscale может прерваться.';
+
+  @override
+  String get tailnetJoinAgain =>
+      'Tailscale начнёт подключение заново. Может потребоваться повторный вход или одобрение.';
+
+  @override
+  String get tailnetStopTip =>
+      'Активное подключение Tailscale завершится. Устройство не будет подключаться автоматически.';
+
+  @override
+  String get tailnetSignInAgain => 'Может потребоваться повторный вход.';
+
+  @override
+  String get tailnetSend => 'Отправлено';
+
+  @override
+  String get tailnetReceive => 'Получено';
+
+  @override
+  String get tailnetOff => 'Выключено';
+
+  @override
+  String get tailnetIdle => 'Подключится после запуска';
+
+  @override
+  String get needsSignIn => 'Нужен вход';
+
+  @override
+  String get needsApproval => 'Ожидает одобрения';
+
+  @override
+  String get tailnetFailed => 'Ошибка';
+
+  @override
+  String get meshTunOffNote =>
+      'Без TUN эта сеть доступна только приложениям, использующим прокси.';
+
+  @override
+  String get exitNode => 'Выходной узел';
+
+  @override
+  String get acceptSubnetRoutes => 'Принимать маршруты подсетей';
+
+  @override
+  String get meshDevices => 'Устройства';
+
+  @override
+  String get meshExitNodeNote =>
+      'Выходной узел используется только для трафика, который правила или группы направляют в TAILSCALE.';
+
+  @override
+  String get deviceName => 'Имя устройства';
+
+  @override
+  String get authKey => 'Ключ авторизации';
+
+  @override
+  String optionalUsesNamed(Object name) {
+    return 'Необязательно: иначе $name';
+  }
+
+  @override
+  String get optionalUsesOfficialControl => 'Необязательно: иначе Tailscale';
+
+  @override
+  String get ephemeralDevice => 'Временное устройство';
+
+  @override
+  String get exitNodeLanAccess => 'Доступ к локальной сети при выходном узле';
+
+  @override
+  String get signOut => 'Выйти';
+
+  @override
+  String get signOutTailscaleTip =>
+      'Устройство покинет tailnet до следующего входа.';
+
+  @override
+  String get signOutAuthKeyTip =>
+      'Текущий узел на этом устройстве больше не будет автоматически использовать этот ключ авторизации.';
+
+  @override
+  String onlineDevices(Object count) {
+    return 'В сети $count';
+  }
+
+  @override
+  String offlineDevices(Object count) {
+    return 'Не в сети $count';
+  }
+
+  @override
+  String lastSeenAt(Object time) {
+    return 'Был в сети $time';
+  }
+
+  @override
+  String get subnetRoutes => 'Маршруты подсетей';
+
+  @override
+  String get keyExpiry => 'Срок действия ключа';
+
+  @override
+  String get ping => 'Ping';
+
+  @override
+  String pingRelayed(Object via) {
+    return 'Через ретранслятор $via';
+  }
+
+  @override
+  String pingViaPeer(Object via) {
+    return 'Через узел $via';
+  }
+
+  @override
+  String get tailnetConnectingDesc =>
+      'Получение сведений о сети от сервера управления.';
+
+  @override
+  String get tailnetSignInDesc =>
+      'Подключение начнётся после входа в браузере.';
+
+  @override
+  String get tailnetSignInPending => 'Получение ссылки для входа…';
+
+  @override
+  String get tailnetApprovalDesc =>
+      'Вход выполнен. Подключение после одобрения устройства.';
+
+  @override
+  String exitNodeNamed(Object name) {
+    return 'Выходной узел: $name';
+  }
+
+  @override
+  String get profileResources => 'Ресурсы профилей';
+
+  @override
+  String get resourcesBasic => 'Основные';
+
+  @override
+  String get resourcesAdvanced => 'Расширенные';
+
+  @override
+  String get coreGroup => 'Ядро';
+
+  @override
+  String get mitmTrustUnknown => 'Статус неизвестен';
+
+  @override
+  String get certificate => 'Сертификат';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'Для расшифровки HTTPS нужен корневой сертификат, который FlClash создаёт на этом устройстве.';
+
+  @override
+  String get generate => 'Создать';
+
+  @override
+  String get mitmTrustNotGenerated => 'Не создан';
 }

@@ -13,7 +13,7 @@ void main() {
   const original =
       'name: edited_fixture\r\nversion: 0.8.98+2026092009\r\n'
       'hooks:\r\n  user_defines:\r\n    setup:\r\n      build_assets: true\r\n'
-      '    rust_api:\r\n      build_assets: false\r\n';
+      '    native:\r\n      build_assets: false\r\n';
   late String runner;
   setUpAll(() async {
     if (Platform.isWindows) return;

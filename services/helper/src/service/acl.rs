@@ -47,9 +47,47 @@ pub fn check_install_security(descriptor: &SecurityDescriptor) -> Result<(), Str
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct InsecureInstallDirError(pub(crate) String);
+
+impl std::fmt::Display for InsecureInstallDirError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "insecure Helper installation directory: {}", self.0)
+    }
+}
+
+impl std::error::Error for InsecureInstallDirError {}
+
+pub(crate) fn exit_code(error: &anyhow::Error) -> u8 {
+    if error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+            .is_some_and(|inner| inner.is::<InsecureInstallDirError>())
+    }) {
+        78
+    } else {
+        1
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_insecure_install_acl_returns_the_special_exit_code() {
+        let denied = SecurityDescriptor {
+            owner: None,
+            aces: None,
+        };
+        let reason = check_install_security(&denied).unwrap_err();
+        let io = std::io::Error::other(InsecureInstallDirError(reason));
+        let error = anyhow::Error::new(io).context("copy helper");
+        assert_eq!(exit_code(&error), 78);
+        assert_eq!(exit_code(&std::io::Error::other("other").into()), 1);
+        assert_eq!(exit_code(&anyhow::anyhow!("no owner or DACL")), 1);
+    }
 
     const USER_SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
     const USERS_SID: &str = "S-1-5-32-545";

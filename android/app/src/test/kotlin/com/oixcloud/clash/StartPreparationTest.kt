@@ -14,6 +14,29 @@ import org.junit.Test
 
 class StartPreparationTest {
     @Test
+    fun aTileGrantIsOneShotAndBoundToTheLatestRequest() {
+        val preparation = StartPreparation()
+        val cancelled = mutableListOf<String>()
+        val first = checkNotNull(preparation.waitForTileConsent(null) { cancelled.add("old") })
+        assertNull(preparation.waitForTileConsent(null) {})
+        assertNull(preparation.waitForTileConsent("unrelated") {})
+        assertEquals(first, preparation.waitForTileConsent(first) { cancelled.add("new") })
+        preparation.stop()
+        assertEquals(listOf("new"), cancelled)
+        assertFalse(preparation.finishTileConsent(first, true))
+        val second = checkNotNull(preparation.waitForTileConsent(null) {})
+        assertTrue(preparation.finishTileConsent(second, true))
+        preparation.stop()
+        assertFalse(preparation.claimTileGrant(second))
+        val third = checkNotNull(preparation.waitForTileConsent(null) {})
+        assertTrue(preparation.finishTileConsent(third, true))
+        assertFalse(preparation.claimTileGrant(second))
+        assertTrue(preparation.claimTileGrant(third))
+        assertFalse(preparation.claimTileGrant(third))
+        assertFalse(preparation.isWaiting)
+    }
+
+    @Test
     fun bootIsOneShotAndNeverSupersedesAnExplicitAction() {
         val preparation = StartPreparation()
         val boot = checkNotNull(preparation.beginBoot())

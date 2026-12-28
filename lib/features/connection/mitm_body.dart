@@ -29,7 +29,6 @@ class MitmBodySection extends StatelessWidget {
   /// The body's size as it went over the wire, before any decoding.
   final int size;
   final String contentType;
-  final bool atTop;
   final bool last;
 
   const MitmBodySection({
@@ -38,7 +37,6 @@ class MitmBodySection extends StatelessWidget {
     required this.content,
     required this.size,
     this.contentType = '',
-    this.atTop = false,
     this.last = false,
   });
 
@@ -88,7 +86,6 @@ class MitmBodySection extends StatelessWidget {
     if (content.bytes.isEmpty) {
       return generateSection(
         title: title,
-        atTop: atTop,
         items: [ListItem(title: Text(appLocalizations.httpBodyNotKept))],
       );
     }
@@ -165,7 +162,6 @@ class MitmBodySection extends StatelessWidget {
         ListHeader(
           title: title,
           caption: '${size.traffic.show} · ${_typeLabel(appLocalizations)}',
-          atTop: atTop,
         ),
         generateGroup(items),
         if (footer != null) ListFooter(text: footer, last: last),

@@ -104,7 +104,7 @@ class _DnsLookupState extends ConsumerState<DnsLookupView> {
       ),
       body: ListView(
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 24 + context.bottomInset,
         ),
         children: [

@@ -14,6 +14,35 @@ List<DashboardWidget> _restored(Object? widgets) => AppSettingProps.fromJson(
 ).dashboardWidgets;
 
 void main() {
+  test('retiring node quality keeps both layouts usable across channels', () {
+    const old = [
+      'currentOutbound',
+      'trafficRanking',
+      'nodeQuality',
+      'profiles',
+      'previousRun',
+    ];
+    final settings = AppSettingProps.fromJson({
+      'dashboardWidgets': old,
+      'dashboardSlots': old.skip(1).toList(),
+    });
+    expect(settings.dashboardWidgets, [
+      DashboardWidget.currentOutbound,
+      DashboardWidget.trafficRanking,
+      DashboardWidget.profiles,
+      DashboardWidget.previousRun,
+    ]);
+    expect(settings.dashboardSlots, [
+      DashboardWidget.trafficRanking,
+      DashboardWidget.profiles,
+      DashboardWidget.previousRun,
+      DashboardWidget.intranetIp,
+    ]);
+    expect(jsonEncode(settings.toJson()), isNot(contains('nodeQuality')));
+    expect(_restored(['nodeQuality']), defaultDashboardWidgets);
+    expect(dashboardSlotsFromJson(['nodeQuality']), defaultDashboardSlots);
+    expect(DashboardWidget.values.asNameMap(), isNot(contains('nodeQuality')));
+  });
   test(
     'retired, future and duplicate dashboard entries retain recognized order',
     () {
@@ -27,7 +56,11 @@ void main() {
           'currentOutbound',
           23,
         ]),
-        [DashboardWidget.currentOutbound, DashboardWidget.memoryInfo],
+        [
+          DashboardWidget.currentOutbound,
+          DashboardWidget.serviceStatus,
+          DashboardWidget.memoryInfo,
+        ],
       );
       expect(dashboardWidgetsSafeFormJson(null), defaultDashboardWidgets);
       expect(dashboardWidgetsSafeFormJson([]), defaultDashboardWidgets);
@@ -79,13 +112,17 @@ void main() {
       DashboardWidget.networkSpeed,
       DashboardWidget.outboundMode,
       DashboardWidget.memoryInfo,
+      DashboardWidget.serviceStatus,
       DashboardWidget.proxyGroups,
     ]);
     expect(_restored([for (final card in restored) card.name]), restored);
   });
 
   test('an old dashboard of retired cards only opens on the defaults', () {
-    expect(_restored(['runTime', 'serviceStatus']), defaultDashboardWidgets);
+    expect(
+      _restored(['runTime', 'overrideDnsButton']),
+      defaultDashboardWidgets,
+    );
   });
 
   test('a migrated dashboard saves and reads back unchanged', () {

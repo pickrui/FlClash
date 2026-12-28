@@ -22,21 +22,30 @@ TargetPlan planDmg(PackageContext context) {
   final spec = p.join(stage, 'make_config.json');
   final output = context.outputPath(name);
 
+  Future<void> verifyMacOS({bool image = false}) => Command('python3', [
+    context.path('tool/check_macos_release.py'),
+    '--concord',
+    '--arch',
+    context.arch.name,
+    macosAppPath(context),
+    if (image) output,
+  ]).run();
+
   return TargetPlan(
     steps: [
-      Task(
-        'verify macOS signatures and native inputs',
-        () => Command('python3', [
+      Task('verify macOS signatures and native inputs', () async {
+        await verifyMacOS();
+        await Command('python3', [
           context.path('tool/check_compile_protections.py'),
           '--macos-app',
           macosAppPath(context),
-        ]).run(),
-      ),
+        ]).run();
+      }),
       Task(
         'copy the .app from $macosProductsPath into $stage and write $spec',
         () async {
           recreateDirectory(stage);
-          await Command('cp', ['-RH', macosAppPath(context), stage]).run();
+          await Command('cp', ['-pRH', macosAppPath(context), stage]).run();
           await Command('cp', [
             '-RH',
             context.path('macos/packaging/dmg/.'),
@@ -48,6 +57,10 @@ TargetPlan planDmg(PackageContext context) {
         },
       ),
       Command('appdmg', [spec, output]),
+      Task(
+        'verify native files in the macOS disk image',
+        () => verifyMacOS(image: true),
+      ),
     ],
     artifact: name,
   );

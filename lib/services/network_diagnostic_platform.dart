@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:fl_clash/common/proxy.dart' show systemProxyController;
 import 'package:proxy/proxy_platform_interface.dart';
 
 enum DiagnosticProxyState { matching, disabled, different, automatic, unknown }
@@ -123,7 +124,12 @@ class NetworkDiagnosticPlatform {
             data = {...data, 'routeInterface': route['routeInterface']};
           } catch (_) {}
         }
-        return parseWindowsDiagnosticState(data, port, tunDevice);
+        return parseWindowsDiagnosticState(
+          data,
+          port,
+          tunDevice,
+          ownedPacUrl: systemProxyController.pacUrlFor(port),
+        );
       }
       if (platform == 'macos') {
         var proxy = '';
@@ -136,7 +142,13 @@ class NetworkDiagnosticPlatform {
             route = await _readMacosRoute(token);
           } catch (_) {}
         }
-        return parseMacosDiagnosticState(proxy, route, port, tunDevice);
+        return parseMacosDiagnosticState(
+          proxy,
+          route,
+          port,
+          tunDevice,
+          ownedPacUrl: systemProxyController.pacUrlFor(port),
+        );
       }
     } catch (_) {}
     return const DiagnosticSystemState();
@@ -184,12 +196,22 @@ class NetworkDiagnosticPlatform {
         if (flags is int &&
             flags >= 0 &&
             ((flags & 2) == 0 || data?['proxyServer'] is String)) {
-          return parseWindowsProxyConflict(data!, port);
+          return parseWindowsProxyConflict(
+            data!,
+            port,
+            ownedPacUrl: systemProxyController.pacUrlFor(port),
+          );
         }
       } else if (platform == 'macos') {
         final raw = await runCommand('/usr/sbin/scutil', ['--proxy'], token);
         final values = _parseScutilProxy(raw);
-        if (values != null) return _macosProxyConflict(values, port);
+        if (values != null) {
+          return _macosProxyConflict(
+            values,
+            port,
+            ownedPacUrl: systemProxyController.pacUrlFor(port),
+          );
+        }
       }
     } catch (_) {}
     return null;
@@ -284,8 +306,9 @@ bool _matchesWindowsProxy(String proxyServer, int port) {
 DiagnosticSystemState parseWindowsDiagnosticState(
   Map<String, dynamic> data,
   int port,
-  String? tunDevice,
-) {
+  String? tunDevice, {
+  String? ownedPacUrl,
+}) {
   var proxy = DiagnosticProxyState.unknown;
   final flags = data['flags'];
   // PROXY_TYPE_AUTO_PROXY_URL (4) and PROXY_TYPE_AUTO_DETECT (8). Saved
@@ -293,7 +316,12 @@ DiagnosticSystemState parseWindowsDiagnosticState(
   if (flags is! int || flags < 0) {
     proxy = DiagnosticProxyState.unknown;
   } else if ((flags & 12) != 0) {
-    proxy = DiagnosticProxyState.automatic;
+    proxy =
+        (flags & 14) == 4 &&
+            ownedPacUrl != null &&
+            data['pacUrl'] == ownedPacUrl
+        ? DiagnosticProxyState.matching
+        : DiagnosticProxyState.automatic;
   } else if ((flags & 2) == 0) {
     proxy = DiagnosticProxyState.disabled;
   } else if (data['proxyServer'] is String) {
@@ -346,15 +374,24 @@ DiagnosticSystemState parseMacosDiagnosticState(
   String raw,
   String? route,
   int port,
-  String? tunDevice,
-) {
+  String? tunDevice, {
+  String? ownedPacUrl,
+}) {
   final values = _parseScutilProxy(raw);
   final DiagnosticProxyState proxy;
   if (values == null) {
     proxy = DiagnosticProxyState.unknown;
   } else if (values['ProxyAutoConfigEnable'] == '1' ||
       values['ProxyAutoDiscoveryEnable'] == '1') {
-    proxy = DiagnosticProxyState.automatic;
+    proxy =
+        _ownsMacosPac(values, ownedPacUrl) &&
+            ![
+              'HTTPEnable',
+              'HTTPSEnable',
+              'SOCKSEnable',
+            ].any((key) => values[key] == '1')
+        ? DiagnosticProxyState.matching
+        : DiagnosticProxyState.automatic;
   } else if (values['HTTPEnable'] == '1' || values['HTTPSEnable'] == '1') {
     final matches =
         values['HTTPEnable'] == '1' &&
@@ -380,8 +417,9 @@ DiagnosticSystemState parseMacosDiagnosticState(
 // is on by default in Windows and is left alone by proxy apps.
 ProxyConflictReport parseWindowsProxyConflict(
   Map<String, dynamic> data,
-  int port,
-) {
+  int port, {
+  String? ownedPacUrl,
+}) {
   final flags = data['flags'];
   final server = data['proxyServer'];
   if (flags is! int || flags < 0) return const ProxyConflictReport();
@@ -398,14 +436,35 @@ ProxyConflictReport parseWindowsProxyConflict(
   }
   return ProxyConflictReport(
     systemProxy: foreignProxy,
-    autoConfig: (flags & 4) != 0,
+    autoConfig:
+        (flags & 4) != 0 &&
+        (ownedPacUrl == null ||
+            data['pacUrl'] != ownedPacUrl ||
+            (flags & 8) != 0),
   );
 }
 
-ProxyConflictReport parseMacosProxyConflict(String raw, int port) =>
-    _macosProxyConflict(_parseScutilProxy(raw) ?? const {}, port);
+ProxyConflictReport parseMacosProxyConflict(
+  String raw,
+  int port, {
+  String? ownedPacUrl,
+}) => _macosProxyConflict(
+  _parseScutilProxy(raw) ?? const {},
+  port,
+  ownedPacUrl: ownedPacUrl,
+);
 
-ProxyConflictReport _macosProxyConflict(Map<String, String> values, int port) {
+bool _ownsMacosPac(Map<String, String> values, String? url) =>
+    url != null &&
+    values['ProxyAutoConfigEnable'] == '1' &&
+    values['ProxyAutoDiscoveryEnable'] != '1' &&
+    values['ProxyAutoConfigURLString'] == url;
+
+ProxyConflictReport _macosProxyConflict(
+  Map<String, String> values,
+  int port, {
+  String? ownedPacUrl,
+}) {
   String? systemProxy;
   for (final protocol in const ['HTTP', 'HTTPS', 'SOCKS']) {
     if (values['${protocol}Enable'] == '1' &&
@@ -417,7 +476,9 @@ ProxyConflictReport _macosProxyConflict(Map<String, String> values, int port) {
   }
   return ProxyConflictReport(
     systemProxy: systemProxy,
-    autoConfig: values['ProxyAutoConfigEnable'] == '1',
+    autoConfig:
+        values['ProxyAutoConfigEnable'] == '1' &&
+        !_ownsMacosPac(values, ownedPacUrl),
   );
 }
 

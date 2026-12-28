@@ -81,7 +81,7 @@ Future<void> _proveSession(Socket socket, String token, File ready) async {
           'method': 'core.hello',
           'params': {
             'protocol': {'min': 1, 'max': 1},
-            'client': {'name': 'flclash', 'version': '0.9.6'},
+            'client': {'name': 'flclash', 'version': '0.9.7'},
           },
         }),
       ),

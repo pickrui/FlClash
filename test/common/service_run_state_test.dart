@@ -100,6 +100,127 @@ void main() {
     },
   );
 
+  testRunStateWidgets(
+    'reattaching resumes tasks without opening listeners or restarting a stopped run',
+    (tester) async {
+      final start = DateTime.fromMillisecondsSinceEpoch(1000);
+      final running = ServiceRunState(
+        startTime: start,
+        runId: 'one',
+        vpnOptions: _options,
+      );
+      await globalState.syncServiceRunState(query: () async => running);
+      final expected = globalState.serviceRun;
+      var samples = 0;
+      expect(
+        await globalState.resumeServiceRun(
+          expected,
+          query: () async => running,
+          tasks: [() => samples++],
+        ),
+        isTrue,
+      );
+      expect(samples, 1);
+      expect(
+        await globalState.resumeServiceRun(
+          expected,
+          query: () async => const ServiceRunState(),
+        ),
+        isFalse,
+      );
+      expect(globalState.isStart, isFalse);
+      expect(globalState.serviceRun, isNull);
+      expect(
+        await globalState.resumeServiceRun(
+          expected,
+          query: () async => running,
+        ),
+        isFalse,
+      );
+      expect(globalState.isStart, isFalse);
+    },
+  );
+
+  testRunStateWidgets(
+    'sync recovers sampling after a failed cold handoff of the same run',
+    (tester) async {
+      final start = DateTime.now().subtract(const Duration(seconds: 4));
+      globalState.startTime = start;
+      container.read(runningVpnOptionsProvider.notifier).value = (
+        options: _options,
+        runId: 'cold',
+        paused: false,
+        localNetworkAccess: true,
+      );
+      final run = globalState.serviceRun;
+      var samples = 0;
+      final tasks = [() => samples++];
+      await expectLater(
+        globalState.resumeServiceRun(
+          run,
+          query: () async => throw StateError('disconnected'),
+          tasks: tasks,
+        ),
+        throwsStateError,
+      );
+      expect(container.read(runTimeProvider), isNull);
+      Future<ServiceRunState> running() async => ServiceRunState(
+        startTime: start,
+        runId: 'cold',
+        vpnOptions: _options,
+      );
+      for (var i = 0; i < 2; i++) {
+        expect(
+          await globalState.syncServiceRunState(query: running, tasks: tasks),
+          isFalse,
+        );
+        expect(globalState.serviceRun, run);
+        expect(container.read(runTimeProvider), isNotNull);
+        expect(samples, 1);
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(samples, 2);
+    },
+  );
+
+  testRunStateWidgets(
+    'reattach rejects a replacement with the same timestamp and respects a local stop',
+    (tester) async {
+      final start = DateTime.fromMillisecondsSinceEpoch(1000);
+      ServiceRunState running(String id) =>
+          ServiceRunState(startTime: start, runId: id, vpnOptions: _options);
+      await globalState.syncServiceRunState(query: () async => running(''));
+      expect(
+        await globalState.resumeServiceRun(
+          null,
+          query: () async => running(''),
+        ),
+        isFalse,
+      );
+      await globalState.syncServiceRunState(
+        query: () async => running('first'),
+      );
+      final first = globalState.serviceRun;
+      expect(
+        await globalState.resumeServiceRun(
+          first,
+          query: () async => running('new'),
+        ),
+        isFalse,
+      );
+      expect(globalState.serviceRun?.id, 'new');
+      final reply = Completer<ServiceRunState>();
+      final res = globalState.resumeServiceRun(
+        globalState.serviceRun,
+        query: () => reply.future,
+      );
+      globalState.clearRunState();
+      reply.complete(running('new'));
+      expect(await res, isFalse);
+      expect(globalState.serviceRun, isNull);
+    },
+  );
+
   test('the run time moves a second a tick once the start has shown', () {
     expect(nextRunTime(null, 1400), 1000);
     expect(nextRunTime(5, 12), 5);

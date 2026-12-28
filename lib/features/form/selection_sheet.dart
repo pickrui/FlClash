@@ -209,9 +209,9 @@ class _SelectionSheetState<T> extends ConsumerState<SelectionSheet<T>>
     }
     final position = _controller.position;
     final viewport = RenderAbstractViewport.of(box);
-    final atTop = viewport.getOffsetToReveal(box, 0).offset;
+    final topOffset = viewport.getOffsetToReveal(box, 0).offset;
     final atBottom = viewport.getOffsetToReveal(box, 1).offset;
-    if (position.pixels >= atBottom && position.pixels <= atTop) {
+    if (position.pixels >= atBottom && position.pixels <= topOffset) {
       return;
     }
     _controller.jumpTo(
@@ -332,42 +332,44 @@ class _SelectionSheetState<T> extends ConsumerState<SelectionSheet<T>>
             child: CustomScrollView(
               controller: _controller,
               slivers: [
-                SliverToBoxAdapter(
-                  child: SizedBox(height: context.sectionsTopPadding),
-                ),
-                for (final (sectionIndex, section) in sections.indexed) ...[
-                  SliverPadding(
-                    padding: context.listInsets.page(),
-                    sliver: SliverToBoxAdapter(child: _buildHeader(section)),
-                  ),
-                  SliverPadding(
-                    padding: context.listInsets.page(),
-                    sliver: SliverPrismList(
-                      listController: sectionIndex == location?.section
-                          ? _revealController
-                          : null,
-                      itemCount: section.items.length,
-                      findChildIndexCallback: widget.removeOnSelect
-                          ? (key) => _indexOf(section, key)
-                          : null,
-                      itemBuilder: (context, index) {
-                        final item = section.items[index];
-                        return _buildItem(
-                          context,
-                          section,
-                          item,
-                          index,
-                          isSelected: item == selected,
-                          isRevealTarget:
-                              sectionIndex == location?.section &&
-                              index == location?.index,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-                SliverToBoxAdapter(
-                  child: SizedBox(height: 20 + context.bottomInset),
+                SliverSections(
+                  padded: false,
+                  bottom: 20,
+                  slivers: [
+                    for (final (sectionIndex, section) in sections.indexed) ...[
+                      SliverPadding(
+                        padding: context.listInsets.page(),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildHeader(section),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: context.listInsets.page(),
+                        sliver: SliverPrismList(
+                          listController: sectionIndex == location?.section
+                              ? _revealController
+                              : null,
+                          itemCount: section.items.length,
+                          findChildIndexCallback: widget.removeOnSelect
+                              ? (key) => _indexOf(section, key)
+                              : null,
+                          itemBuilder: (context, index) {
+                            final item = section.items[index];
+                            return _buildItem(
+                              context,
+                              section,
+                              item,
+                              index,
+                              isSelected: item == selected,
+                              isRevealTarget:
+                                  sectionIndex == location?.section &&
+                                  index == location?.index,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),

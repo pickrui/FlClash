@@ -1037,7 +1037,9 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
     final values = _definition.stringsOf([key]);
     return _choiceRow(
       title,
-      context.appLocalizations.itemsCount(values.length),
+      values.isEmpty && _definition.requiredKeys.contains(key)
+          ? context.appLocalizations.required
+          : context.appLocalizations.itemsCount(values.length),
       () async {
         final result = await _editValues(title, values, maxLength);
         if (result != null && mounted) {
@@ -1053,6 +1055,7 @@ class _ProfileProxyEditViewState extends ConsumerState<ProfileProxyEditView> {
       key,
       title,
       value: _definition.definition[key],
+      hintText: _definition.requiredKeys.contains(key) ? l.required : null,
       secret: secret,
       onChanged: (value) => _updateRaw(key, value),
     );

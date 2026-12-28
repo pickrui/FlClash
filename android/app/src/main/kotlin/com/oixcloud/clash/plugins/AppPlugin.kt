@@ -24,6 +24,8 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.security.KeyChain
@@ -92,7 +94,6 @@ internal fun isTelevisionDevice(context: Context): Boolean {
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
     companion object {
-        const val VPN_PERMISSION_REQUEST_CODE = 1001
         private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
         private val SHORTCUT_ORDER = listOf(QuickAction.START, QuickAction.STOP, QuickAction.TOGGLE)
     }
@@ -104,13 +105,19 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     private lateinit var flutterAssets: FlutterPlugin.FlutterAssets
 
     private lateinit var platformCalls: PlatformCallDispatcher
+    private lateinit var packageInstaller: AppPackageInstaller
 
-    private val vpnConsent = VpnConsent {
+    private val vpnConsent = VpnConsent(
+        onMainThread = { task ->
+            if (Looper.myLooper() == Looper.getMainLooper()) task()
+            else Handler(Looper.getMainLooper()).post(task)
+        },
+    ) { code ->
         val intent = VpnService.prepare(GlobalState.application)
-            ?: return@VpnConsent VpnPreparation.GRANTED
-        val activity = activityRef?.get() ?: return@VpnConsent VpnPreparation.UNAVAILABLE
-        activity.startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
-        VpnPreparation.SHOWN
+            ?: return@VpnConsent VpnPreparation.Granted
+        val activity = activityRef?.get() ?: return@VpnConsent VpnPreparation.Unavailable
+        activity.startActivityForResult(intent, code)
+        VpnPreparation.Shown { activity.finishActivity(code) }
     }
 
     private val notificationRequest = PermissionRequestBroker(latestOnly = true)
@@ -140,6 +147,11 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "watchNetwork" -> {
+                val watching = call.arguments == true
+                if (watching) networkWatcher?.start() else networkWatcher?.stop()
+                result.success(networkWatcher != null)
+            }
             "startOnBoot" -> platformCalls.submit(result) {
                 val app = GlobalState.application
                 call.argument<Boolean>("enabled")?.let { BootReceiver.setEnabled(app, it) }
@@ -251,6 +263,16 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 requestLocalNetworkPermission { granted -> result.success(granted) }
             }
 
+            "installPackage" -> {
+                val path = call.argument<String>("path")
+                val size = call.argument<Number>("size")?.toLong()
+                val digest = call.argument<String>("digest")
+                if (path == null || size == null || digest == null) {
+                    result.error("INVALID_ARGUMENT", "Missing signed package metadata", null)
+                } else {
+                    packageInstaller.install(File(path), size, digest, result::success)
+                }
+            }
             "canRequestPackageInstalls" -> result.success(
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                     GlobalState.application.packageManager.canRequestPackageInstalls()
@@ -691,10 +713,11 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         channel.setMethodCallHandler(this)
         packages.invalidate()
         val context = flutterPluginBinding.applicationContext
+        packageInstaller = AppPackageInstaller(context, platformScope) { activityRef?.get() }
+        packageInstaller.register()
         val attachedChannel = channel
         networkWatcher = getSystemService(context, ConnectivityManager::class.java)?.let { manager ->
             DefaultNetworkWatcher(manager) { attachedChannel.invokeMethod("networkChanged", it) }
-                .also { it.start() }
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -727,6 +750,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        vpnConsent.cancelAll()
         networkWatcher?.stop()
         networkWatcher = null
         channel.setMethodCallHandler(null)
@@ -739,7 +763,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         localNetworkRequest.cancel()
         packages.invalidate()
         notificationRequest.cancel()
-        vpnConsent.cancelAll()
+        packageInstaller.unregister()
         platformCalls.close()
     }
 
@@ -785,17 +809,15 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromActivity() {
+        vpnConsent.cancelAll()
         detachActivityListeners()
         installedAppsRequest.cancel()
         localNetworkRequest.cancel()
         notificationRequest.cancel()
-        vpnConsent.cancelAll()
     }
 
     private fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != VPN_PERMISSION_REQUEST_CODE) return false
-        vpnConsent.onResult(resultCode == FlutterActivity.RESULT_OK)
-        return true
+        return vpnConsent.onResult(requestCode, resultCode == FlutterActivity.RESULT_OK)
     }
 
     private fun onRequestPermissionsResultListener(

@@ -111,11 +111,15 @@ fn service_main(_arguments: Vec<OsString>) {
     let _ = run_windows_service();
 }
 
-fn run_windows_service() -> Result<()> {
-    let owner_sid = OWNER_SID
+pub(super) fn core_owner_sid() -> std::io::Result<&'static str> {
+    OWNER_SID
         .get()
-        .cloned()
-        .context("the helper service has no owner")?;
+        .map(String::as_str)
+        .ok_or_else(|| IoError::other("the helper service has no owner"))
+}
+
+fn run_windows_service() -> Result<()> {
+    let owner_sid = core_owner_sid()?.to_owned();
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
     let status_handle = service_control_handler::register(
         SERVICE_NAME,
@@ -255,7 +259,8 @@ fn verify_path(path: &Path) -> std::io::Result<()> {
         return Err(IoError::other("unexpected link in Helper installation"));
     }
     let descriptor = read_security_descriptor(path).map_err(IoError::other)?;
-    check_install_security(&descriptor).map_err(IoError::other)
+    check_install_security(&descriptor)
+        .map_err(|reason| IoError::other(super::acl::InsecureInstallDirError(reason)))
 }
 
 fn verify_installed_files(directory: &Path) -> Result<()> {
@@ -455,10 +460,7 @@ fn install_service(owner: InstallOwner, executable: Option<PathBuf>) -> Result<(
             }
             Err(error)
                 if has_error_code(&error, ERROR_SERVICE_DOES_NOT_EXIST)
-                    || has_error_code(&error, ERROR_SERVICE_MARKED_FOR_DELETE) =>
-            {
-                ()
-            }
+                    || has_error_code(&error, ERROR_SERVICE_MARKED_FOR_DELETE) => {}
             Err(error) => return Err(error).context("open installed Helper"),
         }
     }

@@ -30,6 +30,38 @@ const _sandbox =
     '(deny file-read* (subpath (param "HOST_HOME")))(allow file-read* (subpath (param "SESSION_DIR")) (subpath (param "TEST_HOME")) (literal (param "CORE_EXECUTABLE")))'
     '(deny process-exec)(allow process-exec (literal (param "CORE_EXECUTABLE")))(deny appleevent-send)';
 
+Future<void> waitForTestCoreStartup({
+  required Future<void> connected,
+  required Future<int> exitCode,
+  required Stream<List<int>> stderr,
+}) async {
+  var stage = 'unknown';
+  stderr
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .transform(const LineSplitter())
+      .forEach((line) {
+        if (line.startsWith('[ERROR] session token:')) {
+          stage = 'session';
+        } else if (line.startsWith('[ERROR] runtime:')) {
+          stage = 'runtime';
+        } else if (line.startsWith('[ERROR] dial ')) {
+          stage = 'dial';
+        } else if (line.startsWith('[ERROR] ipc authentication:')) {
+          stage = 'authentication';
+        } else if (line.startsWith('sandbox-exec:')) {
+          stage = 'sandbox';
+        }
+      })
+      .ignore();
+  final code = await Future.any<int?>([
+    connected.then<int?>((_) => null),
+    exitCode,
+  ]);
+  if (code != null) {
+    throw StateError('Test Core exited before IPC (code $code, stage $stage)');
+  }
+}
+
 class NativeTestCore extends CoreHandlerInterface {
   final Directory home;
   final CoreRpcClient client;
@@ -92,13 +124,18 @@ class NativeTestCore extends CoreHandlerInterface {
       },
     );
     unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
     final result = NativeTestCore._(dir, rpc, process, transport);
     addTearDown(result.stop);
-    final connected = transport.waitUntilConnected(const Duration(seconds: 10));
+    final connected = waitForTestCoreStartup(
+      connected: transport.waitUntilConnected(const Duration(seconds: 10)),
+      exitCode: process.exitCode,
+      stderr: process.stderr,
+    );
     process.stdin.writeln(session);
-    await process.stdin.close();
-    await connected;
+    await Future.wait<void>([
+      connected,
+      process.stdin.close(),
+    ], eagerError: true);
     expect(
       await result.call<bool>(CoreMethod.initClash, {
         'home-dir': dir.path,

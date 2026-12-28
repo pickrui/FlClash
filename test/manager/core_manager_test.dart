@@ -25,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app_paths.dart';
+import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
 
 class _Host extends StatefulWidget {
@@ -94,6 +95,7 @@ void main() {
   setUpAll(() async {
     directory = await Directory.systemTemp.createTemp('core-manager-');
     await useAppPaths(directory);
+    await mockPreferences();
   });
 
   tearDownAll(() async {

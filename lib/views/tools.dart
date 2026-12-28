@@ -214,7 +214,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
               key: browsing ? toolsStoreKey : const ValueKey('tool-results'),
               controller: browsing ? _controller : _results,
               padding: context.listInsets.page(
-                top: context.sectionsTopPadding,
+                top: context.contentTopPadding,
                 bottom: 20 + context.bottomInset,
               ),
               children: sections,

@@ -240,6 +240,24 @@ _AppSettingProps _$AppSettingPropsFromJson(
       : dashboardWidgetsSafeFormJson(
           _readDashboardWidgets(json, 'dashboardWidgets') as List?,
         ),
+  dashboardSlots: json['dashboardSlots'] == null
+      ? defaultDashboardSlots
+      : dashboardSlotsFromJson(json['dashboardSlots'] as List?),
+  statusCardStyle:
+      $enumDecodeNullable(_$StatusCardStyleEnumMap, json['statusCardStyle']) ??
+      StatusCardStyle.bloom,
+  statusCardExitAddress: json['statusCardExitAddress'] as bool? ?? true,
+  memoryTrend: json['memoryTrend'] as bool? ?? false,
+  serviceOrder:
+      (json['serviceOrder'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  disabledServices:
+      (json['disabledServices'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
   showNetworkSpeedChart: json['showNetworkSpeedChart'] as bool? ?? true,
   onlyStatisticsProxy: json['onlyStatisticsProxy'] as bool? ?? false,
   showNotificationStopAction:
@@ -366,6 +384,14 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'dashboardWidgets': instance.dashboardWidgets
           .map((e) => _$DashboardWidgetEnumMap[e]!)
           .toList(),
+      'dashboardSlots': instance.dashboardSlots
+          .map((e) => _$DashboardWidgetEnumMap[e]!)
+          .toList(),
+      'statusCardStyle': _$StatusCardStyleEnumMap[instance.statusCardStyle]!,
+      'statusCardExitAddress': instance.statusCardExitAddress,
+      'memoryTrend': instance.memoryTrend,
+      'serviceOrder': instance.serviceOrder,
+      'disabledServices': instance.disabledServices,
       'showNetworkSpeedChart': instance.showNetworkSpeedChart,
       'onlyStatisticsProxy': instance.onlyStatisticsProxy,
       'showNotificationStopAction': instance.showNotificationStopAction,
@@ -404,6 +430,11 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'tableColumnWidths': instance.tableColumnWidths,
     };
 
+const _$StatusCardStyleEnumMap = {
+  StatusCardStyle.classic: 'classic',
+  StatusCardStyle.bloom: 'bloom',
+};
+
 const _$ConnectionCloseScopeEnumMap = {
   ConnectionCloseScope.all: 'all',
   ConnectionCloseScope.group: 'group',
@@ -437,6 +468,7 @@ const _$DashboardWidgetEnumMap = {
   DashboardWidget.outboundMode: 'outboundMode',
   DashboardWidget.vpnButton: 'vpnButton',
   DashboardWidget.networkTakeover: 'networkTakeover',
+  DashboardWidget.serviceStatus: 'serviceStatus',
   DashboardWidget.profiles: 'profiles',
   DashboardWidget.proxyGroups: 'proxyGroups',
   DashboardWidget.connectionStats: 'connectionStats',
@@ -444,7 +476,6 @@ const _$DashboardWidgetEnumMap = {
   DashboardWidget.memoryInfo: 'memoryInfo',
   DashboardWidget.usageToday: 'usageToday',
   DashboardWidget.trafficRanking: 'trafficRanking',
-  DashboardWidget.nodeQuality: 'nodeQuality',
   DashboardWidget.previousRun: 'previousRun',
 };
 
@@ -516,6 +547,8 @@ _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
   ipv6: json['ipv6'] as bool? ?? false,
   allowBypass: json['allowBypass'] as bool? ?? true,
   dnsHijacking: json['dnsHijacking'] as bool? ?? false,
+  inet4Address: json['inet4Address'] as String? ?? '',
+  inet6Address: json['inet6Address'] as String? ?? '',
   accessControlProps: json['accessControlProps'] == null
       ? defaultAccessControlProps
       : AccessControlProps.fromJson(
@@ -529,6 +562,8 @@ Map<String, dynamic> _$VpnPropsToJson(_VpnProps instance) => <String, dynamic>{
   'ipv6': instance.ipv6,
   'allowBypass': instance.allowBypass,
   'dnsHijacking': instance.dnsHijacking,
+  'inet4Address': instance.inet4Address,
+  'inet6Address': instance.inet6Address,
   'accessControlProps': instance.accessControlProps,
 };
 
@@ -555,6 +590,8 @@ _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
               ?.map((e) => e as String)
               .toList() ??
           defaultBypassDomain,
+      pacMode: json['pacMode'] as bool? ?? false,
+      pacScript: json['pacScript'] as String? ?? defaultPacScript,
       bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? true,
       autoSetSystemDns: json['autoSetSystemDns'] as bool? ?? true,
       appendSystemDns: json['appendSystemDns'] as bool? ?? false,
@@ -584,6 +621,8 @@ Map<String, dynamic> _$NetworkPropsToJson(_NetworkProps instance) =>
     <String, dynamic>{
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
+      'pacMode': instance.pacMode,
+      'pacScript': instance.pacScript,
       'bypassPrivateRoute': instance.bypassPrivateRoute,
       'autoSetSystemDns': instance.autoSetSystemDns,
       'appendSystemDns': instance.appendSystemDns,

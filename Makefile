@@ -4,7 +4,7 @@ CONCORD := .private-build/concord
 CONCORD_ENV := cd $(CONCORD) && CARGO_TARGET_DIR="$(CURDIR)/build/concord/target"
 TSNET_FIXTURE := $(CURDIR)/build/concord/ts-fixture
 TSNET := $(CONCORD)/crates/tsnet/go
-TSNET_TEST_PKGS := ./... github.com/metacubex/tailscale/wgengine/magicsock
+TSNET_TEST_PKGS := ./... github.com/sagernet/tailscale/wgengine/magicsock github.com/sagernet/tailscale/net/portmapper github.com/sagernet/tailscale/net/dns/resolver
 TSNET_TAGS = $(shell tr '\n' ' ' < $(TSNET)/omit-tags.txt)
 # The release harness builds with this toolchain; GOTOOLCHAIN=local overrides it.
 GOTOOLCHAIN ?= go1.27.5
@@ -71,8 +71,8 @@ l10n: ## Regenerate lib/l10n from the ARB files
 status-icons: ## Regenerate the tray icons (needs rsvg-convert)
 	dart run tool/generate_status_icons.dart
 
-frb: ## Regenerate the flutter_rust_bridge bindings of plugins/rust_api
-	cd plugins/rust_api && flutter_rust_bridge_codegen generate
+frb: ## Regenerate the flutter_rust_bridge bindings of plugins/native
+	cd plugins/native && flutter_rust_bridge_codegen generate
 
 ##@ Check
 
@@ -129,6 +129,7 @@ test-concord: tailscale-fixture ## Build the native distribution and test its ho
 	$(CONCORD_ENV) $(CARGO) run --locked --target host-tuple -p xtask -- schema --check
 	$(CONCORD_ENV) $(CARGO) run --locked --target host-tuple -p xtask -- check-go
 	$(CONCORD_ENV) $(CARGO) test --locked --lib -p concord-api -p concord-engine -p concord-rpc -p concord-proto -p concord-ffi -p concord-config -p concord-rules -p concord-tsnet
+	$(CONCORD_ENV) $(CARGO) test --locked -p concord-engine --lib managed::dns::tests::measure_plain_recovery_latency -- --ignored --exact --test-threads=1
 	$(CONCORD_ENV) $(CARGO) test --locked -p concord-engine --lib native_group_roundtrip -- --ignored --test-threads=1
 	$(CONCORD_ENV) $(CARGO) test --locked -p concord-api --lib app_profile_transition_roundtrip -- --ignored --test-threads=1
 	$(CONCORD_ENV) $(CARGO) test --locked -p concord-controller --test selection
@@ -145,14 +146,14 @@ tailscale-fixture: ## Build the local Tailscale control and DERP fixture
 test-tailscale: tailscale-fixture ## Exercise the library against local testcontrol and DERP
 	cd $(TSNET) && GOTOOLCHAIN=$(GOTOOLCHAIN) CONCORD_TAILSCALE_FIXTURE="$(TSNET_FIXTURE)" go test -mod=readonly -race -timeout=10m -count=1 -tags "$(TSNET_TAGS) ctstest" $(TSNET_TEST_PKGS)
 
-test-rust: ## rust_api and Helper tests
-	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
+test-rust: ## native and Helper tests
+	$(CARGO) test --manifest-path plugins/native/rust/Cargo.toml
 	$(CARGO) test --manifest-path services/helper/Cargo.toml
 
 rust-check: ## Format check and test both Rust crates, as CI does
 	$(CARGO) fmt --manifest-path services/helper/Cargo.toml -- --check
-	$(CARGO) fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
-	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
+	$(CARGO) fmt --manifest-path plugins/native/rust/Cargo.toml -- --check
+	$(CARGO) test --manifest-path plugins/native/rust/Cargo.toml
 	$(CARGO) test --manifest-path services/helper/Cargo.toml
 
 test-all: test test-go test-concord test-rust ## Flutter, Tailscale, native routing and Rust tests

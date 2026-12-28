@@ -19,6 +19,9 @@ _TailscaleNetwork _$TailscaleNetworkFromJson(Map<String, dynamic> json) =>
           ) ??
           TailscaleLoginMethod.interactive,
       controlUrl: json['controlUrl'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? true,
+      ephemeral: json['ephemeral'] as bool? ?? false,
+      acceptRoutes: json['acceptRoutes'] as bool? ?? true,
       autoRoute: json['autoRoute'] as bool? ?? true,
       magicDnsShortName: json['magicDnsShortName'] as bool? ?? false,
       derpOnly: json['derpOnly'] as bool? ?? false,
@@ -47,6 +50,9 @@ Map<String, dynamic> _$TailscaleNetworkToJson(_TailscaleNetwork instance) =>
       'hostname': instance.hostname,
       'loginMethod': _$TailscaleLoginMethodEnumMap[instance.loginMethod]!,
       'controlUrl': instance.controlUrl,
+      'enabled': instance.enabled,
+      'ephemeral': instance.ephemeral,
+      'acceptRoutes': instance.acceptRoutes,
       'autoRoute': instance.autoRoute,
       'magicDnsShortName': instance.magicDnsShortName,
       'derpOnly': instance.derpOnly,
@@ -75,6 +81,8 @@ _TailscaleDevice _$TailscaleDeviceFromJson(Map<String, dynamic> json) =>
       tx: (json['tx'] as num?)?.toInt() ?? 0,
       lastTcp: (json['lastTcp'] as num?)?.toInt(),
       lastHandshake: (json['lastHandshake'] as num?)?.toInt(),
+      lastSeen: (json['lastSeen'] as num?)?.toInt(),
+      keyExpiry: (json['keyExpiry'] as num?)?.toInt(),
       primaryRoutes:
           (json['primaryRoutes'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -104,6 +112,8 @@ Map<String, dynamic> _$TailscaleDeviceToJson(_TailscaleDevice instance) =>
       'tx': instance.tx,
       'lastTcp': instance.lastTcp,
       'lastHandshake': instance.lastHandshake,
+      'lastSeen': instance.lastSeen,
+      'keyExpiry': instance.keyExpiry,
       'primaryRoutes': instance.primaryRoutes,
       'expired': instance.expired,
       'peerRelay': instance.peerRelay,
@@ -129,6 +139,16 @@ _TailscaleAccess _$TailscaleAccessFromJson(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const [],
+  tcpPorts:
+      (json['tcpPorts'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      const [],
+  udpPorts:
+      (json['udpPorts'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      const [],
   echo: json['echo'] as bool? ?? false,
   passthrough: json['peer-passthrough'] as bool? ?? false,
   passthroughPorts: json['peer-passthrough-ports'] as String? ?? '',
@@ -142,6 +162,8 @@ Map<String, dynamic> _$TailscaleAccessToJson(_TailscaleAccess instance) =>
     <String, dynamic>{
       'sources': instance.sources,
       'ports': instance.ports,
+      'tcpPorts': instance.tcpPorts,
+      'udpPorts': instance.udpPorts,
       'echo': instance.echo,
       'peer-passthrough': instance.passthrough,
       'peer-passthrough-ports': instance.passthroughPorts,

@@ -18,18 +18,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 EdgeInsets dashboardCardPadding(DashboardDensity density) => switch (density) {
-  DashboardDensity.standard => const EdgeInsets.symmetric(
-    horizontal: 22,
-    vertical: 20,
-  ),
+  DashboardDensity.standard => LargeCardInsets.wide,
   DashboardDensity.compact => const EdgeInsets.symmetric(
     horizontal: 20,
     vertical: 16,
   ),
-  DashboardDensity.mobile => const EdgeInsets.symmetric(
-    horizontal: 20,
-    vertical: 18,
-  ),
+  DashboardDensity.mobile => LargeCardInsets.narrow,
 };
 
 double dashboardCardRadius(DashboardDensity density) => density.isDesktop
@@ -343,7 +337,7 @@ class DashboardCappedRow extends StatelessWidget {
   }
 }
 
-enum DashboardChipTone { idle, ok, warn }
+enum DashboardChipTone { idle, ok, warn, error }
 
 class DashboardChip extends StatelessWidget {
   const DashboardChip({
@@ -351,11 +345,13 @@ class DashboardChip extends StatelessWidget {
     required this.label,
     this.tone = DashboardChipTone.idle,
     this.dot = false,
+    this.large = false,
   });
 
   final String label;
   final DashboardChipTone tone;
   final bool dot;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -363,12 +359,16 @@ class DashboardChip extends StatelessWidget {
     final colors = DashboardColors.of(context);
     final (background, foreground) = switch (tone) {
       DashboardChipTone.idle => (colors.tone, colorScheme.onSurfaceVariant),
-      DashboardChipTone.ok => (colors.okContainer, colors.onOkContainer),
-      DashboardChipTone.warn => (colors.warnContainer, colors.onWarnContainer),
+      DashboardChipTone.ok => (colors.okFill, colors.onOkFill),
+      DashboardChipTone.warn => (colors.warnFill, colors.onWarnFill),
+      DashboardChipTone.error => (
+        colorScheme.errorFill,
+        colorScheme.onErrorFill,
+      ),
     };
     return Container(
-      height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: large ? 28 : 24,
+      padding: EdgeInsets.symmetric(horizontal: large ? 12 : 10),
       decoration: ShapeDecoration(color: background, shape: AppShape.full),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -382,13 +382,16 @@ class DashboardChip extends StatelessWidget {
               ),
               child: const SizedBox.square(dimension: 6),
             ),
-          Text(
-            label,
-            maxLines: 1,
-            style: AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .toTabular
-                .copyWith(color: foreground),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .toTabular
+                  .copyWith(color: foreground),
+            ),
           ),
         ],
       ),
@@ -452,29 +455,18 @@ class ShapeBadge extends StatelessWidget {
     required this.shape,
     required this.color,
     required this.size,
-    this.rotation = 0,
-    this.ring,
     this.child,
   });
 
   final RoundedPolygon shape;
   final Color color;
   final double size;
-
-  /// Turns the shape alone, leaving [child] upright.
-  final double rotation;
-  final BorderSide? ring;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: ShapePainter(
-        path: shapePathOf(shape),
-        color: color,
-        rotation: rotation,
-        ring: ring,
-      ),
+      painter: ShapePainter(path: shapePathOf(shape), color: color),
       child: SizedBox.square(
         dimension: size,
         child: child == null ? null : Center(child: child),
@@ -490,39 +482,23 @@ Path shapePathOf(RoundedPolygon shape) => _shapePaths[shape] ??= shape.toPath();
 /// Paints a path laid out in the unit square, the space [MaterialShapes]
 /// are normalized to.
 class ShapePainter extends CustomPainter {
-  const ShapePainter({
-    required this.path,
-    required this.color,
-    this.rotation = 0,
-    this.ring,
-  });
+  const ShapePainter({required this.path, required this.color});
 
   final Path path;
   final Color color;
-  final double rotation;
-  final BorderSide? ring;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..save()
-      ..translate(size.width / 2, size.height / 2)
-      ..rotate(rotation)
       ..scale(size.width, size.height)
-      ..translate(-0.5, -0.5)
-      ..drawPath(path, Paint()..color = color);
-    if (ring case final ring?) {
-      strokeUnitShape(canvas, path, size.width, ring);
-    }
-    canvas.restore();
+      ..drawPath(path, Paint()..color = color)
+      ..restore();
   }
 
   @override
   bool shouldRepaint(ShapePainter oldDelegate) =>
-      oldDelegate.path != path ||
-      oldDelegate.color != color ||
-      oldDelegate.rotation != rotation ||
-      oldDelegate.ring != ring;
+      oldDelegate.path != path || oldDelegate.color != color;
 }
 
 /// Strokes [side] along a unit-square [path] drawn at [extent], placing it by

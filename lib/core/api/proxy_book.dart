@@ -272,6 +272,8 @@ final class _Nodes {
         'avoided',
         'sceneBase',
         'hasSelection',
+        'selectionPending',
+        'selectionCleared',
       ])
         key: ?group[key],
       'membersAdded': ?changes?.added,

@@ -170,7 +170,7 @@ class CustomOverwriteContent extends ConsumerWidget {
                     ? appLocalizations.personalRouting
                     : appLocalizations.custom,
               ),
-              actions: [
+              actionWidgets: [
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth / 2,
@@ -425,8 +425,10 @@ class _CustomRulesViewState extends ConsumerState<CustomRulesView> {
       context: context,
       builder: (_) => CustomRuleEditorDialog(
         rule: rule,
+        retainedTarget: retainedRoutingTarget(profile, rule),
         preview: previewForRule(profile, RuleEditScope.custom, rule),
-        groupNames: routingGroupTypes(profile, raw).keys.toSet(),
+        groupTypes: routingGroupTypes(profile, raw),
+        proxyTypes: routingProxyTypes(profile, raw),
         targets: customRoutingTargets(
           profile,
           raw,

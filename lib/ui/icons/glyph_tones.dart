@@ -22,6 +22,7 @@ final _glyphTones = <Glyph, GlyphTone>{
   AppGlyphs.rules: GlyphTone.settings,
   AppGlyphs.filter: GlyphTone.settings,
   AppGlyphs.sliders: GlyphTone.settings,
+  AppGlyphs.key: GlyphTone.settings,
   AppGlyphs.settings: GlyphTone.settings,
   AppGlyphs.cpu: GlyphTone.settings,
   AppGlyphs.layers: GlyphTone.settings,

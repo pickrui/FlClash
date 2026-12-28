@@ -5,6 +5,8 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/core/desktop/helper_client.dart';
+import 'package:fl_clash/core/desktop/launcher.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,45 @@ import 'fakes.dart';
 const _sessionId = '0123456789abcdef0123456789abcdef';
 
 void main() {
+  test(
+    'a stop cancels Helper startup without launching a late process',
+    () async {
+      final transport = FakeDesktopCoreTransport();
+      final launcher = FakeLauncher(
+        owner: CoreProcessOwner.windowsHelper,
+        pid: 42,
+      );
+      final waiting = Completer<void>();
+      final gate = Completer<HelperReadiness>();
+      final lifecycle = _createLifecycle(
+        transport: transport,
+        resolver: HelperLauncherResolver(
+          isWindows: true,
+          directLauncher: launcher,
+          helperLauncher: launcher,
+          helperReady: () {
+            waiting.complete();
+            return gate.future;
+          },
+        ),
+      );
+      addTearDown(lifecycle.close);
+      final launch = lifecycle.start();
+      transport.ready();
+      await waiting.future;
+      final stop = lifecycle.stop();
+      try {
+        await stop.timeout(const Duration(seconds: 1));
+      } finally {
+        gate.complete(HelperReadiness.ready);
+      }
+      await launch;
+      await pumpEventQueue();
+      expect(lifecycle.state, isA<DesktopCoreIdle>());
+      expect(launcher.startCount, 0);
+    },
+  );
+
   for (final failTransport in [false, true]) {
     test(
       '${failTransport ? 'transport failure' : 'disconnect'} before launcher returns rejects the session',
@@ -842,7 +883,7 @@ void _afterMicrotasks(int count, void Function() action) {
 
 DesktopCoreLifecycle _createLifecycle({
   required FakeDesktopCoreTransport transport,
-  required MutableLauncherResolver resolver,
+  required DesktopCoreLauncherResolver resolver,
   Duration connection = const Duration(seconds: 1),
   Duration disconnection = const Duration(seconds: 1),
 }) {

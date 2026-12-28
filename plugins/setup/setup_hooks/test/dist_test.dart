@@ -67,6 +67,7 @@ void main() {
     ]);
     expect(distEnvironment(config, sdkRoot: '/sdk'), {
       'CONCORD_PRODUCT_NAME': config.productName,
+      'CONCORD_TSNET_SIGN_IDENTITY': '',
       'SDKROOT': '/sdk',
       'MACOSX_DEPLOYMENT_TARGET': macosDeploymentTarget,
     });

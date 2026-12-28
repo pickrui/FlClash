@@ -62,6 +62,8 @@ class _Files extends FilePickerPlatform {
     required String mimeType,
     String? dialogTitle,
     String? initialDirectory,
+    List<String>? allowedExtensions,
+    DarwinOptions darwinOptions = const DarwinOptions(),
     Function(FilePickerStatus)? onFileSaving,
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
@@ -420,6 +422,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
   }
 
+  Future<void> waitForWebDavCleanup(WidgetTester tester) async {
+    // File deletion runs on real time while the widget uses a fake clock.
+    final elapsed = Stopwatch()..start();
+    while (common.busy && elapsed.elapsed < const Duration(seconds: 5)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(common.busy, isFalse);
+  }
+
   for (final remote in [false, true]) {
     testWidgets(
       'account inclusion is opt-in and single-use (remote: $remote)',
@@ -504,13 +518,7 @@ void main() {
           ),
         );
         await advance(tester);
-        for (var i = 0; i < 100 && common.busy; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 2)),
-          );
-          await tester.pump();
-        }
-        expect(common.busy, isFalse);
+        await waitForWebDavCleanup(tester);
         expect(backups.accounts, [account.archive]);
         expect(account.revision, switched ? 2 : 1);
         expect(common.errors, [
@@ -879,13 +887,7 @@ void main() {
       expect(dav.downloads, [('remote.zip', 3)]);
       expect(File(dav.path).existsSync(), isTrue);
       await confirmRestore(tester, cancel: cancel);
-      for (var i = 0; i < 100 && common.busy; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 2)),
-        );
-        await tester.pump();
-      }
-      expect(common.busy, isFalse);
+      await waitForWebDavCleanup(tester);
       await tester.pumpAndSettle();
       expect(File(dav.path).existsSync(), isFalse);
       expect(

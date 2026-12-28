@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/tray.dart' as native;
+import 'package:native/tray.dart' as native;
 
 import '../helpers/fake_tray_host.dart';
 

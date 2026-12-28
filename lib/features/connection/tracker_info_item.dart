@@ -194,7 +194,7 @@ class TrackerTraffic extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final secondary = colorScheme.onSurfaceVariant;
-    final total = (trackerInfo.upload + trackerInfo.download).traffic.show;
+    final total = trackerTotalText(trackerInfo);
     final active = trackerInfo.isActive;
     return PlainTextLines(spacing: 2, [
       (

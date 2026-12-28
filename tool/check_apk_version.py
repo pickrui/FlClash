@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -25,10 +26,11 @@ if __package__:
 else:
     from native_architecture import verify_elf_architecture
 
+RELEASE_CERTIFICATE_SHA256 = "9e99b861f15fecc749459a2820f89e3b7a9965d79e000684eb85ece58d90b1ef"
 LARGE_PAGE_ALIGNMENT = 0x4000
 LARGE_PAGE_ABIS = ("arm64-v8a", "x86_64")
 ABI_BY_ARCH = {"arm": "armeabi-v7a", "arm64": "arm64-v8a", "amd64": "x86_64"}
-REQUIRED_LIBRARIES = {"libapp.so", "libflutter.so", "librust_api.so", *ANDROID_LIBRARIES}
+REQUIRED_LIBRARIES = {"libapp.so", "libflutter.so", "libnative.so", *ANDROID_LIBRARIES}
 
 
 def find_aapt():
@@ -62,6 +64,35 @@ def verify_metadata(output, version, build):
     if not minimum or minimum[1] != expected[1]:
         actual = minimum[1] if minimum else "missing"
         raise ValueError(f"APK minSdk is {actual}; expected {expected[1]}")
+
+
+def verify_signer(output):
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)$", output, re.M)
+    if signers != [RELEASE_CERTIFICATE_SHA256]:
+        raise ValueError("Expected the same single Android signing certificate as previous releases")
+    if not re.search(r"^Verified using v2 scheme .*: true$", output, re.M):
+        raise ValueError("APK signature scheme v2 is required for Android 7")
+    return signers[0]
+
+
+def _elf_symbols(path):
+    reader = shutil.which("llvm-readelf") or "readelf"
+    output = subprocess.run([reader, "-n", "-SW", str(path)], check=True, capture_output=True, text=True).stdout
+    ids = re.findall(r"Build ID: ([0-9a-f]+)", output)
+    if len(ids) != 1:
+        raise ValueError(f"Expected exactly one build ID for {path.name}")
+    return ids[0], set(re.findall(r"\]\s+(\.z?debug_\S+)\s+", output))
+
+
+def verify_dart_symbols(apk, abi, symbols):
+    with tempfile.TemporaryDirectory() as temporary, zipfile.ZipFile(apk) as archive:
+        library = Path(temporary) / "libapp.so"
+        library.write_bytes(archive.read(f"lib/{abi}/libapp.so"))
+        build_id, embedded = _elf_symbols(library)
+    symbol_id, separate = _elf_symbols(symbols)
+    if embedded or build_id != symbol_id or not {".debug_info", ".debug_line"} <= separate:
+        raise ValueError(f"Invalid Dart symbol split or mismatched build ID for {abi}")
+    return build_id
 
 
 def verify_native_abi(apk, abi, digests):
@@ -133,7 +164,8 @@ def main():
     parser.add_argument("--build", required=True)
     parser.add_argument("--arch", required=True, choices=ABI_BY_ARCH)
     parser.add_argument("--native-input", required=True, type=Path)
-    parser.add_argument("apks", nargs="+", type=Path)
+    parser.add_argument("--symbols", required=True, type=Path)
+    parser.add_argument("apk", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"\d{10}", args.build):
         parser.error("build number must be the shared yyyyMMddHH timestamp")
@@ -141,16 +173,23 @@ def main():
     apksigner = Path(aapt).with_name("apksigner.bat" if os.name == "nt" else "apksigner")
     abi = ABI_BY_ARCH[args.arch]
     digests = android_inputs(args.native_input, abi)
-    for apk in args.apks:
-        if not apk.is_file():
-            raise ValueError(f"APK not found: {apk}")
-        output = subprocess.run([aapt, "dump", "badging", str(apk)],
-                                check=True, capture_output=True, text=True).stdout
-        verify_metadata(output, args.version, args.build)
-        subprocess.run([apksigner, "verify", str(apk)], check=True)
-        verify_native_abi(apk, abi, digests)
-        verify_page_alignment(apk)
-        print(f"Verified {apk.name}: {args.version}+{args.build}, {ABI_BY_ARCH[args.arch]}")
+    apk = args.apk
+    if not apk.is_file() or apk.name != f"flclash-android-{abi}.apk":
+        raise ValueError(f"Expected one release APK for {abi}")
+    output = subprocess.run([aapt, "dump", "badging", str(apk)],
+                            check=True, capture_output=True, text=True).stdout
+    verify_metadata(output, args.version, args.build)
+    signature = subprocess.run([apksigner, "verify", "--verbose", "--print-certs", str(apk)],
+                               check=True, capture_output=True, text=True)
+    signer = verify_signer(signature.stdout)
+    verify_native_abi(apk, abi, digests)
+    verify_page_alignment(apk)
+    target = "x64" if args.arch == "amd64" else args.arch
+    build_id = verify_dart_symbols(apk, abi, args.symbols / abi / f"app.android-{target}.symbols")
+    with apk.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    print(f"Verified {apk.name}: {args.version}+{args.build}, {abi}, v2 signer={signer}, "
+          f"Dart build ID={build_id}, APK SHA-256={digest}")
 
 
 if __name__ == "__main__":

@@ -60,11 +60,7 @@ Future<void> showQuickEdit(
       }
     },
   );
-  return sheetNavigatorOf(context).push(
-    context.isMobileView
-        ? CardPageRoute(builder: (_) => page)
-        : FadePageRoute(builder: (_) => page),
-  );
+  return BaseNavigator.pushOverSheet(context, page);
 }
 
 void _throwIssues<T>(

@@ -13,6 +13,7 @@ import 'package:fl_clash/providers/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/overwrite/rule.dart';
+import 'package:fl_clash/features/overwrite/routing_target_picker.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -23,9 +24,10 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart'
-    hide FilledButton, IconButton, Scaffold;
+    hide FilledButton, IconButton, Scaffold, TextFormField;
 
 import '../helpers/test_app.dart';
+import '../helpers/test_profiles.dart';
 
 class _SetupAction extends SetupAction {
   @override
@@ -85,6 +87,7 @@ Future<void> _pumpPage(
   bool scripts = true,
   SetupAction? setup,
   Map<String, dynamic> source = const {},
+  Future<Map<String, dynamic>> Function()? loadSource,
   Map<String, String> proxyAliases = const {},
   Map<String, String> exitTargets = const {},
   bool globalRules = false,
@@ -96,8 +99,8 @@ Future<void> _pumpPage(
     TestApp(
       locale: const Locale('en'),
       overrides: [
-        profilesProvider.overrideWithBuild(
-          (_, _) => [
+        profilesProvider.overrideWith(
+          () => TestProfiles([
             Profile(
               id: 1,
               autoUpdateDuration: Duration.zero,
@@ -106,11 +109,12 @@ Future<void> _pumpPage(
               proxyAliases: proxyAliases,
               exitTargets: exitTargets,
             ),
-          ],
+          ]),
         ),
         setupActionProvider.overrideWith(() => setup ?? _SetupAction()),
         viewSizeProvider.overrideWithBuild((_, _) => size),
-        routingSourceProvider(1).overrideWith((_) async => source),
+        routingSourceProvider(1)
+            .overrideWith((_) => loadSource?.call() ?? Future.value(source)),
         addedRuleStreamProvider(1).overrideWith((_) => Stream.value([])),
         if (!globalRules) ...[
           globalRulesProvider.overrideWithBuild((_, _) => Stream.value([])),
@@ -128,6 +132,167 @@ Future<void> _pumpPage(
 }
 
 void main() {
+  testWidgets(
+    'a script refresh keeps the draft and revalidates the new source before saving',
+    (tester) async {
+      const rule = Rule(id: 11, value: 'DOMAIN,old.test,Removed');
+      var source = Future.value(<String, dynamic>{
+        'proxy-groups': [
+          {'name': 'Removed', 'type': 'select'},
+        ],
+      });
+      await _pumpPage(
+        tester,
+        OverwriteType.script,
+        [
+          profileAddedRulesProvider(1)
+              .overrideWithBuild((_, _) => Stream.value([rule])),
+        ],
+        scriptId: 3,
+        loadSource: () => source,
+      );
+      await tester.pumpAndSettle();
+      tester.widget<RuleItem>(find.byType(RuleItem)).onEdit(rule);
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(AddedRuleForm),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(field, 'new.test');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OverwriteView)),
+      );
+      final pending = Completer<Map<String, dynamic>>();
+      source = pending.future;
+      container.invalidate(routingSourceProvider(1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      pending.completeError(StateError('internal reason'));
+      await tester.pump();
+      expect(find.textContaining('internal reason'), findsNothing);
+      await tester.tap(find.text(currentAppLocalizations.cancel).last);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(currentAppLocalizations.dataChangedSave),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(currentAppLocalizations.cancel).last);
+      await tester.pumpAndSettle();
+      source = Future.value({});
+      container.invalidate(routingSourceProvider(1));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(field).controller!.text, 'new.test');
+      await tester.tap(find.byTooltip(currentAppLocalizations.confirm));
+      await tester.pumpAndSettle();
+      expect(find.byType(AddedRuleForm), findsOneWidget);
+      expect(
+        find.textContaining(
+          currentAppLocalizations.customRuleUnavailableTarget('Removed'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('rule choices await the script and exclude disabled exits', (
+    tester,
+  ) async {
+    final pending = Completer<Map<String, dynamic>>();
+    await _pumpPage(
+      tester,
+      OverwriteType.script,
+      [
+        profileAddedRulesProvider(1)
+            .overrideWithBuild((_, _) => Stream.value([])),
+        globalRulesProvider.overrideWithBuild(
+          (_, _) => Stream.value([
+            const Rule(
+              id: 2,
+              value: 'DOMAIN,media.test,Media',
+              customExit: true,
+            ),
+            const Rule(
+              id: 3,
+              value: 'DOMAIN,off.test,Disabled',
+              customExit: true,
+            ),
+          ]),
+        ),
+        profileDisabledRuleIdsProvider(1)
+            .overrideWithBuild((_, _) => Stream.value([3])),
+      ],
+      scriptId: 4,
+      loadSource: () => pending.future,
+      globalRules: true,
+    );
+    await tester.tap(find.byTooltip(currentAppLocalizations.add).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(AddedRuleForm), findsNothing);
+    pending.complete({
+      'proxy-groups': [
+        {'name': 'Late group', 'type': 'select'},
+      ],
+    });
+    await tester.pumpAndSettle();
+    final form = tester.widget<AddedRuleForm>(find.byType(AddedRuleForm));
+    expect(form.targets, contains('Late group'));
+    expect(form.exits, unorderedEquals(['Media']));
+  });
+
+  testWidgets('unavailable rule targets cannot be submitted or offered again', (
+    tester,
+  ) async {
+    const rule = Rule(id: 1, value: 'DOMAIN,web.test,Removed');
+    await _pumpPage(tester, OverwriteType.standard, [
+      profileAddedRulesProvider(1)
+          .overrideWithBuild((_, _) => Stream.value([rule])),
+    ]);
+    await tester.pumpAndSettle();
+    tester.widget<RuleItem>(find.byType(RuleItem)).onEdit(rule);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(currentAppLocalizations.confirm));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddedRuleForm), findsOneWidget);
+    await tester.tap(find.byKey(const Key('added-rule-target')));
+    await tester.pumpAndSettle();
+    final picker = tester.widget<RoutingTargetPicker>(
+      find.byType(RoutingTargetPicker),
+    );
+    expect(picker.options, isNot(contains('Removed')));
+    expect(
+      find.text(currentAppLocalizations.outboundUnavailable),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a failed script still allows resetting a stale exit', (
+    tester,
+  ) async {
+    await _pumpPage(
+      tester,
+      OverwriteType.script,
+      [
+        profileAddedRulesProvider(1)
+            .overrideWithBuild((_, _) => Stream.value([])),
+      ],
+      scriptId: 4,
+      exitTargets: const {'Media': 'Gone'},
+      loadSource: () async => throw StateError('private script failure'),
+    );
+    await tester.pump();
+    final item = find.byKey(const ValueKey('exit-Media'));
+    await tester.ensureVisible(item);
+    await tester.tap(item);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text(currentAppLocalizations.exitDefault), findsOneWidget);
+    expect(find.textContaining('private script failure'), findsNothing);
+    await tester.tap(find.text(currentAppLocalizations.exitDefault));
+    await tester.pumpAndSettle();
+    expect(find.text('Gone'), findsNothing);
+  });
+
   testWidgets('apply tracks failures, newer edits and the current profile', (
     tester,
   ) async {
@@ -368,7 +533,7 @@ void main() {
         for (final item in tester.widgetList<RuleItem>(find.byType(RuleItem)))
           item.rule.id: item.missingTarget,
       },
-      {1: false, 2: true, 3: false, 4: false, 5: false},
+      {1: false, 2: true, 3: false, 4: false, 5: true},
     );
     expect(
       find.byTooltip(currentAppLocalizations.outboundUnavailable),

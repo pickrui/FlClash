@@ -24,6 +24,69 @@ const _coreSha256 =
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('startup trusts only an active registration of this Helper', () {
+    const app = r'C:\Apps\FlClash\FlClashHelperService.exe';
+    const copy =
+        r'C:\Program Files\FlClashOixCloudHelper\FlClashHelperService.exe';
+    const sid = 'S-1-5-21-122-2-3-1001';
+    bool registered(String? command, {int? start = 2, int? deleted}) =>
+        windowsHelperRegistered(
+          start: start,
+          deleteFlag: deleted,
+          command: command,
+          bundled: app,
+          installed: copy,
+        );
+    const command = '"$copy" --owner-sid $sid';
+    expect(registered(command), isTrue);
+    expect(registered('$app --owner-sid $sid', start: 3), isTrue);
+    expect(
+      registered('"${copy.toLowerCase()}" --owner-sid S-1-12-1-1-2-3-4'),
+      isTrue,
+    );
+    for (final start in [null, 0, 4]) {
+      expect(registered(command, start: start), isFalse);
+    }
+    expect(registered(command, deleted: 1), isFalse);
+    for (final other in [
+      null,
+      'C:\\Other\\FlClashHelperService.exe --owner-sid $sid',
+      '$copy --owner-sid $sid',
+      '$command extra',
+      '"$copy" --owner-sid S-1-5-18',
+      '"$copy" --owner-sid S-1-5-21-1-2-3-4294967296',
+      app,
+    ]) {
+      expect(registered(other), isFalse, reason: other);
+    }
+  });
+
+  test('a registered service can become ready during login and stop waiting on cancellation', () async {
+    var probes = 0;
+    final ready = await waitForHelperReady(
+      (timeout, log) async {
+        expect(timeout, lessThanOrEqualTo(const Duration(seconds: 6)));
+        return ++probes == 1 ? HelperReadiness.notReady : HelperReadiness.ready;
+      },
+      const Duration(seconds: 6),
+      shouldContinue: () => true,
+    );
+    expect(ready, isTrue);
+    expect(probes, 2);
+    var wanted = true;
+    final canceled = await waitForHelperReady(
+      (_, _) async {
+        probes++;
+        wanted = false;
+        return HelperReadiness.notReady;
+      },
+      const Duration(seconds: 6),
+      shouldContinue: () => wanted,
+    );
+    expect(canceled, isFalse);
+    expect(probes, 3);
+  });
+
   test('reads the port from the key the Windows service publishes it in', () {
     final peer = File('services/helper/src/service/peer.rs').readAsStringSync();
 

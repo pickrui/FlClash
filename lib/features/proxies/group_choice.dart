@@ -116,14 +116,14 @@ class _GroupChoiceState extends ConsumerState<GroupChoiceSheet> {
       ),
       body: ListView(
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 24 + context.bottomInset,
         ),
         children: [
           if (data == null)
             generateSection(
               title: widget.group,
-              atTop: true,
+
               items: [
                 DetailRow.stacked(
                   title: widget.name,
@@ -135,7 +135,7 @@ class _GroupChoiceState extends ConsumerState<GroupChoiceSheet> {
             generateSection(
               title: DateTime.fromMillisecondsSinceEpoch(data['at'] as int)
                   .showFull,
-              atTop: true,
+
               items: [
                 if (delta != null)
                   DetailRow.stacked(title: l.memberDeltaTitle, value: delta),

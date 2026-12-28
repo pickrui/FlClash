@@ -9,6 +9,7 @@ import 'dart:io' show InternetAddress;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/common.dart' show ruleSetReferences;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:collection/collection.dart';
 import 'package:yaml/yaml.dart';
@@ -1158,10 +1159,6 @@ final _processRulePattern = RegExp(
   r'(?:^|\()\s*(?:TEMP-)?(?:PROCESS-(?:NAME|PATH)(?:-REGEX|-WILDCARD)?|UID)\s*,',
   caseSensitive: false,
 );
-final _providerRulePattern = RegExp(
-  r'(?:^|\()\s*RULE-SET\s*,\s*([^,()]+)',
-  caseSensitive: false,
-);
 
 bool rulesRequireProcessLookup(Map<String, dynamic> config) {
   final providers = config['rule-providers'];
@@ -1178,8 +1175,8 @@ bool rulesRequireProcessLookup(Map<String, dynamic> config) {
     if (_processRulePattern.hasMatch(value)) return true;
     // Remote classical providers may gain process rules on a later refresh.
     return providers is Map &&
-        _providerRulePattern.allMatches(value).any((match) {
-          final provider = providers[match.group(1)!.trim()];
+        ruleSetReferences(value).any((name) {
+          final provider = providers[name];
           return provider is Map && provider['behavior'] == 'classical';
         });
   }

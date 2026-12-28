@@ -7,7 +7,7 @@ import 'dart:convert';
 
 import 'package:fl_clash/common/javascript.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 void main() {
   final nativeEvaluator = scriptEvaluator;
@@ -15,6 +15,28 @@ void main() {
     scriptEvaluator = nativeEvaluator;
     clearScriptOptionsCache();
   });
+
+  test(
+    'ordinary scripts receive only Concord containers and supplied scalars',
+    () {
+      final original = {'hosts': null, 'proxies': null, 'ipv6': false};
+      expect(profileScriptInput(original), {
+        'ipv6': false,
+        'proxies': [],
+        'proxy-groups': [],
+        'rules': [],
+        'proxy-providers': {},
+        'rule-providers': {},
+        'dns': {},
+        'tun': {},
+        'sniffer': {},
+        'ntp': {},
+        'hosts': {},
+        'profile': {},
+      });
+      expect(original, {'hosts': null, 'proxies': null, 'ipv6': false});
+    },
+  );
 
   test('adds proxy providers without modifying the caller config', () async {
     final original = <String, dynamic>{'proxies': <dynamic>[]};
@@ -88,6 +110,8 @@ void main() {
       ScriptConfigChanges? changes;
       scriptEvaluator = ({required script, required config}) async {
         final input = jsonDecode(config) as Map<String, dynamic>;
+        expect(input['rules'], isEmpty);
+        input['mode'] = 'rule';
         input.remove('dns');
         input['rules'] = ['MATCH,DIRECT'];
         return ScriptEvaluation(config: jsonEncode(input), logs: []);
@@ -95,8 +119,8 @@ void main() {
       await evaluateProfileScript('', {
         'dns': {'enable': true},
       }, onChanges: (value) => changes = value);
-      expect(changes!.added, ['rules']);
-      expect(changes!.modified, isEmpty);
+      expect(changes!.added, ['mode']);
+      expect(changes!.modified, ['rules']);
       expect(changes!.removed, ['dns']);
     },
   );

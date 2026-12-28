@@ -23,6 +23,7 @@ import 'package:fl_clash/providers/clash_providers.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routing_issues.dart';
+import 'package:fl_clash/models/routing_issue.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/tailscale/dialers.dart';
 import 'package:fl_clash/views/config/dns.dart';
@@ -471,7 +472,7 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
         body: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
-              child: SizedBox(height: context.sectionsTopPadding),
+              child: SizedBox(height: context.contentTopPadding),
             ),
             const RulesRequireRuleModeHint(),
             SliverPadding(
@@ -530,18 +531,17 @@ Widget _sectionRow(
 typedef _SettingsStatus = ({bool dns, bool ntp, bool sniffer, int tunKeys});
 
 /// The app's DNS and NTP picks apply here too, under the profile's own.
-_SettingsStatus _settingsStatus(ProfileOverrides own, ClashConfig app) => (
-  dns: own.dnsOverrideKeys.contains(DnsOverrideKey.enable)
-      ? own.dns.enable
-      : !app.dnsOverrideKeys.contains(DnsOverrideKey.enable) || app.dns.enable,
-  ntp: own.ntpOverrideKeys.contains(NtpOverrideKey.enable)
-      ? own.ntp.enable
-      : app.ntpOverrideKeys.contains(NtpOverrideKey.enable) && app.ntp.enable,
-  sniffer:
-      own.snifferOverrideKeys.contains(SnifferOverrideKey.enable) &&
-      own.sniffer.enable,
-  tunKeys: own.tunOverrideKeys.length,
-);
+_SettingsStatus _settingsStatus(ProfileOverrides own, ClashConfig app) {
+  final settings = customNetworkSettings(own, app);
+  return (
+    dns: settings.dns,
+    ntp: settings.ntp,
+    sniffer:
+        own.snifferOverrideKeys.contains(SnifferOverrideKey.enable) &&
+        own.sniffer.enable,
+    tunKeys: own.tunOverrideKeys.length,
+  );
+}
 
 _SettingsStatus _watchSettingsStatus(WidgetRef ref, int profileId) {
   final own = ref.watch(
@@ -579,7 +579,10 @@ class _Overview extends ConsumerWidget {
     final status = _watchSettingsStatus(ref, profileId);
     final chains = _watchChainCount(ref, profileId);
     final issueCount =
-        issues.groups.length + issues.rules.length + missingProviders;
+        issues.groups.length +
+        issues.rules.length +
+        missingProviders +
+        issues.customIssueCount;
     final moreInEffect = [
       chains > 0,
       status.ntp,
@@ -632,6 +635,7 @@ class _Overview extends ConsumerWidget {
               _StatusText(
                 _enabledText(appLocalizations, status.dns),
                 active: status.dns,
+                invalid: issues.hasDnsIssue,
               ),
               DnsView.profile(profileId),
             ),
@@ -644,6 +648,7 @@ class _Overview extends ConsumerWidget {
                     ? appLocalizations.sectionsInEffect(moreInEffect)
                     : appLocalizations.defaultText,
                 active: moreInEffect > 0,
+                invalid: issues.hasNtpIssue || issues.chains.isNotEmpty,
               ),
               _MoreSectionsView(profileId),
             ),
@@ -664,11 +669,12 @@ class _MoreSectionsView extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final status = _watchSettingsStatus(ref, profileId);
     final chains = _watchChainCount(ref, profileId);
+    final issues = watchCustomIssues(ref, profileId);
     return Scaffold(
       title: appLocalizations.more,
       body: ListView(
         padding: context.listInsets.page().copyWith(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 16 + context.bottomInset,
         ),
         children: [
@@ -678,14 +684,23 @@ class _MoreSectionsView extends ConsumerWidget {
                 context,
                 AppGlyphs.split,
                 appLocalizations.proxyChains,
-                Text(chains > 0 ? '$chains' : appLocalizations.none),
+                chains > 0
+                    ? _CountText(
+                        count: chains,
+                        issueCount: issues.chains.length,
+                      )
+                    : Text(appLocalizations.none),
                 ProfileProxyChainsView(profileId: profileId),
               ),
               _sectionRow(
                 context,
                 AppGlyphs.clock,
                 'NTP',
-                Text(_enabledText(appLocalizations, status.ntp)),
+                _StatusText(
+                  _enabledText(appLocalizations, status.ntp),
+                  active: status.ntp,
+                  invalid: issues.hasNtpIssue,
+                ),
                 NtpView.profile(profileId),
               ),
               _sectionRow(
@@ -730,7 +745,7 @@ class _ProfileProxiesView extends StatelessWidget {
           scrollCacheExtent: cacheExtent,
           slivers: [
             SliverToBoxAdapter(
-              child: SizedBox(height: context.sectionsTopPadding),
+              child: SizedBox(height: context.contentTopPadding),
             ),
             ProfileProxiesContent(profileId: profileId),
             SliverToBoxAdapter(
@@ -763,10 +778,11 @@ class _CountText extends StatelessWidget {
 }
 
 class _StatusText extends StatelessWidget {
-  const _StatusText(this.text, {required this.active});
+  const _StatusText(this.text, {required this.active, this.invalid = false});
 
   final String text;
   final bool active;
+  final bool invalid;
 
   @override
   Widget build(BuildContext context) {
@@ -774,7 +790,11 @@ class _StatusText extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: active ? colorScheme.tertiary : colorScheme.onSurfaceVariant,
+        color: invalid
+            ? colorScheme.error
+            : active
+            ? colorScheme.tertiary
+            : colorScheme.onSurfaceVariant,
       ),
     );
   }

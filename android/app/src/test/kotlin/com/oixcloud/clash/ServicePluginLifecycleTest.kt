@@ -69,7 +69,7 @@ class ServicePluginLifecycleTest {
         ) as FlutterPluginBinding
 
     @Test
-    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(shadows = [ShadowState::class])
     fun detachingAnOldEnginePreservesTheNewDisconnectCallback() {
         GlobalState.init(RuntimeEnvironment.getApplication())
         val old = ServicePlugin()
@@ -186,7 +186,7 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
-    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(shadows = [ShadowState::class])
     fun initializationDoesNotTreatAMissingErrorMessageAsSuccess() = withRemote { remote ->
         val plugin = ServicePlugin()
         val binding = binding(Messenger())
@@ -234,7 +234,7 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
-    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(shadows = [ShadowState::class])
     fun staleInitAndShutdownLeaveTheNewEngineBound() = withRemote { remote ->
         val old = ServicePlugin()
         val fresh = ServicePlugin()
@@ -319,7 +319,7 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
-    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(shadows = [ShadowState::class])
     fun stateSyncReportsEitherRemoteUpdateFailureAndCanRetry() = withRemote { remote ->
         for (stage in listOf("rules", "notification")) {
             remote.beforeRules = { if (stage == "rules") error("rules unavailable") }
@@ -358,7 +358,7 @@ class ServicePluginLifecycleTest {
     }
 
     @Test
-    @Config(shadows = [ShadowState::class], instrumentedPackages = ["com.oixcloud.clash"])
+    @Config(shadows = [ShadowState::class])
     fun invalidSharedStateDoesNotReplaceTheLastUsableState() {
         val previous = State.sharedState
         try {

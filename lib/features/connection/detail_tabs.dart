@@ -13,8 +13,6 @@ const _phoneHeaderGap = _clearance - 4;
 
 const _maxTabWidth = 140.0;
 
-/// Starts a tab's content [_clearance] under the tabs, for a first section
-/// that passes `atTop` to add no gap of its own.
 EdgeInsets detailTabPaddingOf(BuildContext context) {
   final margin = context.listInsets.margin;
   return EdgeInsets.fromLTRB(
@@ -81,7 +79,7 @@ class _DetailTabsState extends State<DetailTabs> {
         child: FloatingBarScope(
           inset: 0,
           child: TopInsetScope(
-            inset: 0,
+            inset: _clearance,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

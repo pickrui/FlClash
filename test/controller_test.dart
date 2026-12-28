@@ -14,6 +14,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/api/errors.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/future.dart';
 import 'package:fl_clash/common/system.dart';
@@ -320,6 +321,7 @@ void main() {
       processId: 1,
     );
     var initialized = false;
+    var running = false;
 
     await runBootAttempt(
       recovery,
@@ -327,11 +329,44 @@ void main() {
       connect: () async => true,
       initStatus: () async => throw StateError('service_error'),
       onInitialized: () => initialized = true,
+      onRunning: () => running = true,
     );
 
     expect(initialized, isTrue);
+    expect(running, isFalse);
     expect(stages.last, BootStage.failed);
   });
+
+  test(
+    'confirms an update only after status and Core startup succeeded',
+    () async {
+      final stages = <BootStage>[];
+      final recovery = BootGuard(
+        readRecord: () async => null,
+        writeRecord: (record) async => stages.add(record.stage),
+        readExitInfo: () async => null,
+        onError: (_) {},
+      );
+      final attempt = await recovery.begin(
+        profileId: 1,
+        version: '1',
+        processId: 1,
+      );
+      var confirmed = 0;
+      await runBootAttempt(
+        recovery,
+        attempt,
+        connect: () async => true,
+        initStatus: () async {},
+        onInitialized: () {},
+        onRunning: () {
+          confirmed++;
+          expect(stages.last, BootStage.running);
+        },
+      );
+      expect(confirmed, 1);
+    },
+  );
 
   test('bootstrap readiness waits for runs asked for before it finished, '
       'not the service state', () async {
@@ -686,6 +721,56 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  group('prepareProfileInput', () {
+    test(
+      'ordinary missing script or failed download retains the old session',
+      () async {
+        for (final error in [
+          const FileSystemException('missing script'),
+          const SocketException('offline'),
+        ]) {
+          for (final ordinary in [true, false]) {
+            var retained = false;
+            await expectLater(
+              prepareProfileInput<void>(
+                () async => throw error,
+                ordinary: ordinary,
+                retainCurrent: () => retained = true,
+              ),
+              throwsA(same(error)),
+            );
+            expect(retained, ordinary);
+          }
+        }
+      },
+    );
+
+    test('a lost, replaced or fallback Core cannot be retained', () async {
+      for (final error in const [
+        CoreMethodException(code: 'transport_disconnected', message: 'offline'),
+        CoreMethodException(
+          code: 'rejected',
+          message: 'reset',
+          details: {'kind': 'rejected', 'fellBack': true},
+        ),
+        CoreMethodException(
+          code: 'rejected',
+          message: 'already installed',
+          details: {'installed': true},
+        ),
+      ]) {
+        await expectLater(
+          prepareProfileInput<void>(
+            () async => throw error,
+            ordinary: true,
+            retainCurrent: () => fail('stale session'),
+          ),
+          throwsA(same(error)),
+        );
+      }
+    });
   });
 
   group('shouldStopCoreAfterApplyFailure', () {

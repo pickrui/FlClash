@@ -11,6 +11,7 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:material_ui/material_ui.dart' hide Theme, ThemeData, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_test/flutter_test.dart' show WidgetTester, addTearDown;
 
 class TestApp extends StatelessWidget {
   final Widget child;
@@ -96,7 +97,10 @@ Widget wrapAppScopes(
     child: AlertScope(
       presenter: const AppAlertPresenter(),
       child: hasProviders
-          ? AppViewScope(child: child)
+          ? LayoutBuilder(
+              builder: (_, constraints) =>
+                  AppViewScope(size: constraints.biggest, child: child),
+            )
           : ViewScope(
               size: size,
               isMobile: size.width <= maxMobileWidth,
@@ -104,4 +108,11 @@ Widget wrapAppScopes(
             ),
     ),
   );
+}
+
+void setTestView(WidgetTester tester, Size size) {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
 }

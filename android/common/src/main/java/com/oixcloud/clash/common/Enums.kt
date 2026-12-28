@@ -17,6 +17,7 @@ enum class QuickAction {
 enum class BroadcastAction {
     SERVICE_CREATED,
     SERVICE_DESTROYED,
+    SERVICE_STATE_CHANGED,
     VPN_START_REQUESTED,
     QUICK_ACTION_REQUESTED,
 }

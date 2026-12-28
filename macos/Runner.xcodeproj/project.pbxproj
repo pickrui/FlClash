@@ -402,7 +402,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\nartifacts=\"$SRCROOT/../libclash/macos\"\ncore_set=\"$(head -n 1 \"$artifacts/current\")\"\ncase \"$core_set\" in\n  \"\" | *[!0-9a-f]*) echo \"error: Invalid Core set\"; exit 1 ;;\nesac\n[ \"${#core_set}\" = 16 ] || exit 1\nsource_dir=\"$artifacts/$core_set\"\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if [ ! -f \"$source_dir/$name\" ]; then\n    echo \"error: $source_dir/$name is missing; the setup build hook produced no Core\"\n    exit 1\n  fi\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService; do\n  slices=\"$(lipo -archs \"$source_dir/$name\")\"\n  for arch in $ARCHS; do\n    case \" $slices \" in\n      *\" $arch \"*) ;;\n      *) echo \"error: $source_dir/$name has no $arch slice (has: $slices)\"; exit 1 ;;\n    esac\n  done\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if ! cmp -s \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"; then\n    cp -f \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"\n  fi\ndone\n";
+			shellScript = "if [ \"$CONFIGURATION\" = Release ]; then\n  python3 \"$SRCROOT/../tool/check_macos_release.py\" --xcode || exit 1\nfi\nset -eu\nartifacts=\"$SRCROOT/../libclash/macos\"\ncore_set=\"$(head -n 1 \"$artifacts/current\")\"\ncase \"$core_set\" in\n  \"\" | *[!0-9a-f]*) echo \"error: Invalid Core set\"; exit 1 ;;\nesac\n[ \"${#core_set}\" = 16 ] || exit 1\nsource_dir=\"$artifacts/$core_set\"\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if [ ! -f \"$source_dir/$name\" ]; then\n    echo \"error: $source_dir/$name is missing; the setup build hook produced no Core\"\n    exit 1\n  fi\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService; do\n  slices=\"$(lipo -archs \"$source_dir/$name\")\"\n  for arch in $ARCHS; do\n    case \" $slices \" in\n      *\" $arch \"*) ;;\n      *) echo \"error: $source_dir/$name has no $arch slice (has: $slices)\"; exit 1 ;;\n    esac\n  done\ndone\nfor name in FlClashCore libconcord_tsnet.dylib FlClashHelperService manifest.json; do\n  if ! cmp -s \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"; then\n    cp -f \"$source_dir/$name\" \"$BUILT_PRODUCTS_DIR/$name\"\n  fi\ndone\n";
 		};
 		F51BB7D32EF0269000E05D67 /* Pin Core Hash */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -421,7 +421,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n# Copying signs the Core again, so the Helper and the app must pin the Core they ship with.\nmacos=\"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"\nhelper=\"$macos/FlClashHelperService\"\nmanifest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/manifest.json\"\napp=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/App.framework\"\nidentity=\nruntime=\ntimestamp=--timestamp=none\nif [ \"${CODE_SIGNING_ALLOWED:-YES}\" = YES ]; then\n  identity=\"${EXPANDED_CODE_SIGN_IDENTITY:-}\"\nfi\nif [ \"$CONFIGURATION\" = Release ] && [ -n \"$identity\" ] && [ \"$identity\" != - ]; then\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashCore\" \"$macos/FlClashCore\"\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashHelperService\" \"$helper\"\n  runtime=\"--options runtime\"\n  timestamp=\n  codesign --force --sign \"$identity\" $runtime $timestamp $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashCore \"$macos/FlClashCore\"\nfi\npython3 \"$SRCROOT/../tool/pin_core_hash.py\" \"$macos/FlClashCore\" \"$helper\" \"$manifest\" \"$app/App\" \"$BUILT_PRODUCTS_DIR/manifest.json\"\nif [ -n \"$identity\" ]; then\n  codesign --force --sign \"$identity\" $runtime $timestamp $OTHER_CODE_SIGN_FLAGS \\\n    --identifier FlClashHelperService \"$helper\"\n  codesign --force --sign \"$identity\" $timestamp $OTHER_CODE_SIGN_FLAGS \"$app\"\nfi\n";
+			shellScript = "set -e\n# Copying signs the Core again, so the Helper and the app must pin the Core they ship with.\nmacos=\"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"\nhelper=\"$macos/FlClashHelperService\"\nmanifest=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/manifest.json\"\nframeworks=\"${TARGET_BUILD_DIR:?}/${FRAMEWORKS_FOLDER_PATH:?}\"\napp=\"$frameworks/App.framework\"\nif [ \"$CONFIGURATION\" = Release ]; then\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashCore\" \"$macos/FlClashCore\"\n  cp -f \"$BUILT_PRODUCTS_DIR/FlClashHelperService\" \"$helper\"\n  chmod 0755 \"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\" \"$macos/FlClashCore\" \"$helper\"\n  chmod 0644 \"$macos/libconcord_tsnet.dylib\" \"$manifest\"\n  find \"$frameworks\" \\( -type d -o \\( -type f -links 1 \\) \\) -exec chmod a+rX {} +\n  codesign --force --sign - --timestamp=none --identifier FlClashCore \"$macos/FlClashCore\"\nfi\npython3 \"$SRCROOT/../tool/pin_core_hash.py\" \"$macos/FlClashCore\" \"$helper\" \"$manifest\" \"$app/App\" \"$BUILT_PRODUCTS_DIR/manifest.json\"\nif [ \"${CODE_SIGNING_ALLOWED:-YES}\" = YES ] && [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ]; then\n  runtime=\n  if [ \"$CONFIGURATION\" = Release ]; then runtime=\"--options runtime\"; fi\n  codesign --force --sign - --timestamp=none $runtime --identifier FlClashHelperService \"$helper\"\n  codesign --force --sign - --timestamp=none \"$app\"\nfi\n";
 		};
 		F51BB7CD2EF0268000E05D67 /* Verify macOS Compatibility */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -741,13 +741,12 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
-				ENABLE_HARDENED_RUNTIME = YES;
-				OTHER_CODE_SIGN_FLAGS = "$(inherited) --timestamp";
-				CODE_SIGN_IDENTITY = "Developer ID Application";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+				ENABLE_HARDENED_RUNTIME = NO;
+				OTHER_CODE_SIGN_FLAGS = "$(inherited) --timestamp=none";
+				CODE_SIGN_IDENTITY = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = A2GYGN77SN;
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FlClash;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";

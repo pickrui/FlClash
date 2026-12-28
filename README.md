@@ -60,10 +60,10 @@ In **About → Update channel**, choose **Stable** (default) or **Beta** on each
 
 ### macOS
 
-To install [0.9.5 Stable](https://github.com/pickrui/FlClash/releases/tag/v0.9.5) on macOS 13 or later, **download the DMG manually**. This build uses an ad hoc signature and has not been notarized by Apple. Older builds cannot install it automatically, even if they also show 0.9.5.
+To install [0.9.5 Stable](https://github.com/pickrui/FlClash/releases/tag/v0.9.5) on macOS 13 or later, **download the DMG manually**. This build uses an ad hoc signature and has not been notarized by Apple. Older builds cannot install it automatically, even if they also show 0.9.5. On macOS, changing the update channel does not switch an existing installation between 0.9.5 Stable and 0.9.7 Beta.
 
 1. Choose `arm64` for Apple silicon or `amd64` for Intel. Check the new DMG against `SHA256SUMS` on the release page.
-2. Quit FlClash for oixCloud, drag the app to **Applications** and choose **Replace** if asked. Open the installed app and check for `v0.9.5+2026122802` in **About**.
+2. Quit FlClash for oixCloud, drag the app to **Applications** and choose **Replace** if asked. If macOS allows the app to open, compare the version and build number in **About** with the title of the release you downloaded.
 3. If macOS cannot verify the developer, [check the alert and follow the first launch guide](https://docs.dler.io/en/flclash/macos.html#blocked). If it reports malware or damage, or automatically moves the app to the Trash, stop and [contact support](https://oixcloud.com/user/ticket).
 
 ### Linux

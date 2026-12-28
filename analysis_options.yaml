@@ -2,6 +2,7 @@ include: lint_options.yaml
 analyzer:
   exclude:
     - build/**
+    - dist/**
     - lib/l10n/**
     - lib/**/generated/**
     - plugins/**

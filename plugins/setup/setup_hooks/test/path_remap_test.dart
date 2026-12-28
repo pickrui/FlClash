@@ -50,6 +50,30 @@ void main() {
     expect(flags.last, matches(RegExp(r'^--remap-path-prefix=.+=/rustc/\S+$')));
   });
 
+  test('maps the Cargo target directory after the checkout', () {
+    final elsewhere = Directory.systemTemp.createTempSync('path_remap_target');
+    addTearDown(() => elsewhere.deleteSync(recursive: true));
+    final target = p.join(elsewhere.resolveSymbolicLinksSync(), 't');
+    for (final (dir, mapped) in [
+      (target, target),
+      ('relative', p.join(Directory.current.path, 'relative')),
+    ]) {
+      final env = environment('aarch64-apple-darwin', {
+        'CARGO_TARGET_DIR': dir,
+      });
+      final flags = targetRustflags(env);
+      final checkoutAt = flags.indexOf('--remap-path-prefix=$checkout=.');
+      final targetAt = flags.indexOf('--remap-path-prefix=$mapped=/target');
+      expect(targetAt, greaterThan(checkoutAt), reason: dir);
+      expect(checkoutAt, isNot(-1), reason: dir);
+      expect(
+        env['CFLAGS_aarch64_apple_darwin']!.split(' '),
+        contains('-ffile-prefix-map=$mapped=/target'),
+        reason: dir,
+      );
+    }
+  });
+
   test('keeps the flags the caller set', () {
     expect(
       rustflags(environment('aarch64-apple-darwin', {'RUSTFLAGS': '-C a'})),
@@ -72,10 +96,63 @@ void main() {
     );
   });
 
-  test('leaves C flags alone for MSVC', () {
-    expect(environment('x86_64-pc-windows-msvc').keys, [
-      'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS',
-    ]);
+  test('enforces CFG in Windows Rust builds with the target C flags', () {
+    const key = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS';
+    final x64 = environment('x86_64-pc-windows-msvc', {key: '-Copt-level=2'});
+    expect(
+      x64.keys,
+      unorderedEquals([
+        key,
+        'CFLAGS_x86_64_pc_windows_msvc',
+        'CXXFLAGS_x86_64_pc_windows_msvc',
+      ]),
+    );
+    expect(
+      x64[key]!.split(' '),
+      containsAllInOrder([
+        '-Copt-level=2',
+        '--remap-path-prefix=$checkout=.',
+        '-Ccontrol-flow-guard=checks',
+      ]),
+    );
+    final arm64 = environment('aarch64-pc-windows-msvc', {
+      'CARGO_ENCODED_RUSTFLAGS': '--cfg\x1ffeature="with space"',
+    });
+    expect(
+      rustflags(arm64),
+      containsAllInOrder([
+        '--cfg',
+        'feature="with space"',
+        '-Ccontrol-flow-guard=checks',
+      ]),
+    );
+    expect(
+      environment('aarch64-apple-darwin').values.join(),
+      isNot(contains('control-flow-guard')),
+    );
+  });
+
+  test('gives MSVC no path prefix maps for C', () {
+    final env = environment('x86_64-pc-windows-msvc', {
+      'CFLAGS_x86_64_pc_windows_msvc': '/W3',
+    });
+    expect(env['CFLAGS_x86_64_pc_windows_msvc'], '/W3 -DNDEBUG');
+    expect(env['CXXFLAGS_x86_64_pc_windows_msvc'], '-DNDEBUG');
+  });
+
+  test('defines NDEBUG for C on every target', () {
+    for (final triple in const [
+      'aarch64-apple-darwin',
+      'aarch64-linux-android',
+      'x86_64-unknown-linux-gnu',
+      'aarch64-pc-windows-msvc',
+    ]) {
+      final env = environment(triple);
+      final under = triple.replaceAll('-', '_');
+      for (final name in const ['CFLAGS', 'CXXFLAGS']) {
+        expect(env['${name}_$under']!.split(' ').last, '-DNDEBUG');
+      }
+    }
   });
 
   test('adds to the target rustflags a Cargo config joins', () {

@@ -48,9 +48,10 @@ class VpnServiceBindingTest {
         var opened = 0
         var closed = 0
         val lost = CompletableDeferred<Unit>()
-        val resumed = CompletableDeferred<() -> Unit>()
+        val resumed = CompletableDeferred<(String) -> Unit>()
+        var reason: Int? = null
         val monitor = launch {
-            awaitTunFault { onLost, onFault ->
+            reason = awaitTunFault { onLost, onFault ->
                 if (++opened == 1) {
                     onLost()
                     lost.complete(Unit)
@@ -66,11 +67,21 @@ class VpnServiceBindingTest {
             val fault = resumed.await()
             assertEquals(1, closed)
             assertTrue(monitor.isActive)
-            fault()
+            fault("tun device read failed: sensitive detail")
             monitor.join()
+            assertEquals(R.string.vpn_device_read_failed, reason)
         }
         assertEquals(2, opened)
         assertEquals(2, closed)
+    }
+
+    @Test
+    fun onlyRecognizedTunnelFailuresHaveSpecificLocalMessages() {
+        assertEquals(R.string.vpn_device_poll_failed, tunFaultMessage("tun poller failed: detail"))
+        assertEquals(R.string.vpn_device_start_failed, tunFaultMessage("Start TUN listening error: detail"))
+        for (raw in listOf("", "untrusted tun device read failed: detail", "sensitive detail")) {
+            assertEquals(R.string.vpn_unexpected_stop, tunFaultMessage(raw))
+        }
     }
 
     @Test
@@ -154,7 +165,7 @@ class VpnServiceBindingTest {
         assertFalse(binder is VpnService.LocalBinder)
         val parcel = Parcel.obtain()
         try {
-            assertTrue(binder!!.transact(IBinder.LAST_CALL_TRANSACTION, parcel, null, 0))
+            assertTrue(binder.transact(IBinder.LAST_CALL_TRANSACTION, parcel, null, 0))
         } finally {
             parcel.recycle()
         }

@@ -11,6 +11,14 @@ import 'package:fl_clash/core/desktop/model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('offers Smart App Control details for enabled and evaluation only', () {
+    expect(hasSmartAppControlPolicy(1), isTrue);
+    expect(hasSmartAppControlPolicy(2), isTrue);
+    for (final state in [0, null, 3, -1]) {
+      expect(hasSmartAppControlPolicy(state), isFalse);
+    }
+  });
+
   test('reads the OS error the Helper reports in the response details', () {
     const error = HelperException(
       code: 'processLaunchFailed',

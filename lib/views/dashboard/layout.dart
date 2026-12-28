@@ -42,6 +42,25 @@ enum DashboardDensity {
   }
 }
 
+/// The heights the desktop grids give their rows.
+class DashboardRowHeights {
+  DashboardRowHeights(DashboardDensity density, double scale)
+    : top = (density.isCompact ? 176 : 208) * scale,
+      control = (density.isCompact ? 56 : 64) * scale,
+      middle = (density.isCompact ? 152 : 176) * scale,
+      summary = (density.isCompact ? 112 : 120) * scale;
+
+  factory DashboardRowHeights.of(BuildContext context) => DashboardRowHeights(
+    DashboardDensityScope.of(context),
+    DashboardDensityScope.scaleOf(context),
+  );
+
+  final double top;
+  final double control;
+  final double middle;
+  final double summary;
+}
+
 /// Every fixed height on the dashboard grows by [scale] so its text fits.
 class DashboardDensityScope extends InheritedWidget {
   const DashboardDensityScope({

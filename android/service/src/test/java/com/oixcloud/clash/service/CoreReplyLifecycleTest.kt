@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class,
@@ -124,6 +125,9 @@ class CoreReplyLifecycleTest {
             binder.setEventListener(listener)
             binder.setEventListener(null)
             assertEquals(listOf(1L, 3L), closed)
+            val transitions = ShadowLog.getLogsForTag("[FlClash]").map { it.msg }
+                .filter { it.startsWith("Core session ") }
+            assertEquals(List(3) { listOf("Core session opened", "Core session closed") }.flatten(), transitions)
         } finally {
             service.onDestroy()
         }

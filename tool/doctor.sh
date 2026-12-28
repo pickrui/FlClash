@@ -32,7 +32,7 @@ required flutter 'every build and test'
 required dart 'setup.dart and tool/ scripts'
 required python3 'release checks, format check and the private sources'
 required go 'Concord builds the on-demand Tailscale library'
-required rustup 'Concord, rust_api and the Helper use pinned Rust toolchains'
+required rustup 'Concord, native and the Helper use pinned Rust toolchains'
 
 for module in core/Clash.Meta plugins/prism_ui; do
   if [ -n "$(ls -A "$root/$module" 2>/dev/null)" ]; then

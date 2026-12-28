@@ -9,6 +9,7 @@ import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/connection.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/features/connection/core_session_builder.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/requests.dart';
 import 'package:fl_clash/providers/mitm.dart';
@@ -124,6 +125,36 @@ void main() {
     globalState.container = container;
     container.listen(patchClashConfigProvider, (_, _) {});
   }
+
+  testWidgets('connection details stay ended after a fast reconnect', (
+    tester,
+  ) async {
+    setUpContainer(
+      overrides: [
+        coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
+      ],
+    );
+    Widget pane(Key key) => UncontrolledProviderScope(
+      container: container,
+      child: CoreSessionBuilder(
+        key: key,
+        builder: (_, _, ended) => Text(
+          ended ? 'expired' : 'current',
+          textDirection: TextDirection.ltr,
+        ),
+      ),
+    );
+    await tester.pumpWidget(pane(const ValueKey(1)));
+    expect(find.text('current'), findsOneWidget);
+    final status = container.read(coreStatusProvider.notifier);
+    status.value = CoreStatus.connecting;
+    status.value = CoreStatus.connected;
+    await tester.pump();
+    expect(find.text('expired'), findsOneWidget);
+    await tester.pumpWidget(pane(const ValueKey(2)));
+    expect(find.text('current'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   void capture({bool on = true}) => container
       .read(patchClashConfigProvider.notifier)

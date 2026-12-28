@@ -6,6 +6,8 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/ui/icons/glyph_tones.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/enum/enum.dart' show ViewMode;
+import 'package:fl_clash/common/layout.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
@@ -89,20 +91,23 @@ class ThemeManager extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     globalState.measure = MeasureScope.of(context);
     final viewSize = ref.read(viewSizeProvider.notifier);
-    return AppViewScope(
-      child: _AppMediaQuery(
-        child: AlertScope(
-          presenter: const AppAlertPresenter(),
-          child: RepaintBoundary(
-            child: LayoutBuilder(
-              builder: (_, container) {
-                final size = Size(container.maxWidth, container.maxHeight);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
+    return _AppMediaQuery(
+      child: AlertScope(
+        presenter: const AppAlertPresenter(),
+        child: RepaintBoundary(
+          child: LayoutBuilder(
+            builder: (_, constraints) {
+              final size = constraints.biggest;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted && viewSize.value != size) {
                   viewSize.value = size;
-                });
-                return RepaintBoundary(child: _buildSystemUi(child));
-              },
-            ),
+                }
+              });
+              return AppViewScope(
+                size: size,
+                child: RepaintBoundary(child: _buildSystemUi(child)),
+              );
+            },
           ),
         ),
       ),
@@ -111,18 +116,19 @@ class ThemeManager extends ConsumerWidget {
 }
 
 class AppViewScope extends ConsumerWidget {
-  const AppViewScope({super.key, required this.child});
+  const AppViewScope({super.key, required this.size, required this.child});
+  final Size size;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isMobile = ref.watch(isMobileViewProvider);
+    final isMobile = getViewMode(size.width) == ViewMode.mobile;
     final filledPrefixIcons = ref.watch(
       themeSettingProvider.select((state) => state.filledPrefixIcons),
     );
     return ViewScope(
-      size: ref.watch(viewSizeProvider),
+      size: size,
       isMobile: isMobile,
       windowControls: windowControlsOverPage(
         isMacOS: system.isMacOS,

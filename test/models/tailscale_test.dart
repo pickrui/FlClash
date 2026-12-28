@@ -29,6 +29,29 @@ void main() {
 
   group('TailscaleNetwork', () {
     test(
+      'registration and route controls stay independent across versions',
+      () {
+        final legacy = TailscaleNetwork.fromJson({
+          'name': 'Tailnet',
+          'id': 't',
+          'stateId': 's',
+        });
+        expect(legacy.enabled, isTrue);
+        expect(legacy.acceptRoutes, isTrue);
+        expect(legacy.ephemeral, isFalse);
+        final changed = legacy.copyWith(ephemeral: true, acceptRoutes: false);
+        final proxy = changed.toProxy(defaultHostname: 'client');
+        expect(proxy['ephemeral'], isTrue);
+        expect(proxy['accept-routes'], isFalse);
+        expect(changed.autoRoute, isTrue);
+        expect(legacy.sameRegistration(changed), isFalse);
+        expect(
+          tailscaleRoutingTargets([changed.copyWith(enabled: false)]),
+          isEmpty,
+        );
+      },
+    );
+    test(
       'binds only the selected transport with explicit fallback and DNS ports',
       () {
         const servers = [

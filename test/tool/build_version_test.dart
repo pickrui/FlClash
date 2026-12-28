@@ -13,10 +13,37 @@ import 'package:yaml/yaml.dart';
 import '../../setup.dart' as setup;
 
 void main() {
+  test(
+    'the beta build, Core handshake and helper probe use the app version',
+    () {
+      final manifest =
+          loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+      final version = (manifest['version'] as String).split('+').first;
+      final notes = File('CHANGELOG.md').readAsStringSync();
+      final workflow = File('.github/workflows/build.yaml').readAsStringSync();
+      final channel = RegExp(
+        r'^## (v\S+)',
+        multiLine: true,
+      ).firstMatch(notes)![1]!;
+      if (channel.contains('-pre.')) {
+        expect(channel, startsWith('v$version-pre.'));
+        expect(workflow, contains('$version is a beta-only release'));
+      }
+      expect(
+        File('lib/core/api/native_core.dart').readAsStringSync(),
+        contains("clientVersion: '$version'"),
+      );
+      expect(
+        File('tool/helper_ipc_probe.dart').readAsStringSync(),
+        contains("'version': '$version'"),
+      );
+    },
+  );
+
   test('tagged previews must include a matching, earlier stable pair', () {
     const env = {
-      'FLCLASH_BETA_TAG': 'v0.9.6-pre.1+2',
-      'FLCLASH_VERSION_NUMBER': '0.9.6',
+      'FLCLASH_BETA_TAG': 'v0.9.7-pre.1+2',
+      'FLCLASH_VERSION_NUMBER': '0.9.7',
       'FLCLASH_BUILD_NUMBER': '2026122118',
       'FLCLASH_STABLE_BUILD': '2026122117',
       'FLCLASH_STABLE_TAG': 'v0.9.5',
@@ -42,12 +69,12 @@ void main() {
     final apk = PackageInfo(
       appName: 'Test',
       packageName: 'test',
-      version: '0.9.6',
+      version: '0.9.7',
       buildNumber: '2026122018',
       buildSignature: 'test',
     );
     PackageInfo run({
-      String tag = 'v0.9.6-pre.1',
+      String tag = 'v0.9.7-pre.1',
       String code = '2026122018',
       String build = '2026122020',
     }) =>
@@ -56,6 +83,7 @@ void main() {
     expect(run().buildSignature, apk.buildSignature);
     expect(run(tag: ''), same(apk));
     expect(run(tag: 'v0.9.5-pre.1'), same(apk));
+    expect(run(tag: 'v0.9.6-pre.2'), same(apk));
     expect(run(build: '2026122017'), same(apk));
     expect(run(code: '2026122017'), same(apk));
   });
@@ -236,6 +264,10 @@ void main() {
         environment: {},
       );
       expect(pubspec.readAsStringSync(), 'version: 0.8.97+2026091519\n');
+      pubspec.writeAsStringSync('version: 0.9.7+2026120808\n');
+      expect((await run('v0.9.6-pre.3')).exitCode, isNot(0));
+      expect((await run('v0.9.7')).exitCode, isNot(0));
+      expect((await run('v0.9.7-pre.1')).exitCode, 0);
     },
     skip: Platform.isWindows ? 'CI version generation runs on Ubuntu' : false,
   );

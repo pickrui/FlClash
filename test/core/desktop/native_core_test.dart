@@ -6,17 +6,266 @@
 @TestOn('!windows')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:fl_clash/common/recipe.dart';
+import 'package:fl_clash/common/javascript.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/models/core.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/native_core.dart';
 
 void main() {
+  test('test Core startup reports early exits without child output', () async {
+    for (final entry in const {
+      '[ERROR] session token:': 'session',
+      '[ERROR] runtime:': 'runtime',
+      '[ERROR] dial ': 'dial',
+      '[ERROR] ipc authentication:': 'authentication',
+      'sandbox-exec:': 'sandbox',
+      'other': 'unknown',
+    }.entries) {
+      final code = Completer<int>();
+      final errors = StreamController<List<int>>(sync: true);
+      final connected = Completer<void>();
+      final startup = waitForTestCoreStartup(
+        connected: connected.future,
+        exitCode: code.future,
+        stderr: errors.stream,
+      );
+      final expected = expectLater(
+        startup,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'sanitized diagnostic',
+            'Test Core exited before IPC (code 1, stage ${entry.value})',
+          ),
+        ),
+      );
+      final line = utf8.encode('${entry.key} synthetic detail\n');
+      errors.add(line.sublist(0, 3));
+      errors.add(line.sublist(3));
+      code.complete(1);
+      await expected;
+      await errors.close();
+      connected.completeError(StateError('closed after exit'));
+    }
+  });
+
+  test('test Core startup keeps the original connection result', () async {
+    for (final failed in [false, true]) {
+      final code = Completer<int>();
+      final timeout = TimeoutException('fixture deadline');
+      final startup = waitForTestCoreStartup(
+        connected: failed ? Future<void>.error(timeout) : Future<void>.value(),
+        exitCode: code.future,
+        stderr: const Stream.empty(),
+      );
+      if (failed) {
+        await expectLater(startup, throwsA(same(timeout)));
+      } else {
+        await startup;
+      }
+      code.complete(0);
+    }
+  });
+
+  test(
+    'scripted editor, candidate and Core use the same original fields',
+    () async {
+      final core = await NativeTestCore.start();
+      final controller = CoreController.forTesting(handler: core);
+      final file = await File('${core.home.path}/source.yaml')
+          .writeAsString('proxies: []\nrules: ["MATCH,DIRECT"]\n');
+      final staged = await File('${core.home.path}/staged.yaml')
+          .writeAsBytes(await file.readAsBytes());
+      const source = '''function main(c) {
+ const plain = c.mode === undefined && c.ipv6 === undefined && Array.isArray(c["proxy-groups"]) && Object.keys(c.dns).length === 0;
+ c.rules = [plain ? "MATCH,REJECT" : "MATCH,DIRECT"];
+ return c;
+}''';
+      final script = await File('${core.home.path}/entry.js')
+          .writeAsString(source);
+      for (final f in [file, staged]) {
+        final raw = await previewOrdinaryProfile(
+          controller,
+          Recipe(source: f.path),
+          scriptInput: true,
+        );
+        expect(raw.document, isNot(contains('mode')));
+        final editor = await evaluateProfileScript(
+          source,
+          raw.document,
+          options: const {'unused': true},
+        );
+        final recipe = Recipe(source: f.path, script: script.path);
+        final preview = await previewOrdinaryProfile(controller, recipe);
+        expect(preview.document['rules'], ['MATCH,REJECT']);
+        expect(editor['rules'], preview.document['rules']);
+        final finalRecipe = recipe.forDocument(preview.document, {
+          ...preview.document,
+          'mixed-port': 0,
+          'tun': {'enable': false},
+          'dns': {'enable': false},
+        });
+        final report = await core.previewProfile(finalRecipe);
+        final installed = await core.applyRecipe(
+          const SetupParams(
+            selectedMap: {},
+            options: CoreOptions(testUrl: 'https://example.invalid/'),
+          ),
+          finalRecipe,
+        );
+        expect(installed.digest, report.digest);
+      }
+      await script.writeAsString(
+        'function main(c) { throw new Error("script refused"); }',
+      );
+      await expectLater(
+        previewOrdinaryProfile(
+          controller,
+          Recipe(source: file.path, script: script.path),
+        ),
+        throwsA(isA<CandidateConfigValidationException>()),
+      );
+      expect(await core.isInit, isTrue);
+    },
+    skip: nativeCoreSkip,
+  );
+
+  test(
+    'an ordinary script can repair a malformed field before validation',
+    () async {
+      final core = await NativeTestCore.start();
+      final controller = CoreController.forTesting(handler: core);
+      final file = await File('${core.home.path}/repair.yaml').writeAsString(
+        'dns: false\nproxies: {wrong: type}\nrules: ["MATCH,DIRECT"]\n',
+      );
+      final plain = Recipe(source: file.path);
+      await expectLater(
+        previewOrdinaryProfile(controller, plain),
+        throwsA(isA<CandidateConfigValidationException>()),
+      );
+      final raw = await previewOrdinaryProfile(
+        controller,
+        plain,
+        scriptInput: true,
+      );
+      expect(raw.document['proxies'], {'wrong': 'type'});
+      expect(raw.document['rules'], ['MATCH,DIRECT']);
+      const content =
+          'function main(c) { c.proxies=[]; c.dns={enable:false}; return c; }';
+      final js = await File('${core.home.path}/fix.js').writeAsString(content);
+      final local = await evaluateProfileScript(
+        content,
+        raw.document,
+        options: const {'test': true},
+      );
+      final preview = await previewOrdinaryProfile(
+        controller,
+        Recipe(source: file.path, script: js.path),
+      );
+      expect(local['dns'], preview.document['dns']);
+      expect(local['proxies'], preview.document['proxies']);
+      expect(preview.document['proxies'], isEmpty);
+      await expectLater(
+        core.previewProfile(
+          Recipe(source: file.path, script: js.path),
+          scriptInput: true,
+        ),
+        throwsA(isA<CoreMethodException>()),
+      );
+    },
+    skip: nativeCoreSkip,
+  );
+
+  test(
+    'invalid ordinary script output is a refusal before installation',
+    () async {
+      final core = await NativeTestCore.start();
+      final controller = CoreController.forTesting(handler: core);
+      final file = await File('${core.home.path}/ordinary.yaml')
+          .writeAsString('proxies: []\nrules: ["MATCH,DIRECT"]\n');
+      final script = await File('${core.home.path}/wrong.js').writeAsString(
+        'function main(c) { c.proxies = {invalid:true}; return c; }',
+      );
+      await expectLater(
+        previewOrdinaryProfile(
+          controller,
+          Recipe(source: file.path, script: script.path),
+        ),
+        throwsA(isA<CandidateConfigValidationException>()),
+      );
+      expect(await core.isInit, isTrue);
+    },
+    skip: nativeCoreSkip,
+  );
+
+  test(
+    'ordinary preview and apply share the same Core recipe and refusal report',
+    () async {
+      final core = await NativeTestCore.start();
+      final file = await File('${core.home.path}/plain.yaml').writeAsString(
+        'mixed-port: 0\nlisteners: [{name: ignored}]\ntun: {enable: false}\n'
+        'rules: ["MATCH,DIRECT"]\n',
+      );
+      final source = Recipe(source: file.path, inbounds: false, system: false);
+      final preview = await core.previewProfile(source);
+      expect(preview.report.inbounds, greaterThan(0));
+      const input = {
+        'rules': ['MATCH,DIRECT'],
+      };
+      final recipe = source.forDocument(input, const {
+        'mixed-port': 0,
+        'dns': {'enable': false},
+        'tun': {'enable': false},
+        'rules': ['MATCH,REJECT'],
+      });
+      const params = SetupParams(
+        selectedMap: {},
+        options: CoreOptions(testUrl: 'https://example.invalid/'),
+      );
+      final finalPreview = await core.previewProfile(recipe);
+      expect(finalPreview.digest, isNotNull);
+      expect(finalPreview.document, contains('MATCH,REJECT'));
+      final result = await core.applyRecipe(params, recipe);
+      expect(result.digest, finalPreview.digest);
+      expect(result.compose?.inbounds, finalPreview.report.inbounds);
+      await expectLater(
+        core.applyRecipe(
+          params.copyWith(hostSettings: const {'managed': true}),
+          recipe,
+        ),
+        throwsA(
+          isA<CoreMethodException>().having(
+            (e) => e.configFellBack,
+            'fell back',
+            isFalse,
+          ),
+        ),
+      );
+      final broken = Recipe(source: '${core.home.path}/missing.yaml');
+      await expectLater(
+        core.applyRecipe(params, broken),
+        throwsA(
+          isA<CoreMethodException>().having(
+            (e) => e.configFellBack,
+            'fell back',
+            isTrue,
+          ),
+        ),
+      );
+    },
+    skip: nativeCoreSkip,
+  );
+
   test('native import and export preserve the legacy link fixtures', () async {
     final core = await NativeTestCore.start();
     final rows = jsonDecode(

@@ -146,7 +146,7 @@ static void my_application_before_emit(GApplication* application, GVariant* plat
 // current.
 static void my_application_after_emit(GApplication* application, GVariant* platform_data) {
   MyApplication* self = MY_APPLICATION(application);
-  // rust_api's window module adds this action once Dart listens to the window.
+  // native's window module adds this action once Dart listens to the window.
   if (self->had_window_before_emit &&
       g_action_group_has_action(G_ACTION_GROUP(application), "activate-window")) {
     g_action_group_activate_action(G_ACTION_GROUP(application), "activate-window",

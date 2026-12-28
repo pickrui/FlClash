@@ -30,6 +30,30 @@ void main() {
   });
 
   test(
+    'installer receives verified metadata and distinguishes cancellation',
+    () async {
+      var status = 3;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, 'installPackage');
+            expect(call.arguments, {
+              'path': 'update.apk',
+              'size': 123,
+              'digest': 'hash',
+            });
+            return status;
+          });
+      Future<AndroidInstallResult> install() =>
+          App().installPackage('update.apk', size: 123, digest: 'hash');
+      expect(await install(), AndroidInstallResult.cancelled);
+      status = 0;
+      expect(await install(), AndroidInstallResult.success);
+      status = 5;
+      expect(await install(), AndroidInstallResult.failed);
+    },
+  );
+
+  test(
     'certificate calls carry DER and settings scope on this app channel',
     () async {
       final calls = <MethodCall>[];
@@ -226,12 +250,14 @@ void main() {
     expect(await app.getPackageIcon('com.a'), isNull);
     expect(iconCallCount, 1);
   });
-  Future<void> platformEvent(String method) async {
+  Future<void> platformEvent(String method, [Object? data]) async {
     final completed = Completer<void>();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .handlePlatformMessage(
           channel.name,
-          const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, data),
+          ),
           (_) => completed.complete(),
         );
     await completed.future;
@@ -242,11 +268,23 @@ void main() {
   test(
     'network observers can detach and listen again without package events',
     () async {
+      final watching = <bool>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'watchNetwork') {
+              watching.add(call.arguments as bool);
+            }
+            return true;
+          });
       final events = App().networkChanges;
       var changes = 0;
-      final first = events.listen((_) => changes++);
+      final first = events.listen((state) {
+        expect(state.wifi, isTrue);
+        expect(state.vpn, isFalse);
+        changes++;
+      });
       final second = events.listen((_) => changes++);
-      await platformEvent('networkChanged');
+      await platformEvent('networkChanged', {'wifi': true, 'vpn': false});
       expect(changes, 2);
       await first.cancel();
       await platformEvent('networkChanged');
@@ -259,6 +297,7 @@ void main() {
       await platformEvent('networkChanged');
       expect(changes, 4);
       await again.cancel();
+      expect(watching, [true, false, true, false]);
     },
   );
 

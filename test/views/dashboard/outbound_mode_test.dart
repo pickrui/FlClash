@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -36,6 +37,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
+        currentProfileProvider.overrideWithValue(Profile.normal(label: 'p')),
         setupActionProvider.overrideWith(_SetupAction.new),
       ],
     );

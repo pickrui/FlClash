@@ -6,6 +6,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fl_clash/common/task.dart';
+import 'package:fl_clash/common/javascript.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form_row.dart';
@@ -16,10 +18,13 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/tailscale.dart';
+import 'package:fl_clash/views/tailscale/dialers.dart';
 import 'package:fl_clash/views/tailscale/network.dart';
 import 'package:fl_clash/views/tailscale/tailscale.dart';
+import 'package:fl_clash/widgets/primary_button.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart'
@@ -40,6 +45,31 @@ import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
 
 class _PeerHandler extends Mock implements CoreHandlerInterface {}
+
+class _TailnetSetup extends SetupAction {
+  int applies = 0;
+  Future<bool> Function(void Function())? apply;
+  @override
+  void build() {}
+
+  @override
+  Future<bool> applyTailnetExit(void Function() onRetained) async {
+    applies++;
+    return await apply?.call(onRetained) ?? true;
+  }
+
+  @override
+  Future<Map> getProfileWithId(
+    int profileId, {
+    void Function(RuleLayout layout, bool scripted)? onRuleLayout,
+    void Function(ConfigFlow flow)? onConfigFlow,
+    void Function(ScriptConfigChanges changes)? onScriptChanges,
+  }) async => {
+    'proxies': [
+      {'name': 'Relay', 'type': 'socks5'},
+    ],
+  };
+}
 
 const _home = TailscaleNetwork(id: 'home', name: 'Home', stateId: 'state');
 
@@ -71,6 +101,9 @@ Future<(FakeTailscaleBackend, ProviderContainer)> _pump(
   _PeerHandler? commands,
   Profile? profile,
   FakeTailscaleBackend? testBackend,
+  _TailnetSetup? setup,
+  bool suspended = false,
+  bool Function()? isSuspended,
 }) async {
   tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
@@ -86,6 +119,8 @@ Future<(FakeTailscaleBackend, ProviderContainer)> _pump(
         tailscaleNetworksProvider.overrideWithBuild((_, _) => networks),
         if (commands != null) coreCommandsProvider.overrideWithValue(commands),
         tailscaleBackendProvider.overrideWithValue(backend),
+        if (setup != null) setupActionProvider.overrideWith(() => setup),
+        suspendProvider.overrideWith((_) => isSuspended?.call() ?? suspended),
         profilesProvider.overrideWithBuild((_, _) => [?profile]),
         if (profile != null) ...[
           currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
@@ -189,6 +224,14 @@ void main() {
       hasLength(64),
     );
     expect(tailscaleServicePorts('53,5900'), [53, 5900]);
+    expect(tailscaleServicePorts('80、443，49152-49153'), [
+      80,
+      443,
+      49152,
+      49153,
+    ]);
+    expect(tailscaleServicePorts('80、46152'), isNull);
+    expect(tailscaleServicePorts('80、53', passthrough: true), isNull);
     for (final s in [
       '0',
       '65536',
@@ -268,12 +311,30 @@ void main() {
         _field('Service ports'),
         '49151-49152,55000,65535',
       );
+      await tester.enterText(_field('TCP'), '5300');
+      await tester.enterText(_field('UDP'), '5353');
       expect(find.text('Passthrough ports'), findsNothing);
       await tester.tap(find.text('Pass through via TUN'));
       await tester.pumpAndSettle();
+      for (final (tcp, udp, matches) in [
+        ('5900', '5353', true),
+        ('5901', '5353', false),
+        ('5901', '5909', true),
+        ('5300', '5910', false),
+      ]) {
+        await tester.enterText(_field('TCP'), tcp);
+        await tester.enterText(_field('UDP'), udp);
+        await tester.pumpAndSettle();
+        final button = tester.widget<PrimaryButton>(
+          find.widgetWithText(PrimaryButton, 'Allow access'),
+        );
+        expect(button.onPressed != null, matches, reason: 'TCP $tcp UDP $udp');
+      }
+      await tester.enterText(_field('UDP'), '5353');
       for (final value in [
         '',
         '53',
+        '46151-46153',
         '5900-5909',
         '65536',
         '55000,55000',
@@ -281,6 +342,14 @@ void main() {
       ]) {
         await tester.enterText(_field('Passthrough ports'), value);
         await tester.pumpAndSettle();
+        expect(
+          find.text('Port 46152 is reserved for Tailscale.'),
+          value == '46151-46153' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Port 53 is for DNS and cannot be passed through.'),
+          value == '53' ? findsOneWidget : findsNothing,
+        );
         await tester.tap(find.text('Allow access'), warnIfMissed: false);
         await tester.pumpAndSettle();
         expect(backend.grants, isEmpty);
@@ -298,6 +367,8 @@ void main() {
       expect(grant.toJson()['peer-passthrough'], true);
       expect(grant.toJson()['peer-passthrough-ports'], '49152,55000,65535');
       expect(grant.ports, [49151, 49152, 55000, 65535]);
+      expect(grant.tcpPorts, [5300]);
+      expect(grant.udpPorts, [5353]);
       expect(backend.storageCalls, isEmpty);
       await _unmount(tester);
     },
@@ -337,10 +408,29 @@ void main() {
       for (final invalid in ['0', '65536', '46152', '55000,55000']) {
         await tester.enterText(_field('Service ports'), invalid);
         await tester.pump();
+        expect(
+          find.text('Port 46152 is reserved for Tailscale.'),
+          invalid == '46152' ? findsOneWidget : findsNothing,
+        );
         await tester.tap(find.text('Allow access'), warnIfMissed: false);
         await tester.pumpAndSettle();
         expect(backend.grants, isEmpty);
         expect(find.text('Allow access'), findsOneWidget);
+      }
+      await tester.enterText(_field('Service ports'), '1');
+      for (final protocol in ['TCP', 'UDP']) {
+        await tester.enterText(_field(protocol), '443、46152');
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Port 46152 is reserved for Tailscale.'),
+          findsOneWidget,
+        );
+        await tester.enterText(_field(protocol), '');
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Port 46152 is reserved for Tailscale.'),
+          findsNothing,
+        );
       }
       await tester.enterText(
         _field('Service ports'),
@@ -599,6 +689,186 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets(
+    'renaming a running device checks the same local identity on save',
+    (tester) async {
+      final (backend, container) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: _running.copyWith(accessTicket: 'original'),
+      );
+      await tester.enterText(_field('Device name'), 'new-name');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byGlyph(AppGlyphs.check).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('disconnect and reconnect'), findsOneWidget);
+      expect(container.read(tailscaleNetworksProvider).single, _home);
+      backend.nextStatus = _running.copyWith(accessTicket: 'replacement');
+      await tester.tap(find.text('Change and reconnect'));
+      await tester.pumpAndSettle();
+      expect(container.read(tailscaleNetworksProvider).single, _home);
+      expect(backend.forgotten, isEmpty);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'a joining device confirms the interruption without deleting its identity',
+    (tester) async {
+      final (backend, container) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: const TailscaleStatus(rawState: 'NeedsMachineAuth'),
+      );
+      await tester.enterText(_field('Device name'), 'new-name');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byGlyph(AppGlyphs.check).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('request approval again'), findsOneWidget);
+      await tester.tap(find.text('Change and reconnect'));
+      await tester.pumpAndSettle();
+      final saved = container.read(tailscaleNetworksProvider).single;
+      expect(saved.hostname, 'new-name');
+      expect(saved.stateId, _home.stateId);
+      expect(backend.forgotten, isEmpty);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets('a replacement claiming the selected exit address is refused', (
+    tester,
+  ) async {
+    final peer = _running.peers.single.copyWith(ticket: 'first');
+    final (backend, container) = await _pump(
+      tester,
+      const TailscaleNetworkPage(networkId: 'home'),
+      networks: const [_home],
+      status: _running.copyWith(peers: [peer]),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TonalChip, 'office'));
+    await tester.pump();
+    backend.nextStatus = _running.copyWith(
+      peers: [peer.copyWith(ticket: 'other')],
+    );
+    await tester.tap(find.byGlyph(AppGlyphs.check).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(container.read(tailscaleNetworksProvider).single.exitNode, isEmpty);
+    expect(find.textContaining('Check the current exit'), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets(
+    'revoking access does not detach a live exit from its selected peer',
+    (tester) async {
+      final peer = _running.peers.single.copyWith(ticket: 'first');
+      final (backend, container) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: _running.copyWith(
+          peers: [peer],
+          accessTicket: 'owner',
+          access: const TailscaleAccess(sources: ['100.64.0.3'], echo: true),
+        ),
+        viewport: const Size(900, 3200),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TonalChip, 'office'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke all access'));
+      await tester.pumpAndSettle();
+      expect(backend.grants.last.$2, isNull);
+      backend.nextStatus = _running.copyWith(
+        peers: [peer.copyWith(ticket: 'other')],
+      );
+      await tester.tap(find.byGlyph(AppGlyphs.check).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        container.read(tailscaleNetworksProvider).single.exitNode,
+        isEmpty,
+      );
+      expect(find.textContaining('Check the current exit'), findsOneWidget);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets('an active dialer edit confirms and rejects a changed session', (
+    tester,
+  ) async {
+    final (backend, container) = await _pump(
+      tester,
+      const TailnetDialers(1),
+      profile: const Profile(
+        id: 1,
+        label: 'Local',
+        autoUpdateDuration: Duration.zero,
+      ),
+      networks: const [_home],
+      status: _running.copyWith(accessTicket: 'first'),
+      setup: _TailnetSetup(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Relay'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('disconnect and reconnect'), findsOneWidget);
+    backend.nextStatus = _running.copyWith(accessTicket: 'second');
+    await tester.tap(find.text('Change and reconnect'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(profilesProvider).single.overrides.tailscaleDialers,
+      isEmpty,
+    );
+    await _unmount(tester);
+  });
+  for (final mode in ['ok', 'kept', 'unconfirmed', 'superseded']) {
+    testWidgets('applying a selected live exit: $mode', (tester) async {
+      final peer = _running.peers.single.copyWith(ticket: 'first');
+      final setup = _TailnetSetup();
+      final (_, container) = await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: [_home.copyWith(exitNode: 'old')],
+        status: _running.copyWith(peers: [peer]),
+        setup: setup,
+      );
+      setup.apply = (onRetained) async {
+        if (mode == 'superseded') {
+          container
+              .read(tailscaleNetworksProvider.notifier)
+              .put(_home.copyWith(exitNode: 'newer'));
+        }
+        if (mode == 'kept' || mode == 'superseded') onRetained();
+        return mode == 'ok';
+      };
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TonalChip, 'office'));
+      await tester.pump();
+      await tester.tap(find.byGlyph(AppGlyphs.check).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(setup.applies, 1);
+      expect(
+        container.read(tailscaleNetworksProvider).single.exitNode,
+        switch (mode) {
+          'kept' => 'old',
+          'superseded' => 'newer',
+          _ => '100.64.0.3',
+        },
+      );
+      expect(
+        find.textContaining('Check the current exit'),
+        mode == 'ok' ? findsNothing : findsWidgets,
+      );
+      await _unmount(tester);
+    });
+  }
   testWidgets('save and log in stores the network and starts sign-in', (
     tester,
   ) async {
@@ -641,6 +911,60 @@ void main() {
     expect(find.text('Open login page'), findsOneWidget);
     expect(find.byType(QrCodeView), findsOneWidget);
     expect(find.textContaining('last login error'), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  for (final (name, ticket, paused, url, expected) in [
+    ('explicit', 'state', false, '', 1),
+    ('status only', null, false, '', 0),
+    ('replaced', 'old', false, '', 0),
+    ('suspended', 'state', true, '', 0),
+    ('already waiting', 'state', false, 'https://login.tailscale.com/a/abc', 0),
+  ]) {
+    testWidgets('dashboard sign-in $name uses only its own network', (
+      tester,
+    ) async {
+      final (backend, _) = await _pump(
+        tester,
+        TailscaleNetworkPage(networkId: 'home', signInStateId: ticket),
+        networks: const [_home],
+        status: TailscaleStatus(rawState: 'NeedsLogin', authUrl: url),
+        suspended: paused,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(backend.logins, hasLength(expected));
+      if (paused) {
+        expect(find.text('Suspended…'), findsOneWidget);
+        expect(find.text('Save and log in'), findsNothing);
+      }
+      await _unmount(tester);
+    });
+  }
+
+  testWidgets('tailnet devices split into lazy online and offline lists', (
+    tester,
+  ) async {
+    final (backend, _) = await _pump(
+      tester,
+      const TailscaleNetworkPage(networkId: 'home'),
+      networks: const [_home],
+      status: _running.copyWith(
+        peers: [
+          for (var i = 0; i < 500; i++)
+            TailscaleDevice(name: 'offline-$i', lastSeen: 1600000000000),
+          _running.peers.single.copyWith(exitNode: true),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Devices (501)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Online 1'), findsOneWidget);
+    expect(find.text('Offline 500'), findsOneWidget);
+    expect(find.textContaining('Last seen '), findsWidgets);
+    expect(find.text('offline-499', skipOffstage: false), findsNothing);
+    expect(find.text('Exit node: office'), findsOneWidget);
+    expect(backend.logins, isEmpty);
     await _unmount(tester);
   });
 
@@ -740,6 +1064,123 @@ void main() {
   );
 
   testWidgets(
+    'each shown Tailscale address, name, domain and subnet copies only itself',
+    (tester) async {
+      final copies = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copies.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      const own = ['100.64.0.1', 'fd7a:115c:a1e0::1'];
+      const remote = ['100.64.0.3', 'fd7a:115c:a1e0::3'];
+      const routes = ['198.51.100.0/24', '2001:db8:1::/64'];
+      await _pump(
+        tester,
+        const TailscaleNetworkPage(networkId: 'home'),
+        networks: const [_home],
+        status: detailed.copyWith(
+          self: detailed.self!.copyWith(addresses: own),
+          peers: [
+            detailed.peers.single.copyWith(
+              addresses: remote,
+              primaryRoutes: routes,
+            ),
+          ],
+        ),
+      );
+      Future<void> check(String value) async {
+        final row = find.ancestor(
+          of: find.text(value),
+          matching: find.byType(TailscaleDeviceValue),
+        );
+        final button = find.descendant(
+          of: row,
+          matching: find.byGlyph(AppGlyphs.copy),
+        );
+        expect(button, findsOneWidget);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(copies.removeLast(), value);
+        expect(copies, isEmpty);
+      }
+
+      for (final value in ['flclash-macos', ...own]) {
+        await check(value);
+      }
+      await tester.tap(find.text('Devices (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('office').first);
+      await tester.pumpAndSettle();
+      for (final value in [
+        'office',
+        'office.tail1234.ts.net',
+        ...remote,
+        ...routes,
+      ]) {
+        await check(value);
+      }
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'offline or addressless devices lose stale probes and reject new ones',
+    (tester) async {
+      final handler = _PeerHandler();
+      final (backend, _) = await _pump(
+        tester,
+        const TailscalePeerPage(network: _home, ticket: 'active'),
+        networks: const [_home],
+        status: detailed,
+        commands: handler,
+      );
+      final peer = detailed.peers.single;
+      Future<void> update(TailscaleDevice next) async {
+        backend.nextStatus = detailed.copyWith(peers: [next]);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+
+      final probe = find.text('Test device latency');
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) async => {'millis': 11.7, 'path': 'direct'});
+      await tester.tap(probe);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('11.7 ms'), findsOneWidget);
+      await update(peer.copyWith(online: false));
+      expect(find.textContaining('11.7 ms'), findsNothing);
+      await tester.tap(probe);
+      await update(peer.copyWith(addresses: const []));
+      await tester.tap(probe);
+      verify(() => handler.pingTailscaleDevice(any())).called(1);
+      await update(peer);
+      final reply = Completer<Map<String, dynamic>>();
+      when(() => handler.pingTailscaleDevice(any()))
+          .thenAnswer((_) => reply.future);
+      await tester.tap(probe);
+      await tester.pump();
+      backend.nextStatus = detailed.copyWith(
+        peers: [
+          peer.copyWith(addresses: const ['100.64.0.7']),
+        ],
+      );
+      await tester.pump(const Duration(seconds: 5));
+      reply.complete({'millis': 17.4, 'path': 'direct'});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('17.4 ms'), findsNothing);
+      verify(() => handler.pingTailscaleDevice(any())).called(1);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
     'only the selected device is tested and the result path comes from its pong',
     (tester) async {
       final handler = _PeerHandler();
@@ -819,6 +1260,102 @@ void main() {
       await _unmount(tester);
     },
   );
+
+  for (final pause in [true, false]) {
+    testWidgets(
+      'peer details drop old probes on ${pause ? 'suspend' : 'profile switch'}',
+      (tester) async {
+        var paused = false;
+        final handler = _PeerHandler();
+        final (backend, container) = await _pump(
+          tester,
+          const TailscalePeerPage(network: _home, ticket: 'active'),
+          networks: const [_home],
+          status: detailed,
+          commands: handler,
+          isSuspended: () => paused,
+        );
+        final response = Completer<Map<String, dynamic>>();
+        when(() => handler.pingTailscaleDevice(any()))
+            .thenAnswer((_) => response.future);
+        await tester.tap(find.text('Test device latency'));
+        await tester.pump();
+        final next = Completer<TailscaleStatus?>();
+        var polls = 0;
+        backend.statusHandler = (_) {
+          polls++;
+          return next.future;
+        };
+        if (pause) {
+          paused = true;
+          container.invalidate(suspendProvider);
+        } else {
+          container.read(currentProfileIdProvider.notifier).value = 2;
+        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 5));
+        expect(find.text('Test device latency'), findsNothing);
+        expect(find.text('100.64.0.3'), findsNothing);
+        if (pause) {
+          expect(polls, 0);
+          paused = false;
+          container.invalidate(suspendProvider);
+          await tester.pump();
+        }
+        response.complete({'millis': 91, 'path': 'direct'});
+        await tester.pump();
+        expect(find.text('Test device latency'), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+        expect(polls, 1);
+        next.complete(detailed);
+        await tester.pumpAndSettle();
+        expect(find.text('Test device latency'), findsOneWidget);
+        expect(find.textContaining('91.0 ms'), findsNothing);
+        await _unmount(tester);
+      },
+    );
+  }
+
+  testWidgets('suspended peer never reads the applied backend', (tester) async {
+    var calls = 0;
+    final backend = FakeTailscaleBackend()
+      ..statusHandler = (_) async {
+        calls++;
+        return detailed;
+      };
+    await _pump(
+      tester,
+      const TailscalePeerPage(network: _home, ticket: 'active'),
+      networks: const [_home],
+      testBackend: backend,
+      suspended: true,
+    );
+    await tester.pump(const Duration(seconds: 8));
+    expect(calls, 0);
+    expect(find.text('Test device latency'), findsNothing);
+    await _unmount(tester);
+  });
+
+  testWidgets('a replaced network hides the previous session immediately', (
+    tester,
+  ) async {
+    final (backend, container) = await _pump(
+      tester,
+      const TailscaleNetworkPage(networkId: 'home'),
+      networks: const [_home],
+      status: detailed,
+    );
+    expect(find.text('100.64.0.1'), findsOneWidget);
+    final next = Completer<TailscaleStatus?>();
+    backend.statusHandler = (_) => next.future;
+    container
+        .read(tailscaleNetworksProvider.notifier)
+        .put(_home.copyWith(stateId: 'new-session'));
+    await tester.pump();
+    expect(find.text('100.64.0.1'), findsNothing);
+    next.complete(null);
+    await _unmount(tester);
+  });
 
   testWidgets(
     'expired keys disable probing and replacing the control identity drops a pending reply',

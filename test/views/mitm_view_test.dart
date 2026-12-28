@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_trust.dart';
+import 'package:fl_clash/common/mitm_module.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
@@ -19,7 +20,7 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/config/advanced.dart';
-import 'package:fl_clash/views/config/mitm.dart';
+import 'package:fl_clash/views/config/mitm_certificate.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,7 +150,8 @@ void main() {
     MitmCertificate? certificate,
     Mitm mitm = defaultMitm,
     MitmTrustStore? store,
-    Widget view = const MitmOptionsView(isAndroid: false),
+    List<MitmModule> modules = const [],
+    Widget view = const MitmCertificateView(isAndroid: false),
   }) async {
     tester.view.physicalSize = const Size(1000, 2000);
     tester.view.devicePixelRatio = 1;
@@ -175,7 +177,14 @@ void main() {
       overrides: [
         actionControllerProvider.overrideWith((_) => controller),
         profilesProvider.overrideWith(TestProfiles.new),
-        mitmModulesProvider.overrideWithBuild((_, _) => Stream.value([])),
+        mitmModulesProvider.overrideWithBuild((_, _) => Stream.value(modules)),
+        for (final m in modules)
+          mitmModuleContentProvider(m.id).overrideWith(
+            (_) async => parseMitmModule(
+              '[MITM]\nhostname = %APPEND% a${m.id}.test, -test${m.id}.example, bad host',
+            ),
+          ),
+
         coreHandlerProvider.overrideWithValue(
           CoreController.forTesting(handler: core),
         ),
@@ -333,6 +342,42 @@ void main() {
     expect(find.textContaining('disk full'), findsOneWidget);
   });
 
+  testWidgets('a failed certificate read never authorizes replacement', (
+    tester,
+  ) async {
+    await pumpView(tester, view: const AdvancedConfigView());
+    when(() => core.getMitmCertificate()).thenAnswer(
+      (_) => Future.error(
+        const CoreMethodException(code: 'core_error', message: 'no core'),
+      ),
+    );
+    container.invalidate(mitmCaProvider);
+    await tester.pumpAndSettle();
+    await toggleEnable(tester);
+    await tester.tap(button(currentAppLocalizations.confirm));
+    await tester.pumpAndSettle();
+    expect(saved().enable, isFalse);
+    verifyNever(() => core.generateMitmCertificate());
+    expect(find.textContaining('no core'), findsOneWidget);
+  });
+  testWidgets(
+    'the certificate entry asks before creating a missing certificate',
+    (tester) async {
+      await pumpView(tester, view: const AdvancedConfigView());
+      await tester.tap(find.text(currentAppLocalizations.certificate));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(currentAppLocalizations.mitmNoCertificateTip),
+        findsOneWidget,
+      );
+      verifyNever(() => core.generateMitmCertificate());
+      await tester.tap(button(currentAppLocalizations.generate));
+      await tester.pumpAndSettle();
+      verify(() => core.generateMitmCertificate()).called(1);
+      expect(find.text(_certificate.subject), findsOneWidget);
+      expect(saved().enable, isFalse);
+    },
+  );
   testWidgets('turning off asks nothing', (tester) async {
     await pumpView(
       tester,
@@ -347,30 +392,40 @@ void main() {
     expect(find.text(currentAppLocalizations.mitmEnableTip), findsNothing);
   });
 
-  testWidgets('the advanced page lists MITM and opens the rest from options', (
-    tester,
-  ) async {
-    await pumpView(
-      tester,
-      certificate: _certificate,
-      view: const AdvancedConfigView(),
-    );
+  testWidgets(
+    'the advanced page lists MITM and separates options from the certificate',
+    (tester) async {
+      await pumpView(
+        tester,
+        certificate: _certificate,
+        view: const AdvancedConfigView(),
+      );
 
-    for (final label in [
-      currentAppLocalizations.httpsDecryption,
-      currentAppLocalizations.mitmModules,
-      currentAppLocalizations.hostname,
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
+      for (final label in [
+        currentAppLocalizations.httpsDecryption,
+        currentAppLocalizations.mitmModules,
+        currentAppLocalizations.hostname,
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
 
-    await tester.tap(find.text(currentAppLocalizations.options));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text(currentAppLocalizations.options));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(currentAppLocalizations.skipServerCertVerify),
+        findsOneWidget,
+      );
+      expect(find.text(_certificate.subject), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(currentAppLocalizations.certificate));
+      await tester.pumpAndSettle();
 
-    expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
-    expect(find.text(_certificate.subject), findsOneWidget);
-  });
+      expect(find.text(currentAppLocalizations.httpCapture), findsNothing);
+      expect(find.text(_certificate.subject), findsOneWidget);
+    },
+  );
 
   group('the certificate row', () {
     Finder row() => find.text(_certificate.subject);
@@ -561,7 +616,7 @@ void main() {
         tester,
         certificate: _certificate,
         store: store,
-        view: const MitmOptionsView(isAndroid: true),
+        view: const MitmCertificateView(isAndroid: true),
       );
 
       await removeFromDetails(tester);
@@ -594,7 +649,7 @@ void main() {
         tester,
         certificate: _certificate,
         store: store,
-        view: const MitmOptionsView(isAndroid: true),
+        view: const MitmCertificateView(isAndroid: true),
       );
 
       await removeFromDetails(tester);
@@ -701,6 +756,35 @@ void main() {
     expect(find.text('unknown type'), findsOneWidget);
   });
 
+  testWidgets('the host editor separates enabled module rows from local data', (
+    tester,
+  ) async {
+    await pumpView(
+      tester,
+      view: const AdvancedConfigView(),
+      mitm: const Mitm(hostname: ['own.test']),
+      modules: [
+        for (final id in [1, 2])
+          MitmModule(
+            id: id,
+            enabled: id == 1,
+            name: 'Module $id',
+            lastUpdateTime: DateTime(2026),
+          ),
+      ],
+    );
+    await tester.tap(find.text(currentAppLocalizations.hostname));
+    await tester.pumpAndSettle();
+    expect(find.text('own.test'), findsOneWidget);
+    expect(find.text('Module 1'), findsOneWidget);
+    expect(find.text('a1.test'), findsOneWidget);
+    expect(find.text('test1.example'), findsOneWidget);
+    expect(find.text(currentAppLocalizations.mitmExcluded), findsOneWidget);
+    expect(find.text('unknown type'), findsOneWidget);
+    expect(find.text('Module 2'), findsNothing);
+    expect(find.text('a2.test'), findsNothing);
+    expect(saved().hostname, ['own.test']);
+  });
   testWidgets('a hostname entry takes one host', (tester) async {
     await pumpView(tester, view: const AdvancedConfigView());
 

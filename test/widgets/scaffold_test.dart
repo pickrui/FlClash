@@ -126,6 +126,7 @@ void main() {
   testWidgets('search opens, forwards queries and exits on back', (
     tester,
   ) async {
+    setTestView(tester, const Size(390, 800));
     final queries = <String>[];
     void onSearch(String value) => queries.add(value);
     await tester.pumpWidget(

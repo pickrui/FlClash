@@ -189,7 +189,7 @@ void main() {
       'mkdir -p %{buildroot}%{_datadir}/applications\n'
       'mkdir -p %{buildroot}%{_datadir}/pixmaps\n'
       'cp -r %{name}/* %{buildroot}%{_datadir}/%{name}\n'
-      'ln -s %{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}\n'
+      'ln -sr %{buildroot}%{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}\n'
       'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications/com.oixcloud.clash.desktop\n'
       'cp -r %{name}.png %{buildroot}%{_datadir}/pixmaps\n'
       'update-mime-database %{_datadir}/mime &> /dev/null || :\n'

@@ -16,6 +16,7 @@ import 'package:fl_clash/views/dashboard/widgets/usage_today.dart';
 import 'package:fl_clash/views/usage/recording.dart';
 import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/usage/usage_all.dart';
+import 'package:fl_clash/views/usage/usage_bars.dart';
 import 'package:fl_clash/views/usage/usage_detail.dart';
 import 'package:fl_clash/views/usage/usage_summary.dart';
 import 'package:flutter/widgets.dart';
@@ -226,7 +227,7 @@ void main() {
       );
       await settle(tester);
       expect(find.text('Not recording'), findsOneWidget);
-      expect(find.byType(UsageBar), findsNothing);
+      expect(find.byType(UsageBars), findsNothing);
       await tester.tap(find.text('Turn On'));
       await settle(tester);
       expect(paused, isFalse);
@@ -253,10 +254,21 @@ void main() {
         await settle(tester);
       }
       final range = UsageRange(period, 0, DateTime.now());
-      expect(find.byType(UsageBar), findsNWidgets(range.barCount));
+      final targets = find.descendant(
+        of: find.byType(UsageBars),
+        matching: find.byType(GestureDetector),
+      );
+      expect(targets, findsNWidgets(range.barCount));
+      for (var i = 0; i < range.barCount; i++) {
+        final label = usageBarName(tester.element(targets.at(i)), range, i);
+        expect(
+          find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}, ')),
+          findsOneWidget,
+        );
+      }
       expect(queries.last['from'], range.from);
       expect(queries.last['to'], range.to);
-      await tester.tap(find.byType(UsageBar).first);
+      await tester.tap(targets.first);
       await settle(tester);
       final isDay = period == UsagePeriod.day;
       if (isDay) {

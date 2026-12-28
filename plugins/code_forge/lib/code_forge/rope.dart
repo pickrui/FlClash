@@ -6,7 +6,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:rust_api/editor.dart';
+import 'package:native/editor.dart';
 
 /// From this many UTF-16 code units on, text is handled off the UI isolate.
 const backgroundTextLength = 1 << 17;

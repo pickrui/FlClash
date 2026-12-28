@@ -27,5 +27,7 @@ abstract class ProxyPlatform extends PlatformInterface {
   /// settings. Unsupported platforms or unavailable state return null.
   Future<Map<String, dynamic>?> getProxySettings() async => null;
 
+  Future<bool?> startPac(String url) async => false;
+
   Future<bool?> stopProxy();
 }

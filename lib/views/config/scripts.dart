@@ -534,7 +534,7 @@ class _ScriptOptionsPageState extends ConsumerState<ScriptOptionsPage> {
               )
             : ListView(
                 padding: context.listInsets.page(
-                  top: context.sectionsTopPadding,
+                  top: context.contentTopPadding,
                   bottom: 16 + context.bottomInset,
                 ),
                 children: [

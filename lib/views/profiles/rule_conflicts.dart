@@ -243,7 +243,7 @@ class _RuleConflictsState extends ConsumerState<RuleConflictsView> {
       body: PrismListView(
         controller: _scroll,
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 24 + context.bottomInset,
         ),
         itemCount: 1 + (result?.issues.length ?? 0),

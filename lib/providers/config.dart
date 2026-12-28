@@ -128,6 +128,10 @@ class PatchClashConfig extends _$PatchClashConfig
   ClashConfig get forStorage =>
       _tunDisabledThisRun ? state.copyWith.tun(enable: true) : state;
 
+  void setTun(bool enable) {
+    restore(state.copyWith.tun(enable: enable));
+  }
+
   void disableTunThisRun() {
     if (!state.tun.enable) return;
     _tunDisabledThisRun = true;
@@ -135,10 +139,12 @@ class PatchClashConfig extends _$PatchClashConfig
   }
 
   void restore(ClashConfig config) {
+    final previous = state;
     final wasDisabled = _tunDisabledThisRun;
     _tunDisabledThisRun = false;
     value = config;
-    if (wasDisabled) ref.invalidate(configProvider);
+    // Turning off a temporarily disabled TUN changes only the stored choice.
+    if (wasDisabled && previous == state) ref.notifyListeners();
   }
 
   @override

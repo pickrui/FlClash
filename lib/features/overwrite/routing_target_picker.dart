@@ -23,7 +23,8 @@ class RoutingTargetPicker extends StatefulWidget {
   final String title;
   final List<String> options;
   final RoutingPick? value;
-  final Set<String>? groupNames;
+  final Map<String, String>? groupTypes;
+  final Map<String, String> proxyTypes;
 
   /// The custom exits other added rules go to; null offers none.
   final List<String>? exits;
@@ -36,7 +37,8 @@ class RoutingTargetPicker extends StatefulWidget {
     required this.title,
     required this.options,
     this.value,
-    this.groupNames,
+    this.groupTypes,
+    this.proxyTypes = const {},
     this.exits,
     this.allowDefault = false,
     this.defaultTarget,
@@ -76,7 +78,13 @@ class _RoutingTargetPickerState extends State<RoutingTargetPicker> {
         .where((name) => query.matches([name]))
         .toList();
     final basic = RuleTarget.ruleTargets;
-    final sections = widget.groupNames == null
+    String? typeOf(String name) {
+      if (basic.contains(name)) return null;
+      final type = widget.groupTypes?[name] ?? widget.proxyTypes[name];
+      return type == null || type.isEmpty ? null : type;
+    }
+
+    final sections = widget.groupTypes == null
         ? [('', options)]
         : [
             (l10n.basicStrategy, options.where(basic.contains).toList()),
@@ -86,7 +94,7 @@ class _RoutingTargetPickerState extends State<RoutingTargetPicker> {
                   .where(
                     (name) =>
                         !basic.contains(name) &&
-                        widget.groupNames!.contains(name),
+                        widget.groupTypes!.containsKey(name),
                   )
                   .toList(),
             ),
@@ -96,7 +104,7 @@ class _RoutingTargetPickerState extends State<RoutingTargetPicker> {
                   .where(
                     (name) =>
                         !basic.contains(name) &&
-                        !widget.groupNames!.contains(name),
+                        !widget.groupTypes!.containsKey(name),
                   )
                   .toList(),
             ),
@@ -132,7 +140,8 @@ class _RoutingTargetPickerState extends State<RoutingTargetPicker> {
         ),
       for (final (label, names) in sections) ...[
         if (names.isNotEmpty && label.isNotEmpty) _header(label),
-        for (final option in names) _item((name: option, exit: false), option),
+        for (final option in names)
+          _item((name: option, exit: false), option, subtitle: typeOf(option)),
       ],
       if (exits != null) ...[
         _header(l10n.outboundExit),

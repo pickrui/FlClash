@@ -618,7 +618,7 @@ class _PlanPickerSheet extends StatelessWidget {
         body: ListView(
           shrinkWrap: true,
           padding: context.listInsets.page(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 24 + context.bottomInset,
           ),
           children: [

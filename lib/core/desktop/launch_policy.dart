@@ -5,7 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:io';
 
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/desktop/model.dart';
@@ -30,14 +30,17 @@ bool isPolicyBlockedLaunch(Object? error) {
   return policyBlockedOsErrors.contains(launchOsError(error));
 }
 
+bool hasSmartAppControlPolicy(int? state) => state == 1 || state == 2;
+
 bool isSmartAppControlEnabled() {
   if (!Platform.isWindows) return false;
   try {
-    return rust_api.readLocalMachineDword(
-          key: r'SYSTEM\CurrentControlSet\Control\CI\Policy',
-          value: 'VerifiedAndReputablePolicyState',
-        ) ==
-        1;
+    return hasSmartAppControlPolicy(
+      native.readLocalMachineDword(
+        key: r'SYSTEM\CurrentControlSet\Control\CI\Policy',
+        value: 'VerifiedAndReputablePolicyState',
+      ),
+    );
   } catch (_) {
     return false;
   }

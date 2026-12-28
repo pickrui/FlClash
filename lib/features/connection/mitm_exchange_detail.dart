@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import 'core_session_builder.dart';
 import 'detail_tabs.dart';
 import 'mitm_body.dart';
 import 'mitm_exchange_menu.dart';
@@ -23,7 +24,7 @@ import 'mitm_timing.dart';
 import 'related_connections.dart';
 import 'tracker_clock.dart';
 
-class MitmExchangeView extends ConsumerWidget {
+class MitmExchangeView extends StatelessWidget {
   final int id;
 
   /// Pushed over a connection beside the list rather than opened in a sheet,
@@ -43,10 +44,12 @@ class MitmExchangeView extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => CoreSessionBuilder(builder: _build);
+
+  Widget _build(BuildContext context, WidgetRef ref, bool ended) {
     final appLocalizations = context.appLocalizations;
-    final value = ref.watch(mitmExchangeProvider(id));
-    final exchange = value.value;
+    final value = ended ? null : ref.watch(mitmExchangeProvider(id));
+    final exchange = value?.value;
     final modules = watchLocalMitmModules(ref);
     final menu = exchange == null
         ? null
@@ -65,10 +68,14 @@ class MitmExchangeView extends ConsumerWidget {
     final content = ListTextScope(
       scale: ListTextScale.compact,
       child: NullStatusSwitcher(
-        isLoading: value.isLoading && !value.hasValue && !value.hasError,
+        isLoading:
+            value != null &&
+            value.isLoading &&
+            !value.hasValue &&
+            !value.hasError,
         isEmpty: exchange == null,
         nullStatus: NullStatus(
-          label: value.hasError && !value.hasValue
+          label: value != null && value.hasError && !value.hasValue
               ? userFacingErrorMessage(value.error!, appLocalizations)
               : appLocalizations.httpRequestCleared,
           illustration: NullStatusIllustration.requests,
@@ -141,12 +148,11 @@ class _MitmExchangeDetail extends StatelessWidget {
     final status = exchange.status;
     final originalUrl = exchange.originalUrl;
     final timed = status != 0 && !exchange.pending;
-    return ListView(
-      padding: detailTabPaddingOf(context),
+    return SectionsView(
+      bottom: context.listInsets.margin,
       children: [
         generateSection(
           title: appLocalizations.basicInfo,
-          atTop: true,
           items: [
             DetailRow.stacked(
               title: appLocalizations.url,
@@ -186,6 +192,20 @@ class _MitmExchangeDetail extends StatelessWidget {
                 value: exchange.error,
                 copyable: true,
               ),
+            if (exchange.route case final route?) ...[
+              if (route.rule.isNotEmpty)
+                DetailRow.text(
+                  title: appLocalizations.rule,
+                  value: route.rulePayload.isEmpty
+                      ? route.rule
+                      : '${route.rule}(${route.rulePayload})',
+                ),
+              if (route.chains.isNotEmpty)
+                DetailRow.text(
+                  title: appLocalizations.proxyChains,
+                  value: route.chains.reversed.join(' → '),
+                ),
+            ],
             DetailRow.text(
               title: appLocalizations.creationTime,
               value: exchange.start.showFull,
@@ -222,14 +242,18 @@ class _MitmExchangeDetail extends StatelessWidget {
                       RecordLabel(
                         label: _phaseLabel(appLocalizations, action.phase),
                       ),
+                    if (action.module.isNotEmpty)
+                      RecordLabel(
+                        label: appLocalizations.mitmActionModule(action.module),
+                      ),
                   ],
                 ),
             ],
           ),
-        if (showsConnection && exchange.connection.isNotEmpty)
+        if (exchange.connection case final id
+            when showsConnection && id.isNotEmpty)
           Consumer(
             builder: (context, ref, _) {
-              final id = exchange.connection;
               final kept = ref.watch(
                 requestsProvider.select((log) => log[id] != null),
               );
@@ -237,7 +261,6 @@ class _MitmExchangeDetail extends StatelessWidget {
                   ? RelatedConnections(
                       title: appLocalizations.owningConnection,
                       ids: [id],
-                      atTop: false,
                       onOpenConnection: onOpenConnection,
                     )
                   : const SizedBox.shrink();
@@ -313,24 +336,27 @@ class _MitmSideView extends ConsumerWidget {
               ),
         illustration: NullStatusIllustration.requests,
       ),
-      child: ListView(
-        padding: detailTabPaddingOf(context),
+      child: SectionsView(
+        bottom: context.listInsets.margin,
         children: [
-          generateSection(
-            title: response
-                ? appLocalizations.responseHeaders
-                : appLocalizations.requestHeaders,
-            atTop: true,
-            items: [
-              for (final name in names)
-                for (final value in header[name]!)
-                  DetailRow.stacked(title: name, value: value, copyable: true),
-            ],
-          ),
+          if (names.isNotEmpty)
+            generateSection(
+              title: response
+                  ? appLocalizations.responseHeaders
+                  : appLocalizations.requestHeaders,
+              items: [
+                for (final name in names)
+                  for (final value in header[name]!)
+                    DetailRow.stacked(
+                      title: name,
+                      value: value,
+                      copyable: true,
+                    ),
+              ],
+            ),
           if (sending)
             generateSection(
               title: bodyTitle,
-              atTop: names.isEmpty,
               items: [ListItem(title: Text(appLocalizations.inProgress))],
             ),
           if (kept)
@@ -339,13 +365,11 @@ class _MitmSideView extends ConsumerWidget {
               content: content,
               size: size,
               contentType: mitmHeaderValue(header, 'Content-Type'),
-              atTop: names.isEmpty,
               last: true,
             ),
           if (bodyError != null)
             generateSection(
               title: bodyTitle,
-              atTop: names.isEmpty,
               items: [
                 DetailRow.stacked(
                   title: response

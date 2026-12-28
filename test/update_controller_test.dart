@@ -8,6 +8,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:fl_clash/common/update_download.dart';
 import 'package:fl_clash/common/update_download_task.dart';
 
 import 'package:fl_clash/common/constant.dart';
@@ -23,6 +24,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/preferences.dart';
 
 void main() {
+  test('macOS never hands off an unassessed disk image', () async {
+    Future<bool> handOff(bool macOS, Future<void> Function()? install) =>
+        mayHandOffDesktopUpdate(macOS: macOS, install: install);
+    await expectLater(handOff(true, null), throwsA(MacOSUpdateBlock.stopped));
+    for (final error in [
+      const FileSystemException('not writable'),
+      const ProcessException('attach', []),
+      TimeoutException('worker timeout'),
+    ]) {
+      await expectLater(
+        handOff(true, () async => throw error),
+        throwsA(MacOSUpdateBlock.stopped),
+      );
+    }
+    expect(await handOff(true, () async {}), isFalse);
+    expect(await handOff(false, null), isTrue);
+    expect(
+      await handOff(false, () async => throw StateError('not installed')),
+      isTrue,
+    );
+    for (final macOS in [false, true]) {
+      await expectLater(
+        handOff(macOS, () async => throw const FormatException()),
+        macOS ? throwsA(MacOSUpdateBlock.verification) : throwsFormatException,
+      );
+    }
+    for (final reason in MacOSUpdateBlock.values) {
+      await expectLater(
+        handOff(true, () async => throw reason),
+        throwsA(reason),
+      );
+    }
+  });
+
   test('stable compatibility mirrors profile admission for all three preview settings', () {
     const base = Profile(id: 1, autoUpdateDuration: Duration.zero);
     expect(previewProfileSettings(base), (

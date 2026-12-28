@@ -9,7 +9,7 @@ final class _NativeEvents {
   _NativeEvents(this.owner);
   final AppCoreSession owner;
   final _subscriptions = <Future<void> Function()>[];
-  final _requests = <String, JsonMap>{};
+  var _requests = <String, JsonMap>{};
   final _feeds = <String, Timer>{};
   final _waiting = <String, Completer<JsonMap>>{};
   int _sequence = 0;
@@ -226,20 +226,34 @@ final class _NativeEvents {
   }
 
   void _connections(JsonMap data, bool reset) {
+    final previous = reset ? _requests : null;
     if (reset) {
-      _requests.clear();
+      _requests = {};
       _ready = true;
     }
     final opened = <JsonMap>[];
+    final counters = <String, JsonMap>{};
     for (final entry in _items(data[reset ? 'connections' : 'opened'])) {
       final mapped = _connection(_jsonObject(entry));
-      _requests[mapped['id'] as String] = mapped;
+      final id = mapped['id'] as String;
+      final old = previous?.remove(id) ?? _requests[id];
+      _requests[id] = mapped;
       opened.add(mapped);
-      if (!reset || entry['failure'] != null) {
+      if (old == null) {
         send(CoreEventType.request, mapped);
+      } else if ((old['upload'] ?? 0) != (mapped['upload'] ?? 0) ||
+          (old['download'] ?? 0) != (mapped['download'] ?? 0)) {
+        counters[id] = {
+          'id': id,
+          'upload': mapped['upload'] ?? 0,
+          'download': mapped['download'] ?? 0,
+        };
       }
     }
-    final removed = [for (final id in _items(data['closed'])) '$id'];
+    final removed = [
+      ...?previous?.keys,
+      for (final id in _items(data['closed'])) '$id',
+    ];
     final ends = {
       for (final item in _items(data['ended']))
         '${item['id']}': {
@@ -248,7 +262,6 @@ final class _NativeEvents {
         },
     };
     final updated = <JsonMap>[];
-    final counters = <String, JsonMap>{};
     for (final e in _items(data['counters'])) {
       final id = '${e['id']}';
       final original = _requests[id];
@@ -263,7 +276,7 @@ final class _NativeEvents {
       counters[id] = row;
     }
     for (final id in removed) {
-      final old = _requests.remove(id);
+      final old = _requests.remove(id) ?? previous?[id];
       if (old != null) {
         counters[id] = {
           'id': id,

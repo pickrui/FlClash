@@ -22,7 +22,7 @@ void main() {
       previousPackage = globalState.packageInfo;
     } catch (_) {}
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
+      appName: 'fl_clash',
       packageName: 'test.flclash',
       version: '0.0.1',
       buildNumber: '1',
@@ -64,6 +64,7 @@ void main() {
         expect(seen, List.filled(2, apiDomain ? browserUa : selected));
         seen.clear();
         selected = globalState.packageInfo.ua;
+        expect(selected, startsWith('FlClash/v0.0.1 '));
         await request.getFileResponseForUrl(url);
         expect(seen, List.filled(2, apiDomain ? browserUa : selected));
       },

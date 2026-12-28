@@ -31,7 +31,8 @@ class _MacosAutoProxyState {
 }
 
 extension _MacosProxy on Proxy {
-  Future<bool> _startProxyWithMacos(int port, List<String> bypassDomain) async {
+  Future<bool> _startProxyWithMacos(int port, List<String> bypassDomain,
+      {String? pacUrl}) async {
     if ((_restoreCommands == null || _pendingCommands != null) &&
         !await _restoreProxyState()) {
       return false;
@@ -40,13 +41,15 @@ extension _MacosProxy on Proxy {
     if (services == null || services.isEmpty) {
       return false;
     }
-    final restoreCommands = await _captureMacosRestoreCommands(services);
+    final restoreCommands =
+        await _captureMacosRestoreCommands(services, pac: pacUrl != null);
     if (restoreCommands == null) {
       return false;
     }
     return _applyProxyState(
       services.expand(
-        (service) => _buildMacosStartCommands(service, port, bypassDomain),
+        (service) =>
+            _buildMacosStartCommands(service, port, bypassDomain, pacUrl),
       ),
       restoreCommands,
     );
@@ -67,6 +70,7 @@ extension _MacosProxy on Proxy {
   Future<List<ProxyCommand>?> _captureMacosRestoreCommands(
     List<String> services, {
     bool skipUnrepresentable = false,
+    bool pac = false,
   }) async {
     final commands = <ProxyCommand>[];
     const proxyTypes = [
@@ -122,7 +126,7 @@ extension _MacosProxy on Proxy {
           if (skipUnrepresentable) continue;
           return null;
         }
-        if (int.tryParse(state.port) != null) {
+        if (!pac && int.tryParse(state.port) != null) {
           commands.add(
             ProxyCommand('/usr/sbin/networksetup', [
               setCommand,
@@ -131,7 +135,7 @@ extension _MacosProxy on Proxy {
               state.port,
             ]),
           );
-        } else if (state.enabled) {
+        } else if (!pac && state.enabled) {
           return null;
         }
         commands.add(
@@ -142,20 +146,31 @@ extension _MacosProxy on Proxy {
           ]),
         );
       }
-      final bypassOutput = await _readCommand('/usr/sbin/networksetup', [
-        '-getproxybypassdomains',
-        service,
-      ]);
-      if (bypassOutput == null) {
-        return null;
-      }
-      commands.add(
-        _buildMacosProxyBypassCommand(
+      if (!pac) {
+        final bypassOutput = await _readCommand('/usr/sbin/networksetup', [
+          '-getproxybypassdomains',
           service,
-          _parseMacosProxyBypassDomains(bypassOutput),
-        ),
-      );
+        ]);
+        if (bypassOutput == null) {
+          return null;
+        }
+        commands.add(
+          _buildMacosProxyBypassCommand(
+            service,
+            _parseMacosProxyBypassDomains(bypassOutput),
+          ),
+        );
+      }
       if (autoProxyRepresentable) {
+        if (pac || skipUnrepresentable) {
+          commands.add(
+            ProxyCommand('/usr/sbin/networksetup', [
+              '-setautoproxyurl',
+              service,
+              autoProxyState.url,
+            ]),
+          );
+        }
         commands.add(
           ProxyCommand('/usr/sbin/networksetup', [
             '-setautoproxystate',
@@ -187,7 +202,22 @@ List<ProxyCommand> _buildMacosStartCommands(
   String service,
   int port,
   List<String> bypassDomain,
+  String? pacUrl,
 ) {
+  if (pacUrl != null) {
+    const tool = '/usr/sbin/networksetup';
+    return [
+      for (final flag in [
+        '-setproxyautodiscovery',
+        '-setwebproxystate',
+        '-setsecurewebproxystate',
+        '-setsocksfirewallproxystate'
+      ])
+        ProxyCommand(tool, [flag, service, 'off']),
+      ProxyCommand(tool, ['-setautoproxyurl', service, pacUrl]),
+      ProxyCommand(tool, ['-setautoproxystate', service, 'on']),
+    ];
+  }
   return [
     ProxyCommand('/usr/sbin/networksetup', [
       '-setproxyautodiscovery',

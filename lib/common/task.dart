@@ -9,6 +9,8 @@ import 'dart:io';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_module.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/editor/generated/concord_tiers.dart'
+    show concordDefaultNameservers;
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -99,6 +101,11 @@ Set<String> outboundNamesOf(
         if (item case {'name': final String name}) name,
 };
 
+final class MissingRuleTarget extends FormatException {
+  const MissingRuleTarget(this.target) : super('Missing rule target');
+  final String target;
+}
+
 /// mihomo sends DIRECT what no rule matches, MATCH included.
 String Function(String exit) exitTargetResolver({
   required Map<String, String> targets,
@@ -110,8 +117,9 @@ String Function(String exit) exitTargetResolver({
       (RuleTarget.ruleTargets.contains(target) || outbounds.contains(target));
   return (exit) {
     final mapped = targets[exit];
-    if (usable(mapped)) {
-      return mapped!;
+    if (mapped != null) {
+      if (!usable(mapped)) throw MissingRuleTarget(mapped);
+      return mapped;
     }
     if (outbounds.contains(exit)) {
       return exit;
@@ -210,6 +218,9 @@ Future<Map<String, dynamic>> makeRealProfileTask(
   bool previewOnly = false,
 }) async {
   final (:config, :layout) = await compute(_makeRealProfileTask, data);
+  if (previewOnly && config.containsKey('rules')) {
+    config['rules'] = config.remove('rules');
+  }
   // A controller can replace the table without an app-side apply or a length change.
   if (!safeModeBuild && (previewOnly || config['external-controller'] == '')) {
     onRuleLayout?.call(layout);
@@ -414,6 +425,19 @@ Map<String, String> usableCustomProxyAliases(
   };
 }
 
+Map<String, String> activeCustomProxyAliases(
+  Map source,
+  Map<String, String> aliases, {
+  required Set<String> activeNames,
+  required Set<String> managedNames,
+}) => usableCustomProxyAliases(source, {
+  for (final entry in aliases.entries)
+    if (entry.key != entry.value &&
+        activeNames.contains(entry.value) &&
+        !managedNames.contains(entry.key))
+      entry.key: entry.value,
+});
+
 Map<String, dynamic> applyCustomProxyAliases(
   Map<String, dynamic> source,
   Map<String, String> requested, {
@@ -578,13 +602,12 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     for (final proxy in data.profileProxies)
       if (proxy.isValid) proxy.name,
   };
-  final aliases = usableCustomProxyAliases(rawConfig, {
-    for (final entry in data.proxyAliases.entries)
-      if (entry.key != entry.value &&
-          activeNames.contains(entry.value) &&
-          !managedNames.contains(entry.key))
-        entry.key: entry.value,
-  });
+  final aliases = activeCustomProxyAliases(
+    rawConfig,
+    data.proxyAliases,
+    activeNames: activeNames,
+    managedNames: managedNames,
+  );
   // DNS and NTP take theirs below, once their overrides have merged in.
   rawConfig = applyCustomProxyAliases(
     rawConfig,
@@ -624,9 +647,32 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
       if (rawNames.contains(entry.key)) entry.value,
   };
   final subscriptionNames = _proxyNames(rawConfig);
+  final used = data.customProfile
+      ? customGroupNodes(data.customProxyGroups)
+      : null;
+  if (used != null) {
+    // Keep existing direct references, even when no longer offered in a picker.
+    used.addAll({
+      for (final rule in [...data.customRules, ...addedRules])
+        ...ruleOutbounds(rule.value),
+      for (final chain in proxyChains)
+        if (chain.isValid) ...chain.normalizedProxies,
+      for (final module in data.routingModules)
+        if (module.enabled) ...module.exits.values,
+      ...data.exitTargets.values,
+      ...data.overrides.dnsProxies,
+      ?data.overrides.ntpProxy,
+      ...data.overrides.tailscaleDialers.values,
+    });
+    used.addAll([for (final name in used) ?aliases[name]]);
+  }
   var profileProxies = [
     for (final proxy in data.profileProxies)
-      if (!managedNames.contains(proxy.name) &&
+      if ((used == null ||
+              used.contains(proxy.name) ||
+              (rawConfig.isNotEmpty &&
+                  findRawOutboundReference(rawConfig, proxy.name) != null)) &&
+          !managedNames.contains(proxy.name) &&
           (ownedNames.contains(proxy.name) ||
               !subscriptionNames.contains(proxy.name)))
         proxy,
@@ -678,7 +724,9 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
   final iptables = rawConfig['iptables'];
   if (iptables is Map) {
     final inboundInterface = iptables['inbound-interface'];
-    if (inboundInterface is String && inboundInterface.contains(' ')) {
+    if (inboundInterface is String &&
+        (inboundInterface.startsWith('-') ||
+            inboundInterface.contains(RegExp(r'[\s\x00]')))) {
       rawConfig['iptables'] = {'enable': false};
     }
   }
@@ -852,7 +900,7 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     listedNames: {
       for (final proxy in profileProxies)
         if (proxy.isValid) proxy.name,
-      for (final network in data.tailscaleNetworks) network.name,
+      ...tailscaleRoutingTargets(data.tailscaleNetworks),
     },
   );
   _keepUndialableProxiesOutOfLandingSweeps(rawConfig);
@@ -958,9 +1006,13 @@ Future<({Map<String, dynamic> config, RuleLayout layout})> _makeRealProfileTask(
     },
   };
   if (appendSystemDns) {
-    final List<String> nameserver = List<String>.from(
-      rawConfig['dns']['nameserver'] ?? [],
-    );
+    // A managed preview may omit resolvers the Core restores on apply.
+    final nameserver =
+        !data.managedProfile &&
+            isEnableDns &&
+            !targetDns.containsKey('nameserver')
+        ? concordDefaultNameservers
+        : List<String>.from(targetDns['nameserver'] ?? []);
     if (!nameserver.contains(systemDns)) {
       rawConfig['dns']['nameserver'] = [...nameserver, systemDns];
       if (data.managedProfile) explicitResolvers.add('append-system');
@@ -1137,10 +1189,12 @@ Map<String, dynamic> withLibraryProviders(
   final groups = source['proxy-groups'] is List
       ? (source['proxy-groups'] as List).whereType<Map>()
       : const <Map>[];
-  final rules = configRules(source);
-  final matcherRuleSets = configMatcherRuleSets(source);
+  late final referencedRuleSets = <String>{
+    ...configMatcherRuleSets(source),
+    for (final rule in configRules(source)) ...ruleSetReferences(rule),
+  };
   for (final provider in providers) {
-    final referenced = provider.kind == ProviderKind.proxy
+    late final referenced = provider.kind == ProviderKind.proxy
         ? groups.any(
             (group) =>
                 (implicitReferences &&
@@ -1149,8 +1203,7 @@ Map<String, dynamic> withLibraryProviders(
                 (group['use'] is List &&
                     (group['use'] as List).contains(provider.label)),
           )
-        : matcherRuleSets.contains(provider.label) ||
-              rules.any((rule) => ruleReferencesProvider(rule, provider.label));
+        : referencedRuleSets.contains(provider.label);
     if (referencedOnly && !referenced) continue;
     final section = result[provider.section] is Map
         ? Map<String, dynamic>.from(result[provider.section] as Map)
@@ -1346,7 +1399,8 @@ List<String> _applyTailscaleNetworks(
   }
   final applied = [
     for (final network in networks)
-      if (network.hasValidStateId &&
+      if (network.enabled &&
+          network.hasValidStateId &&
           isValidTailscaleNetworkName(network.name) &&
           takenNames.add(network.name))
         network,
@@ -1405,7 +1459,8 @@ void _applyTailscaleDnsPolicy(
   for (final network in networks) {
     final suffix = network.magicDnsSuffix.trim();
     final key = '+.$suffix';
-    if (!suffix.endsWith('.ts.net') ||
+    if (!network.enabled ||
+        !suffix.endsWith('.ts.net') ||
         !tailnetRules.contains(network.routeRule) ||
         !_tailscaleDnsNamePattern.hasMatch(network.name) ||
         existing.containsKey(key)) {

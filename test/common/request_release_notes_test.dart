@@ -11,6 +11,37 @@ import 'package:fl_clash/common/request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a macOS preview never offers an incompatible in-app rollback', () {
+    AppUpdateInfo? offer(
+      String tag, {
+      required bool macOS,
+      bool newer = false,
+    }) {
+      const pair = 2026122018;
+      return stableUpdateOffer(
+        AppUpdateInfo.fromVersionData(
+          '${tag.substring(1)}+${newer ? pair + 2 : pair}',
+        ),
+        currentBuild: pair + 1,
+        installedVersion: '0.9.7',
+        manual: true,
+        macOS: macOS,
+        betaTag: 'v0.9.7-pre.1',
+        stableBuild: pair,
+        stableTag: tag,
+      );
+    }
+
+    for (final tag in ['v0.9.5', 'v0.9.6']) {
+      expect(offer(tag, macOS: true), isNull);
+      expect(offer(tag, macOS: true, newer: true), isNull);
+      expect(offer(tag, macOS: false)?.returnToStable, isTrue);
+    }
+    expect(offer('v0.9.7', macOS: true)?.returnToStable, isTrue);
+    expect(supportsStablePackage(macOS: true, tag: null), isFalse);
+    expect(supportsStablePackage(macOS: true, tag: 'v0.10.0'), isTrue);
+  });
+
   test('a rollback requires a beta binary, an explicit check and the paired stable build', () {
     const beta = 'v0.9.6-pre.1';
     const build = 2026122018;
@@ -24,6 +55,7 @@ void main() {
       currentBuild: build + 1,
       installedVersion: '0.9.6',
       manual: manual,
+      macOS: false,
       betaTag: label,
       stableBuild: paired,
       stableTag: 'v0.9.5',
@@ -163,6 +195,56 @@ void main() {
   ResponseBody changelog(String body) => ResponseBody.fromString(body, 200);
   ResponseBody unavailable() => ResponseBody.fromString('unavailable', 503);
 
+  test(
+    'manual return verifies the published build even for a full API version',
+    () async {
+      const tag = 'v0.9.5';
+      const build = 2026122018;
+      var publishedTag = tag;
+      var number = build + 1;
+      final api = client((options) {
+        expect(options.uri.path, '/repos/pickrui/FlClash/releases/latest');
+        return ResponseBody.fromString(
+          jsonEncode({
+            'draft': false,
+            'prerelease': false,
+            'tag_name': publishedTag,
+            'name': '$publishedTag (build $number)',
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+      Future<AppUpdateInfo> check(
+        String version, {
+        bool manual = true,
+        bool macOS = false,
+      }) => api.confirmStableVersion(
+        AppUpdateInfo.fromVersionData(version),
+        manual: manual,
+        macOS: macOS,
+        pairedTag: tag,
+      );
+      const full = '0.9.5+$build';
+      await expectLater(check(full), throwsFormatException);
+      await expectLater(check('$build'), throwsFormatException);
+      number = build;
+      publishedTag = 'v0.9.4';
+      await expectLater(check(full), throwsFormatException);
+      publishedTag = tag;
+      expect((await check(full)).version, full);
+      expect((await check('$build')).version, full);
+      expect(requests, hasLength(5));
+      expect(closed, 5);
+      await check(full, manual: false);
+      await check(full, macOS: true);
+      await check('0.9.8+2026122020');
+      expect(requests, hasLength(5));
+    },
+  );
+
   test('beta discovery keeps the exact tag and compares real builds', () async {
     const tag = 'v0.9.7-pre.1+7';
     const apk = 'flclash-android-arm64-v8a.apk';
@@ -197,6 +279,8 @@ void main() {
       },
       {...releaseRow(tag, 2026122215), 'draft': true},
       {...releaseRow(tag, 2026122214), 'prerelease': false},
+      releaseRow('v0.9.5-pre.1', 2026122215),
+      releaseRow('v0.9.6-pre.3', 2026122214),
       releaseRow('v0.9.7-pre.2/other', 2026122213),
       releaseRow('v0.9.8', 2026122212),
       {...releaseRow(tag, 2026122211), 'name': 'not a published build'},

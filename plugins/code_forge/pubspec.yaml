@@ -12,8 +12,8 @@ dependencies:
   flutter:
     sdk: flutter
   re_highlight: ^0.0.3
-  rust_api:
-    path: ../rust_api
+  native:
+    path: ../native
 
 dev_dependencies:
   flutter_test:

@@ -91,7 +91,7 @@ var
   LegacyHelperService, LegacyHelperRecovery: Boolean;
   PortableHelperService, PortableHelperRecovery: Boolean;
   OldHelperSHA256, OldCoreSHA256, OldLibrarySHA256: String;
-  RestoreHelperService: Boolean;
+  RestoreHelperService, ReplacingApplication: Boolean;
   HelperOwnerSid: String;
   HelperInstallLock: THandle;
 
@@ -245,34 +245,75 @@ begin
   SetLength(Value, Size div 2 - 1);
 end;
 
-{ Setup cannot tell which account the Helper serves, so it keeps the one registered before. }
+function ValidHelperOwner(Value: String): Boolean;
+var
+  Part: String;
+  i, j, Separator: Integer;
+begin
+  Result := False;
+  if (CompareText(Copy(Value, 1, 9), 'S-1-5-21-') <> 0) and
+     (CompareText(Copy(Value, 1, 9), 'S-1-12-1-') <> 0) then Exit;
+  Value := Copy(Value, 10, Length(Value)) + '-';
+  for i := 1 to 4 do
+  begin
+    Separator := Pos('-', Value);
+    if (Separator < 2) or (Separator > 11) then Exit;
+    Part := Copy(Value, 1, Separator - 1);
+    for j := 1 to Length(Part) do
+      if Pos(Part[j], '0123456789') = 0 then Exit;
+    if (Length(Part) = 10) and (Part > '4294967295') then Exit;
+    Value := Copy(Value, Separator + 1, Length(Value));
+  end;
+  Result := Value = '';
+end;
+
+function IsHelperImage(Command, Path: String; var Arguments: String): Boolean;
+begin
+  if Copy(Command, 1, 1) = '"' then Path := '"' + Path + '"';
+  Arguments := Copy(Command, Length(Path) + 1, Length(Command));
+  Result := (CompareText(Copy(Command, 1, Length(Path)), Path) = 0) and
+    ((Arguments = '') or (Copy(Arguments, 1, 1) = ' '));
+end;
+
 function ReadHelperOwner: Boolean;
 var
-  ImagePath, ExpectedPath: String;
-  FlagAt: Integer;
+  ImagePath, AppHelper, Arguments, LegacyArgs: String;
 begin
   LegacyHelperService := False;
   PortableHelperService := False;
+  AppHelper := ExpandConstant('{app}\FlClashHelperService.exe');
   Result := ReadHelperRegistryString('SYSTEM\CurrentControlSet\Services\FlClashOixCloudHelper',
     'ImagePath', $10000006, ImagePath);
-  if not Result and FileExists(ExpandConstant('{app}\FlClash.exe')) then
+  if Result then
   begin
-    Result := ReadHelperRegistryString('SYSTEM\CurrentControlSet\Services\FlClashHelperService',
-      'ImagePath', $10000006, ImagePath);
-    ExpectedPath := '"' + ExpandConstant('{app}\FlClashHelperService.exe') + '"';
-    Result := Result and (CompareText(Copy(ImagePath, 1, Length(ExpectedPath)), ExpectedPath) = 0);
-    LegacyHelperService := Result;
+    if not IsHelperImage(ImagePath, AppHelper, Arguments) then
+    begin
+      PortableHelperService := IsHelperImage(ImagePath,
+        PortableHelperDir + '\FlClashHelperService.exe', Arguments);
+      if not PortableHelperService then
+        RaiseException('The FlClash helper service belongs to another installation');
+    end;
+  end
+  else if RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\FlClashOixCloudHelper') then
+    RaiseException('The FlClash helper service account could not be read. Please retry the installation');
+  if FileExists(ExpandConstant('{app}\FlClash.exe')) and
+     ReadHelperRegistryString('SYSTEM\CurrentControlSet\Services\FlClashHelperService',
+       'ImagePath', $10000006, ImagePath) and IsHelperImage(ImagePath, AppHelper, LegacyArgs) then
+  begin
+    if Result then
+      RaiseException('Two FlClash helper services reference this installation. Repair the duplicate registration first');
+    LegacyHelperService := True;
+    Result := True;
+    Arguments := LegacyArgs;
   end;
   if not Result then Exit;
-  FlagAt := Pos(' --owner-sid ', ImagePath);
-  if FlagAt > 0 then
-  begin
-    HelperOwnerSid := Trim(Copy(ImagePath, FlagAt + Length(' --owner-sid '), Length(ImagePath)));
-    ExpectedPath := PortableHelperDir + '\FlClashHelperService.exe';
-    ImagePath := Trim(Copy(ImagePath, 1, FlagAt - 1));
-    PortableHelperService := (CompareText(ImagePath, '"' + ExpectedPath + '"') = 0) or
-      (CompareText(ImagePath, ExpectedPath) = 0);
-  end;
+  HelperOwnerSid := '';
+  if LegacyHelperService and (Arguments = '') then Exit;
+  if Copy(Arguments, 1, Length(' --owner-sid ')) <> ' --owner-sid ' then
+    RaiseException('Invalid FlClash helper service arguments');
+  HelperOwnerSid := Copy(Arguments, Length(' --owner-sid ') + 1, Length(Arguments));
+  if not ValidHelperOwner(HelperOwnerSid) then
+    RaiseException('Invalid FlClash helper service account');
 end;
 
 function TakeRecoveryField(var Value: String): String;
@@ -299,7 +340,6 @@ end;
 procedure LoadHelperRecovery;
 var
   Value, LegacyFlag, RecoveryVersion: String;
-  i: Integer;
 begin
   HelperRecoveryPending := False;
   PortableHelperRecovery := False;
@@ -312,10 +352,8 @@ begin
   LegacyHelperRecovery := LegacyFlag = '1';
   PortableHelperRecovery := LegacyFlag = '2';
   HelperOwnerSid := TakeRecoveryField(Value);
-  if (HelperOwnerSid <> '') and (Copy(HelperOwnerSid, 1, 4) <> 'S-1-') then
+  if not (LegacyHelperRecovery and (HelperOwnerSid = '')) and not ValidHelperOwner(HelperOwnerSid) then
     RaiseException('Invalid FlClash helper recovery account');
-  for i := 5 to Length(HelperOwnerSid) do
-    if Pos(HelperOwnerSid[i], '0123456789-') = 0 then RaiseException('Invalid FlClash helper recovery account');
   OldHelperSHA256 := TakeRecoveryField(Value);
   OldCoreSHA256 := TakeRecoveryField(Value);
   OldLibrarySHA256 := '';
@@ -448,7 +486,8 @@ begin
     HelperOwnerSid := '';
     HelperRestoreFailed := False;
     LoadHelperRecovery;
-    if IsAppUpdate and not FileExists(ExpandConstant('{app}\FlClash.exe')) and not HelperRecoveryPending then
+    ReplacingApplication := FileExists(ExpandConstant('{app}\FlClash.exe'));
+    if IsAppUpdate and not ReplacingApplication and not HelperRecoveryPending then
       RaiseException('The installed application could not be found');
     PendingOwner := HelperOwnerSid;
     HelperOwnerSid := '';
@@ -459,11 +498,7 @@ begin
         RaiseException('The FlClash helper account changed during recovery. Repair the previous installation first');
     end
     else
-    begin
-      if RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\FlClashOixCloudHelper') then
-        RaiseException('The FlClash helper service account could not be read. Please retry the installation');
       HelperOwnerSid := PendingOwner;
-    end;
     ExtractTemporaryFile('FlClashHelperService.exe');
     if HadHelperService and not HelperRecoveryPending then SaveHelperRecovery;
     HelperPath := ExpandConstant('{tmp}\FlClashHelperService.exe');
@@ -493,13 +528,38 @@ begin
     RegDeleteKeyIncludingSubkeys(HKLM, Key);
 end;
 
+procedure RemoveRetiredFile(Name: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if FileExists(Path) and not DeleteFile(Path) then
+    Log('Could not remove retired file ' + Name);
+end;
+
+procedure RemoveRetiredFiles;
+begin
+  RemoveRetiredFile('rust_api.dll');
+  RemoveRetiredFile('data\flutter_assets\assets\update\apply_unix.sh');
+  RemoveRetiredFile('window_plugin.dll');
+  RemoveRetiredFile('tray_plugin.dll');
+  RemoveRetiredFile('wifi_ssid_plugin.dll');
+  RemoveRetiredFile('app_links_plugin.dll');
+  RemoveRetiredFile('screen_retriever_windows_plugin.dll');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
     try
       if RestoreHelperService then RegisterHelperService(False);
-      if not HelperRestoreFailed then RemoveLegacyUninstallEntry;
+      if not HelperRestoreFailed then
+      begin
+        { InstallDelete runs before the first copy and cannot restore old DLLs on failure. }
+        if ReplacingApplication then RemoveRetiredFiles;
+        RemoveLegacyUninstallEntry;
+      end;
     finally
       ReleaseHelperInstallLock;
     end;
@@ -524,7 +584,8 @@ end;
 procedure InitializeUninstallProgressForm;
 begin
   LoadHelperRecovery;
-  if not UnregisterHelperService(ExpandConstant('{app}\FlClashHelperService.exe'), False, False) then
+  ReadHelperOwner;
+  if not UnregisterHelperService(ExpandConstant('{app}\FlClashHelperService.exe'), LegacyHelperService, False) then
     RaiseException(CustomMessage('UninstallHelperFailed'));
   ClearHelperRecovery;
   KillProcesses;
@@ -773,14 +834,6 @@ english.UninstallHelperFailed=The FlClash helper could not be removed. Uninstall
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-
-[InstallDelete]
-Type: files; Name: "{app}\data\flutter_assets\assets\update\apply_unix.sh"
-Type: files; Name: "{app}\window_plugin.dll"
-Type: files; Name: "{app}\tray_plugin.dll"
-Type: files; Name: "{app}\wifi_ssid_plugin.dll"
-Type: files; Name: "{app}\app_links_plugin.dll"
-Type: files; Name: "{app}\screen_retriever_windows_plugin.dll"
 
 [Files]
 Source: "{{SOURCE_DIR}}\\FlClashHelperService.exe"; DestDir: "{app}"; Flags: ignoreversion

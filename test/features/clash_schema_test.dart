@@ -39,6 +39,13 @@ void main() {
     });
   }
 
+  test('completes both TUN MAC filters implemented by Concord', () {
+    for (final name in ['include-mac-address', 'exclude-mac-address']) {
+      expect(concordSupportedKeys('tun'), contains(name));
+      expect(top['tun']!.fields, contains(name));
+    }
+  });
+
   test('completes only the rule types Concord applies', () {
     expect(concordSupportedKeys('rule-types'), containsAll(ruleTypes.keys));
   });

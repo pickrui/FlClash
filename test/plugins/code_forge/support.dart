@@ -15,9 +15,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
-import 'package:rust_api/rust_api.dart' show RustLib;
+import 'package:native/native.dart' show RustLib;
 
-const _libraryStem = 'rust_api';
+const _libraryStem = 'native';
 
 String get _libraryFile {
   if (Platform.isWindows) return '$_libraryStem.dll';
@@ -93,7 +93,7 @@ Future<void> initEditorNative() => _nativeInit ??= () async {
     (path) => File(path).existsSync(),
     orElse: () => throw StateError(
       'Editor native library not found; tried ${_libraryCandidates.join(', ')}'
-      ' from ${Directory.current.path}. Keep the rust_api build_assets'
+      ' from ${Directory.current.path}. Keep the native build_assets'
       ' user-define on, or set FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'
       ' to a directory holding the library.',
     ),
@@ -111,6 +111,14 @@ Future<void> settle(WidgetTester tester, [int rounds = 6]) async {
     );
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+Future<void> waitForEditor(WidgetTester tester) async {
+  final editor = find.byType(CodeForge);
+  for (var attempt = 0; attempt < 100 && editor.evaluate().isEmpty; attempt++) {
+    await settle(tester, 1);
+  }
+  expect(editor, findsOneWidget);
 }
 
 const editorLineHeight = 20.0;

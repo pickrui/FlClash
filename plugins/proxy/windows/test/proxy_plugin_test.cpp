@@ -55,6 +55,27 @@ TEST(ProxyPlugin, StartProxyRejectsMissingArguments) {
   EXPECT_EQ(error_code, "bad_args");
 }
 
+TEST(ProxyRestoreDecision, ChecksLocalPacAndOwnsAddressWithMode) {
+  using internal::IsLocalPacUrl;
+  EXPECT_TRUE(IsLocalPacUrl(L"http://127.0.0.1:65535/flclash.pac?v=12"));
+  EXPECT_FALSE(IsLocalPacUrl(L"http://127.0.0.1:65536/flclash.pac?v=12"));
+  EXPECT_FALSE(IsLocalPacUrl(L"http://127.0.0.1:0/flclash.pac?v=12"));
+  EXPECT_FALSE(IsLocalPacUrl(L"http://example.org:80/flclash.pac?v=12"));
+  EXPECT_FALSE(IsLocalPacUrl(L"http://127.0.0.1:80/flclash.pac?v=12&x"));
+  struct State {
+    int flags;
+    std::wstring_view autoConfigUrl;
+  };
+  const State applied{3, L"original"};
+  const State pending{5, L"new"};
+  const State changed{5, L"user"};
+  EXPECT_TRUE(internal::OwnsProxyMode(applied, applied, &pending, true));
+  EXPECT_TRUE(internal::OwnsProxyMode(pending, applied, &pending, true));
+  EXPECT_FALSE(internal::OwnsProxyMode(changed, applied, &pending, true));
+  EXPECT_FALSE(internal::OwnsProxyMode(State{5, L"original"}, applied, &pending, true));
+  EXPECT_TRUE(internal::OwnsProxyMode(changed, applied, &pending, false));
+}
+
 TEST(ProxyRestoreDecision, RestoresOnlyOwnedState) {
   EXPECT_TRUE(internal::ShouldCommitPending(false, true));
   EXPECT_FALSE(internal::ShouldCommitPending(true, true));

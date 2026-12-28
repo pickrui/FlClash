@@ -11,6 +11,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/features/overwrite/profile_proxy.dart';
+import 'package:fl_clash/features/overwrite/routing_issue.dart';
+import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -709,6 +711,9 @@ class _ProfileProxyChainsContentState
   Widget build(BuildContext context) {
     final proxyChains =
         ref.watch(profileProvider(widget.profileId))?.proxyChains ?? [];
+    final issues = proxyChains.any((chain) => chain.enable)
+        ? watchCustomIssues(ref, widget.profileId).chains
+        : null;
     final selectedProxyChains = ref.watch(
       selectedItemsProvider(_proxyChainKey),
     );
@@ -719,7 +724,7 @@ class _ProfileProxyChainsContentState
         SliverToBoxAdapter(
           child: InfoHeader(
             info: Info(label: appLocalizations.proxyChains),
-            actions: [
+            actionWidgets: [
               if (selectedProxyChains.isNotEmpty) ...[
                 MinIconButtonTheme(
                   child: IconButton(
@@ -753,6 +758,7 @@ class _ProfileProxyChainsContentState
             itemCount: proxyChains.length,
             itemBuilder: (_, index) {
               final proxyChain = proxyChains[index];
+              final issue = issues?[proxyChain.id];
               return ReorderableDelayedDragStartListener(
                 key: ObjectKey(proxyChain),
                 index: index,
@@ -760,14 +766,26 @@ class _ProfileProxyChainsContentState
                   isEditing: selectedProxyChains.isNotEmpty,
                   isSelected: selectedProxyChains.contains(proxyChain.id),
                   title: proxyChain.label,
-                  subtitle: proxyChain.proxies.isNotEmpty
-                      ? Padding(
+                  invalid: issue != null,
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (proxyChain.proxies.isNotEmpty)
+                        Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: _ProxyChainPathPreview(
                             proxies: proxyChain.normalizedProxies,
                           ),
-                        )
-                      : null,
+                        ),
+                      if (issue != null)
+                        Text(
+                          routingIssueMessage(issue, appLocalizations),
+                          style: context.listSubtitleStyle.copyWith(
+                            color: context.colorScheme.error,
+                          ),
+                        ),
+                    ],
+                  ),
                   enable: proxyChain.enable,
                   onSelected: () {
                     _handleProxyChainSelected(proxyChain.id);
@@ -1308,7 +1326,7 @@ class _ProxyChainEditViewState extends ConsumerState<ProxyChainEditView> {
               SliverToBoxAdapter(
                 child: InfoHeader(
                   info: Info(label: appLocalizations.proxyChainSelectedNodes),
-                  actions: [
+                  actionWidgets: [
                     MinFilledButtonTheme(
                       child: FilledButton.icon(
                         onPressed: _handleAddProfileProxy,

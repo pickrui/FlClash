@@ -431,12 +431,7 @@ List<_Section> _settingsIndex(AppLocalizations l, WidgetRef ref) {
             l.dashboardSummaries,
             AppGlyphs.dashboard,
             const DashboardSummaryPicker(),
-            terms: [
-              l.dashboard,
-              l.appTrafficRanking,
-              l.nodeQuality,
-              l.lastRunTraffic,
-            ],
+            terms: [l.dashboard, l.appTrafficRanking, l.lastRunTraffic],
           ),
       ],
     ),

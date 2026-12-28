@@ -5,4 +5,7 @@
     <string name="quick_paused">一時停止中</string>
     <string name="quick_stopped">停止中</string>
     <string name="vpn_unexpected_stop">VPN が予期せず切断されました</string>
+    <string name="vpn_device_read_failed">仮想ネットワークの読み取りに失敗したため VPN の接続が切れました</string>
+    <string name="vpn_device_poll_failed">仮想ネットワークの監視に失敗したため VPN の接続が切れました</string>
+    <string name="vpn_device_start_failed">VPN が仮想ネットワークを起動できませんでした</string>
 </resources>

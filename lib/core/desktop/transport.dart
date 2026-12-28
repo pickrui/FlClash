@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 import 'ipc_auth.dart';
 

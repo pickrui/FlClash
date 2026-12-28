@@ -21,6 +21,11 @@ class CoreMethodException implements Exception {
     }
   }
 
+  bool get configFellBack => switch (details) {
+    {'kind': 'rejected', 'fellBack': true} => true,
+    _ => false,
+  };
+
   bool get configInstalled => switch (details) {
     {'installed': true} => true,
     _ => false,
@@ -59,6 +64,19 @@ class CoreMethodException implements Exception {
     {'kind': final String kind} => kind,
     _ => code,
   };
+
+  /// The message with where in the profile or recipe its issues are, which
+  /// the Core gives apart from it.
+  String get rejection {
+    final where = [
+      if (details case {'issues': final List<Object?> issues})
+        for (final issue in issues)
+          if (issue case {'path': final String path}
+              when path.isNotEmpty && !message.contains(path))
+            path,
+    ];
+    return where.isEmpty ? message : '$message (${where.join(', ')})';
+  }
 
   @override
   String toString() => 'CoreMethodException($code, $message, $details)';

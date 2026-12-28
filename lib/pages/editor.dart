@@ -41,7 +41,7 @@ import 'package:re_highlight/languages/plaintext.dart';
 import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
-import 'package:rust_api/rust_api.dart' show isRustLibInitialized;
+import 'package:native/native.dart' show isRustLibInitialized;
 
 export 'package:code_forge/code_forge.dart' show CodeForgeDocument;
 export 'package:fl_clash/features/editor/editor.dart'

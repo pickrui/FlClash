@@ -62,7 +62,7 @@ Future<void> chooseAvoidance(
             children: [
               generateSection(
                 title: '$group · $name',
-                atTop: true,
+
                 footer: l.avoidNodeHint,
                 items: [
                   if (avoiding(expected))

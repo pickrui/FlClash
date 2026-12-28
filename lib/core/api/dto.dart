@@ -556,16 +556,86 @@ class OutboundRef {
       OutboundRef(name: json['name'] as String, type: json['type'] as String);
 }
 
+/// Each entry is a JSON Pointer into the profile the recipe made.
 @immutable
-class ProfileOutbounds {
+class ComposeReport {
+  final int inbounds;
+  final List<String> removed;
+  final List<String> hostEffects;
+  final List<String> unresolved;
+
+  const ComposeReport({
+    this.inbounds = 0,
+    this.removed = const [],
+    this.hostEffects = const [],
+    this.unresolved = const [],
+  });
+
+  factory ComposeReport.fromJson(JsonMap json) => ComposeReport(
+    inbounds: json['inbounds'] as int? ?? 0,
+    removed: _strings(json['removed']),
+    hostEffects: _strings(json['hostEffects']),
+    unresolved: _strings(json['unresolved']),
+  );
+}
+
+@immutable
+class ConfigApplyResult {
+  final List<WarningInfo> warnings;
+  final ComposeReport? compose;
+
+  final String? digest;
+
+  const ConfigApplyResult({
+    this.warnings = const [],
+    this.compose,
+    this.digest,
+  });
+
+  factory ConfigApplyResult.fromJson(JsonMap json) => ConfigApplyResult(
+    warnings: warningsOf(json),
+    compose: switch (_optionalMap(json['compose'])) {
+      final report? => ComposeReport.fromJson(report),
+      null => null,
+    },
+    digest: json['digest'] as String?,
+  );
+}
+
+@immutable
+class ProfilePreview {
   final List<OutboundRef> proxies;
   final List<OutboundRef> proxyGroups;
+  final int rules;
+  final List<String> matchRules;
+  final ComposeReport report;
 
-  const ProfileOutbounds({required this.proxies, required this.proxyGroups});
+  /// As [ConfigApplyResult.digest] for the same recipe.
+  final String? digest;
 
-  factory ProfileOutbounds.fromJson(JsonMap json) => ProfileOutbounds(
+  final String? document;
+
+  const ProfilePreview({
+    this.proxies = const [],
+    this.proxyGroups = const [],
+    this.rules = 0,
+    this.matchRules = const [],
+    this.report = const ComposeReport(),
+    this.digest,
+    this.document,
+  });
+
+  factory ProfilePreview.fromJson(JsonMap json) => ProfilePreview(
     proxies: _list(json['proxies'], OutboundRef.fromJson),
     proxyGroups: _list(json['proxyGroups'], OutboundRef.fromJson),
+    rules: json['rules'] as int? ?? 0,
+    matchRules: _strings(json['matchRules']),
+    report: switch (_optionalMap(json['report'])) {
+      final report? => ComposeReport.fromJson(report),
+      null => const ComposeReport(),
+    },
+    digest: json['digest'] as String?,
+    document: json['document'] as String?,
   );
 }
 
@@ -788,6 +858,8 @@ class OutboundIp {
   final int delay;
   final List<String> chains;
   final String? error;
+  final String? route;
+  final bool reused;
   final RouteStampDto stamp;
 
   const OutboundIp({
@@ -796,6 +868,8 @@ class OutboundIp {
     required this.delay,
     required this.chains,
     this.error,
+    this.route,
+    this.reused = false,
     required this.stamp,
   });
 
@@ -805,6 +879,8 @@ class OutboundIp {
     delay: json['delay'] as int,
     chains: _strings(json['chains']),
     error: json['error'] as String?,
+    route: json['route'] as String?,
+    reused: json['reused'] as bool? ?? false,
     stamp: RouteStampDto.fromJson(json),
   );
 }

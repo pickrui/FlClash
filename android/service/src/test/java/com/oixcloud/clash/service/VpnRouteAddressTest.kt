@@ -42,7 +42,12 @@ class VpnRouteAddressTest {
     @Test
     fun `installs exactly the routes Flutter syncs`() {
         val sent = JsonParser.parseString(File("../../test/fixtures/vpn_routes.json").readText()).asJsonObject
-        fun routes(name: String) = Gson().fromJson(sent[name], VpnOptions::class.java).installed()
+        fun snapshot(name: String) = Gson().fromJson(sent[name], VpnOptions::class.java)
+        fun routes(name: String) = snapshot(name).installed()
+        val dual = snapshot("all")
+        assertEquals("10.1.2.1/24", dual.inet4Address)
+        assertEquals("fd12::1/64", dual.inet6Address)
+        assertEquals("", snapshot("ipv4").inet6Address)
 
         val v4 = "0.0.0.0/0".toCIDR()
         val v6 = "::/0".toCIDR()

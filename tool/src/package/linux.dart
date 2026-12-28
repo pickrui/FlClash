@@ -178,7 +178,7 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
       'mkdir -p %{buildroot}%{_datadir}/applications',
       'mkdir -p %{buildroot}%{_datadir}/pixmaps',
       'cp -r %{name}/* %{buildroot}%{_datadir}/%{name}',
-      'ln -s %{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}',
+      'ln -sr %{buildroot}%{_datadir}/%{name}/%{name} %{buildroot}%{_bindir}/%{name}',
       'cp -r %{name}.desktop %{buildroot}%{_datadir}/applications/${config['startup_wm_class']}.desktop',
       'cp -r %{name}.png %{buildroot}%{_datadir}/pixmaps',
       'update-mime-database %{_datadir}/mime &> /dev/null || :',

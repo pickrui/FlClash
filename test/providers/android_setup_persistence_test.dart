@@ -108,6 +108,58 @@ void main() {
     },
   );
 
+  test(
+    'an accepted config remains available to the tile after a denied start',
+    () async {
+      final events = <String>[];
+      final p = AndroidSetupPersistence(
+        readState: () async => shared,
+        saveState: (_) async => events.add('state'),
+        saveController: (_) async => events.add('controller'),
+        saveDigest: (digest) async => events.add(digest),
+      )..stage('accepted');
+      await expectLater(
+        p.saveAndStart(
+          isCurrent: () => true,
+          start: () {
+            events.add('permission');
+            throw StateError('denied');
+          },
+        ),
+        throwsStateError,
+      );
+      expect(events, ['state', 'controller', 'accepted', 'permission']);
+      expect(p.isPending, isFalse);
+      expect(p.needsRuntimeSetup, isFalse);
+      expect(
+        await p.saveAndStart(
+          isCurrent: () => true,
+          start: () => fail('duplicate'),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test('a revoked or failed controller write never leads to a start', () async {
+    var active = true;
+    final p = AndroidSetupPersistence(
+      readState: () async => shared,
+      saveState: (_) async {},
+      saveController: (d) async {
+        if (d == 'unavailable') throw StateError('unavailable');
+        active = false;
+      },
+      saveDigest: (_) async => fail('digest'),
+    )..stage('unavailable');
+    Future<bool> attempt() =>
+        p.saveAndStart(isCurrent: () => active, start: () => fail('start'));
+    await expectLater(attempt(), throwsStateError);
+    p.stage('revoked');
+    expect(await attempt(), isFalse);
+    expect(p.isPending, isTrue);
+  });
+
   test('provider commits retain the identity of the running Android Core', () {
     const loaded = RuntimeConfigDigests.loaded('sealed-1');
     final updated = loaded.withFile('sealed-2');

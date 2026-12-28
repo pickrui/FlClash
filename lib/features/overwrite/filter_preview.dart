@@ -109,8 +109,11 @@ Map<String, String> filterCandidates(
   final nodes = {
     if (raw['proxies'] case final List proxies)
       for (final proxy in proxies)
-        if (proxy case {'name': final String name, 'type': final String type})
-          name: _coreType(type),
+        if (proxy case {'name': final String name} when name.isNotEmpty)
+          name: switch (proxy['type']) {
+            final String type => _coreType(type.trim()),
+            _ => '',
+          },
   };
   final owned = {
     for (final alias in profile.proxyAliases.entries)
@@ -126,6 +129,7 @@ Map<String, String> filterCandidates(
   for (final name in tailnets) {
     if (!groups.containsKey(name)) nodes.putIfAbsent(name, () => 'Tailscale');
   }
+  nodes.removeWhere((_, type) => type.isEmpty);
   return nodes;
 }
 

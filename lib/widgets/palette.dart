@@ -6,6 +6,7 @@
 import 'package:prism_ui/hct/hct.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/common/context.dart';
+import 'package:fl_clash/common/num.dart';
 import 'package:flutter/foundation.dart' show clampDouble, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -78,17 +79,9 @@ class _PaletteState extends State<Palette> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      // Bottom up, so the shadow of the control's lens falls on the picker.
+      verticalDirection: VerticalDirection.up,
       children: [
-        SegmentedControl<_PaletteMode>(
-          segments: [
-            (_PaletteMode.grid, appLocalizations.grid),
-            (_PaletteMode.spectrum, appLocalizations.spectrum),
-            (_PaletteMode.sliders, appLocalizations.sliders),
-          ],
-          value: _mode,
-          onChanged: (mode) => setState(() => _mode = mode),
-        ),
-        const SizedBox(height: 16),
         AnimatedSize(
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOutCubic,
@@ -104,6 +97,16 @@ class _PaletteState extends State<Palette> {
               ),
             },
           ),
+        ),
+        const SizedBox(height: 16),
+        SegmentedControl<_PaletteMode>(
+          segments: [
+            (_PaletteMode.grid, appLocalizations.grid),
+            (_PaletteMode.spectrum, appLocalizations.spectrum),
+            (_PaletteMode.sliders, appLocalizations.sliders),
+          ],
+          value: _mode,
+          onChanged: (mode) => setState(() => _mode = mode),
         ),
       ],
     );
@@ -423,7 +426,7 @@ class _HsvSliders extends StatelessWidget {
             ),
             _LabeledSlider(
               label: appLocalizations.saturation,
-              value: '${(hsv.saturation * 100).round()}%',
+              value: hsv.saturation.percentText,
               slider: _GradientSlider(
                 value: hsv.saturation,
                 max: 1,
@@ -437,7 +440,7 @@ class _HsvSliders extends StatelessWidget {
             ),
             _LabeledSlider(
               label: appLocalizations.brightness,
-              value: '${(hsv.value * 100).round()}%',
+              value: hsv.value.percentText,
               slider: _GradientSlider(
                 value: hsv.value,
                 max: 1,

@@ -73,6 +73,7 @@ const List<DashboardWidget> defaultDashboardWidgets = [
   DashboardWidget.vpnButton,
   DashboardWidget.networkTakeover,
   DashboardWidget.intranetIp,
+  DashboardWidget.serviceStatus,
   DashboardWidget.profiles,
   DashboardWidget.proxyGroups,
   DashboardWidget.connectionStats,
@@ -87,6 +88,36 @@ final List<DashboardWidget> platformDefaultDashboardWidgets = system.isAndroid
         DashboardWidget.proxyGroups,
       ]
     : defaultDashboardWidgets;
+
+const List<DashboardWidget> dashboardSlotWidgets = [
+  DashboardWidget.intranetIp,
+  DashboardWidget.profiles,
+  DashboardWidget.serviceStatus,
+  DashboardWidget.memoryInfo,
+  DashboardWidget.usageToday,
+  DashboardWidget.trafficRanking,
+  DashboardWidget.previousRun,
+];
+
+const dashboardSlotCount = 4;
+
+const List<DashboardWidget> defaultDashboardSlots = [
+  DashboardWidget.intranetIp,
+  DashboardWidget.profiles,
+  DashboardWidget.serviceStatus,
+  DashboardWidget.memoryInfo,
+];
+
+/// The four column grid has no hole to leave, so [dashboardSlotWidgets] fill it.
+List<DashboardWidget> dashboardSlotsFromJson(List<dynamic>? dashboardSlots) {
+  final byName = DashboardWidget.values.asNameMap();
+  final slots = <DashboardWidget>{
+    for (final name in dashboardSlots ?? const [])
+      if (dashboardSlotWidgets.contains(byName[name])) byName[name]!,
+    ...dashboardSlotWidgets,
+  };
+  return slots.take(dashboardSlotCount).toList();
+}
 
 const _legacyDefaultDashboardWidgets = {
   'networkSpeed',
@@ -153,6 +184,15 @@ abstract class Filter with _$Filter {
       _Filter;
   factory Filter.fromJson(Map<String, Object?> json) => _$FilterFromJson(json);
 }
+
+/// `%mixed-port%` is replaced with the mixed port when the script is served.
+const defaultPacScript = '''function FindProxyForURL(url, host) {
+  if (isPlainHostName(host)) {
+    return "DIRECT";
+  }
+  return "PROXY 127.0.0.1:%mixed-port%; SOCKS5 127.0.0.1:%mixed-port%; DIRECT";
+}
+''';
 
 const defaultUserAgents = ['clash-verge/v2.4.2', 'ClashforWindows/0.19.23'];
 
@@ -417,6 +457,14 @@ abstract class AppSettingProps with _$AppSettingProps {
       readValue: _readDashboardWidgets,
     )
     List<DashboardWidget> dashboardWidgets,
+    @Default(defaultDashboardSlots)
+    @JsonKey(fromJson: dashboardSlotsFromJson)
+    List<DashboardWidget> dashboardSlots,
+    @Default(StatusCardStyle.bloom) StatusCardStyle statusCardStyle,
+    @Default(true) bool statusCardExitAddress,
+    @Default(false) bool memoryTrend,
+    @Default([]) List<String> serviceOrder,
+    @Default([]) List<String> disabledServices,
     @Default(true) bool showNetworkSpeedChart,
     @Default(false) bool onlyStatisticsProxy,
     @Default(true) bool showNotificationStopAction,
@@ -533,6 +581,8 @@ abstract class VpnProps with _$VpnProps {
     @Default(false) bool ipv6,
     @Default(true) bool allowBypass,
     @Default(false) bool dnsHijacking,
+    @Default('') String inet4Address,
+    @Default('') String inet6Address,
     @Default(defaultAccessControlProps) AccessControlProps accessControlProps,
   }) = _VpnProps;
 
@@ -583,6 +633,8 @@ abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
     @Default(true) bool systemProxy,
     @Default(defaultBypassDomain) List<String> bypassDomain,
+    @Default(false) bool pacMode,
+    @Default(defaultPacScript) String pacScript,
     @Default(true) bool bypassPrivateRoute,
     @Default(true) bool autoSetSystemDns,
     @Default(false) bool appendSystemDns,

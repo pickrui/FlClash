@@ -25,6 +25,8 @@ enum TailnetPhase {
 
 typedef TailnetSummary = ({
   String id,
+  String stateId,
+  String? exitName,
   String name,
   TailnetPhase phase,
   String? address,
@@ -57,7 +59,7 @@ final liveTailnetsProvider = StreamProvider.autoDispose<List<TailnetSummary>>((
   var listening = true;
 
   Future<TailnetSummary?> read(TailscaleNetwork network, int pass) async {
-    if (!backend.isApplied(network)) return null;
+    if (!network.enabled || !backend.isApplied(network)) return null;
     TailscaleStatus? status;
     try {
       status = await backend.status(network);
@@ -98,8 +100,11 @@ final liveTailnetsProvider = StreamProvider.autoDispose<List<TailnetSummary>>((
           next.tx >= previous.tx &&
           (next.rx > previous.rx || next.tx > previous.tx);
     }
+    final exit = phase == TailnetPhase.connected ? status.activeExitName : null;
     return (
       id: network.id,
+      stateId: network.stateId,
+      exitName: exit,
       name: network.name,
       phase: phase,
       address: status.self?.addresses.firstOrNull,

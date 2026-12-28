@@ -112,6 +112,7 @@ List<String> distArguments({
 Map<String, String> distEnvironment(BuildConfig config, {String? sdkRoot}) => {
   'CONCORD_PRODUCT_NAME': config.productName,
   if (sdkRoot != null) ...{
+    'CONCORD_TSNET_SIGN_IDENTITY': '',
     'SDKROOT': sdkRoot,
     'MACOSX_DEPLOYMENT_TARGET': macosDeploymentTarget,
   },

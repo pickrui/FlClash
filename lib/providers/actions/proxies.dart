@@ -216,6 +216,7 @@ extension ProxiesControllerExt on AppController {
     final nextSelectedMap = <String, String>{
       for (final group in groups)
         if (group.hasSelection &&
+            !group.selectionPending &&
             group.savedSelection.isNotEmpty &&
             !currentProfile.selectedMap.containsKey(group.name) &&
             !_proxyReconciliations.containsKey((profileId, group.name)))
@@ -226,7 +227,8 @@ extension ProxiesControllerExt on AppController {
       if (group == null) {
         continue;
       }
-      if (_proxyReconciliations.containsKey((profileId, entry.key))) {
+      if (group.selectionPending ||
+          _proxyReconciliations.containsKey((profileId, entry.key))) {
         nextSelectedMap[entry.key] = entry.value;
         continue;
       }
@@ -719,6 +721,9 @@ extension ProxiesControllerExt on AppController {
       );
     } else {
       core.resetConnections();
+    }
+    if (_ref.read(routeTrackerProvider.exists)) {
+      _ref.read(routeTrackerProvider.notifier).markPicked();
     }
     if (!safeModeBuild && _ref.read(checkIpProvider).c) {
       _ref.read(networkDetectionProvider.notifier).startCheck(automatic: true);

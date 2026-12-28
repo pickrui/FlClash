@@ -10,6 +10,18 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:fl_clash/common/common.dart';
 
 extension StringExtension on String {
+  String get countryFlagEmoji {
+    final code = toUpperCase();
+    if (!RegExp(r'^[A-Z]{2}$').hasMatch(code)) {
+      return this;
+    }
+    const regionalIndicatorA = 0x1F1E6;
+    return String.fromCharCodes([
+      code.codeUnitAt(0) - 0x41 + regionalIndicatorA,
+      code.codeUnitAt(1) - 0x41 + regionalIndicatorA,
+    ]);
+  }
+
   bool get isUrl {
     final uri = Uri.tryParse(this) ?? Uri.tryParse(withEncodedUserInfoAt);
     return uri != null &&

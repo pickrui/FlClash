@@ -5,6 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 
+import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/common/app_update_scheduler.dart';
 import 'package:fl_clash/common/common.dart';
@@ -256,6 +257,9 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _isBackground) return;
         if (wasBackground) {
+          if (ref.read(routeTrackerProvider.exists)) {
+            ref.read(routeTrackerProvider.notifier).markResumed();
+          }
           appController.clearDelay();
         }
         appController.tryCheckIp();

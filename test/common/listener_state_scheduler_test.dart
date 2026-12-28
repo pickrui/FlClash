@@ -9,6 +9,21 @@ import 'package:fl_clash/common/listener_state_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('an idle listener queue leaves the previous event loop', (
+    tester,
+  ) async {
+    final calls = <bool>[];
+    late ListenerStateScheduler scheduler;
+    await tester.runAsync(() async {
+      scheduler = ListenerStateScheduler((running) async => calls.add(running));
+      await scheduler.apply(running: true, suspended: false);
+    });
+    final stop = scheduler.apply(running: false, suspended: false);
+    await tester.pump();
+    expect(calls, [true, false]);
+    await stop;
+  });
+
   test('queued network resume cannot overtake a newer manual stop', () async {
     final calls = <bool>[];
     final gate = Completer<void>();

@@ -8,7 +8,8 @@ part of '../proxy.dart';
 enum LinuxProxyBackend { gnome, mate, kde }
 
 extension _LinuxProxy on Proxy {
-  Future<bool> _startProxyWithLinux(int port, List<String> bypassDomain) async {
+  Future<bool> _startProxyWithLinux(int port, List<String> bypassDomain,
+      {String? pacUrl}) async {
     final homeDir = Platform.environment['HOME'];
     if (homeDir == null || homeDir.isEmpty) {
       return false;
@@ -16,6 +17,7 @@ extension _LinuxProxy on Proxy {
     return _startProxyWithLinuxEnvironment(
       port,
       bypassDomain,
+      pacUrl: pacUrl,
       desktop: Platform.environment['XDG_CURRENT_DESKTOP'],
       homeDir: homeDir,
       configHome: Platform.environment['XDG_CONFIG_HOME'],
@@ -28,6 +30,7 @@ extension _LinuxProxy on Proxy {
     required String? desktop,
     required String homeDir,
     String? configHome,
+    String? pacUrl,
   }) async {
     if ((_restoreCommands == null || _pendingCommands != null) &&
         !await _restoreProxyState()) {
@@ -47,31 +50,45 @@ extension _LinuxProxy on Proxy {
       kdeConfigWriter = tools.$1;
       kdeConfigReader = tools.$2;
     }
-    final restoreCommands = switch (backend) {
-      LinuxProxyBackend.gnome => await _captureGSettingsRestoreCommands(
-          'org.gnome.system.proxy',
-        ),
-      LinuxProxyBackend.mate => await _captureGSettingsRestoreCommands(
-          'org.mate.system.proxy',
-        ),
-      LinuxProxyBackend.kde => await _captureKdeRestoreCommands(
-          configHome: configHome,
-          homeDir: homeDir,
-          reader: kdeConfigReader,
-          writer: kdeConfigWriter,
-        ),
-    };
-    if (restoreCommands == null) {
-      return false;
+    final pac = pacUrl != null;
+    final commands = <ProxyCommand>[];
+    final restoreCommands = <ProxyCommand>[];
+    if (backend == LinuxProxyBackend.kde) {
+      final original = await _captureKdeRestoreCommands(
+        configHome: configHome,
+        homeDir: homeDir,
+        reader: kdeConfigReader,
+        writer: kdeConfigWriter,
+        pac: pac,
+      );
+      if (original == null) return false;
+      restoreCommands.addAll(original);
+      commands.addAll(_buildKdeStartCommands(
+        port: port,
+        bypassDomain: bypassDomain,
+        homeDir: homeDir,
+        configHome: configHome,
+        executable: kdeConfigWriter,
+        pacUrl: pacUrl,
+      ));
     }
-    final commands = _buildLinuxStartCommands(
-      port: port,
-      bypassDomain: bypassDomain,
-      homeDir: homeDir,
-      configHome: configHome,
-      backend: backend,
-      kdeConfigWriter: kdeConfigWriter,
-    );
+    const gnome = 'org.gnome.system.proxy';
+    final mirror = backend == LinuxProxyBackend.kde &&
+        await _executableChecker('gsettings') &&
+        await _readCommand('gsettings', ['get', gnome, 'mode']) != null;
+    if (backend != LinuxProxyBackend.kde || mirror) {
+      final schema =
+          backend == LinuxProxyBackend.mate ? 'org.mate.system.proxy' : gnome;
+      final original = await _captureGSettingsRestoreCommands(schema, pac: pac);
+      if (original == null) return false;
+      restoreCommands.addAll(original);
+      commands.addAll(_buildGSettingsStartCommands(
+        port: port,
+        bypassDomain: bypassDomain,
+        schemaPrefix: schema,
+        pacUrl: pacUrl,
+      ));
+    }
     return _applyProxyState(commands, restoreCommands);
   }
 
@@ -161,13 +178,17 @@ extension _LinuxProxy on Proxy {
   }
 
   Future<List<ProxyCommand>?> _captureGSettingsRestoreCommands(
-    String schemaPrefix,
-  ) async {
+      String schemaPrefix,
+      {bool pac = false}) async {
     final keys = <(String, String)>[
-      (schemaPrefix, 'ignore-hosts'),
-      for (final type in ProxyTypes.values) ...[
-        ('$schemaPrefix.${type.name}', 'host'),
-        ('$schemaPrefix.${type.name}', 'port'),
+      if (pac)
+        (schemaPrefix, 'autoconfig-url')
+      else ...[
+        (schemaPrefix, 'ignore-hosts'),
+        for (final type in ProxyTypes.values) ...[
+          ('$schemaPrefix.${type.name}', 'host'),
+          ('$schemaPrefix.${type.name}', 'port'),
+        ],
       ],
       (schemaPrefix, 'mode'),
     ];
@@ -201,13 +222,18 @@ extension _LinuxProxy on Proxy {
     required String homeDir,
     required String reader,
     required String writer,
+    bool pac = false,
   }) async {
     const missingValue = '__flclash_missing_proxy_value__';
     final configPath = _kdeConfigPath(homeDir, configHome);
     final keys = <String>[
-      'NoProxyFor',
-      for (final type in ProxyTypes.values) '${type.name}Proxy',
-      'ReversedException',
+      if (pac)
+        'Proxy Config Script'
+      else ...[
+        'NoProxyFor',
+        for (final type in ProxyTypes.values) '${type.name}Proxy',
+        'ReversedException',
+      ],
       'ProxyType',
     ];
     final commands = <ProxyCommand>[];
@@ -362,7 +388,15 @@ List<ProxyCommand> _buildGSettingsStartCommands({
   required int port,
   required List<String> bypassDomain,
   required String schemaPrefix,
+  String? pacUrl,
 }) {
+  if (pacUrl != null) {
+    return [
+      ProxyCommand(
+          'gsettings', ['set', schemaPrefix, 'autoconfig-url', pacUrl]),
+      ProxyCommand('gsettings', ['set', schemaPrefix, 'mode', 'auto']),
+    ];
+  }
   final commands = <ProxyCommand>[
     ProxyCommand('gsettings', [
       'set',
@@ -399,8 +433,16 @@ List<ProxyCommand> _buildKdeStartCommands({
   required String homeDir,
   String? configHome,
   required String executable,
+  String? pacUrl,
 }) {
   final configPath = _kdeConfigPath(homeDir, configHome);
+  if (pacUrl != null) {
+    final args = ['--file', configPath, '--group', 'Proxy Settings', '--key'];
+    return [
+      ProxyCommand(executable, [...args, 'Proxy Config Script', pacUrl]),
+      ProxyCommand(executable, [...args, 'ProxyType', '2']),
+    ];
+  }
   final commands = <ProxyCommand>[
     ProxyCommand(executable, [
       '--file',

@@ -12,7 +12,7 @@
 #include <string>
 
 #include "flutter_window.h"
-#include "rust_api.h"
+#include "native.h"
 #include "utils.h"
 
 namespace {

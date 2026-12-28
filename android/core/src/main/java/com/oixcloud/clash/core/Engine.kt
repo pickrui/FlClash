@@ -78,7 +78,7 @@ internal fun CoreClient.quickSetup(initParams: JsonElement, setup: JsonObject): 
         "network-scenes" to "networkScenes",
         "suspend-on-idle" to "suspendOnIdle",
     )) setup[source]?.let { host.add(key, it) }
-    val apply = mapOf(
+    val app = mapOf(
         "selection" to setup["selected-map"],
         "host" to host,
         "options" to mapOf(
@@ -86,6 +86,7 @@ internal fun CoreClient.quickSetup(initParams: JsonElement, setup: JsonObject): 
             "delayTestTimeout" to setup.getAsJsonObject("options")?.get("delay-test-timeout"),
         ),
     )
+    val apply = mapOf("source" to mapOf("app" to app))
     return startup.send(ticket, "core.init", params)
         .thenCompose { startup.send(ticket, "config.protect", protection) }
         .thenCompose { startup.send(ticket, "config.apply", apply) }

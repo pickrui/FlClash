@@ -120,10 +120,9 @@ RuleSource? ruleSourceOf(
               shared ? globalIndex : localIndex,
             );
             open = () async {
-              final groups = ref
-                  .read(groupsProvider)
-                  .map((g) => g.name)
-                  .toSet();
+              final groups = {
+                for (final g in ref.read(groupsProvider)) g.name: g.type.name,
+              };
               final result = await showOverwriteSheet<Rule>(
                 context: context,
                 builder: (_) => AddedRuleForm(
@@ -139,8 +138,8 @@ RuleSource? ruleSourceOf(
                       ? tailscaleRoutingTargets(
                           ref.read(tailscaleNetworksProvider),
                         )
-                      : groups.toList(),
-                  groupNames: shared ? const {} : groups,
+                      : groups.keys.toList(),
+                  groupTypes: shared ? const {} : groups,
                   exits: customExitsOf([if (!shared) ...?local, ...?global]),
                 ),
               );

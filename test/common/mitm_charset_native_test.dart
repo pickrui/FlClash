@@ -8,7 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 import '../plugins/code_forge/support.dart' show initEditorNative;
 

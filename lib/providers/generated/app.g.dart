@@ -582,7 +582,7 @@ final class TrafficsProvider
   }
 }
 
-String _$trafficsHash() => r'd1b6748460c3c19f7ef37512cbce12f2ad8e7a0b';
+String _$trafficsHash() => r'5392a25d107750c37542772902c55ead4b5f0e49';
 
 abstract class _$Traffics extends $Notifier<FixedList<Traffic>> {
   FixedList<Traffic> build();
@@ -1742,6 +1742,58 @@ abstract class _$CoreStopReason extends $Notifier<String?> {
   }
 }
 
+@ProviderFor(EndedCoreSessions)
+final endedCoreSessionsProvider = EndedCoreSessionsProvider._();
+
+final class EndedCoreSessionsProvider
+    extends $NotifierProvider<EndedCoreSessions, int> {
+  EndedCoreSessionsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'endedCoreSessionsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$endedCoreSessionsHash();
+
+  @$internal
+  @override
+  EndedCoreSessions create() => EndedCoreSessions();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(int value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<int>(value),
+    );
+  }
+}
+
+String _$endedCoreSessionsHash() => r'9ed0ed2637ff67eb6bd048482c2dc6b4c91256f7';
+
+abstract class _$EndedCoreSessions extends $Notifier<int> {
+  int build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<int, int>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<int, int>,
+              int,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(Query)
 final queryProvider = QueryFamily._();
 
@@ -2138,7 +2190,7 @@ final class NetworkDetectionProvider
   }
 }
 
-String _$networkDetectionHash() => r'3382c12a2e7d1bd6cb5a7b98540d78881294249e';
+String _$networkDetectionHash() => r'ce52f92f56290fdeac404526ba1c68bb5cab1c4d';
 
 abstract class _$NetworkDetection extends $Notifier<NetworkDetectionState> {
   NetworkDetectionState build();

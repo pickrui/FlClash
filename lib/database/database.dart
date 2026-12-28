@@ -797,13 +797,13 @@ Future<(T, List<String>)> _readFile<T>(
   }
 }
 
-Database _database = Database();
+Database? _database;
 
-Database get database => _database;
+Database get database => _database ??= Database();
 
 @visibleForTesting
 Future<void> reopenDatabase() async {
   final previous = _database;
-  _database = Database();
-  await previous.close().catchError((Object _) {});
+  if (previous != null && !previous._closed) await previous.close();
+  _database = null;
 }

@@ -129,10 +129,11 @@ void main() {
             ),
           ),
         );
-        await settle(tester, 16);
+        await waitForEditor(tester);
         final editor = tester
             .widget<CodeForge>(find.byType(CodeForge))
             .controller;
+        expect(editor.text, 'payload: [example.com]');
         editor.replaceText('payload: [example.net]');
         await settle(tester);
         await tester.tap(find.byTooltip(currentAppLocalizations.save));
@@ -335,10 +336,11 @@ void main() {
           container.read(currentProfileIdProvider.notifier).value = 99;
         }
         core.result.complete({'name': 'node', 'type': 'direct'});
-        await settle(tester, 24);
         if (switchProfile) {
+          await settle(tester, 24);
           expect(find.byType(EditorPage), findsNothing);
         } else {
+          await waitForEditor(tester);
           final page = tester.widget<EditorPage>(find.byType(EditorPage));
           expect(page.readOnly, isTrue);
           expect(
@@ -474,7 +476,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('first'));
-    await settle(tester, 16);
+    await waitForEditor(tester);
     expect(find.byType(EditorPage), findsOneWidget);
     expect(
       tester.widget<CodeForge>(find.byType(CodeForge)).controller.text,

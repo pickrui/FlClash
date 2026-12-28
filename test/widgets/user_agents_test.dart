@@ -103,7 +103,7 @@ void main() {
     expect(selected(), isNull);
     expect(find.byType(PopupMenu), findsNothing);
 
-    final sortButton = find.widgetWithGlyph(IconButton, AppGlyphs.sort);
+    final sortButton = find.widgetWithGlyph(IconButton, AppGlyphs.sortDone);
     expect(tester.widget<IconButton>(sortButton).isSelected, isTrue);
     await tester.tap(sortButton);
     await tester.pumpAndSettle();

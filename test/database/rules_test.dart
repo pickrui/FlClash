@@ -16,22 +16,19 @@ import 'package:fl_clash/models/models.dart';
 import 'package:test/test.dart';
 
 void main() {
-  late Database database;
-
-  setUp(() async {
-    database = Database(NativeDatabase.memory());
+  Future<Database> openMemoryDatabase() async {
+    final database = Database(NativeDatabase.memory());
+    addTearDown(database.close);
     await database.profilesDao.putAll([
       const Profile(id: 1, autoUpdateDuration: Duration.zero).toCompanion(),
     ]);
-  });
-
-  tearDown(() async {
-    await database.close();
-  });
+    return database;
+  }
 
   test(
     'bulk deletion spans the SQLite bind limit and preserves other rules',
     () async {
+      final database = await openMemoryDatabase();
       const keep = Rule(id: 40000, value: 'MATCH,REJECT');
       const first = Rule(id: 1, value: 'MATCH,DIRECT');
       const last = Rule(id: 33000, value: 'MATCH,REJECT');
@@ -52,6 +49,7 @@ void main() {
     test(
       'presets preserve selection order and deduplicate for $profileId',
       () async {
+        final database = await openMemoryDatabase();
         Future<List<Rule>> read() =>
             (profileId == null
                     ? database.rulesDao.allGlobalAddedRules()
@@ -82,6 +80,7 @@ void main() {
     test(
       'a failed preset batch rolls back every insert for $profileId',
       () async {
+        final database = await openMemoryDatabase();
         await database.customStatement(
           "CREATE TRIGGER reject_test_rule BEFORE INSERT ON rules WHEN NEW.value = 'MATCH,REJECT' BEGIN SELECT RAISE(ABORT, 'test failure'); END",
         );
@@ -99,6 +98,7 @@ void main() {
   }
 
   test('a rule target reports its profile, a global rule first', () async {
+    final database = await openMemoryDatabase();
     expect(await database.rulesDao.findRuleTarget('Home'), isNull);
     await database.rulesDao.putProfileAddedRule(
       1,
@@ -118,6 +118,7 @@ void main() {
   });
 
   test('added rules follow profile then global UI order', () async {
+    final database = await openMemoryDatabase();
     await database.rulesDao.putProfileAddedRule(
       1,
       const Rule(id: 1, value: 'profile first'),
@@ -144,6 +145,7 @@ void main() {
   });
 
   test('new rules lead their list and edits keep their place', () async {
+    final database = await openMemoryDatabase();
     for (final id in [1, 2, 3]) {
       await database.rulesDao.putGlobalRule(Rule(id: id, value: 'rule $id'));
     }
@@ -164,6 +166,7 @@ void main() {
   });
 
   test('a new rule keeps a given key only when it tops the list', () async {
+    final database = await openMemoryDatabase();
     await database.rulesDao.putGlobalRule(const Rule(id: 1, value: 'first'));
     await database.rulesDao.putGlobalRule(
       const Rule(id: 2, value: 'keyed', order: 'a5'),
@@ -182,6 +185,7 @@ void main() {
   });
 
   test('migrated legacy rules keep their legacy list order', () async {
+    final database = await openMemoryDatabase();
     final temp = await Directory.systemTemp.createTemp('flclash_rules_');
     addTearDown(() => temp.delete(recursive: true));
     await File('${temp.path}/profiles/legacy.yaml').create(recursive: true);
@@ -235,25 +239,30 @@ void main() {
       addTearDown(() => temp.delete(recursive: true));
       final file = File('${temp.path}/database.sqlite');
       final legacy = Database(NativeDatabase(file));
-      await legacy.profilesDao.putAll([
-        const Profile(id: 1, autoUpdateDuration: Duration.zero).toCompanion(),
-      ]);
-      for (final id in [1, 2, 3]) {
-        await legacy.rulesDao.putGlobalRule(Rule(id: id, value: 'global $id'));
+      try {
+        await legacy.profilesDao.putAll([
+          const Profile(id: 1, autoUpdateDuration: Duration.zero).toCompanion(),
+        ]);
+        for (final id in [1, 2, 3]) {
+          await legacy.rulesDao.putGlobalRule(
+            Rule(id: id, value: 'global $id'),
+          );
+        }
+        for (final id in [4, 5]) {
+          await legacy.rulesDao.putProfileAddedRule(
+            1,
+            Rule(id: id, value: 'profile $id'),
+          );
+        }
+        await legacy
+            .update(legacy.profileRuleLinks)
+            .write(const ProfileRuleLinksCompanion(order: Value(null)));
+        await legacy.rulesDao.orderGlobalRule(ruleId: 2, order: 'a0');
+        await legacy.rulesDao.orderProfileAddedRule(1, ruleId: 4, order: 'a0');
+        await legacy.rulesDao.orderProfileAddedRule(1, ruleId: 5, order: 'a0');
+      } finally {
+        await legacy.close();
       }
-      for (final id in [4, 5]) {
-        await legacy.rulesDao.putProfileAddedRule(
-          1,
-          Rule(id: id, value: 'profile $id'),
-        );
-      }
-      await legacy
-          .update(legacy.profileRuleLinks)
-          .write(const ProfileRuleLinksCompanion(order: Value(null)));
-      await legacy.rulesDao.orderGlobalRule(ruleId: 2, order: 'a0');
-      await legacy.rulesDao.orderProfileAddedRule(1, ruleId: 4, order: 'a0');
-      await legacy.rulesDao.orderProfileAddedRule(1, ruleId: 5, order: 'a0');
-      await legacy.close();
 
       final reopened = Database(NativeDatabase(file));
       addTearDown(reopened.close);
@@ -279,13 +288,16 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     final file = File('${temp.path}/database.sqlite');
     final legacy = Database(NativeDatabase(file));
-    for (final (id, value) in [(2, 'A'), (3, 'B'), (1, 'C')]) {
-      await legacy.rulesDao.putGlobalRule(Rule(id: id, value: value));
+    try {
+      for (final (id, value) in [(2, 'A'), (3, 'B'), (1, 'C')]) {
+        await legacy.rulesDao.putGlobalRule(Rule(id: id, value: value));
+      }
+      await legacy
+          .update(legacy.profileRuleLinks)
+          .write(const ProfileRuleLinksCompanion(order: Value(null)));
+    } finally {
+      await legacy.close();
     }
-    await legacy
-        .update(legacy.profileRuleLinks)
-        .write(const ProfileRuleLinksCompanion(order: Value(null)));
-    await legacy.close();
 
     final reopened = Database(NativeDatabase(file));
     addTearDown(reopened.close);
@@ -299,6 +311,7 @@ void main() {
   });
 
   test('restoring unkeyed rules keeps their backup order', () async {
+    final database = await openMemoryDatabase();
     await database.restore(
       const [],
       const [],
@@ -326,20 +339,23 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     final file = File('${temp.path}/database.sqlite');
     final source = Database(NativeDatabase(file));
-    await source.putProfile(
-      const Profile(
-        id: 2,
-        autoUpdateDuration: Duration.zero,
-        customRules: [Rule(id: 10, value: 'MATCH,DIRECT')],
-      ),
-    );
-    await source.rulesDao.putProfileAddedRule(
-      2,
-      const Rule(id: 11, value: 'MATCH,REJECT'),
-    );
-    await source.rulesDao.putGlobalRule(const Rule(id: 12, value: 'global'));
-    await source.profiles.remove((row) => row.id.equals(2));
-    await source.close();
+    try {
+      await source.putProfile(
+        const Profile(
+          id: 2,
+          autoUpdateDuration: Duration.zero,
+          customRules: [Rule(id: 10, value: 'MATCH,DIRECT')],
+        ),
+      );
+      await source.rulesDao.putProfileAddedRule(
+        2,
+        const Rule(id: 11, value: 'MATCH,REJECT'),
+      );
+      await source.rulesDao.putGlobalRule(const Rule(id: 12, value: 'global'));
+      await source.profiles.remove((row) => row.id.equals(2));
+    } finally {
+      await source.close();
+    }
 
     final reopened = Database(NativeDatabase(file));
     addTearDown(reopened.close);
@@ -353,6 +369,7 @@ void main() {
   test(
     'added rules exclude globally added rules disabled for profile',
     () async {
+      final database = await openMemoryDatabase();
       await database.rulesDao.putProfileAddedRule(
         1,
         const Rule(id: 1, value: 'profile'),
@@ -367,6 +384,7 @@ void main() {
   );
 
   test('merged overwrite rules reach the final core config in order', () async {
+    final database = await openMemoryDatabase();
     await database.rulesDao.putProfileAddedRule(
       1,
       const Rule(id: 1, value: 'DOMAIN,profile.example,DIRECT'),
@@ -408,6 +426,7 @@ void main() {
   });
 
   test('rule sets past the SQLite variable limit save and restore', () async {
+    final database = await openMemoryDatabase();
     final rules = [
       for (var id = 1; id <= 33000; id++)
         Rule(id: id, value: 'DOMAIN,host$id.example,DIRECT'),

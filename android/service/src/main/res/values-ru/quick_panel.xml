@@ -5,4 +5,7 @@
     <string name="quick_paused">Пауза</string>
     <string name="quick_stopped">Остановлено</string>
     <string name="vpn_unexpected_stop">VPN неожиданно отключился</string>
+    <string name="vpn_device_read_failed">VPN отключён из-за ошибки чтения сетевого интерфейса</string>
+    <string name="vpn_device_poll_failed">VPN отключён из-за ошибки мониторинга сетевого интерфейса</string>
+    <string name="vpn_device_start_failed">VPN не удалось запустить сетевой интерфейс</string>
 </resources>

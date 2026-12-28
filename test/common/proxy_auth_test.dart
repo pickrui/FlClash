@@ -115,11 +115,18 @@ void main() {
       final subscription = container.listen(proxyStateProvider, (_, _) {});
       addTearDown(subscription.close);
       expect(container.read(proxyStateProvider).systemProxy, isTrue);
+      expect(container.read(proxyStateProvider).pacScript, isNull);
+      container
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(pacMode: true, pacScript: ' '));
+      expect(container.read(proxyStateProvider).pacScript, defaultPacScript);
+      expect(container.read(proxyStateProvider).bassDomain, isEmpty);
       final enabled = enableProxyAuthentication(const AuthenticationProps());
       container
           .read(networkSettingProvider.notifier)
           .update((state) => state.copyWith(authentication: enabled));
       expect(container.read(proxyStateProvider).systemProxy, isFalse);
+      expect(container.read(proxyStateProvider).pacScript, isNull);
       expect(container.read(vpnStateProvider).vpnProps.systemProxy, isFalse);
       expect(container.read(vpnStateProvider).vpnProps.enable, isTrue);
       expect(container.read(vpnSettingProvider).systemProxy, isTrue);

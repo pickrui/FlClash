@@ -9,7 +9,8 @@ import 'package:crypto/crypto.dart';
 import 'package:fl_clash/core/api/native_core.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
-import 'package:fl_clash/models/common.dart' show ConnectionEnd, RequestTraffic;
+import 'package:fl_clash/models/common.dart'
+    show ConnectionEnd, RequestTraffic, TrackerInfo;
 import 'package:fl_clash/models/core.dart' show CoreIssues;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride, TargetPlatform;
@@ -30,6 +31,10 @@ class _Listener with CoreEventListener {
   void onCoreIssues(CoreIssues value) => issues.add(value);
 
   final traffic = <Map<String, RequestTraffic>>[];
+  final requests = <String>[];
+  @override
+  void onRequest(TrackerInfo connection) => requests.add(connection.id);
+
   final closed = <String>{};
   final ends = <String, ConnectionEnd>{};
 
@@ -58,6 +63,7 @@ void main() {
   var connection = 0;
   var events = 0;
   var failedProxy = false;
+  List<Map<String, Object?>>? snapshotRows;
   Future<T?> call<T>(CoreMethod method, [Map<String, Object?>? args]) =>
       session.invoke<T>(method: method, arguments: args);
   Future<void> connect() async {
@@ -73,6 +79,7 @@ void main() {
   }
 
   setUp(() {
+    snapshotRows = null;
     channel = FakeFrameChannel();
     session = AppCoreSession(channel, sharedEngine: true);
     channel.sentListener = (msg) {
@@ -92,7 +99,9 @@ void main() {
       if (method == 'config.apply') {
         channel.answer(id, {
           'warnings': [],
-          if ((msg['params'] as Map)['overlay'] == 'failed-tun')
+          if (((msg['params'] as Map)['source'] as Map)['app'] case {
+            'overlay': 'failed-tun',
+          })
             'listenerError': 'tun_start_failed',
         });
         return;
@@ -105,9 +114,11 @@ void main() {
           'sub': next,
           if (method == 'connection.watch')
             'snapshot': {
-              'connections': [
-                {'id': next, 'network': 'TCP'},
-              ],
+              'connections':
+                  snapshotRows ??
+                  [
+                    {'id': next, 'network': 'TCP'},
+                  ],
             },
           if (method == 'proxy.watch')
             'snapshot': {
@@ -116,7 +127,11 @@ void main() {
                 {
                   'name': 'G',
                   'all': ['N'],
-                  'client': {'hasSelection': true},
+                  'client': {
+                    'hasSelection': true,
+                    'selectionPending': true,
+                    'selectionCleared': false,
+                  },
                   'memberOverrides': {
                     '0': {'name': 'N', 'type': 'Http', 'provider': 'extra'},
                   },
@@ -142,6 +157,8 @@ void main() {
     expect(events, isPositive);
     final groups = await call<List>(CoreMethod.getProxyGroups);
     expect((groups!.single as Map)['hasSelection'], isTrue);
+    expect((groups.single as Map)['selectionPending'], isTrue);
+    expect((groups.single as Map)['selectionCleared'], isFalse);
     channel.event(events, [
       for (final origin in ['controller', 'host'])
         for (final mode in ['rule', 'direct'])
@@ -203,7 +220,11 @@ void main() {
           'secret': '',
         },
       });
-      final apply = channel.lastCall('config.apply')['params'] as Map;
+      final params = channel.lastCall('config.apply')['params'] as Map;
+      expect(params.keys, ['source']);
+      final source = params['source'] as Map;
+      expect(source.keys, ['app']);
+      final apply = source['app'] as Map;
       expect((apply['host'] as Map)['profileKey'], '123');
       for (final address in ['127.0.0.1:9090', '']) {
         await call<bool>(CoreMethod.updateConfig, {
@@ -419,6 +440,51 @@ void main() {
       });
       final row = (latest!['added'] as List).single;
       expect([row['id'], row['upload'], row['download']], ['$active', 7, 11]);
+    },
+  );
+
+  test(
+    'resync reconciles missing requests, counters and closures once',
+    () async {
+      final listener = _Listener();
+      coreEventManager.addListener(listener);
+      addTearDown(() => coreEventManager.removeListener(listener));
+      const steady = {'id': 4, 'network': 'TCP', 'upload': 9};
+      snapshotRows = [
+        {'id': 1, 'network': 'TCP', 'upload': 3, 'download': 7},
+        {'id': 2, 'network': 'TCP'},
+        steady,
+      ];
+      await connect();
+      await call<Map>(CoreMethod.startConnections, {'id': 'recent'});
+      await pumpEventQueue();
+      expect(listener.requests, ['1', '2', '4']);
+      snapshotRows = [
+        {'id': 2, 'network': 'TCP', 'upload': 5},
+        {'id': 3, 'network': 'UDP'},
+        steady,
+      ];
+      for (var round = 0; round < 2; round++) {
+        final previous = connection;
+        channel.event(previous, [], extra: {'resync': true});
+        for (var i = 0; i < 60 && connection == previous; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        await pumpEventQueue();
+        expect(connection, isNot(previous));
+        expect(listener.requests, ['1', '2', '4', '3']);
+        expect(listener.traffic.single, {
+          '1': (upload: 3, download: 7),
+          '2': (upload: 5, download: 0),
+        });
+        expect(listener.closed, {'1'});
+        expect(listener.updates.last['reset'], isTrue);
+        expect((listener.updates.last['added'] as List).map((r) => r['id']), [
+          '2',
+          '3',
+          '4',
+        ]);
+      }
     },
   );
 

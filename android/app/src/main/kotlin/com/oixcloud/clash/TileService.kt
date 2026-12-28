@@ -54,14 +54,12 @@ class TileService : TileService() {
     private fun handleToggle() {
         GlobalState.launch(Dispatchers.Main.immediate) {
             try {
-                val needsConsent = State.syncRunState() == 0L &&
-                    GlobalState.application.sharedState.vpnOptions?.enable == true &&
+                val intent = QuickAction.TOGGLE.quickIntent
+                if (!State.isStartWaiting && State.syncRunState() == 0L &&
+                    !State.isStartWaiting && GlobalState.application.sharedState.vpnOptions?.enable == true &&
                     VpnService.prepare(this@TileService) != null
-                val intent = if (needsConsent) {
-                    QuickAction.START.quickIntent
-                        .putExtra(TempActivity.REQUEST_VPN_PERMISSION, true)
-                } else {
-                    QuickAction.TOGGLE.quickIntent
+                ) {
+                    intent.putExtra(TempActivity.REQUEST_VPN_PERMISSION, true)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startActivityAndCollapse(intent.toPendingIntent)

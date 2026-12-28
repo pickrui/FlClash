@@ -257,8 +257,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       navigator.didStopUserGesture();
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 16),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(milliseconds: 500),
+      );
       expect(core.starts, 2);
       expect(find.text('TCP 130'), findsOneWidget);
       expect(find.text('host-149.test'), findsOneWidget);

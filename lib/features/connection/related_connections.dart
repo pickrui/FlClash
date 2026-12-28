@@ -35,14 +35,12 @@ class _NoSelection implements ValueListenable<String?> {
 class RelatedConnections extends StatelessWidget {
   final String title;
   final List<String> ids;
-  final bool atTop;
   final ValueChanged<TrackerInfo>? onOpenConnection;
 
   const RelatedConnections({
     super.key,
     required this.title,
     required this.ids,
-    required this.atTop,
     required this.onOpenConnection,
   });
 
@@ -51,7 +49,6 @@ class RelatedConnections extends StatelessWidget {
     onOpenConnection,
     generateSection(
       title: title,
-      atTop: atTop,
       items: [for (final id in ids) _relatedRow(id)],
     ),
   );
@@ -61,26 +58,19 @@ class RelatedConnections extends StatelessWidget {
 class SliverRelatedConnections extends StatelessWidget {
   final String title;
   final List<String> ids;
-  final bool atTop;
   final ValueChanged<TrackerInfo>? onOpenConnection;
 
   const SliverRelatedConnections({
     super.key,
     required this.title,
     required this.ids,
-    required this.atTop,
     required this.onOpenConnection,
   });
 
   @override
   Widget build(BuildContext context) => _opening(
     onOpenConnection,
-    generateSliverSection(
-      title: title,
-      atTop: atTop,
-      items: ids,
-      itemBuilder: _relatedRow,
-    ),
+    generateSliverSection(title: title, items: ids, itemBuilder: _relatedRow),
   );
 }
 

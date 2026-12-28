@@ -329,8 +329,8 @@ class _ConditionChip extends StatelessWidget {
             Semantics(
               button: true,
               container: true,
-              onTap: onDeleted,
               label: context.appLocalizations.remove,
+              onTap: onDeleted,
               excludeSemantics: true,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,

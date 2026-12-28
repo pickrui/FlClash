@@ -11,7 +11,13 @@ import 'package:flutter/widgets.dart'
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart'
-    show AsyncLoading, AsyncValue, Notifier, NotifierProvider, StreamProvider;
+    show
+        AsyncLoading,
+        AsyncValue,
+        Notifier,
+        NotifierProvider,
+        Provider,
+        StreamProvider;
 
 import 'dart:ui' show Brightness, Size, Locale;
 
@@ -151,7 +157,7 @@ class SystemBrightness extends _$SystemBrightness
 class Traffics extends _$Traffics with NotifierMixin<FixedList<Traffic>> {
   @override
   FixedList<Traffic> build() {
-    return FixedList(30);
+    return FixedList(trafficSampleLength);
   }
 
   void addTraffic(Traffic value) {
@@ -581,6 +587,8 @@ class DelayDataSource extends _$DelayDataSource with NotifierMixin<DelayMap> {
   }
 }
 
+final separateCoreProvider = Provider<bool>((ref) => !system.isAndroid);
+
 @Riverpod(name: 'coreStatusProvider', keepAlive: true)
 class _CoreStatus extends _$CoreStatus with NotifierMixin<CoreStatus> {
   @override
@@ -599,6 +607,19 @@ class CoreStopReason extends _$CoreStopReason with NotifierMixin<String?> {
       if (next != CoreStatus.disconnected) state = null;
     });
     return null;
+  }
+}
+
+@Riverpod(keepAlive: true)
+class EndedCoreSessions extends _$EndedCoreSessions {
+  @override
+  int build() {
+    ref.listen(coreStatusProvider, (previous, next) {
+      if (previous == CoreStatus.connected && next != CoreStatus.connected) {
+        state++;
+      }
+    });
+    return 0;
   }
 }
 
@@ -684,8 +705,10 @@ class NetworkDetection extends _$NetworkDetection
   bool _pendingCheck = false;
   bool _pendingAutomatic = false;
   bool _retryWhenReady = false;
+  int _retryStep = 0;
 
   bool get _canCheck =>
+      ref.read(appSettingProvider).statusCardExitAddress &&
       (_probeOwners.isNotEmpty || !system.isAndroid && !_observed) &&
       (!ref.read(isStartProvider) ||
           ref.read(coreStatusProvider) == CoreStatus.connected &&
@@ -696,6 +719,19 @@ class NetworkDetection extends _$NetworkDetection
 
   @override
   NetworkDetectionState build() {
+    ref.listen(appSettingProvider, (previous, next) {
+      if (previous?.statusCardExitAddress == true &&
+          !next.statusCardExitAddress) {
+        ++_generation;
+        _checkTimer?.cancel();
+        _throttleTimer?.cancel();
+        _cancelToken?.cancel();
+        _route = null;
+        _previousIp = null;
+        _pendingCheck = false;
+        state = const NetworkDetectionState(isLoading: true, ipInfo: null);
+      }
+    });
     ref.listen(coreStatusProvider, (previous, next) {
       if (previous == CoreStatus.connected && next != CoreStatus.connected) {
         _route = null;
@@ -717,8 +753,16 @@ class NetworkDetection extends _$NetworkDetection
         if (previous != next && ref.read(isStartProvider)) startCheck();
       });
     }
-    ref.listen(isStartProvider, (previous, next) {
-      if (previous != next) startCheck();
+    ref.listen(runTimeProvider, (previous, next) {
+      if ((previous == null) == (next == null)) return;
+      final generation = _generation;
+      scheduleMicrotask(() {
+        if (ref.mounted &&
+            generation == _generation &&
+            ref.read(isStartProvider) == (next != null)) {
+          startCheck();
+        }
+      });
     });
     ref.onDispose(() {
       _generation++;
@@ -738,8 +782,10 @@ class NetworkDetection extends _$NetworkDetection
       _probeOwners.remove(owner);
       if (_probeOwners.isEmpty) {
         _generation++;
+        if (_cancelToken != null || _checkTimer?.isActive == true) {
+          _pendingCheck = true;
+        }
         _checkTimer?.cancel();
-        if (_cancelToken != null) _pendingCheck = true;
         _cancelToken?.cancel();
         _cancelToken = null;
       }
@@ -748,6 +794,7 @@ class NetworkDetection extends _$NetworkDetection
 
   void startCheck({bool automatic = false}) {
     ++_generation;
+    _retryStep = 0;
     _retryWhenReady = false;
     _checkTimer?.cancel();
     _cancelToken?.cancel();
@@ -814,6 +861,18 @@ class NetworkDetection extends _$NetworkDetection
     }
   }
 
+  bool _retryProbe(int generation, {required bool timedOut}) {
+    if (_probeOwners.isEmpty || !_canCheck) return false;
+    if (timedOut && _retryStep == 0) _retryStep = 1;
+    final confirm = _retryStep == 0;
+    final delay = confirm
+        ? probeConfirmDelay
+        : probeRecheckDelays[_retryStep - 1];
+    if (_retryStep < probeRecheckDelays.length) _retryStep++;
+    _checkTimer = Timer(delay, () => _checkIp(generation));
+    return confirm;
+  }
+
   Future<void> _checkIp(int generation) async {
     if (!ref.mounted || generation != _generation || !_canCheck) return;
     _pendingCheck = false;
@@ -822,7 +881,7 @@ class NetworkDetection extends _$NetworkDetection
       return;
     }
     _throttleTimer?.cancel();
-    _throttleTimer = Timer(const Duration(seconds: 5), () {
+    _throttleTimer = Timer(probeThrottleDuration, () {
       if (_retryWhenReady) {
         state = const NetworkDetectionState(isLoading: false, ipInfo: null);
       } else {
@@ -833,6 +892,7 @@ class NetworkDetection extends _$NetworkDetection
     _cancelToken = token;
     IpInfo? ipInfo;
     DateTime? measured;
+    var confirming = false;
     try {
       if (ref.read(isStartProvider) && !ref.read(suspendProvider)) {
         final core = ref.read(coreHandlerProvider);
@@ -858,8 +918,7 @@ class NetworkDetection extends _$NetworkDetection
           }
           if (result['supported'] == false) break;
           final stamp = _readRoute(result);
-          final url = result['url'];
-          if (stamp == null || url is! String || !urls.remove(url)) return;
+          if (stamp == null) return;
           final last = _route;
           if (last != null &&
               (stamp.$1 < last.$1 ||
@@ -867,6 +926,15 @@ class NetworkDetection extends _$NetworkDetection
             return;
           }
           _route = stamp;
+          if (result['error'] != null) {
+            confirming = _retryProbe(
+              generation,
+              timedOut: result['error'] == 'timeout',
+            );
+            return;
+          }
+          final url = result['url'];
+          if (url is! String || !urls.remove(url)) return;
           final ticket = result['ticket'];
           if (result['reused'] == true) {
             if (previous != null &&
@@ -893,6 +961,12 @@ class NetworkDetection extends _$NetworkDetection
       }
       _previousIp = null;
       ipInfo = (await request.checkIp(cancelToken: token)).data;
+    } on TimeoutException {
+      if (ref.mounted &&
+          generation == _generation &&
+          ref.read(isStartProvider)) {
+        _retryProbe(generation, timedOut: true);
+      }
     } catch (_) {
       if (!token.isCancelled) {
         commonPrint.log('IP detection failed', logLevel: LogLevel.warning);
@@ -902,7 +976,8 @@ class NetworkDetection extends _$NetworkDetection
       if (ref.mounted && generation == _generation) {
         if (ipInfo == null) _previousIp = null;
         state = NetworkDetectionState(
-          isLoading: _retryWhenReady && _throttleTimer?.isActive == true,
+          isLoading:
+              confirming || _retryWhenReady && _throttleTimer?.isActive == true,
           ipInfo: ipInfo,
           observedAt: ipInfo == null ? null : measured ?? DateTime.now(),
         );

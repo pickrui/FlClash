@@ -59,8 +59,6 @@ void _openProfile(BuildContext context, Profile? profile) {
 
 const _nearlyUsedShare = 0.9;
 
-String _percentOf(double share) => '${(share * 100).round()}%';
-
 String _sourceOf(BuildContext context, ProfileType type) => switch (type) {
   ProfileType.url => context.appLocalizations.remote,
   ProfileType.file => context.appLocalizations.local,
@@ -267,8 +265,13 @@ class _ConfigStats extends ConsumerWidget {
       this.figure,
     ).copyWith(letterSpacing: 0);
     final label = DashboardText.label(context);
-    Widget item(int? value, String name) => Column(
+    Widget item(
+      int? value,
+      String name, [
+      CrossAxisAlignment alignment = CrossAxisAlignment.center,
+    ]) => Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: alignment,
       children: [
         Text(
           value == null ? '—' : dashboardCount(value),
@@ -290,14 +293,22 @@ class _ConfigStats extends ConsumerWidget {
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: item(stats?.groups, appLocalizations.proxyGroup),
+                    child: item(
+                      stats?.groups,
+                      appLocalizations.proxyGroupsShort,
+                      CrossAxisAlignment.start,
+                    ),
                   ),
                 ),
                 item(stats?.proxies, appLocalizations.proxyNode),
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: item(stats?.rules, appLocalizations.rules),
+                    child: item(
+                      stats?.rules,
+                      appLocalizations.rules,
+                      CrossAxisAlignment.end,
+                    ),
                   ),
                 ),
               ],
@@ -341,7 +352,7 @@ class _UsageMeter extends StatelessWidget {
                 .toTabular
                 .copyWith(color: context.colorScheme.onSurfaceVariant);
             final showUnit =
-                _widthOf(_percentOf(usage.share), percent) +
+                _widthOf(usage.share.percentText, percent) +
                     _widthOf(used, unit) +
                     _rowGap +
                     _widthOf(traffic, trafficStyle) <=
@@ -354,7 +365,7 @@ class _UsageMeter extends StatelessWidget {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: _percentOf(usage.share), style: percent),
+                      TextSpan(text: usage.share.percentText, style: percent),
                       if (showUnit) TextSpan(text: used, style: unit),
                     ],
                   ),

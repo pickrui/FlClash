@@ -12,11 +12,14 @@ import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
+
+import '../helpers/preferences.dart';
 
 const _routingColumns =
     'overwrite_type, proxy_chains, custom_proxy_groups, '
@@ -152,6 +155,119 @@ void main() {
         'appSetting': <String, Object?>{},
       }),
       false,
+    );
+  });
+
+  group('local settings versions', () {
+    const separate = {'mixed-port': 4567};
+    final current = {
+      'currentProfileId': 42,
+      'appSettingProps': {'locale': 'fr'},
+      'proxiesStyleProps': {'hideTimeoutProxies': true},
+      'davProps': {
+        'uri': 'https://example.org/dav',
+        'user': 'test',
+        'password': '',
+      },
+    };
+
+    setUp(
+      () => mockPreferences({
+        clashConfigKey: jsonEncode(separate),
+        'upgradeVersion': Migration.upgradeVersion,
+      }),
+    );
+    tearDown(mockPreferences);
+
+    test('a missing version retains current fields and adopts separate Clash settings', () async {
+      expect(isCurrentConfigShape(current), isTrue);
+      Config? saved;
+      final config = await migration.migrationIfNeeded(
+        Map.unmodifiable(current),
+        sync: (_) => fail('current settings must not restore legacy rows'),
+        persist: (value) async {
+          expect(await preferences.getVersion(), 0);
+          expect(await preferences.getClashConfigMap(), separate);
+          saved = value;
+        },
+      );
+      expect(saved, config);
+      expect(config.currentProfileId, 42);
+      expect(config.appSettingProps.locale, 'fr');
+      expect(config.proxiesStyleProps.hideTimeoutProxies, isTrue);
+      expect(config.davProps?.uri, 'https://example.org/dav');
+      expect(config.patchClashConfig.mixedPort, 4567);
+      expect(await preferences.getClashConfigMap(), isNull);
+      expect(await preferences.getVersion(), migration.currentVersion);
+    });
+
+    test(
+      'a failed save retains the separate settings for another attempt',
+      () async {
+        expect(isCurrentConfigShape(current), isTrue);
+        await expectLater(
+          migration.migrationIfNeeded(
+            Map.unmodifiable(current),
+            sync: (_) => fail('unexpected legacy restore'),
+            persist: (_) => throw StateError('full'),
+          ),
+          throwsStateError,
+        );
+        expect(await preferences.getClashConfigMap(), separate);
+        expect(await preferences.getVersion(), 0);
+      },
+    );
+
+    test('separate Clash settings survive even without a main map', () async {
+      Config? saved;
+      final config = await migration.migrationIfNeeded(
+        null,
+        sync: (_) => fail('unexpected legacy restore'),
+        persist: (value) async => saved = value,
+      );
+      expect(config.patchClashConfig.mixedPort, 4567);
+      expect(saved, config);
+      expect(await preferences.getClashConfigMap(), isNull);
+    });
+
+    test('a current inline port wins over a stale separate setting', () async {
+      final config = await migration.migrationIfNeeded(
+        {
+          ...current,
+          'patchClashConfig': {'mixed-port': 4568},
+        },
+        sync: (_) => fail('unexpected legacy restore'),
+        persist: (_) => fail('no changes to persist'),
+      );
+      expect(config.patchClashConfig.mixedPort, 4568);
+      expect(await preferences.getClashConfigMap(), isNull);
+    });
+
+    test(
+      'a future version is rejected before any rewrite or restore',
+      () async {
+        final future = migration.currentVersion + 1;
+        await preferences.setVersion(future);
+        await preferences.setUpgradeVersion(0);
+        var writes = 0;
+        await expectLater(
+          migration.migrationIfNeeded(
+            current,
+            sync: (_) async {
+              writes++;
+              return Config.realFromJson(current);
+            },
+            persist: (_) async {
+              writes++;
+            },
+          ),
+          throwsStateError,
+        );
+        expect(writes, 0);
+        expect(await preferences.getVersion(), future);
+        expect(await preferences.getUpgradeVersion(), 0);
+        expect(await preferences.getClashConfigMap(), separate);
+      },
     );
   });
 

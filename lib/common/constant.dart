@@ -42,11 +42,12 @@ const releaseRepository = 'pickrui/FlClash';
 final unixSocketPath = createUnixSocketPath();
 final windowsPipeName = '\\\\.\\pipe\\FlClashCore_${_randomPipeId()}';
 const helperPort = 47890;
-const helperPortKey =
-    'SYSTEM\\CurrentControlSet\\Services\\$windowsHelperServiceName\\Runtime';
+const helperServiceKey =
+    'SYSTEM\\CurrentControlSet\\Services\\$windowsHelperServiceName';
+const helperPortKey = '$helperServiceKey\\Runtime';
 const helperPortValue = 'Port';
 const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
-final helperProtocolVersion = Platform.isWindows ? '9' : '7';
+final helperProtocolVersion = Platform.isWindows ? '10' : '7';
 const maxTextScale = 1.4;
 const minTextScale = 0.8;
 
@@ -79,6 +80,17 @@ double systemTextScaleOf(BuildContext context) {
 /// probe itself, so the guard has to outlast twice the longest option.
 const delayTestTimeoutOptions = [500, 1000, 2000, 5000, 8000];
 const defaultDelayTestTimeout = 8000;
+const probeTimeoutDuration = Duration(seconds: 10);
+const outboundIpTimeoutDuration = Duration(seconds: 6);
+const probeThrottleDuration = Duration(seconds: 5);
+const probeMoveSettleDuration = Duration(milliseconds: 300);
+const probeConfirmDelay = Duration(seconds: 1);
+const probeRecheckDelays = [
+  Duration(minutes: 1),
+  Duration(minutes: 2),
+  Duration(minutes: 5),
+];
+
 const delayTestTimeoutDuration = Duration(
   milliseconds: defaultDelayTestTimeout,
 );
@@ -192,3 +204,5 @@ const main = (config) => {
 
 const backupDatabaseName = 'database.sqlite';
 const configJsonName = 'config.json';
+
+const trafficSampleLength = 30;

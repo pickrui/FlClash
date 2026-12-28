@@ -65,8 +65,6 @@ class ProfileAction extends _$ProfileAction {
   Future<Profile> saveProfileFile(Profile profile, Uint8List bytes) =>
       _controller.saveProfileFile(profile, bytes, requireExisting: true);
 
-  Future<void> updateProfiles() => _controller.updateProfiles();
-
   Future<Profile> updateProfile(
     Profile profile, {
     bool showLoading = false,
@@ -533,26 +531,6 @@ extension ProfilesControllerExt on AppController {
     );
     await _applyTrustEdit(previous, saved);
     return saved;
-  }
-
-  Future<void> updateProfiles() async {
-    await ensureCoreReadyOrThrow();
-    await runWithConcurrency(
-      items: _ref
-          .read(profilesProvider)
-          .where((profile) => profile.canBatchUpdate),
-      concurrency: maxConcurrentSubscriptionUpdates,
-      action: (profile) async {
-        try {
-          await updateProfile(profile);
-        } catch (e, s) {
-          final msg = profile.isoixCloudProfile
-              ? 'Failed to update oixCloud profile: ${errorLabel(e)}'
-              : 'Failed to update profile ${profile.id}: ${compactError(e)}\n$s';
-          commonPrint.log(msg, logLevel: LogLevel.warning);
-        }
-      },
-    );
   }
 
   Future<Profile> updateProfile(

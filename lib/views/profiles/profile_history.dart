@@ -240,7 +240,7 @@ class _ProfileHistoryViewState extends ConsumerState<ProfileHistoryView> {
           : Builder(
               builder: (context) => ListView(
                 padding: context.listInsets.page(
-                  top: context.sectionsTopPadding,
+                  top: context.contentTopPadding,
                   bottom: 24 + context.bottomInset,
                 ),
                 children: [
@@ -414,7 +414,7 @@ class ConfigStageView extends StatelessWidget {
       title: title,
       body: PrismListView(
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: context.bottomInset + 24,
         ),
         itemCount: 1 + paths.length,

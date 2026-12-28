@@ -1013,6 +1013,224 @@ USB 10/100/1000 LAN
     });
   });
 
+  group('automatic configuration ownership', () {
+    const first = 'http://127.0.0.1:15299/flclash.pac?v=1';
+    const second = 'http://127.0.0.1:15299/flclash.pac?v=2';
+    test('rejects unowned addresses without starting a proxy', () async {
+      final proxy = Proxy(
+          processRunner: (executable, arguments, {runInShell = false}) async =>
+              throw StateError('not a local script'));
+      for (final url in [
+        'https://config.invalid/flclash.pac?v=1',
+        'http://127.0.0.1:0/flclash.pac?v=1',
+        'http://127.0.0.1:65536/flclash.pac?v=1',
+        '$first#fragment',
+      ]) {
+        expect(await proxy.startPac(url), false);
+      }
+    });
+
+    for (final manualFirst in [true, false]) {
+      test(
+          'macOS switches modes and restores the old URL (manual first $manualFirst)',
+          () async {
+        final network = _FakeNetworkSetup(['Wi-Fi', 'Ethernet']);
+        final ethernet = network.services['Ethernet']!;
+        ethernet['autoproxyurl'] = '(null)';
+        ethernet['autoproxy'] = 'off';
+        final old = network.snapshot();
+        final proxy = Proxy(processRunner: network.run);
+        if (manualFirst) {
+          expect(await proxy.startMacosProxyForTest(7890, []), true);
+        }
+        expect(
+            await proxy.startMacosProxyForTest(7891, [], pacUrl: first), true);
+        expect(ethernet['autoproxyurl'], first);
+        expect(ethernet['autoproxy'], 'on');
+        expect(ethernet['securewebproxy.enabled'], 'off');
+        if (!manualFirst) {
+          expect(await proxy.startMacosProxyForTest(7892, []), true);
+        }
+        expect(await proxy.restoreProxyForTest(), true);
+        expect(network.snapshot(), old);
+      });
+    }
+    test('macOS refuses reapplication when another owner changed the PAC URL',
+        () async {
+      final network = _FakeNetworkSetup(['Wi-Fi']);
+      final service = network.services['Wi-Fi']!;
+      final proxy = Proxy(processRunner: network.run);
+      expect(
+          await proxy.startMacosProxyForTest(7890, [], pacUrl: first), isTrue);
+      service['autoproxyurl'] = 'https://other.invalid/config.pac';
+      final changed = network.snapshot();
+      expect(await proxy.startMacosProxyForTest(7890, [], pacUrl: second),
+          isFalse);
+      expect(network.snapshot(), changed);
+      expect(await proxy.restoreProxyForTest(), isTrue);
+      expect(service['autoproxyurl'], 'https://other.invalid/config.pac');
+      expect(service['autoproxy'], 'on');
+    });
+    test('macOS failed changes preserve a concurrent external PAC update',
+        () async {
+      final network = _FakeNetworkSetup(['Wi-Fi']);
+      final service = network.services['Wi-Fi']!;
+      final proxy = Proxy(processRunner: network.run);
+      expect(
+          await proxy.startMacosProxyForTest(7890, [], pacUrl: first), isTrue);
+      network.fail = (args) {
+        if (args.first != '-setautoproxyurl' || args.last != second) {
+          return false;
+        }
+        service['autoproxyurl'] = 'https://other.invalid/updated.pac';
+        return true;
+      };
+      expect(await proxy.startMacosProxyForTest(7890, [], pacUrl: second),
+          isFalse);
+      expect(service['autoproxyurl'], 'https://other.invalid/updated.pac');
+      expect(await proxy.restoreProxyForTest(), isTrue);
+      expect(service['autoproxyurl'], 'https://other.invalid/updated.pac');
+    });
+    test('macOS rolls back and leaves a user-modified script alone', () async {
+      final network = _FakeNetworkSetup(['Wi-Fi']);
+      final service = network.services['Wi-Fi']!;
+      final proxy = Proxy(processRunner: network.run);
+      expect(await proxy.startMacosProxyForTest(7891, [], pacUrl: first), true);
+      network.fail =
+          (args) => args.first == '-setautoproxyurl' && args.last == second;
+      expect(
+          await proxy.startMacosProxyForTest(7891, [], pacUrl: second), false);
+      expect(service['autoproxyurl'], first);
+      service['autoproxyurl'] = 'https://other.invalid/user.pac';
+      service['autoproxy'] = 'off';
+      expect(await proxy.restoreProxyForTest(), true);
+      expect(service['autoproxyurl'], 'https://other.invalid/user.pac');
+      expect(service['autoproxy'], 'off');
+    });
+    for (final desktop in ['GNOME', 'MATE']) {
+      final schema = 'org.${desktop.toLowerCase()}.system.proxy';
+      test('$desktop preserves a changed script across another start and stop',
+          () async {
+        final state = {
+          '$schema|mode': "'none'",
+          '$schema|autoconfig-url': "'https://old.invalid'"
+        };
+        final proxy = Proxy(
+            processRunner: _gsettingsRunner(state),
+            executableChecker: (name) async => name == 'gsettings');
+        expect(
+            await proxy.startLinuxProxyForTest(7890, [],
+                desktop: desktop, homeDir: '/home/test', pacUrl: first),
+            isTrue);
+        state['$schema|autoconfig-url'] = 'https://other.invalid/user';
+        final changed = Map.of(state);
+        expect(
+            await proxy.startLinuxProxyForTest(7891, [],
+                desktop: desktop, homeDir: '/home/test', pacUrl: second),
+            isFalse);
+        expect(await proxy.restoreProxyForTest(), isTrue);
+        expect(state, changed);
+      });
+      for (final thirdParty in [false, true]) {
+        test(
+            '$desktop continues an interrupted restore without overriding later edits ($thirdParty)',
+            () async {
+          final root =
+              await Directory.systemTemp.createTemp('proxy_restore_exit_');
+          addTearDown(() => root.delete(recursive: true));
+          final path = '${root.path}/restore.json';
+          final state = {
+            '$schema|mode': "'none'",
+            '$schema|autoconfig-url': "'https://old.invalid'"
+          };
+          final old = Map.of(state);
+          List<int>? journal;
+          final proxy = Proxy(
+              processRunner: _gsettingsRunner(state, fail: (args) {
+                if (args[2] != 'mode' || args.last != old['$schema|mode']) {
+                  return false;
+                }
+                journal = File(path).readAsBytesSync();
+                return true;
+              }),
+              executableChecker: (name) async => name == 'gsettings',
+              stateFilePath: path);
+          expect(
+              await proxy.startLinuxProxyForTest(7890, [],
+                  desktop: desktop, homeDir: root.path, pacUrl: first),
+              isTrue);
+          expect(await proxy.restoreProxyForTest(), isFalse);
+          expect(
+              state['$schema|autoconfig-url'], old['$schema|autoconfig-url']);
+          expect(state['$schema|mode'], 'auto');
+          await File(path).writeAsBytes(journal!, flush: true);
+          if (thirdParty) {
+            state['$schema|autoconfig-url'] = 'https://other.invalid/after';
+          }
+          final expected = thirdParty ? Map.of(state) : old;
+          final restarted = Proxy(
+              processRunner: _gsettingsRunner(state), stateFilePath: path);
+          expect(await restarted.restoreProxyForTest(), isTrue);
+          expect(state, expected);
+          expect(File(path).existsSync(), isFalse);
+        });
+      }
+      for (final drift in [false, true]) {
+        test(
+            '$desktop restores paired script and mode on restart (changed $drift)',
+            () async {
+          final root = await Directory.systemTemp.createTemp('proxy_pac_');
+          addTearDown(() => root.delete(recursive: true));
+          final state = {
+            '$schema|autoconfig-url': "'https://old.invalid'",
+            '$schema|mode': "'none'"
+          };
+          final old = Map.of(state);
+          Proxy fresh() => Proxy(
+                processRunner: _gsettingsRunner(state),
+                executableChecker: (name) async => name == 'gsettings',
+                stateFilePath: '${root.path}/state.json',
+              );
+          final proxy = fresh();
+          expect(
+              await proxy.startLinuxProxyForTest(7890, [],
+                  desktop: desktop, homeDir: root.path, pacUrl: first),
+              true);
+          expect(state['$schema|autoconfig-url'], first);
+          expect(state['$schema|mode'], 'auto');
+          if (drift) state['$schema|autoconfig-url'] = 'https://other.invalid';
+          final beforeStop = Map.of(state);
+          expect(await fresh().restoreProxyForTest(), true);
+          expect(state, drift ? beforeStop : old);
+        });
+      }
+    }
+    test('KDE and GTK restore their own modes and scripts', () async {
+      const schema = 'org.gnome.system.proxy';
+      final gtk = {'$schema|autoconfig-url': "''", '$schema|mode': "'none'"};
+      final kde = _kdeProxyState()..['ProxyType'] = '0';
+      final old = (Map.of(gtk), Map.of(kde));
+      final proxy = Proxy(
+        executableChecker: (name) async =>
+            const {'kwriteconfig6', 'kreadconfig6', 'gsettings'}.contains(name),
+        processRunner: (exe, args, {runInShell = false}) => (exe == 'gsettings'
+            ? _gsettingsRunner(gtk)
+            : _kdeRunner(kde))(exe, args, runInShell: runInShell),
+      );
+      expect(
+          await proxy.startLinuxProxyForTest(7890, [],
+              desktop: 'KDE', homeDir: '/home/user', pacUrl: first),
+          true);
+      expect(kde['Proxy Config Script'], first);
+      expect(kde['ProxyType'], '2');
+      expect(gtk['$schema|autoconfig-url'], first);
+      expect(gtk['$schema|mode'], 'auto');
+      expect(await proxy.restoreProxyForTest(), true);
+      expect(gtk, old.$1);
+      expect(kde, old.$2);
+    });
+  });
+
   group('macOS network service changes', () {
     test('stop restores a captured service after it is disabled', () async {
       final networksetup = _FakeNetworkSetup(['Wi-Fi', 'Ethernet']);
@@ -1736,6 +1954,9 @@ class _FakeNetworkSetup {
           ),
           '',
         );
+      case '-setautoproxyurl':
+        service['autoproxyurl'] = args[2].isEmpty ? '(null)' : args[2];
+        service['autoproxy'] = 'on';
       case '-setautoproxystate':
         service['autoproxy'] = args[2];
       case '-getproxyautodiscovery':

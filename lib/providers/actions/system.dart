@@ -153,7 +153,7 @@ extension SystemControllerExt on AppController {
   void updateTun() {
     _ref
         .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith.tun(enable: !state.tun.enable));
+        .setTun(!_ref.read(savedTunEnableProvider));
   }
 
   void updateSystemProxy([bool? enable]) {

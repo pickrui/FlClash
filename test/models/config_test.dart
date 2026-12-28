@@ -125,7 +125,7 @@ void main() {
     }
   });
 
-  test('retired service settings do not replace existing preferences', () {
+  test('restores service cards and filters with existing preferences', () {
     final props = AppSettingProps.fromJson({
       'locale': 'ja',
       'dashboardWidgets': ['networkDetection', 'serviceStatus', 'runTime'],
@@ -141,12 +141,13 @@ void main() {
     expect(props.dashboardWidgets, [
       DashboardWidget.currentOutbound,
       DashboardWidget.intranetIp,
+      DashboardWidget.serviceStatus,
     ]);
     final saved =
         jsonDecode(jsonEncode(props.toJson())) as Map<String, dynamic>;
-    for (final key in ['serviceOrder', 'disabledServices', 'currentService']) {
-      expect(saved, isNot(contains(key)));
-    }
+    expect(saved['serviceOrder'], ['github', 'netflix']);
+    expect(saved['disabledServices'], ['netflix']);
+    expect(saved, isNot(contains('currentService')));
     expect(AppSettingProps.fromJson(saved), props);
   });
   test(

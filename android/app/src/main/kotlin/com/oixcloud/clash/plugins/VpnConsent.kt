@@ -7,50 +7,72 @@ package com.oixcloud.clash.plugins
 
 import com.oixcloud.clash.common.PendingCallback
 
-internal enum class VpnPreparation { GRANTED, SHOWN, UNAVAILABLE }
+internal sealed interface VpnPreparation {
+    data object Granted : VpnPreparation
 
-internal class VpnConsent(private val prepare: () -> VpnPreparation) {
+    /** [dismiss] is bound to the activity that opened the dialog. */
+    class Shown(val dismiss: () -> Unit) : VpnPreparation
+
+    data object Unavailable : VpnPreparation
+}
+
+internal class VpnConsent(
+    private val onMainThread: (() -> Unit) -> Unit = { it() },
+    private val show: (Int) -> VpnPreparation,
+) {
+    private class Dialog(val answer: (Boolean) -> Unit, val dismiss: () -> Unit)
+
     private val pending = PendingCallback<Boolean>()
-    private var showing = false
-    private var waiting = false
+    private var open: Dialog? = null
+    private var code = REQUEST_CODES.last
 
     fun request(needPrepare: Boolean, answer: (Boolean) -> Unit) {
+        dismiss()
         pending.replace(answer, false)
-        waiting = showing && needPrepare
-        if (!needPrepare) pending.resolve(true)
-        else if (!showing) ask()
-    }
-
-    private fun ask() {
+        if (!needPrepare) {
+            pending.resolve(true)
+            return
+        }
+        code = if (code == REQUEST_CODES.last) REQUEST_CODES.first else code + 1
         val result = try {
-            prepare()
+            show(code)
         } catch (_: RuntimeException) {
-            VpnPreparation.UNAVAILABLE
+            VpnPreparation.Unavailable
         }
         when (result) {
-            VpnPreparation.GRANTED -> pending.resolve(true)
-            VpnPreparation.SHOWN -> showing = true
-            VpnPreparation.UNAVAILABLE -> pending.resolve(false)
+            VpnPreparation.Granted -> pending.resolve(true)
+            is VpnPreparation.Shown -> open = Dialog(answer, result.dismiss)
+            VpnPreparation.Unavailable -> pending.resolve(false)
         }
     }
 
-    // Only cancellation can arrive off the main thread. The old dialog still owns its result.
-    fun cancel(answer: (Boolean) -> Unit) = pending.cancel(answer)
+    private fun dismiss() {
+        val dialog = open ?: return
+        open = null
+        runCatching { dialog.dismiss() }
+    }
 
-    fun onResult(granted: Boolean) {
-        if (!showing) return
-        showing = false
-        if (waiting) {
-            waiting = false
-            if (pending.isPending) ask()
-        } else {
+    fun cancel(answer: (Boolean) -> Unit) {
+        pending.cancel(answer)
+        onMainThread { if (open?.answer === answer) dismiss() }
+    }
+
+    fun onResult(requestCode: Int, granted: Boolean): Boolean {
+        if (requestCode !in REQUEST_CODES) return false
+        if (requestCode == code && open != null) {
+            open = null
             pending.resolve(granted)
         }
+        return true
     }
 
     fun cancelAll() {
-        showing = false
-        waiting = false
+        dismiss()
         pending.resolve(false)
+    }
+
+    companion object {
+        // Dismissed dialogs can report after a replacement opens.
+        val REQUEST_CODES = 0x1800..0x18ff
     }
 }

@@ -17,6 +17,15 @@ import 'package:fl_clash/widgets/raised_panel.dart';
 
 import 'network.dart';
 
+String tailnetReconnectMessage(AppLocalizations l, TailscaleState? phase) =>
+    switch (phase) {
+      TailscaleState.needsLogin ||
+      TailscaleState.needsMachineAuth ||
+      TailscaleState.starting => l.tailnetJoinAgain,
+      TailscaleState.running => l.tailnetReconnectTip,
+      _ => l.tailnetMayInterrupt,
+    };
+
 String tailscaleStatusLabel(AppLocalizations l, TailscaleStatus? status) {
   if (status == null) {
     return l.tailscaleNotApplied;
@@ -49,10 +58,14 @@ Color tailscaleStatusColor(BuildContext context, TailscaleStatus? status) {
   };
 }
 
-Future<void> openTailscaleNetwork(BuildContext context, {String? networkId}) {
+Future<void> openTailscaleNetwork(
+  BuildContext context, {
+  String? networkId,
+  String? signInStateId,
+}) {
   return BaseNavigator.push<void>(
     context,
-    TailscaleNetworkPage(networkId: networkId),
+    TailscaleNetworkPage(networkId: networkId, signInStateId: signInStateId),
   );
 }
 
@@ -82,8 +95,10 @@ class _TailscaleViewState extends ConsumerState<TailscaleView>
   Future<void> poll(PollGuard isCurrent) async {
     final action = ref.read(tailscaleActionProvider);
     final next = <String, TailscaleStatus?>{};
+    if (ref.read(suspendProvider)) return;
     for (final network in ref.read(tailscaleNetworksProvider)) {
       if (!isCurrent()) return;
+      if (!network.enabled) continue;
       try {
         next[network.id] = await action.status(network);
       } catch (error) {
@@ -141,6 +156,12 @@ class _TailscaleViewState extends ConsumerState<TailscaleView>
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final networks = ref.watch(tailscaleNetworksProvider);
+    final paused = ref.watch(suspendProvider);
+    final tun =
+        !safeModeBuild &&
+        (system.isAndroid
+            ? ref.watch(vpnSettingProvider.select((s) => s.enable))
+            : ref.watch(patchClashConfigProvider.select((s) => s.tun.enable)));
     return Scaffold(
       title: 'Tailscale',
       primaryAction: IconButtonData(
@@ -152,18 +173,23 @@ class _TailscaleViewState extends ConsumerState<TailscaleView>
           ? _buildEmpty(l)
           : ListView(
               padding: context.listInsets.page(
-                top: context.sectionsTopPadding,
+                top: context.contentTopPadding,
                 bottom: 20 + context.bottomInset,
               ),
               children: [
                 generateSection(
                   title: l.tailscaleNetworks,
+                  footer: tun ? null : l.meshTunOffNote,
                   items: [
                     for (final network in networks)
                       ListItem(
                         leading: const GlyphIcon(AppGlyphs.connections),
                         title: Text(network.name),
-                        subtitle: _statuses.containsKey(network.id)
+                        subtitle: !network.enabled
+                            ? Text(l.disabled)
+                            : paused
+                            ? Text(l.suspended)
+                            : _statuses.containsKey(network.id)
                             ? Text(
                                 tailscaleStatusLabel(l, _statuses[network.id]),
                                 style: context.listSubtitleStyle.copyWith(

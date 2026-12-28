@@ -11,6 +11,49 @@ import 'package:fl_clash/services/network_diagnostic_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only the active PAC revision matches; other automatic settings are reported', () {
+    const url = 'http://127.0.0.1:17171/flclash.pac?v=8';
+    const data = {'flags': 5, 'pacUrl': url};
+    const raw =
+        '<dictionary> {\n ProxyAutoConfigEnable : 1\n ProxyAutoConfigURLString : $url\n}';
+    for (final owned in [url, null, 'http://127.0.0.1:17171/flclash.pac?v=7']) {
+      final state = owned == url
+          ? DiagnosticProxyState.matching
+          : DiagnosticProxyState.automatic;
+      expect(
+        parseWindowsDiagnosticState(data, 7890, null, ownedPacUrl: owned).proxy,
+        state,
+      );
+      expect(
+        parseMacosDiagnosticState(
+          raw,
+          null,
+          7890,
+          null,
+          ownedPacUrl: owned,
+        ).proxy,
+        state,
+      );
+      expect(
+        parseWindowsProxyConflict(data, 7890, ownedPacUrl: owned).autoConfig,
+        owned != url,
+      );
+      expect(
+        parseMacosProxyConflict(raw, 7890, ownedPacUrl: owned).autoConfig,
+        owned != url,
+      );
+    }
+    expect(
+      parseWindowsDiagnosticState(
+        {...data, 'flags': 13},
+        7890,
+        null,
+        ownedPacUrl: url,
+      ).proxy,
+      DiagnosticProxyState.automatic,
+    );
+  });
+
   DiagnosticSystemState windows(Map<String, Object?> data) =>
       parseWindowsDiagnosticState(data, 7890, 'FlClash');
   test('Windows accepts combined or per-protocol loopback proxies', () {

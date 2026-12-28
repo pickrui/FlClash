@@ -184,6 +184,15 @@ class AppController {
   }
 
   @visibleForTesting
+  Future<bool> startListenersForTesting() async {
+    try {
+      return await _startWithPortRecovery(_startIntentGeneration);
+    } on _CoreStartCancelledException {
+      return false;
+    }
+  }
+
+  @visibleForTesting
   Future<T> serializeCoreLifecycleForTesting<T>(Future<T> Function() action) =>
       _serializeCoreLifecycle(action);
 

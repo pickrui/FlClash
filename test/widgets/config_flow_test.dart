@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/javascript.dart';
+import 'package:fl_clash/common/recipe.dart';
+import 'package:fl_clash/core/api/dto.dart' show ProfilePreview;
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -22,7 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:rust_api/rust_api.dart' show ScriptEvaluation;
+import 'package:native/native.dart' show ScriptEvaluation;
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_app.dart';
@@ -69,15 +71,14 @@ void main() {
         ..devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       final handler = _Handler();
-      when(() => handler.getConfig(any())).thenAnswer(
-        (_) async => {
-          'dns': {
-            'enable': true,
-            'nameserver': ['before.test'],
-          },
-          'rules': ['MATCH,DIRECT'],
-        },
-      );
+      registerFallbackValue(const Recipe(source: 'test.yaml'));
+      when(() => handler.previewProfile(any(), scriptInput: true))
+          .thenAnswer((call) async {
+            expect((call.positionalArguments.single as Recipe).script, isNull);
+            return const ProfilePreview(
+              document: '{"dns":{"enable":true,"nameserver":["before.test"]},"rules":["MATCH,DIRECT"]}',
+            );
+          });
       when(() => handler.managedServers(any())).thenAnswer((_) async => []);
       final script = Script(
         id: 4,
@@ -185,7 +186,8 @@ void main() {
         expect(edit.before!.lines.first, 'DOMAIN,local.test,REJECT');
         expect(edit.after.lines.first, 'DOMAIN,x.test,DIRECT');
         expect(calls, 1);
-        verify(() => handler.getConfig(any())).called(1);
+        verify(() => handler.previewProfile(any(), scriptInput: true))
+            .called(1);
         calls = 0;
         final first = buildRuntimePreview(action, _profile);
         expect(await buildRuntimePreview(action, _profile), isNull);
@@ -216,7 +218,7 @@ void main() {
       expect(find.text('Δ dns.nameserver[1]'), findsOneWidget);
       expect(find.textContaining('changed.test'), findsNothing);
       expect(calls, 1);
-      verify(() => handler.getConfig(any())).called(1);
+      verify(() => handler.previewProfile(any(), scriptInput: true)).called(1);
       expect(tester.takeException(), isNull);
     },
   );

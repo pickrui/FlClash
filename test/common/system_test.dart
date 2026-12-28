@@ -14,6 +14,25 @@ void main() {
     expect(Windows.installArguments(4242), 'install --owner-pid 4242');
   });
 
+  test(
+    'Windows distinguishes the protected directory from UAC and startup',
+    () {
+      for (final code in [0, 259]) {
+        expect(
+          Windows.helperInstallResultOf(code),
+          HelperInstallResult.launched,
+        );
+      }
+      for (final code in [null, 1, 1223]) {
+        expect(Windows.helperInstallResultOf(code), HelperInstallResult.failed);
+      }
+      expect(
+        Windows.helperInstallResultOf(78),
+        HelperInstallResult.insecureInstallDir,
+      );
+    },
+  );
+
   test('recognizes the Docker runtime marker', () {
     expect(isFlClashDockerEnvironment({'FLCLASH_DOCKER': 'true'}), true);
     expect(isFlClashDockerEnvironment({'FLCLASH_DOCKER': '1'}), true);

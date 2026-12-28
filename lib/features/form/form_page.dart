@@ -52,7 +52,7 @@ class FormPage extends StatelessWidget {
         shrinkWrap: true,
         padding: context.listInsets.page().copyWith(
           top: sectioned
-              ? context.sectionsTopPadding
+              ? context.contentTopPadding
               : context.contentTopPadding,
           bottom: 20 + context.bottomInset,
         ),

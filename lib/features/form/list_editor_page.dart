@@ -35,6 +35,9 @@ class ListEditorPage<T, K> extends ConsumerStatefulWidget {
   final Iterable<String?> Function(T item)? searchFieldsOf;
   final List<PopupMenuItem> Function(T item)? menuItemsOf;
 
+  final List<Widget>? Function(WidgetRef ref, SearchQuery query)? sectionsOf;
+  final String? itemsTitle;
+
   const ListEditorPage({
     super.key,
     required this.title,
@@ -49,6 +52,8 @@ class ListEditorPage<T, K> extends ConsumerStatefulWidget {
     this.onDelete,
     this.searchFieldsOf,
     this.menuItemsOf,
+    this.sectionsOf,
+    this.itemsTitle,
   });
 
   @override
@@ -187,6 +192,10 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
     final loadedItems = widget.itemsOf(ref);
     final items = _visibleItems(loadedItems ?? const []);
     final isSearching = widget.searchFieldsOf != null && _query.isNotEmpty;
+    final sectionsOf = widget.sectionsOf;
+    final builtSections = sectionsOf == null
+        ? const <Widget>[]
+        : sectionsOf(ref, _query);
     final selected = _liveSelection(loadedItems);
     final visibleSelected = isSearching ? _liveSelection(items) : selected;
     final isSelecting = selected.isNotEmpty;
@@ -227,39 +236,62 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
           ),
       ],
       selectionActions: isSelecting ? selectionActions : const [],
-      body: NullStatusSwitcher(
-        isLoading: loadedItems == null,
-        isEmpty: items.isEmpty,
-        isSearching: isSearching,
-        nullStatus: NullStatus(
-          illustration: NullStatusIllustration.data,
-          label: widget.emptyLabel,
-        ),
-        child: _RowsAfterPush(
-          child: Builder(
-            builder: (context) {
-              final rowAt = _rowsOf(
-                context,
-                items,
-                selected,
-                reorderable: !isSearching,
-              );
-              return Scrollbar(
-                controller: _scrollController,
-                child: ArrivalCacheExtentBuilder(
-                  builder: (cacheExtent) => isSearching
-                      ? _buildSearchResults(context, items, rowAt, cacheExtent)
-                      : _buildReorderableList(
-                          context,
-                          items,
-                          rowAt,
-                          cacheExtent,
-                        ),
-                ),
-              );
-            },
-          ),
-        ),
+      body: _SectionsGate(
+        deferred: sectionsOf != null && items.isNotEmpty,
+        read: builtSections != null,
+        builder: (showsSections) {
+          final sectionsOrNull = showsSections ? builtSections : null;
+          final sections = sectionsOrNull ?? const <Widget>[];
+          return NullStatusSwitcher(
+            isLoading:
+                loadedItems == null || sectionsOrNull == null && items.isEmpty,
+            isEmpty: items.isEmpty && sections.isEmpty,
+            isSearching: isSearching,
+            nullStatus: NullStatus(
+              label: widget.emptyLabel,
+              illustration: NullStatusIllustration.data,
+            ),
+            child: _RowsAfterPush(
+              child: Builder(
+                builder: (context) {
+                  final rowAt = _rowsOf(
+                    context,
+                    items,
+                    selected,
+                    reorderable: !isSearching,
+                  );
+                  return Scrollbar(
+                    controller: _scrollController,
+                    child: ArrivalCacheExtentBuilder(
+                      builder: (cacheExtent) => sectionsOf != null
+                          ? _buildSections(
+                              context,
+                              items,
+                              rowAt,
+                              cacheExtent,
+                              sectionsOrNull,
+                              reorderable: !isSearching,
+                            )
+                          : isSearching
+                          ? _buildSearchResults(
+                              context,
+                              items,
+                              rowAt,
+                              cacheExtent,
+                            )
+                          : _buildReorderableList(
+                              context,
+                              items,
+                              rowAt,
+                              cacheExtent,
+                            ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -303,6 +335,55 @@ class _ListEditorPageState<T, K> extends ConsumerState<ListEditorPage<T, K>> {
       proxyDecorator: (child, index, animation) =>
           commonProxyDecorator(rowAt(index), index, animation),
       onReorderItem: widget.onReorder,
+    );
+  }
+
+  // Indices here are positions among the matches, which onReorder cannot
+  // map back onto the full list, so a filtered list is not reorderable.
+  Widget _buildSections(
+    BuildContext context,
+    List<T> items,
+    Widget Function(int index) rowAt,
+    ScrollCacheExtent? cacheExtent,
+    List<Widget>? sections, {
+    required bool reorderable,
+  }) {
+    final itemsTitle = widget.itemsTitle;
+    return CustomScrollView(
+      controller: _scrollController,
+      scrollCacheExtent: cacheExtent,
+      slivers: [
+        SliverPadding(
+          padding: context.listInsets.page(top: 0, bottom: 0),
+          sliver: SliverSections(
+            padded: false,
+            bottom: 24,
+            slivers: [
+              if (itemsTitle != null &&
+                  items.isNotEmpty &&
+                  sections?.isEmpty != true)
+                SliverToBoxAdapter(child: ListHeader(title: itemsTitle)),
+              if (items.isNotEmpty)
+                if (reorderable)
+                  SliverPrismReorderableList(
+                    itemBuilder: (_, index) => rowAt(index),
+                    itemExtent: widget.itemExtent,
+                    itemCount: items.length,
+                    proxyDecorator: (child, index, animation) =>
+                        commonProxyDecorator(rowAt(index), index, animation),
+                    onReorderItem: widget.onReorder,
+                  )
+                else
+                  SliverPrismList(
+                    itemBuilder: (_, index) => rowAt(index),
+                    itemExtent: widget.itemExtent,
+                    itemCount: items.length,
+                  ),
+              ...?sections,
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -420,4 +501,57 @@ class _RowsAfterPushState extends State<_RowsAfterPush> {
     ready: _ready,
     child: _ready ? widget.child : const SizedBox.shrink(),
   );
+}
+
+class _SectionsGate extends StatefulWidget {
+  const _SectionsGate({
+    required this.deferred,
+    required this.read,
+    required this.builder,
+  });
+
+  final bool deferred;
+  final bool read;
+  final Widget Function(bool showsSections) builder;
+
+  @override
+  State<_SectionsGate> createState() => _SectionsGateState();
+}
+
+class _SectionsGateState extends State<_SectionsGate>
+    with RouteMotionHoldMixin<_SectionsGate> {
+  late var _shows = !widget.deferred || widget.read;
+  var _requested = false;
+  Widget? _built;
+
+  @override
+  void didUpdateWidget(_SectionsGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _built = null;
+  }
+
+  void _request() {
+    if (_requested) {
+      return;
+    }
+    _requested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        updateWhenRouteSettled(
+          () => setState(() {
+            _shows = true;
+            _built = null;
+          }),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.read && !_shows) {
+      _request();
+    }
+    return _built ??= widget.builder(_shows);
+  }
 }

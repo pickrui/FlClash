@@ -96,9 +96,13 @@ class _TakeoverRow extends ConsumerWidget {
     final title = _titleOf(context, kind);
     final saved = systemProxy
         ? ref.watch(networkSettingProvider.select((state) => state.systemProxy))
-        : ref.watch(
-            patchClashConfigProvider.select((state) => state.tun.enable),
-          );
+        : ref.watch(savedTunEnableProvider);
+    final unavailable =
+        !systemProxy &&
+        saved &&
+        !ref.watch(
+          patchClashConfigProvider.select((state) => state.tun.enable),
+        );
     final allowed =
         !safeModeBuild &&
         (!systemProxy ||
@@ -118,15 +122,15 @@ class _TakeoverRow extends ConsumerWidget {
                 patchClashConfigProvider.select((state) => state.mixedPort),
               ),
             )
+          : unavailable
+          ? appLocalizations.disabled
           : appLocalizations.enabled,
     );
     void change(bool value) => systemProxy
         ? ref
               .read(networkSettingProvider.notifier)
               .update((state) => state.copyWith(systemProxy: value))
-        : ref
-              .read(patchClashConfigProvider.notifier)
-              .update((state) => state.copyWith.tun(enable: value));
+        : ref.read(patchClashConfigProvider.notifier).setTun(value);
     return DashboardSwitchRow(
       glyph: systemProxy ? AppGlyphs.shuffle : AppGlyphs.vpn,
       title: title,

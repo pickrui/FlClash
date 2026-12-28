@@ -136,11 +136,19 @@ ProxyState proxyState(Ref ref) {
   final mixedPort = ref.watch(
     patchClashConfigProvider.select((state) => state.mixedPort),
   );
+  final pac = ref.watch(
+    networkSettingProvider.select(
+      (state) => state.pacMode ? state.pacScript : null,
+    ),
+  );
   final moduleBypass = ref.watch(mitmModuleNetworkProvider).value?.bypassDomain;
   return ProxyState(
     isStart: isStart && !ref.watch(suspendProvider),
     systemProxy: !safeModeBuild && vm2.a && !authenticated,
-    bassDomain: moduleBypass?.applyTo(vm2.b) ?? vm2.b,
+    bassDomain: pac == null ? moduleBypass?.applyTo(vm2.b) ?? vm2.b : const [],
+    pacScript: !safeModeBuild && !authenticated && pac != null
+        ? (pac.trim().isEmpty ? defaultPacScript : pac)
+        : null,
     port: mixedPort,
   );
 }
@@ -173,6 +181,10 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
   }
   return delays;
 }
+
+final savedTunEnableProvider = configProvider.select(
+  (config) => config.patchClashConfig.tun.enable,
+);
 
 @riverpod
 TrayState trayState(Ref ref) {
@@ -207,7 +219,8 @@ TrayState trayState(Ref ref) {
     port: clashConfigVm3.b,
     autoLaunch: appSettingVm4.a,
     systemProxy: systemProxy,
-    tunEnable: clashConfigVm3.c,
+    tunEnable: ref.watch(savedTunEnableProvider),
+    tunActive: clashConfigVm3.c && ref.watch(realTunEnableProvider),
     isStart: isStart,
     suspended: isStart && ref.watch(suspendProvider),
     locale: ref.watch(loadedLocaleProvider)?.toLanguageTag() ?? appSettingVm4.b,
@@ -290,7 +303,12 @@ VM3<bool, int, bool> checkIp(Ref ref) {
           state.dashboardWidgets.contains(DashboardWidget.currentOutbound),
     ),
   );
-  return VM3(isInit, checkIpNum, containsDetection);
+  return VM3(
+    isInit,
+    checkIpNum,
+    containsDetection &&
+        ref.watch(appSettingProvider.select((s) => s.statusCardExitAddress)),
+  );
 }
 
 @riverpod
@@ -367,7 +385,8 @@ FutureOr<List<String>> vpnRouteAddress(Ref ref) {
   );
   final keepTailnet = ref.watch(
     tailscaleNetworksProvider.select(
-      (networks) => networks.any((network) => network.autoRoute),
+      (networks) =>
+          networks.any((network) => network.enabled && network.autoRoute),
     ),
   );
   final tun = ref.watch(
@@ -378,28 +397,29 @@ FutureOr<List<String>> vpnRouteAddress(Ref ref) {
       ),
     ),
   );
-  FutureOr<List<String>> routesOf(Tun tun) => tun.vpnRouteAddress(
-    bypassPrivateRoute: bypassPrivateRoute,
-    keepTailnet: keepTailnet,
-  );
   if (!mitmFeature) {
-    return routesOf(tun);
+    return tun.vpnRouteAddress(
+      bypassPrivateRoute: bypassPrivateRoute,
+      keepTailnet: keepTailnet,
+    );
   }
-  return ref
-      .watch(mitmModuleNetworkProvider.future)
-      .then(
-        (network) => routesOf(
-          tun.copyWith(
-            routeAddress: tun.routeAddress.isEmpty
-                ? const []
-                : {...tun.routeAddress, ...network.routeAddress}.toList(),
-            routeExcludeAddress: {
-              ...tun.routeExcludeAddress,
-              ...?network.routeExcludeAddress?.values,
-            }.toList(),
-          ),
-        ),
-      );
+  return ref.watch(mitmModuleNetworkProvider.future).then((network) {
+    final edit = network.routeExcludeAddress;
+    final replacement = edit?.replacement;
+    return tun
+        .copyWith(
+          routeAddress: tun.routeAddress.isEmpty
+              ? const []
+              : {...tun.routeAddress, ...network.routeAddress}.toList(),
+          routeExcludeAddress:
+              replacement ??
+              {...tun.routeExcludeAddress, ...?edit?.values}.toList(),
+        )
+        .vpnRouteAddress(
+          bypassPrivateRoute: replacement == null && bypassPrivateRoute,
+          keepTailnet: keepTailnet,
+        );
+  });
 }
 
 @riverpod
@@ -441,6 +461,8 @@ VpnOptions? vpnOptions(Ref ref) {
     port: port,
     ipv6: vpnSetting.ipv6,
     dnsHijacking: vpnSetting.dnsHijacking,
+    inet4Address: vpnSetting.inet4Address,
+    inet6Address: vpnSetting.inet6Address,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: vpnSetting.allowBypass,
     bypassDomain: bypassDomain,

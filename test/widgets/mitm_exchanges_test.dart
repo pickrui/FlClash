@@ -742,6 +742,7 @@ void main() {
     testWidgets(
       'a body that is not text opens its bytes on a page of its own',
       (tester) async {
+        setTestView(tester, const Size(400, 800));
         final detail = await openResponse(
           tester,
           contentType: 'application/octet-stream',
@@ -810,7 +811,12 @@ void main() {
         of: find.text(currentAppLocalizations.responseBody),
         matching: find.byType(ListHeader),
       );
-      expect(tester.widget<ListHeader>(header).atTop, isTrue);
+      expect(header, findsOneWidget);
+      final body = tester.getRect(header);
+      final page = tester.getRect(
+        find.ancestor(of: header, matching: find.byType(Scrollable)).first,
+      );
+      expect(body.top, closeTo(page.top + 20, 0.5));
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

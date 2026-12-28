@@ -42,7 +42,39 @@ void main() {
   List<TailscaleNetwork> networks() =>
       container.read(tailscaleNetworksProvider);
 
+  test('a live exit can be cleared during an upstream error only for the same local identity', () async {
+    await action.saveNetwork(home);
+    const status = TailscaleStatus(
+      rawState: 'Running',
+      accessTicket: 'first',
+      error: 'dialer_unavailable',
+    );
+    backend.nextStatus = status;
+    final session = action.capture(home, status);
+    expect(await action.stillConnected(session, exit: ''), isTrue);
+    expect(await action.stillConnected(session, exit: 'auto'), isFalse);
+    backend.nextStatus = status.copyWith(accessTicket: 'second');
+    expect(await action.stillConnected(session, exit: ''), isFalse);
+  });
+
   group('saveNetwork', () {
+    test('an ephemeral identity never reuses a persistent login', () async {
+      final keyed = home.copyWith(loginMethod: TailscaleLoginMethod.authKey);
+      await action.saveNetwork(keyed, authKey: 'fixture-key');
+      final saved = await action.saveNetwork(keyed.copyWith(ephemeral: true));
+      expect(saved.stateId, isNot(keyed.stateId));
+      expect(await action.hasAuthKey(saved), isFalse);
+    });
+
+    test('a disabled network cannot log in or grant access', () async {
+      final saved = await action.saveNetwork(home.copyWith(enabled: false));
+      expect(action.canGrant(saved), isFalse);
+      expect(await action.status(saved), isNull);
+      await expectLater(
+        action.login(saved),
+        throwsA(isA<TailscaleNotAppliedException>()),
+      );
+    });
     test('an interactive network never touches secure storage', () async {
       await action.saveNetwork(home);
       await action.saveNetwork(home.copyWith(hostname: 'laptop'));

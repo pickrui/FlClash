@@ -147,7 +147,8 @@ void main() {
         contains('exit-node'),
       );
       expect(_labels(_complete('${proxy}naive\n    qui|')), contains('quic'));
-      for (final type in ['easytier', 'zerotier', 'sudoku', 'trusttunnel']) {
+      expect(_labels(_complete('${proxy}eas|')), ['easytier']);
+      for (final type in ['zerotier', 'sudoku', 'trusttunnel']) {
         expect(
           _labels(_complete('$proxy${type.substring(0, 3)}|')),
           isNot(contains(type)),
@@ -169,12 +170,16 @@ void main() {
             isNot(contains(key)),
           );
         }
-        for (final key in ['auto-redirect', 'route-address-set', 'recvmsgx']) {
+        for (final key in ['auto-redirect', 'route-address-set']) {
           expect(
             _labels(_complete('tun:\n  ${key.substring(0, 4)}|')),
-            isNot(contains(key)),
+            contains(key),
           );
         }
+        expect(
+          _labels(_complete('tun:\n  recv|')),
+          isNot(contains('recvmsgx')),
+        );
       },
     );
 

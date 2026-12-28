@@ -205,7 +205,7 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     ),
   );
   final mitmModules = mitmFeature && setupOnly.mitm.enable
-      ? ref.watch(mitmModulesProvider.future)
+      ? ref.watch(mitmModuleSourcesProvider.future)
       : null;
   final List<Rule> addedRules = profileId != null
       ? await ref.watch(addedRuleStreamProvider(profileId).future)
@@ -313,28 +313,20 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     generalOverrideKeys: setupOnly.generalOverrideKeys,
     testUrl: setupOnly.testUrl,
     mitm: setupOnly.mitm,
-    mitmModules: mitmModules == null
-        ? const []
-        : await mitmModuleSources(await mitmModules),
+    mitmModules: mitmModules == null ? const [] : await mitmModules,
   );
 }
 
-Future<List<MitmModuleSource>> mitmModuleSources(
-  Iterable<MitmModule> modules,
-) async {
-  final directory = await appPath.mitmModulesDirPath;
+@riverpod
+Future<List<MitmModuleSource>> mitmModuleSources(Ref ref) async {
+  final modules = await ref.watch(mitmModulesProvider.future);
   final sources = <MitmModuleSource>[];
   for (final module in modules) {
     if (!module.enabled) continue;
-    final file = File(p.join(directory, module.fileName));
-    if (!await file.exists()) continue;
-    sources.add(
-      MitmModuleSource(
-        content: await file.readAsString(),
-        arguments: module.arguments,
-        resources: module.resources,
-      ),
+    final parsed = await AsyncValue.guard(
+      () => ref.watch(mitmModuleReaderProvider(module.id).future),
     );
+    if (parsed.value case final loaded?) sources.add(loaded.source);
   }
   return sources;
 }

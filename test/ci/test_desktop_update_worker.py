@@ -46,10 +46,56 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
             self.parent.terminate()
         self.parent.wait(timeout=5)
 
+    def mac_arguments(self):
+        metadata = self.root / 'metadata'
+        if not metadata.exists():
+            metadata.write_text('#!/bin/sh\nprintf 1\n')
+            metadata.chmod(0o755)
+        assessment = self.root / 'assessment'
+        if not assessment.exists():
+            assessment.write_text('#!/bin/sh\nexit 0\n')
+            assessment.chmod(0o755)
+        status = self.root / 'assessment-status'
+        if not status.exists():
+            status.write_text('#!/bin/sh\necho "assessments enabled"\n')
+            status.chmod(0o755)
+        self.source = self.source.replace('/usr/sbin/spctl --status', shlex.quote(str(status)) + ' --status')
+        self.source = self.source.replace('/usr/sbin/spctl', shlex.quote(str(assessment)))
+        self.source = self.source.replace('/usr/libexec/PlistBuddy', shlex.quote(str(metadata)))
+        if self.digest.startswith('identifier '):
+            def digest(app):
+                info = subprocess.run(['/usr/bin/codesign', '-dv', '--verbose=4', app],
+                                      check=True, capture_output=True, text=True).stderr
+                value, = [line.split('=', 1)[1] for line in info.splitlines()
+                          if line.startswith('CandidateCDHashFull sha256=')]
+                return value
+        else:
+            def digest(app):
+                return 'a' * 64
+            fixture = self.root / 'verify'
+            text = fixture.read_text()
+            metadata = "if [ \"$1\" = -dv ]; then printf 'Signature=adhoc\\nCandidateCDHashFull sha256=" + 'a' * 64 + "\\n' >&2; exit; fi\n"
+            fixture.write_text(text.replace('#!/bin/sh\n', '#!/bin/sh\n' + metadata, 1))
+        self.next = self.next.rename(self.stage / 'next.app')
+        return [digest(self.target), digest(self.next), '1']
+
+    def confirm_start(self):
+        self.wait_for(self.stage / 'launch')
+        self.wait_for(self.marker)
+        self.assertFalse(self.result.exists())
+        self.assertTrue((self.stage / 'previous').is_dir())
+        self.acknowledge((self.stage / 'launch').read_bytes())
+
+    def acknowledge(self, message):
+        pending = self.stage / 'startup-receipt'
+        pending.write_bytes(message)
+        pending.rename(self.stage / 'started')
+
     def start(self, mode='appimage'):
+        extra = self.mac_arguments() if mode == 'macos' else []
         script = self.stage / 'apply.sh'
         script.write_text(self.source)
-        worker = subprocess.Popen(['/bin/sh', str(script), mode, str(self.parent.pid), str(self.target), str(self.stage), str(self.result), self.digest])
+        worker = subprocess.Popen(['/bin/sh', str(script), mode, str(self.parent.pid), str(self.target), str(self.stage), str(self.result), self.digest, *extra])
         self.addCleanup(lambda: self.stop_worker(worker))
         return worker
 
@@ -208,6 +254,7 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
         worker = self.start('macos')
         self.wait_for(self.stage / 'ready')
         self.stop_parent()
+        self.confirm_start()
         self.assertEqual(worker.wait(timeout=10), 0)
         self.assertEqual(self.marker.read_text(), 'new')
         link = self.target / 'Contents/Resources/link'
@@ -247,6 +294,7 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
         self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
         self.assertFalse(self.marker.exists())
         self.stop_parent()
+        self.confirm_start()
         self.assertEqual(worker.wait(timeout=10), 0)
         self.assertEqual(self.marker.read_text(), 'new')
         self.assertEqual(self.result.read_text(), 'success')
@@ -261,10 +309,10 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
         self.stop_parent()
         self.assertNotEqual(worker.wait(timeout=10), 0)
         self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
-        self.assertEqual(self.marker.read_text(), 'old')
+        self.assertFalse(self.marker.exists())
         self.assertEqual(self.result.read_text(), 'failed')
 
-    def test_mac_bundle_is_verified_once_after_exit(self):
+    def test_mac_verifies_installed_staged_and_replaced_apps_after_exit(self):
         self.target.unlink()
         self.target = self.root / 'FlClash.app'
         self.next.unlink()
@@ -282,8 +330,9 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
         self.wait_for(self.stage / 'ready')
         self.assertFalse(calls.exists())
         self.stop_parent()
+        self.confirm_start()
         self.assertEqual(worker.wait(timeout=10), 0)
-        self.assertEqual(calls.read_text(), 'x')
+        self.assertEqual(calls.read_text(), 'xxx')
         self.assertEqual(self.result.read_text(), 'success')
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
@@ -297,3 +346,154 @@ class DesktopUpdateWorkerTest(unittest.TestCase):
         self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
         self.assertEqual(self.marker.read_text(), 'old')
         self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_disabled_assessments_block_replacement_and_relaunch(self):
+        self.prepare_signed_mac_bundles()
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        (self.root / 'assessment-status').write_text('#!/bin/sh\necho "assessments disabled"\n')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_blocked_staged_app_never_opens(self):
+        self.prepare_signed_mac_bundles()
+        policy = self.root / 'assessment'
+        policy.write_text('#!/bin/sh\nfor path; do :; done\ncase "$path" in */next.app) exit 1;; esac\n')
+        policy.chmod(0o755)
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.marker.read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_rechecks_build_after_exit(self):
+        self.prepare_signed_mac_bundles()
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        (self.root / 'metadata').write_text('#!/bin/sh\nprintf 2\n')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_different_valid_seal_after_exit_is_rejected(self):
+        self.prepare_signed_mac_bundles()
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        (self.next / 'Contents/Resources/version').write_text('substitution')
+        subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', self.next],
+                       check=True, capture_output=True)
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_no_core_ack_preserves_original_and_user_configuration(self):
+        self.prepare_signed_mac_bundles()
+        config = self.root / 'user-settings'
+        config.write_text('original settings')
+        self.source = self.source.replace('while [ "$attempt" -lt 120 ]', 'while [ "$attempt" -lt 1 ]')
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual(self.marker.read_text(), 'new')
+        self.assertEqual((self.stage / 'previous/Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(config.read_text(), 'original settings')
+        self.assertEqual(self.result.read_text(), 'unconfirmed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_stale_startup_receipt_cannot_discard_previous_app(self):
+        self.prepare_signed_mac_bundles()
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.wait_for(self.marker)
+        self.acknowledge(b"other app or build")
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.stage / 'previous/Contents/Resources/version').read_text(), 'old')
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'new')
+        self.assertEqual(self.result.read_text(), 'unconfirmed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_failed_restore_reports_and_keeps_recovery_copy(self):
+        self.prepare_signed_mac_bundles()
+        (self.root / 'open').write_text('#!/bin/sh\nexit 1\n')
+        mover = self.root / 'move'
+        mover.write_text('#!/bin/sh\ncase "$1" in */previous) exit 1;; esac\nexec /bin/mv "$@"\n')
+        mover.chmod(0o755)
+        self.source = self.source.replace('/bin/mv', shlex.quote(str(mover)))
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.stage / 'previous/Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'recovery')
+
+    def timed_assessment(self, stage):
+        self.prepare_signed_mac_bundles()
+        self.source = self.source.replace('tool_ticks=600', 'tool_ticks=10')
+        policy = self.root / 'assessment'
+        policy.write_text(f'''#!/bin/sh
+for path; do :; done
+if [ "$path" = {shlex.quote(str(self.stage / stage))} ] ||
+   {{ [ "$path" = {shlex.quote(str(self.target))} ] && [ -d {shlex.quote(str(self.stage / 'previous'))} ]; }}; then
+  echo $$ >{shlex.quote(str(self.root / 'stalled'))}
+  exec /bin/sleep 6
+fi
+''')
+        policy.chmod(0o755)
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.root / 'stalled').read_text()), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.marker.read_text(), 'old')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_timeout_before_replace_keeps_original(self):
+        self.timed_assessment('next.app')
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_timeout_after_replace_restores_original(self):
+        self.timed_assessment('never')
+        self.assertEqual(self.result.read_text(), 'restored')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_restore_cannot_report_success_or_reopen_blocked_original(self):
+        self.prepare_signed_mac_bundles()
+        refusal = shlex.quote(str(self.root / 'refused'))
+        (self.root / 'open').write_text(f'#!/bin/sh\ntouch {refusal}\nexit 1\n')
+        policy = self.root / 'assessment'
+        policy.write_text(f'#!/bin/sh\ntest ! -f {refusal}\n')
+        policy.chmod(0o755)
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'failed')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires macOS codesign')
+    def test_mac_launch_error_restores_verified_original(self):
+        self.prepare_signed_mac_bundles()
+        (self.root / 'open').write_text('#!/bin/sh\nexit 1\n')
+        worker = self.start('macos')
+        self.wait_for(self.stage / 'ready')
+        self.stop_parent()
+        self.assertNotEqual(worker.wait(timeout=10), 0)
+        self.assertEqual((self.target / 'Contents/Resources/version').read_text(), 'old')
+        self.assertEqual(self.result.read_text(), 'restored')

@@ -9,10 +9,14 @@ import 'package:fl_clash/features/overwrite/overwrite_sheet.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/tailscale.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'tailscale.dart';
 
 class TailnetDialers extends ConsumerWidget {
   const TailnetDialers(this.profileId, {super.key});
@@ -24,12 +28,29 @@ class TailnetDialers extends ConsumerWidget {
     Profile profile,
     TailscaleNetwork network,
   ) async {
+    final action = ref.read(tailscaleActionProvider);
+    final currentSession = action.sessionGuard();
+    bool active() =>
+        currentSession() &&
+        !profile.isoixCloudProfile &&
+        ref.read(profileProvider(profileId)) == profile &&
+        ref.read(tailscaleNetworksProvider).contains(network);
+    if (!active()) return;
     final l = context.appLocalizations;
     final previous = profile.overrides.tailscaleDialers[network.id] ?? '';
     try {
       final raw = await context.setupAction.getProfileWithId(profileId);
       if (!context.mounted) return;
+      if (!active()) {
+        context.showNotifier(l.routingChanged);
+        return;
+      }
       final targets = tailnetDialerTargets(raw);
+      if (previous.isNotEmpty &&
+          !targets.groups.contains(previous) &&
+          !targets.nodes.contains(previous)) {
+        context.showNotifier(l.tailscaleDialerUnavailable);
+      }
       final selected = await showOverwriteSheet<String>(
         context: context,
         builder: (sheet) => SelectionSheet<String>(
@@ -47,14 +68,56 @@ class TailnetDialers extends ConsumerWidget {
         ),
       );
       if (selected == null || !context.mounted || selected == previous) return;
-      if (ref.read(profileProvider(profileId)) != profile ||
-          !ref.read(tailscaleNetworksProvider).contains(network)) {
+      if (!active()) {
         context.showNotifier(l.routingChanged);
         return;
+      }
+      TailnetSession? approved;
+      if (ref.read(currentProfileIdProvider) == profileId &&
+          action.isApplied(network)) {
+        final status = await action.status(network);
+        if (!context.mounted) return;
+        if (!active() || status == null) {
+          context.showNotifier(l.routingChanged);
+          return;
+        }
+        approved = action.capture(network, status);
+        final confirmed = await globalState.showMessage(
+          context: context,
+          title: l.tailnetChange,
+          message: TextSpan(text: tailnetReconnectMessage(l, status.state)),
+          confirmText: l.tailnetReconnect,
+        );
+        if (!context.mounted || confirmed != true) return;
+        if (!active()) {
+          context.showNotifier(l.routingChanged);
+          return;
+        }
+      }
+      if (selected.isNotEmpty) {
+        final latest = tailnetDialerTargets(
+          await context.setupAction.getProfileWithId(profileId),
+        );
+        if (!context.mounted) return;
+        if (!active() ||
+            (!latest.groups.contains(selected) &&
+                !latest.nodes.contains(selected))) {
+          context.showNotifier(l.tailscaleDialerUnavailable);
+          return;
+        }
+      }
+      if (approved != null) {
+        final valid = await action.stillConnected(approved);
+        if (!context.mounted) return;
+        if (!valid || !active()) {
+          context.showNotifier(l.routingChanged);
+          return;
+        }
       }
       await ref.read(profilesProvider.notifier).updateProfile(profileId, (
         current,
       ) {
+        if (current != profile || current.isoixCloudProfile) return current;
         final dialers = Map.of(current.overrides.tailscaleDialers);
         if (selected.isEmpty) {
           dialers.remove(network.id);

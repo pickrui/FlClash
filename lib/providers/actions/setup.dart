@@ -5,6 +5,81 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 part of '../action.dart';
 
+Map<String, dynamic> _readScriptDocument(String json) =>
+    jsonDecode(json) as Map<String, dynamic>;
+
+Map<String, dynamic> _readPreviewDocument(String yaml) {
+  final raw = jsonDecode(jsonEncode(loadYaml(yaml)));
+  if (raw is! Map<String, dynamic>) {
+    throw const FormatException('Expected a profile');
+  }
+  return raw;
+}
+
+Future<({Map<String, dynamic> document, int inbounds})> previewOrdinaryProfile(
+  CoreController core,
+  Recipe recipe, {
+  bool scriptInput = false,
+}) async {
+  await refuseEncryptedProfileFile(recipe.source);
+  try {
+    final preview = await core.commands.previewProfile(
+      recipe,
+      scriptInput: scriptInput,
+    );
+    final text = preview.document;
+    if (text == null) {
+      throw FormatException(appLocalizations.profileParseErrorDesc);
+    }
+    return (
+      document: await compute(
+        scriptInput ? _readScriptDocument : _readPreviewDocument,
+        text,
+      ),
+      inbounds: preview.report.inbounds,
+    );
+  } on CoreMethodException catch (error) {
+    if (error.kind != 'rejected' ||
+        error.configFellBack ||
+        error.configInstalled) {
+      rethrow;
+    }
+    throw CandidateConfigValidationException(error.rejection);
+  }
+}
+
+Future<T> prepareProfileInput<T>(
+  Future<T> Function() read, {
+  required bool ordinary,
+  required VoidCallback retainCurrent,
+}) async {
+  try {
+    return await read();
+  } catch (error) {
+    if (ordinary &&
+        !(error is CoreMethodException &&
+            (error.isCoreUnavailable ||
+                error.configInstalled ||
+                error.configFellBack))) {
+      retainCurrent();
+    }
+    rethrow;
+  }
+}
+
+typedef _RecipeFiles = (String, String?);
+
+Future<_RecipeFiles> _recipeFiles(Recipe recipe) async => (
+  await _snapshotDigest(recipe.source),
+  recipe.script == null ? null : await _snapshotDigest(recipe.script!),
+);
+
+class AliasedRoutingSource extends MapView<String, dynamic> {
+  AliasedRoutingSource(super.map, this.originalNames);
+
+  final Set<String> originalNames;
+}
+
 @Riverpod(keepAlive: true)
 class SetupAction extends _$SetupAction {
   @override
@@ -25,6 +100,12 @@ class SetupAction extends _$SetupAction {
     initialError: initialError,
     shouldContinue: shouldContinue,
   );
+
+  Future<void> updateDashboardStatus(bool start) async {
+    if (ref.mounted) {
+      await updateStatus(start, isInit: !ref.read(initProvider));
+    }
+  }
 
   Future<void> updateStatus(bool isStart, {bool isInit = false}) =>
       _controller.updateStatus(isStart, isInit: isInit);
@@ -82,29 +163,36 @@ class SetupAction extends _$SetupAction {
     int profileId, {
     void Function(Set<String>)? onOriginalNames,
   }) async {
+    Set<String>? originalNames;
     final source = await _controller.getRawProfileConfig(
       profileId,
       runScript: true,
-      onOriginalNames: onOriginalNames,
+      onOriginalNames: (names) {
+        originalNames = names;
+        onOriginalNames?.call(names);
+      },
     );
     final providers = await database.clashProvidersDao.all().get();
     final profilesPath = await appPath.profilesPath;
-    final config = withLibraryProviders(source, providers, profilesPath);
+    var config = withLibraryProviders(source, providers, profilesPath);
     final profiles = ref.read(profilesProvider);
-    if (profiles.getProfile(profileId)?.type != ProfileType.custom) {
-      return config;
+    if (profiles.getProfile(profileId)?.type == ProfileType.custom) {
+      final ids = profileProviderIds(
+        profiles,
+        reserved: libraryProxyProviderLabels(providers),
+      );
+      config = withProfileProviders(config, {
+        for (final MapEntry(key: label, value: id) in ids.entries)
+          label: profileProviderDefinition(
+            p.join(profilesPath, '$id.yaml'),
+            null,
+          ),
+      });
     }
-    final ids = profileProviderIds(
-      profiles,
-      reserved: libraryProxyProviderLabels(providers),
-    );
-    return withProfileProviders(config, {
-      for (final MapEntry(key: label, value: id) in ids.entries)
-        label: profileProviderDefinition(
-          p.join(profilesPath, '$id.yaml'),
-          null,
-        ),
-    });
+    return switch (originalNames) {
+      final names? => AliasedRoutingSource(config, names),
+      null => config,
+    };
   }
 
   Future<String?> findRawProfileOutboundReference(
@@ -118,6 +206,12 @@ class SetupAction extends _$SetupAction {
     includeTopLevelRules: includeTopLevelRules,
     includeProxyGroups: includeProxyGroups,
   );
+
+  Future<bool> applyTailnetExit(void Function() onRetained) async {
+    final result = await _controller._applyProfileSettled(silence: true);
+    if (result == _ProfileApplyResult.retained) onRetained();
+    return result == _ProfileApplyResult.succeeded;
+  }
 
   Future<void> updateProxyAuthentication(AuthenticationProps next) =>
       _controller.updateProxyAuthentication(next);
@@ -242,7 +336,9 @@ extension SetupControllerExt on AppController {
       stillActive: stillActive,
       stop: () async {
         if ((_logsAttached || isAttach) &&
-            (_ref.read(isStartProvider) || globalState.isStart)) {
+            (_listenerStartFuture != null ||
+                _ref.read(isStartProvider) ||
+                globalState.isStart)) {
           await updateStatus(false);
         }
       },
@@ -286,7 +382,7 @@ extension SetupControllerExt on AppController {
         await window?.show();
         return await whileAwaitingUser(
               () => globalState.showCommonDialog<bool>(
-                child: GeoRecoveryDialog(
+                child: navigation.geoRecoveryDialog(
                   resource: resource,
                   url: url,
                   error: Secrets.redactApiDomains(failure.toString()),
@@ -334,7 +430,7 @@ extension SetupControllerExt on AppController {
         await window?.show();
         final port = await whileAwaitingUser(
           () => globalState.showCommonDialog<int>(
-            child: PortConflictDialog(
+            child: navigation.portConflictDialog(
               port: patchConfig.mixedPort,
               suggestedPort: suggestedPort,
               otherPorts: otherPorts,
@@ -403,6 +499,8 @@ extension SetupControllerExt on AppController {
         if (!_ref.read(initProvider)) return;
         startupRecovery.resumeAutomaticSetup();
       }
+      final reattaching = system.isAndroid && resume;
+      final run = reattaching ? globalState.serviceRun : null;
       final conflictProbe = _probeProxyConflicts();
       // Load the selected profile before opening listeners. A freshly initialized
       // Core also rejects startListener when no config has been applied yet.
@@ -413,7 +511,13 @@ extension SetupControllerExt on AppController {
         silence: !isInit,
         preloadInvoke: () async {
           await conflictProbe;
-          if (!await _startWithPortRecovery(generation)) {
+          if (generation != _startIntentGeneration) {
+            throw const _CoreStartCancelledException();
+          }
+          final started = reattaching
+              ? await globalState.resumeServiceRun(run, tasks: runningTasks)
+              : await _startWithPortRecovery(generation);
+          if (!started) {
             throw const _CoreStartCancelledException();
           }
         },
@@ -507,6 +611,7 @@ extension SetupControllerExt on AppController {
     bool refetchCloud = true,
     bool applyAliases = true,
     bool runScript = false,
+    bool forScript = false,
     void Function(Set<String>)? onOriginalNames,
   }) async {
     var profile = _ref.read(profilesProvider).getProfile(profileId);
@@ -531,24 +636,30 @@ extension SetupControllerExt on AppController {
     }
     final path =
         existingPath ?? await appPath.getProfilePath(profileId.toString());
-    if (profile?.isoixCloudProfile != true) {
-      await refuseEncryptedProfileFile(path);
-    }
-    var source = await _ref.read(coreHandlerProvider).getConfig(path);
     final scriptId = profile?.overwriteType == OverwriteType.script
         ? profile?.scriptId
         : null;
-    if (runScript && profile?.type == ProfileType.url) {
-      source = sanitizeSubscriptionConfig(
-        source,
-        trustInbounds:
-            !profile!.isoixCloudProfile && profile.overrides.trustInbounds,
-      ).config;
+    final ordinary = profile?.isoixCloudProfile != true;
+    final core = _ref.read(coreHandlerProvider);
+    final Map<String, dynamic> input;
+    if (ordinary && (forScript || runScript && scriptId != null)) {
+      input = (await previewOrdinaryProfile(
+        core,
+        Recipe(source: path),
+        scriptInput: true,
+      )).document;
+    } else {
+      if (ordinary) await refuseEncryptedProfileFile(path);
+      input = await core.getConfig(path);
     }
+    var source = input;
     if (runScript && scriptId != null) {
       final script = await database.scriptsDao.get(scriptId).getSingleOrNull();
       final content = await script?.content;
-      if (content != null && content.isNotEmpty) {
+      if (content == null) {
+        throw FormatException(appLocalizations.warningScriptMissing);
+      }
+      if (content.isNotEmpty) {
         source = await evaluateProfileScript(
           content,
           source,
@@ -558,6 +669,13 @@ extension SetupControllerExt on AppController {
               const {},
         );
       }
+    }
+    if (runScript && profile?.type == ProfileType.url) {
+      source = sanitizeSubscriptionConfig(
+        source,
+        trustInbounds:
+            !profile!.isoixCloudProfile && profile.overrides.trustInbounds,
+      ).config;
     }
     if (profile?.isoixCloudProfile != true &&
         profile?.proxyAliases.isNotEmpty == true) {
@@ -958,15 +1076,20 @@ extension SetupControllerExt on AppController {
   Future<bool> applyProfileSettled({
     bool silence = false,
     bool force = false,
+  }) async =>
+      await _applyProfileSettled(silence: silence, force: force) ==
+      _ProfileApplyResult.succeeded;
+
+  Future<_ProfileApplyResult> _applyProfileSettled({
+    required bool silence,
+    bool force = false,
   }) async {
     var apply = _applyProfile(silence: silence, force: force);
     while (true) {
       final result = await apply;
-      if (result != _ProfileApplyResult.superseded) {
-        return result == _ProfileApplyResult.succeeded;
-      }
+      if (result != _ProfileApplyResult.superseded) return result;
       final latest = _latestProfileApply;
-      if (latest == null || identical(latest, apply)) return false;
+      if (latest == null || identical(latest, apply)) return result;
       apply = _applyQueuedBehindLock(apply)
           ? _applyProfile(silence: silence)
           : latest;
@@ -1148,16 +1271,18 @@ extension SetupControllerExt on AppController {
     var keepCurrentCore = false;
     var setupAttempted = false;
     var coreSetupSucceeded = false;
+    final afterSave = system.isAndroid ? preloadInvoke : null;
+    var started = afterSave == null;
     final res = await loadingRun<bool>(
       () async {
         try {
           if (!await withGeoRecovery(
             action: () => _setupConfig(
               source,
-              preloadInvoke: preloadInvoke,
+              preloadInvoke: system.isAndroid ? null : preloadInvoke,
               capturePatchGeneration: () =>
                   patchGeneration = _configUpdateGeneration,
-              onPrepared: () =>
+              retainCurrent: () =>
                   keepCurrentCore = globalState.lastSetupState != null,
               onApply: () {
                 setupAttempted = true;
@@ -1170,7 +1295,8 @@ extension SetupControllerExt on AppController {
             recover: (resource, error) async {
               keepCurrentCore =
                   !setupAttempted &&
-                  error is CandidateConfigValidationException;
+                  (keepCurrentCore ||
+                      error is CandidateConfigValidationException);
               final recovered = await updateGeoResource(
                 resource,
                 failedGeoDownloadUrl(error) ??
@@ -1195,7 +1321,17 @@ extension SetupControllerExt on AppController {
         // The running config is valid now. A later UI/provider refresh failure
         // must not turn off forwarding or discard this profile's usable groups.
         coreSetupSucceeded = true;
-        if (_androidSetupPersistence.isPending) {
+        if (afterSave != null) {
+          try {
+            started = await _androidSetupPersistence.saveAndStart(
+              isCurrent: canRecover,
+              start: afterSave,
+            );
+          } on _CoreStartCancelledException {
+            return false;
+          }
+          if (!started) return false;
+        } else if (_androidSetupPersistence.isPending) {
           await safeRun(
             () => _androidSetupPersistence.save(isCurrent: canRecover),
           );
@@ -1264,13 +1400,14 @@ extension SetupControllerExt on AppController {
         )) {
       await updateStatus(false);
     }
-    if (coreSetupSucceeded && _androidSetupPersistence.isPending) {
+    if (coreSetupSucceeded &&
+        (!started || _androidSetupPersistence.isPending)) {
       return _ProfileApplyResult.incomplete;
     }
     return res == true || coreSetupSucceeded
         ? _ProfileApplyResult.succeeded
         : retainedConfig
-        ? _ProfileApplyResult.incomplete
+        ? _ProfileApplyResult.retained
         : _ProfileApplyResult.failed;
   }
 
@@ -1284,6 +1421,7 @@ extension SetupControllerExt on AppController {
     void Function(ConfigFlow flow)? onConfigFlow,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
     void Function(int)? onIgnoredInbounds,
+    void Function(Recipe, (String, String?))? onRecipe,
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) {
@@ -1305,9 +1443,10 @@ extension SetupControllerExt on AppController {
       validateSnapshot: validateSnapshot,
       previewCurrent: previewCurrent,
       onScriptChanges: onScriptChanges,
+      forApply: onRecipe != null,
     );
     if (prepared == null) return {};
-    final (:data, :source, :scripted, :ignoredInbounds) = prepared;
+    final (:data, :source, :scripted, :ignoredInbounds, :input) = prepared;
     onIgnoredInbounds?.call(ignoredInbounds);
     final res = _providerCacheLock.synchronized(
       () => makeRealProfileTask(
@@ -1318,6 +1457,13 @@ extension SetupControllerExt on AppController {
     );
     try {
       final config = await res;
+      if (input != null && onRecipe != null) {
+        final (recipe, files) = input;
+        onRecipe(
+          recipe.forDocument(source, withoutManagedMarks(config)),
+          files,
+        );
+      }
       if (onConfigFlow != null &&
           !setupState.managedProfile &&
           previewCurrent?.call() == true) {
@@ -1329,6 +1475,8 @@ extension SetupControllerExt on AppController {
         if (flow != null && previewCurrent?.call() == true) onConfigFlow(flow);
       }
       return config;
+    } on MissingRuleTarget catch (error) {
+      throw FormatException(appLocalizations.invalidPolicy(error.target));
     } on OverlayNameConflictException catch (error) {
       throw FormatException(appLocalizations.overlayNameConflict(error.name));
     } on ProxyChainUnavailableNodeException catch (error) {
@@ -1349,6 +1497,7 @@ extension SetupControllerExt on AppController {
       bool scripted,
       Map<String, dynamic> source,
       int ignoredInbounds,
+      (Recipe, _RecipeFiles)? input,
     })?
   >
   _prepareProfile({
@@ -1360,6 +1509,7 @@ extension SetupControllerExt on AppController {
     bool Function()? previewCurrent,
     void Function(ScriptConfigChanges changes)? onScriptChanges,
     RuleEditScope? editScope,
+    bool forApply = false,
   }) async {
     final defaultUA = globalState.packageInfo.ua;
     final networkVM2 = _ref.read(
@@ -1369,30 +1519,64 @@ extension SetupControllerExt on AppController {
     );
     final appendSystemDns = networkVM2.a;
     final bypassPrivateRoute = networkVM2.b;
-    // The config task applies the aliases itself, after any script has run.
-    var configMap =
-        candidate ??
-        await getRawProfileConfig(
-          profileId,
-          validateSnapshot: validateSnapshot,
-          applyAliases: false,
-        );
-    var ignoredInbounds = 0;
-    if (setupState.profileType == ProfileType.url) {
-      (config: configMap, :ignoredInbounds) = sanitizeSubscriptionConfig(
-        configMap,
-        trustInbounds: setupState.trustInbounds && !setupState.managedProfile,
-      );
+    final type = setupState.profileType;
+    final scriptMode = setupState.overwriteType == OverwriteType.script;
+    final script = scriptMode ? setupState.script : null;
+    if (scriptMode &&
+        script == null &&
+        _ref.read(profilesProvider).getProfile(profileId)?.scriptId != null) {
+      throw FormatException(appLocalizations.warningScriptMissing);
     }
+    // The Core reads ordinary sources once and runs the script before applying trust.
+    // Local script switches and the editor need the app's instrumented evaluator.
+    final fromCore =
+        !setupState.managedProfile &&
+        (type == ProfileType.url || type == ProfileType.file) &&
+        candidate == null &&
+        setupState.scriptOptions.isEmpty &&
+        onScriptChanges == null &&
+        previewCurrent == null &&
+        editScope == null;
+    final Map<String, dynamic> configMap;
+    var ignoredInbounds = 0;
     String? scriptContent;
+    var scripted = false;
+    (Recipe, _RecipeFiles)? input;
+    if (fromCore) {
+      final recipe = await sourceRecipeOf(
+        profileId: profileId,
+        type: type!,
+        trustInbounds: setupState.trustInbounds,
+        scriptId: script?.id,
+      );
+      if (forApply) input = (recipe, await _recipeFiles(recipe));
+      final preview = await previewOrdinaryProfile(
+        _ref.read(coreHandlerProvider),
+        recipe,
+      );
+      if (previewCurrent?.call() == false) return null;
+      configMap = preview.document;
+      ignoredInbounds = preview.inbounds;
+      scripted = recipe.script != null;
+    } else {
+      configMap =
+          candidate ??
+          await getRawProfileConfig(
+            profileId,
+            validateSnapshot: validateSnapshot,
+            applyAliases: false,
+            forScript: script != null && !setupState.managedProfile,
+          );
+      scriptContent = await script?.content;
+      if (script != null && scriptContent == null) {
+        throw FormatException(appLocalizations.warningScriptMissing);
+      }
+      scripted = scriptContent?.isNotEmpty == true;
+    }
     final List<Rule> addedRules = [];
     final List<ProxyGroup> customProxyGroups = [];
     final List<Rule> customRules = [];
     final proxyChains = List<ProxyChain>.from(setupState.proxyChains);
-    // The script runs first; added rules go ahead of the rules it returns.
-    if (setupState.overwriteType == OverwriteType.script) {
-      scriptContent = await setupState.script?.content;
-    }
     if (candidate != null &&
         (setupState.managedProfile ||
             scriptContent == null ||
@@ -1412,7 +1596,9 @@ extension SetupControllerExt on AppController {
       mitm: setupState.mitm,
     );
     if (previewCurrent?.call() == false) return null;
-    Map<String, dynamic> rawConfig = configMap;
+    Map<String, dynamic> rawConfig = fromCore
+        ? normalizeCoreRawConfig(configMap)
+        : configMap;
     if (scriptContent?.isNotEmpty == true) {
       final output = await evaluateProfileScript(
         scriptContent!,
@@ -1432,6 +1618,14 @@ extension SetupControllerExt on AppController {
       );
       rawConfig = output;
     }
+    if (type == ProfileType.url) {
+      final sanitized = sanitizeSubscriptionConfig(
+        rawConfig,
+        trustInbounds: setupState.trustInbounds && !setupState.managedProfile,
+      );
+      rawConfig = sanitized.config;
+      ignoredInbounds += sanitized.ignoredInbounds;
+    }
     if (editScope == null) {
       _providerCacheKeysInUse.addAll([
         ...setupState.clashProviders.map((provider) => provider.cacheKey),
@@ -1449,8 +1643,9 @@ extension SetupControllerExt on AppController {
         ? const <int>{}
         : await database.rulesDao.globalRuleIds();
     return (
-      scripted: scriptContent?.isNotEmpty == true,
+      scripted: scripted,
       source: configMap,
+      input: input,
       ignoredInbounds: ignoredInbounds,
       data: MakeRealProfileState(
         profilesPath: directory,
@@ -1557,6 +1752,7 @@ extension SetupControllerExt on AppController {
     Map<String, dynamic>? candidate,
     void Function(RuleLayout layout, bool scripted)? onRuleLayout,
     void Function(int)? onIgnoredInbounds,
+    void Function(Recipe, (String, String?))? onRecipe,
   }) async {
     final Map<String, dynamic> config;
     try {
@@ -1567,7 +1763,10 @@ extension SetupControllerExt on AppController {
         validateSnapshot: false,
         onRuleLayout: onRuleLayout,
         onIgnoredInbounds: onIgnoredInbounds,
+        onRecipe: onRecipe,
       );
+    } on String catch (error) {
+      throw CandidateConfigValidationException(error);
     } on FormatException catch (error) {
       // Composition errors have not touched the active core configuration.
       // Handle them like core validation failures to keep the connection alive.
@@ -1633,12 +1832,17 @@ extension SetupControllerExt on AppController {
         setup.script?.id != source.scriptId) {
       throw ConfigValidationException(appLocalizations.profileParseErrorDesc);
     }
-    final temp = File(await appPath.tempFilePath);
+    final temp = File(
+      p.join(await appPath.homeDirPath, '.profile-check-$pid-$uniqueId.yaml'),
+    );
     final Map<String, dynamic> candidate;
     try {
       await temp.safeWriteAsBytes(bytes);
-      await refuseEncryptedProfileFile(temp.path);
-      candidate = await _ref.read(coreHandlerProvider).getConfig(temp.path);
+      candidate = (await previewOrdinaryProfile(
+        _ref.read(coreHandlerProvider),
+        Recipe(source: temp.path),
+        scriptInput: true,
+      )).document;
     } finally {
       await temp.safeDelete();
     }
@@ -1680,7 +1884,7 @@ extension SetupControllerExt on AppController {
     Profile? source, {
     FutureOr<void> Function()? preloadInvoke,
     required int Function() capturePatchGeneration,
-    required VoidCallback onPrepared,
+    required VoidCallback retainCurrent,
     required VoidCallback onApply,
     required bool Function() isCurrentApply,
     bool resume = false,
@@ -1692,8 +1896,17 @@ extension SetupControllerExt on AppController {
     if (profileId != _ref.read(currentProfileIdProvider)) return false;
     Profile? currentProfile() =>
         _ref.read(profilesProvider).getProfile(profileId);
+    final ordinary =
+        source != null &&
+        !source.isoixCloudProfile &&
+        source.type != ProfileType.custom &&
+        globalState.lastSetupState?.managedProfile == false;
     // Outside storageLock: a 401 awaits account cleanup, which needs that lock.
-    final prepared = await _prepareMissingSnapshotWithCertificateRetry(source);
+    final prepared = await prepareProfileInput(
+      () => _prepareMissingSnapshotWithCertificateRetry(source),
+      ordinary: ordinary,
+      retainCurrent: retainCurrent,
+    );
     if (prepared != null) {
       await storageLock.synchronized(() async {
         if (!isCurrentApply()) {
@@ -1746,14 +1959,22 @@ extension SetupControllerExt on AppController {
     RuleLayout? appliedLayout;
     var scriptApplied = false;
     var ignoredInbounds = 0;
-    final (:config, yaml: yamlString) = await _composedConfig(
-      setupState,
-      realPatchConfig,
-      onIgnoredInbounds: (count) => ignoredInbounds = count,
-      onRuleLayout: (layout, scripted) {
-        appliedLayout = layout;
-        scriptApplied = scripted;
-      },
+    (Recipe, _RecipeFiles)? composed;
+    final (:config, yaml: yamlString) = await prepareProfileInput(
+      () => _composedConfig(
+        setupState,
+        realPatchConfig,
+        onIgnoredInbounds: (count) => ignoredInbounds = count,
+        onRecipe: system.isAndroid || safeModeBuild || setupState.managedProfile
+            ? null
+            : (recipe, files) => composed = (recipe, files),
+        onRuleLayout: (layout, scripted) {
+          appliedLayout = layout;
+          scriptApplied = scripted;
+        },
+      ),
+      ordinary: ordinary && !setupState.managedProfile,
+      retainCurrent: retainCurrent,
     );
     if (!isCurrentApply()) return false;
     _reportRefusedChains(config, setupState.proxyChains);
@@ -1825,7 +2046,7 @@ extension SetupControllerExt on AppController {
         rethrow;
       }
       if (!isCurrentApply()) return false;
-      onPrepared();
+      retainCurrent();
       if (!isoixCloud || system.isAndroid) {
         final configFilePath = await appPath.configFilePath;
         final bytes = isoixCloud
@@ -1862,6 +2083,15 @@ extension SetupControllerExt on AppController {
         if (!isCurrentApply()) {
           throw const _CoreStartCancelledException();
         }
+        final plan = composed;
+        if (plan != null) {
+          if (await _recipeFiles(plan.$1) != plan.$2) {
+            throw CandidateConfigValidationException(
+              appLocalizations.providerChanged,
+            );
+          }
+          if (!isCurrentApply()) throw const _CoreStartCancelledException();
+        }
         onApply();
         if (adopted) {
           _ref.read(coreHandlerProvider).adoptAndroidConfig(updatedSetupParams);
@@ -1869,12 +2099,13 @@ extension SetupControllerExt on AppController {
           return;
         }
         final watch = Stopwatch()..start();
-        await diagnosticTimeline.trace(
+        final result = await diagnosticTimeline.trace(
           DiagnosticStage.configApply,
           () => _ref
               .read(coreHandlerProvider)
               .setupConfig(
                 params: updatedSetupParams,
+                recipe: plan?.$1,
                 preloadInvoke: preloadInvoke == null
                     ? null
                     : () async {
@@ -1890,6 +2121,11 @@ extension SetupControllerExt on AppController {
                       },
               ),
         );
+        if (result?.compose case final report?) {
+          if (report.inbounds > ignoredInbounds) {
+            ignoredInbounds = report.inbounds;
+          }
+        }
         _profileApplyScheduler.recordPush(watch.elapsed);
       }
 
@@ -1899,7 +2135,8 @@ extension SetupControllerExt on AppController {
     } catch (error) {
       if (isCurrentApply()) {
         _restoreTunAfterFailure(error, realTunEnable);
-        if (error is CoreMethodException && error.configInstalled) {
+        if (error is CoreMethodException &&
+            (error.configInstalled || error.configFellBack)) {
           _setAppliedSetupState(null);
         }
       }

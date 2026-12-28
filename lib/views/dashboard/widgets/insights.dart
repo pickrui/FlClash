@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/proxies/delay_history.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/core_commands.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -127,78 +126,6 @@ class _TrafficSummaryState extends ConsumerState<TrafficSummaryCard>
                     .where((r) => !r.other && r.name.isNotEmpty)
                     .take(3))
               (row.name, row.traffic.speed.traffic.show),
-      ],
-    );
-  }
-}
-
-class NodeQualityCard extends ConsumerWidget {
-  const NodeQualityCard({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = context.appLocalizations;
-    final visible = ref.watch(currentGroupsStateProvider).value;
-    final global = ref.watch(
-      patchClashConfigProvider.select((s) => s.mode == Mode.global),
-    );
-    final current = ref.watch(
-      currentProfileProvider.select((p) => p?.currentGroupName),
-    );
-    final group = global
-        ? visible.getGroup('GLOBAL')
-        : visible.getGroup(current ?? '') ?? visible.firstOrNull;
-    final id = ref.watch(nodeProfileIdProvider);
-    final groups = ref.watch(groupsProvider);
-    final selected = group == null ? null : groups.getGroup(group.name);
-    final target = id == null || selected == null || selected.realNow.isEmpty
-        ? null
-        : computeDelayTestTarget(
-            proxyName: selected.name,
-            groups: groups,
-            defaultTestUrl: ref.watch(realTestUrlProvider()),
-          );
-    final history = target == null
-        ? null
-        : ref.watch(delayMeasurementsProvider.select((m) => m[target]));
-    final samples = history?.samples ?? const <DelayMeasurement>[];
-    final recent = samples.firstOrNull;
-    final same = samples.where((p) => p.manual == recent?.manual).toList();
-    final stats = probeStats(same);
-    final median = stats.median;
-    final latest = history?.latest;
-    return _InsightCard(
-      title: target == null
-          ? l.nodeQuality
-          : '${l.nodeQuality} · ${selected!.name}',
-      glyph: AppGlyphs.speed,
-      onTap: history == null || target == null
-          ? null
-          : () => showNestedSheet<void>(
-              context,
-              builder: (_) => DelayHistorySheet(target: target),
-            ),
-      lines: [
-        if (target != null) ...[
-          (
-            target.name,
-            latest == null
-                ? l.noData
-                : latest.value > 0
-                ? '${latest.value} ms'
-                : probeFailureLabel(l, latest.failure),
-          ),
-          if (recent != null) ...[
-            (
-              recent.manual ? l.probeConnectivity : l.probeHealth,
-              '${stats.success}/${same.length}',
-            ),
-            if (median != null)
-              (
-                l.probeMedian,
-                '${median.toStringAsFixed(median % 1 == 0 ? 0 : 1)} ms',
-              ),
-          ],
-        ],
       ],
     );
   }

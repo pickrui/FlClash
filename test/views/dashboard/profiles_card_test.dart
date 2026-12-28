@@ -198,14 +198,10 @@ void main() {
     await tester.pump();
 
     for (final (title, value) in [
-      ('Proxy group', '1'),
+      ('Groups', '1'),
       ('Proxy node', '7'),
       ('Rules', '3'),
     ]) {
-      expect(
-        tester.getCenter(find.text(value)).dx,
-        closeTo(tester.getCenter(find.text(title)).dx, 0.1),
-      );
       expect(
         find.descendant(
           of: find

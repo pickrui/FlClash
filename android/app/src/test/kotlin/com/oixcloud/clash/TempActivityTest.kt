@@ -39,8 +39,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowVpnService
+
+@Implements(Activity::class)
+class ConsentActivityShadow : ShadowActivity() {
+    var dismissed: Int? = null
+
+    @Implementation
+    protected fun finishActivity(requestCode: Int) {
+        dismissed = requestCode
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
@@ -209,6 +222,60 @@ class TempActivityTest {
             assertEquals(action.name, broadcast.getStringExtra(TempActivity.EXTRA_QUICK_ACTION))
             controller.destroy()
         }
+    }
+
+    @Test
+    @Config(
+        sdk = [34], manifest = Config.NONE, application = Application::class,
+        shadows = [ConsentActivityShadow::class],
+    )
+    fun aSecondToggleCancelsTileConsentAndALateGrantDoesNotStart() {
+        val app = RuntimeEnvironment.getApplication()
+        GlobalState.init(app)
+        val intent = Intent(app, TempActivity::class.java)
+            .setAction(QuickAction.TOGGLE.action)
+            .putExtra(TempActivity.REQUEST_VPN_PERMISSION, true)
+        ShadowVpnService.setPrepareResult(Intent("test.VPN_CONSENT"))
+        val controller = Robolectric.buildActivity(TempActivity::class.java, intent).setup()
+        val activity = controller.get()
+        val request = shadowOf(activity).nextStartedActivityForResult
+        assertTrue(State.isStartWaiting)
+        runBlocking { State.handleQuickAction(QuickAction.TOGGLE) }
+        assertFalse(State.isStartWaiting)
+        shadowOf(app.mainLooper).idle()
+        assertEquals(request.requestCode, (shadowOf(activity) as ConsentActivityShadow).dismissed)
+        assertTrue(activity.isFinishing)
+        shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, null)
+        assertTrue(activity.isFinishing)
+        assertFalse(shadowOf(app).broadcastIntents.any {
+            it.action == BroadcastAction.QUICK_ACTION_REQUESTED.action
+        })
+        controller.destroy()
+    }
+
+    @Test
+    @Config(sdk = [34], manifest = Config.NONE, application = Application::class)
+    fun aRecreatedTileUsesItsOriginalRequestOnlyOnce() {
+        val app = RuntimeEnvironment.getApplication()
+        GlobalState.init(app)
+        val intent = Intent(app, TempActivity::class.java)
+            .setAction(QuickAction.TOGGLE.action)
+            .putExtra(TempActivity.REQUEST_VPN_PERMISSION, true)
+        ShadowVpnService.setPrepareResult(Intent("test.VPN_CONSENT"))
+        val controller = Robolectric.buildActivity(TempActivity::class.java, intent).setup()
+        val request = shadowOf(controller.get()).nextStartedActivityForResult
+        controller.recreate()
+        assertTrue(State.isStartWaiting)
+        assertNull(shadowOf(controller.get()).nextStartedActivityForResult)
+        ShadowVpnService.setPrepareResult(null)
+        shadowOf(controller.get()).callOnActivityResult(request.requestCode, Activity.RESULT_OK, null)
+        val broadcast = shadowOf(app).broadcastIntents.single {
+            it.action == BroadcastAction.QUICK_ACTION_REQUESTED.action
+        }
+        val id = checkNotNull(broadcast.getStringExtra(TempActivity.EXTRA_TILE_GRANT))
+        assertTrue(State.startPreparation.claimTileGrant(id))
+        assertFalse(State.startPreparation.claimTileGrant(id))
+        controller.destroy()
     }
 
     @Test

@@ -18,6 +18,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+class TailscaleExitChanged implements Exception {
+  const TailscaleExitChanged();
+}
+
+class TailnetSession {
+  const TailnetSession._(this.network, this.status, this.current);
+
+  final TailscaleNetwork network;
+  final TailscaleStatus status;
+  final bool Function() current;
+}
+
 class TailscaleNotAppliedException implements Exception {
   const TailscaleNotAppliedException();
 }
@@ -65,6 +77,7 @@ class TailscaleBackend {
 
   /// The learned MagicDNS suffix only changes DNS, never the outbound.
   bool isApplied(TailscaleNetwork network) {
+    if (!network.enabled) return false;
     final outbound = network.copyWith(magicDnsSuffix: '');
     return globalState.lastSetupState?.tailscaleNetworks.any(
           (applied) => applied.copyWith(magicDnsSuffix: '') == outbound,
@@ -90,6 +103,36 @@ final tailscaleBackendProvider = Provider<TailscaleBackend>(
 );
 
 final tailscaleActionProvider = Provider<TailscaleAction>(TailscaleAction.new);
+
+final _runtime = Provider((ref) {
+  ref.watch(appliedSetupStateProvider);
+  ref.watch(runningVpnOptionsProvider.select((options) => options?.runId));
+  ref.watch(currentProfileIdProvider);
+  ref.watch(suspendProvider);
+  return Object();
+});
+
+final tailnetPageSessionProvider = Provider.autoDispose.family<Object, String>((
+  ref,
+  id,
+) {
+  ref.watch(_runtime);
+  ref.watch(
+    tailscaleNetworksProvider.select((networks) {
+      final network = networks.where((n) => n.id == id).firstOrNull;
+      return network == null
+          ? null
+          : (
+              network.stateId,
+              network.effectiveControlUrl,
+              network.ephemeral,
+              network.name,
+              network.enabled,
+            );
+    }),
+  );
+  return Object();
+});
 
 class TailscaleAction {
   @visibleForTesting
@@ -117,22 +160,88 @@ class TailscaleAction {
         : null;
   }
 
+  bool isApplied(TailscaleNetwork network) =>
+      _currentNetwork(network) != null && _isApplied(network);
+
+  bool Function() sessionGuard() {
+    final runtime = _ref.read(_runtime);
+    final revision = _statusRevision;
+    final core = coreController.session;
+    return () =>
+        _ref.mounted &&
+        revision == _statusRevision &&
+        coreController.session == core &&
+        identical(runtime, _ref.read(_runtime));
+  }
+
+  TailnetSession capture(TailscaleNetwork network, TailscaleStatus status) =>
+      TailnetSession._(network, status, sessionGuard());
+
+  Future<bool> stillConnected(TailnetSession session, {String? exit}) async {
+    bool current() => session.current() && isApplied(session.network);
+    if (!current()) return false;
+    final previous = session.status;
+    final latest = await _backend.status(session.network);
+    if (!current() ||
+        latest == null ||
+        previous.state != latest.state ||
+        previous.accessTicket != latest.accessTicket ||
+        previous.tailnet != latest.tailnet ||
+        previous.self?.ticket != latest.self?.ticket ||
+        previous.self?.name != latest.self?.name ||
+        !listEquals(previous.self?.addresses, latest.self?.addresses)) {
+      return false;
+    }
+    if (exit == null) return true;
+    if (!latest.isRunning || _ref.read(suspendProvider)) return false;
+    if (exit.isEmpty) return true;
+    if (latest.keyExpired || latest.error.isNotEmpty) return false;
+    if (exit == tailscaleExitNodeAuto) return true;
+    final ticket = previous.exitTicket(exit);
+    return ticket != null && latest.exitTicket(exit) == ticket;
+  }
+
   Future<TailscaleNetwork> saveNetwork(
     TailscaleNetwork network, {
     String? authKey,
+    TailnetSession? selectedExit,
   }) async {
     final previous = this.network(network.id);
-    if (previous != null && previous.name != network.name) {
+    if (previous != null &&
+        (previous.name != network.name ||
+            previous.enabled && !network.enabled)) {
       await _ensureUnreferenced(previous.name);
     }
     var next = network;
-    final controlChanged =
-        previous != null &&
-        previous.effectiveControlUrl != network.effectiveControlUrl;
-    if (controlChanged) {
-      // A node identity belongs to the control server that registered it.
+    final registrationChanged =
+        previous != null && !previous.sameRegistration(network);
+    void ensureCurrent() {
+      if (!_ref.mounted ||
+          (previous == null
+              ? this.network(network.id) != null
+              : _currentNetwork(previous) == null)) {
+        throw const TailscaleNotAppliedException();
+      }
+    }
+
+    ensureCurrent();
+    if (selectedExit != null) {
+      if (registrationChanged ||
+          !network.enabled ||
+          previous == null ||
+          selectedExit.network.id != previous.id ||
+          !await stillConnected(selectedExit, exit: network.exitNode)) {
+        throw const TailscaleExitChanged();
+      }
+      ensureCurrent();
+    }
+    if (registrationChanged) {
       await _forgetState(previous);
+      ensureCurrent();
       next = network.copyWith(stateId: uuidV4, magicDnsSuffix: '');
+    } else if (!network.enabled && previous != null && canGrant(previous)) {
+      await changeAccess(previous, '', null);
+      ensureCurrent();
     }
     final key = authKey?.trim() ?? '';
     if (next.loginMethod == TailscaleLoginMethod.authKey && key.isNotEmpty) {
@@ -145,12 +254,34 @@ class TailscaleAction {
         }),
       );
     } else if (previous?.loginMethod == TailscaleLoginMethod.authKey &&
-        (controlChanged ||
+        (registrationChanged ||
             next.loginMethod == TailscaleLoginMethod.interactive)) {
       await _backend.deleteAuthKey(next.authKeyStorageKey);
     }
+    ensureCurrent();
+    if (selectedExit != null && !selectedExit.current()) {
+      throw const TailscaleExitChanged();
+    }
     if (previous != next) {
       _ref.read(tailscaleNetworksProvider.notifier).put(next);
+      if (selectedExit != null &&
+          previous != null &&
+          previous.exitNode != next.exitNode) {
+        final accepted = await _ref
+            .read(setupActionProvider.notifier)
+            .applyTailnetExit(() {
+              if (!selectedExit.current() || !_isApplied(previous)) return;
+              final latest = _currentNetwork(next);
+              if (latest != null) {
+                _ref
+                    .read(tailscaleNetworksProvider.notifier)
+                    .put(latest.copyWith(exitNode: previous.exitNode));
+              }
+            });
+        if (!accepted || _currentNetwork(next) == null || !_isApplied(next)) {
+          throw const TailscaleExitChanged();
+        }
+      }
     }
     return next;
   }
@@ -175,6 +306,7 @@ class TailscaleAction {
   }
 
   bool _isApplied(TailscaleNetwork network) =>
+      network.enabled &&
       _backend.isApplied(network) &&
       (_ref
               .read(appliedRulesProvider)
@@ -187,7 +319,9 @@ class TailscaleAction {
   Future<void> login(
     TailscaleNetwork network, {
     bool Function()? cancelled,
+    bool onlyWhenNeeded = false,
   }) async {
+    if (!network.enabled) throw const TailscaleNotAppliedException();
     String? authKey;
     if (network.loginMethod == TailscaleLoginMethod.authKey) {
       authKey = await _scopedAuthKey(network);
@@ -204,9 +338,15 @@ class TailscaleAction {
       if (current == null) throw const TailscaleNotAppliedException();
       if (_isApplied(current)) {
         try {
-          final running = await _backend.status(network) != null;
+          final status = await _backend.status(network);
           silence = null;
-          if (running) {
+          if (status != null) {
+            if (onlyWhenNeeded &&
+                (status.state != TailscaleState.needsLogin ||
+                    status.awaitsBrowser ||
+                    status.error.isNotEmpty)) {
+              return;
+            }
             final applied = _currentNetwork(network);
             if (applied == null) throw const TailscaleNotAppliedException();
             if (_isApplied(applied)) break;
@@ -226,6 +366,8 @@ class TailscaleAction {
   }
 
   bool canGrant(TailscaleNetwork value) =>
+      value.enabled &&
+      !_ref.read(suspendProvider) &&
       _currentNetwork(value) != null &&
       _backend.isApplied(value) &&
       (_ref.read(appliedRulesProvider)?.layout.tailnetIds.contains(value.id) ??
@@ -265,6 +407,9 @@ class TailscaleAction {
   /// Config first, so a failed cleanup leaves no half-removed network behind.
   Future<void> removeNetwork(TailscaleNetwork network) async {
     await _ensureUnreferenced(network.name);
+    if (_currentNetwork(network) == null) {
+      throw const TailscaleNotAppliedException();
+    }
     _ref.read(tailscaleNetworksProvider.notifier).remove(network.id);
     try {
       await _forgetState(network);
@@ -282,15 +427,17 @@ class TailscaleAction {
 
   Future<TailscaleStatus?> status(TailscaleNetwork network) async {
     final current = _currentNetwork(network);
-    if (current == null || !_isApplied(current)) return null;
-    final revision = _statusRevision;
+    if (current == null || _ref.read(suspendProvider) || !_isApplied(current)) {
+      return null;
+    }
+    final session = sessionGuard();
     final request = Object();
     _statusRequests[network.id] = request;
     try {
       final status = await _backend.status(network);
       final latest = _currentNetwork(network);
       if (!identical(_statusRequests[network.id], request) ||
-          revision != _statusRevision ||
+          !session() ||
           latest == null ||
           !_isApplied(latest)) {
         return null;

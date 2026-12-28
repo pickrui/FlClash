@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
-#include "rust_api.h"
+#include "native.h"
 
 namespace {
 

@@ -15,6 +15,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/network_diagnostic_fix.dart';
 import 'package:fl_clash/services/network_diagnostics.dart';
 import 'package:fl_clash/views/network_diagnostics.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,6 +138,59 @@ Future<ProviderContainer> _pump(
 }
 
 void main() {
+  test('node diagnostics follow the recent choice across groups and skip ambiguity', () async {
+    await mockPreferences();
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileProvider.overrideWith(
+          (_) => const Profile(
+            id: 123,
+            currentGroupName: 'Old tab',
+            autoUpdateDuration: Duration.zero,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final groups = container.read(groupsProvider.notifier);
+    const old = Group(name: 'Old tab', type: GroupType.Selector, now: 'A');
+    const current = Group(
+      name: 'List choice',
+      type: GroupType.Selector,
+      now: 'B',
+    );
+    groups.value = [old, current];
+    final settings = container.read(appSettingProvider.notifier);
+    NetworkDiagnosticSnapshot read() =>
+        container.read(networkDiagnosticSnapshotProvider);
+    settings.update((s) => s.rememberNode(124, 'B'));
+    expect(read().group, isNull);
+    settings.update((s) => s.rememberNode(123, 'B'));
+    final before = read();
+    expect(before.group, 'List choice');
+    expect(before.selection, 'B');
+    groups.value = [old.copyWith(now: 'B'), current];
+    expect(read().group, isNull);
+    groups.value = [old, current.copyWith(now: 'C')];
+    expect(read(), isNot(before));
+    settings.update((s) => s.rememberNode(123, 'C'));
+    expect(read().selection, 'C');
+    groups.value = [old, current.copyWith(now: 'C', hidden: true)];
+    expect(read().group, 'Old tab');
+    final config = container.read(patchClashConfigProvider.notifier);
+    config.update((value) => value.copyWith(mode: Mode.direct));
+    expect(read().group, isNull);
+    config.update((value) => value.copyWith(mode: Mode.global));
+    expect(read().group, isNull);
+    groups.value = [
+      old,
+      current,
+      const Group(name: 'GLOBAL', type: GroupType.Selector, now: 'Old tab'),
+    ];
+    expect(read().group, 'GLOBAL');
+    expect(read().selection, 'A');
+  });
+
   test('a pending revision is not the applied configuration', () async {
     await mockPreferences();
     final container = ProviderContainer(
@@ -211,12 +265,33 @@ void main() {
       );
       expect(find.text('Check DNS settings and system time'), findsOneWidget);
       expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isTrue);
+      const detail = 'TUN interface missing';
+      final result = find.text(detail);
+      expect(tester.getSemantics(result), isSemantics(isTextField: false));
       service.completion.complete();
       await tester.pumpAndSettle();
       expect(
         tester.widget<LoadingBar>(find.byType(LoadingBar)).active,
         isFalse,
       );
+      final node = tester.getSemantics(result);
+      expect(node, isSemantics(isTextField: false));
+      expect(node.label, contains(detail));
+      final focus = Focus.of(tester.element(result), createDependency: false);
+      expect(focus.skipTraversal, isTrue);
+      await tester.tap(result, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+      final selection = tester.state<SelectableRegionState>(
+        find.ancestor(of: result, matching: find.byType(SelectableRegion)),
+      );
+      selection.selectAll();
+      await tester.pump();
+      selection.contextMenuButtonItems
+          .singleWhere((item) => item.kind == ContextMenuButtonKind.copy)
+          .onPressed!();
+      await tester.pump();
+      expect(clipboard, detail);
       await tester.tap(find.byTooltip(currentAppLocalizations.diagCopy));
       await tester.pump();
       final label =
@@ -232,6 +307,10 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
   );
   testWidgets('PAC guidance is read-only and rechecks only on request', (
     tester,

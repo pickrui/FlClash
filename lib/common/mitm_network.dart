@@ -35,6 +35,8 @@ class MitmListEdit {
 
   List<String> get values => [...before, ...after];
 
+  List<String>? get replacement => replace ? applyTo(const []) : null;
+
   List<String> applyTo(List<String> current) =>
       {...before, if (!replace) ...current, ...after}.toList();
 

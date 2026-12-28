@@ -102,9 +102,14 @@ typedef WatchStatuses = List<LiveStatus> Function(WidgetRef ref);
 /// The core's own phase. Starting and stopped lead the deck; a running core
 /// is only there to reach its restart, so it comes last.
 final class CoreLiveStatus extends LiveStatus {
-  const CoreLiveStatus(this.phase, {super.preview});
+  const CoreLiveStatus(
+    this.phase, {
+    this.serviceRunning = false,
+    super.preview,
+  });
 
   final CoreStatus phase;
+  final bool serviceRunning;
 }
 
 /// An update the app downloads in the background or holds ready to install.
@@ -178,6 +183,7 @@ bool _isRunningCore(LiveStatus status) =>
 String? watchCoreStopReason(WidgetRef ref) => ref.watch(coreStopReasonProvider);
 
 List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
+  final separateCore = ref.watch(separateCoreProvider);
   final core = ref.watch(heldCoreStatusProvider);
   final download = ref.watch(appUpdateDownloadStateProvider);
   final update = switch (download.phase) {
@@ -197,7 +203,12 @@ List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
       ? ref.watch(mitmModulesToAgreeProvider)
       : const [];
   return [
-    if (core != CoreStatus.connected) CoreLiveStatus(core),
+    if (core == CoreStatus.disconnected ||
+        separateCore && core == CoreStatus.connecting)
+      CoreLiveStatus(
+        core,
+        serviceRunning: !separateCore && ref.watch(isStartProvider),
+      ),
     if (issues.faults.isNotEmpty) ServiceFaultStatus(issues.faults.toList()),
     ?update,
     if (issues.warnings > 0)
@@ -207,7 +218,7 @@ List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
         TailnetLiveStatus(summary),
     if (awaitingConsent.isNotEmpty)
       MitmConsentStatus([for (final module in awaitingConsent) module.name]),
-    if (core == CoreStatus.connected)
+    if (separateCore && core == CoreStatus.connected)
       const CoreLiveStatus(CoreStatus.connected),
   ];
 }
@@ -252,6 +263,8 @@ void showLiveStatusPreview(BuildContext context) {
           ], preview: 'services'),
           const TailnetLiveStatus((
             id: 'demo',
+            stateId: '',
+            exitName: null,
             name: 'Office',
             phase: TailnetPhase.connected,
             address: null,
@@ -293,13 +306,71 @@ class LiveStatusButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statuses = watchLiveStatuses(ref);
-    final top = statuses.first;
-    return _LiveStatusPill(
-      status: top,
-      count: statuses.where((it) => !_isRunningCore(it)).length,
-      onPressed: () => _open(context),
+    final top = statuses.firstOrNull;
+    return _FocusHandOff(
+      leaving: top == null,
+      child: UnconstrainedBox(
+        constrainedAxis: Axis.vertical,
+        child: FadeScaleBox(
+          alignment: Alignment.centerRight,
+          child: top == null
+              ? const SizedBox.shrink()
+              : _LiveStatusPill(
+                  key: const ValueKey(_LiveStatusPill),
+                  status: top,
+                  count: statuses.where((it) => !_isRunningCore(it)).length,
+                  onPressed: () => _open(context),
+                ),
+        ),
+      ),
     );
   }
+}
+
+// A closing deck hands focus back to the button while it fades out, and once a
+// focused node unmounts Flutter picks whichever node held focus before it.
+class _FocusHandOff extends StatefulWidget {
+  const _FocusHandOff({required this.leaving, required this.child});
+
+  final bool leaving;
+  final Widget child;
+
+  @override
+  State<_FocusHandOff> createState() => _FocusHandOffState();
+}
+
+class _FocusHandOffState extends State<_FocusHandOff> {
+  final _node = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void didUpdateWidget(_FocusHandOff oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving && !oldWidget.leaving) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handOff());
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  void _handOff() {
+    if (!mounted || !widget.leaving) return;
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused == null || !focused.ancestors.contains(_node)) return;
+    focused.nextFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _node,
+    includeSemantics: false,
+    descendantsAreTraversable: !widget.leaving,
+    onFocusChange: (_) => _handOff(),
+    child: widget.child,
+  );
 }
 
 Object _pillKindOf(LiveStatus status) => switch (status) {
@@ -312,6 +383,7 @@ Object _pillKindOf(LiveStatus status) => switch (status) {
 /// statuses there are beside others; the cards say the rest.
 class _LiveStatusPill extends StatelessWidget {
   const _LiveStatusPill({
+    super.key,
     required this.status,
     required this.count,
     required this.onPressed,
@@ -345,8 +417,10 @@ class _LiveStatusPill extends StatelessWidget {
     final label = switch (status) {
       CoreLiveStatus(phase: CoreStatus.connected) =>
         appLocalizations.liveStatus,
-      CoreLiveStatus(phase: CoreStatus.disconnected) =>
-        appLocalizations.coreStopped,
+      CoreLiveStatus(phase: CoreStatus.disconnected, :final serviceRunning) =>
+        serviceRunning
+            ? appLocalizations.coreDisconnected
+            : appLocalizations.coreStopped,
       CoreLiveStatus() => appLocalizations.connecting,
       UpdateStatus(isReady: true) => appLocalizations.updateReady,
       UpdateStatus() => appLocalizations.updateDownloading,

@@ -7,8 +7,8 @@ import 'redaction.dart';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'error.dart';
@@ -25,11 +25,7 @@ String? _resolveToolSearchPath() {
   final candidates = [
     '/opt/homebrew/bin',
     '/usr/local/bin',
-    '/usr/local/go/bin',
-    if (home != null && home.isNotEmpty) ...[
-      p.join(home, 'go', 'bin'),
-      p.join(home, '.cargo', 'bin'),
-    ],
+    if (home != null && home.isNotEmpty) ...[p.join(home, '.cargo', 'bin')],
   ];
   final missing = candidates
       .where((dir) => !entries.contains(dir) && Directory(dir).existsSync())
@@ -49,7 +45,6 @@ ProcessResult runCommand(
   List<String> arguments, {
   String? workingDirectory,
   Map<String, String>? environment,
-  bool includeParentEnvironment = true,
 }) {
   _log.finer('Running: $executable ${redactBuildOutput(arguments.join(' '))}');
   if (environment != null && environment.isNotEmpty) {
@@ -60,7 +55,6 @@ ProcessResult runCommand(
     arguments,
     workingDirectory: workingDirectory,
     environment: _withToolSearchPath(environment),
-    includeParentEnvironment: includeParentEnvironment,
     stdoutEncoding: systemEncoding,
     stderrEncoding: systemEncoding,
   );
@@ -99,6 +93,8 @@ typedef StreamedCommand =
       Map<String, String>? environment,
     });
 
+/// The hooks runner drops SDKROOT, and Xcode's build phases put the toolchain's
+/// clang, which has no default SDK, ahead of /usr/bin/clang on PATH.
 String macosSdkRoot() =>
     (runCommand('xcrun', ['--sdk', 'macosx', '--show-sdk-path']).stdout
             as String)
@@ -128,7 +124,14 @@ Future<void> runCommandStream(
           });
   await Future.wait([
     forward(process.stdout, _log.info),
-    forward(process.stderr, _log.warning),
+    forward(process.stderr, (line) {
+      final progress =
+          executable == 'cargo' &&
+          (line.startsWith('   Compiling ') ||
+              line.startsWith('    Finished `') ||
+              line.startsWith('     Running `'));
+      _log.log(progress ? Level.INFO : Level.WARNING, line);
+    }),
   ]);
   final exitCode = await process.exitCode;
   if (exitCode != 0) {

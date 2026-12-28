@@ -23,7 +23,7 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:material_ui/material_ui.dart'
     hide AlertDialog, Switch, TextButton;
 import 'package:material_ui/material_ui.dart' as material show AlertDialog;
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_app.dart';

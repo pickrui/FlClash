@@ -203,22 +203,39 @@ class SafeStorage {
     late String result;
     return state
         .mutate(() async {
-          final lock = await File(
+          final lockFile = File(
             p.join(await appPath.homeDirPath, '.managed-device.lock'),
-          ).open(mode: FileMode.append);
+          );
+          final hadDeviceLock = _isMacOS && await lockFile.exists();
+          final lock = await lockFile.open(mode: FileMode.append);
           try {
             await lock.lock(FileLock.blockingExclusive);
             final prefs = await SharedPreferences.getInstance();
             await prefs.reload();
             final deleted = prefs.getBool(_deletionKey(key)) == true;
             final saved = deleted ? null : await _readSecure(key);
+            final known = _isMacOS && prefs.getBool(_migrationKey(key)) == true;
+            final legacyLogin =
+                hadDeviceLock &&
+                prefs.getBool(_deletionKey('cloud_token')) != true &&
+                (prefs.getString('cloud_token')?.isNotEmpty ?? false);
+            if (_isMacOS &&
+                !deleted &&
+                (saved?.isEmpty ?? (known || legacyLogin))) {
+              throw StateError('Managed device key is unavailable');
+            }
             if (saved != null) {
               result = saved;
             } else {
               result = create();
               await _writeSecure(key, result);
-              if (deleted) await _clearDeletionMarker(prefs, key);
             }
+            if (_isMacOS &&
+                !known &&
+                !await prefs.setBool(_migrationKey(key), true)) {
+              throw StateError('Unable to remember managed device key');
+            }
+            if (deleted) await _clearDeletionMarker(prefs, key);
           } finally {
             await lock.close();
           }

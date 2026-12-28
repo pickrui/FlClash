@@ -6,15 +6,20 @@
 import 'dart:async';
 
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart'
-    hide AppBar, IconButton, Scaffold, TextButton, TextField;
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
+
+final _back = find.ancestor(
+  of: find.byTooltip('Back'),
+  matching: find.byType(IconButton),
+);
 
 Future<void> _pushPage(
   WidgetTester tester, {
@@ -57,17 +62,18 @@ Finder _inBar(Finder finder) =>
 
 void _expectIdle(WidgetTester tester) {
   expect(find.text('idle'), findsOneWidget);
-  expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
-  expect(find.byType(TextField), findsOneWidget);
+  expect(_inBar(find.byGlyph(AppGlyphs.sort)), findsOneWidget);
+  expect(_back.hitTestable(), findsOneWidget);
+  expect(find.byType(SearchField), findsOneWidget);
   expect(_inBar(find.text('Add')), findsOneWidget);
 }
 
 void _expectSorting(WidgetTester tester) {
   expect(find.text('sorting'), findsOneWidget);
-  expect(find.byTooltip('Back').hitTestable(), findsNothing);
-  expect(_inBar(find.byTooltip('Search')), findsNothing);
+  expect(_back.hitTestable(), findsNothing);
+  expect(find.byType(SearchField), findsNothing);
   expect(_inBar(find.text('Add')), findsNothing);
-  final toggle = _inBar(find.widgetWithGlyph(IconButton, AppGlyphs.sort));
+  final toggle = _inBar(find.widgetWithGlyph(IconButton, AppGlyphs.sortDone));
   expect(tester.widget<IconButton>(toggle).isSelected, isTrue);
 }
 
@@ -75,6 +81,7 @@ void main() {
   testWidgets('the bar toggle owns the bar until it or a back ends the mode', (
     tester,
   ) async {
+    setTestView(tester, const Size(400, 800));
     final canSort = ValueNotifier(true);
     addTearDown(canSort.dispose);
     await _pushPage(tester, canSort: canSort);
@@ -106,6 +113,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('idle'), findsOneWidget);
-    expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+    expect(_back.hitTestable(), findsOneWidget);
   });
 }

@@ -14,6 +14,7 @@ import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/connection.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart' show ServiceRunState;
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/cloud_account_provider.dart';
@@ -356,6 +357,100 @@ void main() {
     });
   }
 
+  testWidgets(
+    'retiring managed access cancels pending consent even with a fallback profile',
+    (tester) async {
+      final scope = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(
+            _ControllerCore()..isCompleted = false,
+          ),
+          profilesProvider.overrideWith(
+            () => TestProfiles([
+              const Profile(id: 7, autoUpdateDuration: Duration.zero),
+              const Profile(id: 8, autoUpdateDuration: Duration.zero),
+            ]),
+          ),
+          currentProfileIdProvider.overrideWithBuild((_, _) => 7),
+        ],
+      );
+      final previous = globalState.lastSetupState;
+      final previousStart = globalState.startService;
+      final previousListener = globalState.setListenersRunning;
+      final listeners = <bool>[];
+      globalState.container = scope;
+      globalState.lastSetupState = null;
+      globalState.clearRunState();
+      globalState.setListenersRunning = (on) async => listeners.add(on);
+      addTearDown(() {
+        globalState.clearRunState();
+        globalState.lastSetupState = previous;
+        globalState.startService = previousStart;
+        globalState.setListenersRunning = previousListener;
+        scope.dispose();
+      });
+      late AppController controller;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scope,
+          child: Consumer(
+            builder: (context, ref, child) {
+              controller = AppController.forTesting(context, ref)
+                ..isAttach = true;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        final directory = await Directory.systemTemp.createTemp(
+          'profile-consent-',
+        );
+        final support = AppPath.supportDirectory;
+        final temporary = AppPath.temporaryDirectory;
+        final download = AppPath.downloadDirectory;
+        try {
+          await useAppPaths(directory);
+          final consent = Completer<ServiceRunState?>();
+          final waiting = Completer<void>();
+          globalState.startService = () {
+            waiting.complete();
+            return consent.future;
+          };
+          final start = controller.startListenersForTesting();
+          await waiting.future.timeout(const Duration(seconds: 4));
+          expect(listeners, [true]);
+          expect(scope.read(isStartProvider), isFalse);
+          await controller.retireProfileRuntime({9}, 7);
+          expect(listeners, [true]);
+          await controller.retireProfileRuntime({7}, 7);
+          scope.read(currentProfileIdProvider.notifier).value = 8;
+          consent.complete(
+            ServiceRunState(startTime: DateTime.now(), runId: 'old'),
+          );
+          expect(await start, isFalse);
+          expect(globalState.isStart, isFalse);
+          expect(listeners, [true, false]);
+          globalState.startService = () async =>
+              ServiceRunState(startTime: DateTime.now(), runId: 'new');
+          await globalState.handleStart([]);
+          expect(globalState.isStart, isTrue);
+          expect(listeners, [true, false, true]);
+          await globalState.handleStop();
+
+          await diagnosticTimeline.read().timeout(const Duration(seconds: 5));
+        } finally {
+          AppPath.supportDirectory = support;
+          AppPath.temporaryDirectory = temporary;
+          AppPath.downloadDirectory = download;
+          await appPath.rebind();
+          await directory.delete(recursive: true);
+        }
+      });
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final active in [false, true]) {
     testWidgets(
       'profile retirement finishes after controller shutdown (active: $active)',
@@ -467,6 +562,88 @@ void main() {
     );
     return controller;
   }
+
+  testWidgets(
+    'a pending pick survives a fallback until selected or explicitly cleared',
+    (tester) async {
+      final handler = _CoreHandler();
+      when(() => handler.isConnected).thenReturn(true);
+      when(() => handler.isInit).thenAnswer((_) async => true);
+      var pending = true;
+      when(
+        () => handler.invokeMethod<List<dynamic>>(
+          method: CoreMethod.getProxyGroups,
+        ),
+      ).thenAnswer(
+        (_) async => [
+          {
+            'name': 'Manual',
+            'type': 'select',
+            'now': pending ? 'DIRECT' : 'Loaded',
+            'hasSelection': true,
+            'selectionPending': pending,
+          },
+          {
+            'name': 'Auto',
+            'type': 'url-test',
+            'now': 'DIRECT',
+            'fixed': '',
+            'hasSelection': pending,
+            'selectionPending': pending,
+          },
+          {
+            'name': 'Scene',
+            'type': 'select',
+            'now': 'DIRECT',
+            'sceneBase': 'Before',
+            'selectionPending': pending,
+          },
+          {
+            'name': 'Cleared',
+            'type': 'select',
+            'now': 'First',
+            'selectionCleared': true,
+          },
+        ],
+      );
+      late ProviderContainer scope;
+      final controller = await pumpController(
+        tester,
+        Future.value(appliedState),
+        handler: handler,
+        onCreated: (c) {
+          scope = c;
+          (scope.read(profilesProvider.notifier) as TestProfiles).replace([
+            const Profile(
+              id: 1,
+              autoUpdateDuration: Duration.zero,
+              selectedMap: {
+                'Manual': 'Saved',
+                'Auto': 'Pinned',
+                'Scene': 'Old',
+                'Cleared': 'Old',
+              },
+            ),
+          ]);
+          c.listen(currentProfileProvider, (_, _) {});
+        },
+      );
+      globalState.lastSetupState = appliedState;
+      await controller.updateGroups();
+      expect(scope.read(currentProfileProvider)!.selectedMap, {
+        'Manual': 'Saved',
+        'Auto': 'Pinned',
+        'Scene': 'Old',
+      });
+      pending = false;
+      await controller.updateGroups();
+      expect(scope.read(currentProfileProvider)!.selectedMap, {
+        'Manual': 'Loaded',
+        'Auto': '',
+        'Scene': 'Before',
+      });
+    },
+  );
 
   testWidgets(
     'detached group refresh clears the view without replacing or deleting saved choices',
@@ -1519,6 +1696,28 @@ void main() {
       expect(await second, isTrue);
     });
   }
+
+  testWidgets('live exit waits for the newer automatic apply to settle', (
+    tester,
+  ) async {
+    final setup = Completer<SetupState>();
+    final controller = await pumpController(tester, setup.future);
+    final actions = ProviderContainer(
+      overrides: [actionControllerProvider.overrideWithValue(controller)],
+    );
+    addTearDown(actions.dispose);
+    var retained = false;
+    final switching = actions
+        .read(setupActionProvider.notifier)
+        .applyTailnetExit(() => retained = true);
+    await tester.pump();
+    controller.applyProfileDebounce(silence: true);
+    await tester.pump(const Duration(seconds: 1));
+    setup.complete(appliedState);
+    await tester.pump();
+    expect(await switching, isTrue);
+    expect(retained, isFalse);
+  });
 
   testWidgets('delay probes wait for applies queued while waiting', (
     tester,

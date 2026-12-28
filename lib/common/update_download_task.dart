@@ -80,9 +80,9 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
     return hasDownload;
   }
 
-  Future<void> recheckPackage(File file, Future<void> Function() verify) async {
+  Future<T> recheckPackage<T>(File file, Future<T> Function() verify) async {
     try {
-      await verify();
+      return await verify();
     } catch (error) {
       await rejectPackage(file, error);
       rethrow;
@@ -91,8 +91,16 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
 
   Future<void> rejectPackage(File file, Object error) async {
     if (_disposed || value.file != file) return;
-    value = AppUpdateDownloadState(AppUpdateDownloadPhase.failed, error: error);
+    _fail(error);
     if (file != _handedOff) await _discard(file);
+  }
+
+  void _fail(Object error) {
+    if (error is MacOSUpdateBlock) {
+      _download = null;
+      downloadUrl = null;
+    }
+    value = AppUpdateDownloadState(AppUpdateDownloadPhase.failed, error: error);
   }
 
   Future<void> start(
@@ -205,10 +213,7 @@ class AppUpdateDownloadTask extends ValueNotifier<AppUpdateDownloadState> {
     } catch (error) {
       if (current()) {
         _token = null;
-        value = AppUpdateDownloadState(
-          AppUpdateDownloadPhase.failed,
-          error: error,
-        );
+        _fail(error);
       }
     }
   }

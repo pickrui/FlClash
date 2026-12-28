@@ -14,6 +14,12 @@ env:
   CONCORD_RUST_VERSION: '1.100.0'
   LLVM_MINGW_VERSION: '20261104'
   MSYS_NO_PATHCONV: 1
+  PYTHONUTF8: '1'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: 'true'
 
 permissions:
   contents: read
@@ -31,6 +37,7 @@ jobs:
       build_number: ${{ steps.version.outputs.build_number }}
       stable_tag: ${{ steps.stable.outputs.tag }}
       stable_build: ${{ steps.stable.outputs.build }}
+      targets: ${{ steps.targets.outputs.targets }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,8 +69,8 @@ jobs:
             exit 1
           fi
           VERSION_NUMBER="${BASH_REMATCH[1]}"
-          [[ "$VERSION_NUMBER" != "0.9.6" || "$TAG" == *-pre.* ]] || {
-            echo "::error::0.9.6 is a beta-only release"
+          [[ "$VERSION_NUMBER" != "0.9.7" || "$TAG" == *-pre.* ]] || {
+            echo "::error::0.9.7 is a beta-only release"
             exit 1
           }
           [[ "$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)" == "$VERSION_NUMBER" ]] || {
@@ -85,6 +92,13 @@ jobs:
           echo "Generated version: $FULL_VERSION"
           echo "  Version number: $VERSION_NUMBER"
           echo "  Build number: $BUILD_NUMBER"
+
+      - name: Select release targets
+        id: targets
+        run: |
+          set -euo pipefail
+          targets=$(python3 tool/release_targets.py "$GITHUB_REF_NAME")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
       - name: Pin signed stable release for rollback
         id: stable
@@ -159,13 +173,13 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            plugins/rust_api/rust/target
+            plugins/native/rust/target
             services/helper/target
-          key: ${{ runner.os }}-${{ runner.arch }}-test-cargo-${{ hashFiles('plugins/rust_api/rust/Cargo.lock', 'plugins/rust_api/rust/rust-toolchain.toml', 'services/helper/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-test-cargo-${{ hashFiles('plugins/native/rust/Cargo.lock', 'plugins/native/rust/rust-toolchain.toml', 'services/helper/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-test-cargo-
 
-      # rust_api's window module links GTK through the -sys crates.
+      # native's window module links GTK through the -sys crates.
       - name: Install Linux build dependencies
         run: sudo apt-get install -y --no-install-recommends libgtk-3-dev
 
@@ -173,11 +187,11 @@ jobs:
         run: |
           cargo fmt --manifest-path services/helper/Cargo.toml -- --check
           cargo test --manifest-path services/helper/Cargo.toml
-          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
-          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
+          cargo fmt --manifest-path plugins/native/rust/Cargo.toml -- --check
+          cargo test --manifest-path plugins/native/rust/Cargo.toml
 
       - name: Build native script test library
-        run: cargo rustc --locked --manifest-path plugins/rust_api/rust/Cargo.toml --lib --crate-type cdylib
+        run: cargo rustc --locked --manifest-path plugins/native/rust/Cargo.toml --lib --crate-type cdylib
 
       - name: Skip hooks for explicitly built unit-test fixtures
         run: dart tool/set_native_build_assets.dart false
@@ -188,7 +202,7 @@ jobs:
 
       - name: Run tests
         env:
-          FLCLASH_TEST_SCRIPT_LIB: ${{ github.workspace }}/plugins/rust_api/rust/target/debug/librust_api.so
+          FLCLASH_TEST_SCRIPT_LIB: ${{ github.workspace }}/plugins/native/rust/target/debug/libnative.so
           FLCLASH_TEST_CONCORD: ${{ github.workspace }}/build/concord/dist/x86_64-unknown-linux-gnu/concord
         run: dart tool/test.dart test plugins/proxy/test/proxy_test.dart -- --coverage --reporter expanded
 
@@ -197,7 +211,7 @@ jobs:
 
       - name: Verify isolated desktop safe mode
         env:
-          FLCLASH_TEST_SCRIPT_LIB: ${{ github.workspace }}/plugins/rust_api/rust/target/debug/librust_api.so
+          FLCLASH_TEST_SCRIPT_LIB: ${{ github.workspace }}/plugins/native/rust/target/debug/libnative.so
         run: make test-safe
 
   go-test:
@@ -369,6 +383,12 @@ jobs:
   build:
     name: "Build ${{ matrix.name }}"
     needs: [version]
+    outputs:
+      macos_amd64: ${{ steps.signed.outputs.macos_amd64 }}
+      macos_arm64: ${{ steps.signed.outputs.macos_arm64 }}
+    permissions:
+      actions: read
+      contents: read
     env:
       RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
     runs-on: ${{ matrix.os }}
@@ -376,47 +396,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: android
-            os: ubuntu-24.04
-            arch: arm64
-            name: "Android (arm64)"
-          - platform: android
-            os: ubuntu-24.04
-            arch: arm
-            name: "Android (arm)"
-          - platform: android
-            os: ubuntu-24.04
-            arch: amd64
-            name: "Android (x64)"
-          - platform: windows
-            os: Windows-2022
-            arch: amd64
-            name: "Windows (x64)"
-            flutter-channel: master
-          - platform: windows
-            os: windows-11-arm
-            arch: arm64
-            name: "Windows (arm64)"
-            flutter-channel: master
-          - platform: macos
-            os: macos-15-intel
-            arch: amd64
-            name: "macOS (Intel x64)"
-          - platform: macos
-            os: macos-latest
-            arch: arm64
-            name: "macOS (Apple Silicon)"
-          - platform: linux
-            os: ubuntu-22.04
-            arch: amd64
-            name: "Linux (x64)"
-          - platform: linux
-            # amd64's glibc baseline: 24.04 builds do not start on Debian 12.
-            os: ubuntu-22.04-arm
-            arch: arm64
-            name: "Linux (arm64)"
-            flutter-channel: master
+        include: ${{ fromJSON(needs.version.outputs.targets) }}
 
     steps:
       - name: Free disk space for Android builds
@@ -491,6 +471,15 @@ jobs:
           esac
           rustup toolchain install "$CONCORD_RUST_VERSION" "${options[@]}"
 
+      - name: Setup Android NDK
+        if: matrix.platform == 'android'
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        id: build-ndk
+        with:
+          ndk-version: r28c
+          add-to-path: true
+          link-to-sdk: true
+
       - name: Setup Android Signing
         if: startsWith(matrix.platform,'android')
         run: |
@@ -535,10 +524,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            plugins/rust_api/rust/target
+            plugins/native/rust/target
             services/helper/target
-            .dart_tool/hooks_runner/shared/rust_api/build/*/target
-          key: ${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-cargo-v2-${{ env.FLUTTER_VERSION }}-${{ hashFiles('plugins/rust_api/rust/Cargo.lock', 'services/helper/Cargo.lock', '**/rust-toolchain.toml') }}
+            .dart_tool/hooks_runner/shared/native/build/*/target
+          key: ${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-cargo-v2-${{ env.FLUTTER_VERSION }}-${{ hashFiles('plugins/native/rust/Cargo.lock', 'services/helper/Cargo.lock', '**/rust-toolchain.toml') }}
           restore-keys: |
             ${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-cargo-v2-${{ env.FLUTTER_VERSION }}-
 
@@ -562,42 +551,41 @@ jobs:
           flutter --version
           flutter pub get
 
+      - name: Check Windows installer compiler
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: ./tool/ensure_inno_setup.ps1
+
+      - name: Verify Windows DPAPI and installer upgrades
+        if: matrix.platform == 'windows'
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          dart tool/run_tests.dart --plain --no-pub --reporter expanded --file-reporter=json:build/dpapi.jsonl \
+            test/common/file_secure_storage_test.dart test/common/config_reset_test.dart
+          git diff --exit-code -- pubspec.yaml pubspec.lock
+          python -B tool/check_windows_tests.py build/dpapi.jsonl
+
       # On Intel GPUs of the first macOS Metal family the app hangs before its window
       # shows while Metal compiles Impeller's shaders; Apple Silicon keeps Impeller.
       - name: Disable Impeller on Intel macOS
         if: matrix.platform == 'macos' && matrix.arch == 'amd64'
         run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
 
-      - name: Setup macOS Signing
+      - name: Verify macOS update project identity
         if: matrix.platform == 'macos'
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
         run: |
-          set -euo pipefail
-          CERT_PATH="$RUNNER_TEMP/devid_cert.p12"
-          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-          # Decode the base64 Developer ID certificate (.p12)
-          printf '%s' "$MACOS_CERTIFICATE" | openssl enc -base64 -d -A > "$CERT_PATH"
-          # Create a dedicated temporary keychain and make it searchable
-          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          # Import the Apple Developer ID intermediate CA so the chain is complete (best-effort)
-          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" && security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN_PATH" || true
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
-          # Prepend the temp keychain to the search list (keep existing ones)
-          keychains=("$KEYCHAIN_PATH")
-          while IFS= read -r keychain; do
-            keychains+=("$keychain")
-          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
-          security list-keychains -d user -s "${keychains[@]}"
-          rm -f "$CERT_PATH"
-          identity=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/"Developer ID Application:/ { print $2 }')
-          [[ "$identity" =~ ^[A-Fa-f0-9]{40}$ ]] || { echo 'Expected one Developer ID Application identity' >&2; exit 1; }
-          echo "CONCORD_TSNET_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          python3 tool/check_macos_release.py --preflight
+          if ! command -v 7zz && ! command -v 7z; then brew install sevenzip; fi
+
+      - name: Test macOS desktop updates
+        if: matrix.platform == 'macos'
+        run: |
+          python3 -m unittest discover -s test/ci -p test_desktop_update_worker.py -v
+          python3 -m unittest discover -s test/ci -p test_macos_release.py -v
+          dart tool/run_tests.dart --plain --no-pub test/services/desktop_update_test.dart
 
       - name: Test macOS Helper
         if: matrix.platform == 'macos' && matrix.arch == 'arm64'
@@ -605,7 +593,7 @@ jobs:
 
       - name: Install Android script binding dependencies
         if: matrix.platform == 'android'
-        run: sudo apt-get update && sudo apt-get install -y libclang-dev
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev acl
 
       - name: Stage CA certificates
         shell: bash
@@ -641,6 +629,7 @@ jobs:
           SPARE_API_DOMAIN: ${{ secrets.SPARE_API_DOMAIN }}
           DNS_AUTH_DOMAINS: ${{ secrets.DNS_AUTH_DOMAINS }}
           DNS_AUTH_DOT_SERVER: ${{ secrets.DNS_AUTH_DOT_SERVER }}
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.platform == 'macos' && '13.0' || '' }}
         run: |
           set -e
@@ -691,20 +680,37 @@ jobs:
             exit 1
           fi
 
+      - name: Verify macOS compile protections
+        if: matrix.platform == 'macos'
+        run: |
+          app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
+          python3 tool/check_compile_protections.py --macos "$app" dist/*.dmg
+
+      - name: Assess macOS application and disk image
+        if: matrix.platform == 'macos'
+        id: macos_assessment
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
+          python3 tool/check_macos_release.py --candidate "$app" "dist/flclash-macos-$ARCH.dmg" \
+            "$GITHUB_REF_NAME" "$RELEASE_BUILD" --report build/macos-assessment.json
+
+      - name: Record macOS assessment
+        if: ${{ !cancelled() && matrix.platform == 'macos' && steps.macos_assessment.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-assessment-${{ matrix.arch }}
+          path: build/macos-assessment.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Test macOS Helper installation
         if: matrix.platform == 'macos'
         env:
           FLCLASH_HELPER_TEST_VM: '1'
         run: |
-          app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
-          if ! command -v 7zz && ! command -v 7z; then brew install sevenzip; fi
-          python3 tool/check_compile_protections.py --macos "$app" dist/*.dmg
-          signature=$(codesign -dv --verbose=2 "$app" 2>&1)
-          printf '%s\n' "$signature" | grep -Eq 'flags=0x[0-9a-fA-F]+\([^)]*runtime' || {
-            echo 'Expected the signed release app to enable Hardened Runtime' >&2
-            exit 1
-          }
-          sh tool/test_macos_helper.sh "$app"
+          sh tool/test_macos_helper.sh "build/macos/Build/Products/Release/FlClash for oixCloud.app"
 
       - name: Verify final Android APK version and alignment
         if: matrix.platform == 'android'
@@ -714,10 +720,18 @@ jobs:
           RELEASE_ARCH: ${{ matrix.arch }}
         run: |
           python3 tool/check_apk_version.py --version "$RELEASE_VERSION" --build "$RELEASE_BUILD" \
-            --arch "$RELEASE_ARCH" --native-input build/core/cargo/jniLibs dist/*.apk
+            --arch "$RELEASE_ARCH" --native-input build/core/cargo/jniLibs --symbols build/debug-symbols/android dist/*.apk
           python3 tool/check_compile_protections.py dist/*.apk
           test -s build/app/outputs/mapping/release/mapping.txt
           cp build/app/outputs/mapping/release/mapping.txt build/debug-symbols/android/mapping.txt
+
+      - name: Load the signed Android APK in a clean emulator
+        if: matrix.platform == 'android'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: bash tool/test_android_release.sh "$RELEASE_ARCH"
 
       - name: Verify Linux runner compile protections
         if: matrix.platform == 'linux'
@@ -727,7 +741,7 @@ jobs:
           python3 tool/check_compile_protections.py --linux-input ${{ matrix.arch }} dist/*.deb dist/*.rpm dist/*.AppImage
           python3 tool/check_compile_protections.py --helper-binding linux ${{ matrix.arch }}
 
-      - name: Verify the Windows ZIP CA bundle
+      - name: Verify Windows CFG, native inputs and CA bundle
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
@@ -761,7 +775,43 @@ jobs:
         timeout-minutes: 8
         run: ./tool/check_windows_installer.ps1 -Arch '${{ matrix.arch }}'
 
+      - name: Request independent macOS approval
+        if: matrix.platform == 'macos'
+        id: origin
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
+          image="dist/flclash-macos-$ARCH.dmg"
+          id=$(dart tool/sign_updates.dart --macos-request "$app" "$image" "$GITHUB_REF_NAME" "$RELEASE_BUILD")
+          [[ "$id" =~ ^[0-9a-f]{64}$ ]]
+          echo "request=$id" >> "$GITHUB_OUTPUT"
+          echo "Review $id.json for $GITHUB_REF_NAME"
+          cat "build/macos-origin-request/$id.json"
+          echo
+
+      - name: Share macOS approval request
+        if: matrix.platform == 'macos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-request-${{ matrix.arch }}
+          path: build/macos-origin-request/${{ steps.origin.outputs.request }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Receive independent macOS approval
+        if: matrix.platform == 'macos'
+        timeout-minutes: 16
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ steps.origin.outputs.request }}
+          ARCH: ${{ matrix.arch }}
+        run: python3 tool/receive_macos_approval.py
+
       - name: Sign application updates
+        id: signed
         env:
           FLCLASH_OTA_SIGNING_KEY: ${{ secrets.FLCLASH_OTA_SIGNING_KEY }}
           FLCLASH_BETA_TAG: ${{ contains(github.ref, '-') && github.ref_name || '' }}
@@ -845,8 +895,12 @@ jobs:
 
       - name: Generate release checksums
         id: checksums
+        env:
+          MACOS_AMD64: ${{ needs.build.outputs.macos_amd64 }}
+          MACOS_ARM64: ${{ needs.build.outputs.macos_arm64 }}
         run: |
-          python3 tool/release_checksums.py dist
+          set -euo pipefail
+          python3 tool/release_checksums.py dist --tag "$GITHUB_REF_NAME" --macos-updates "$MACOS_AMD64" "$MACOS_ARM64"
           manifest=$(sha256sum dist/SHA256SUMS)
           echo "manifest=${manifest%% *}" >> "$GITHUB_OUTPUT"
           for arch in amd64 arm64; do
@@ -871,8 +925,7 @@ jobs:
 
       - name: Patch release.md
         run: |
-          version=$(echo "${{ github.ref_name }}" | sed 's/^v//')
-          sed "s|VERSION|$version|g" ./.github/release_template.md >> release.md
+          python3 tool/release_targets.py "$GITHUB_REF_NAME" --template .github/release_template.md >> release.md
 
       - name: Verify channel and build before publication
         env:
@@ -885,10 +938,7 @@ jobs:
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           if [[ "$IS_STABLE" == "false" ]]; then
-            gh api "$repo/releases/latest" | python3 tool/release_pair.py "$RELEASE_BUILD" "$STABLE_TAG" "$STABLE_BUILD"
-            [[ -n "$DOMAIN" ]]
-            curl -fsS --retry 2 --max-time 15 "https://$DOMAIN/api/v1/version/get?t=$(date +%s%3N)" |
-              python3 tool/release_pair.py --recommendation "$STABLE_TAG" "$STABLE_BUILD"
+            bash tool/check_stable_pair.sh
           fi
           [[ "$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
           gh api --paginate "$repo/releases?per_page=100" |
@@ -896,16 +946,7 @@ jobs:
               all(.[][] | select(.draft == false); $stable == "true" or .tag_name != $tag) and
               all(.[][] | select(.draft == false) | .name // ""
                 | capture(" \\(build (?<number>[0-9]{10})\\)$"); .number < $build)'
-          packages=(dist/flclash-android-{arm64-v8a,armeabi-v7a,x86_64}.apk)
-          for arch in amd64 arm64; do
-            packages+=("dist/flclash-macos-$arch.dmg" "dist/flclash-windows-$arch-setup.exe"
-                       "dist/flclash-linux-$arch".{deb,rpm,AppImage} "dist/flclash-windows-$arch.zip")
-          done
-          for file in "${packages[@]}"; do
-            [[ -s "$file" ]] || { echo "::error::Missing $file"; exit 1; }
-            if [[ "$file" == *.zip ]]; then continue; fi
-            [[ -s "$file.update.json" ]] || { echo "::error::Missing signature for $file"; exit 1; }
-          done
+          (cd dist && sha256sum -c SHA256SUMS)
 
       - name: Release
         id: publish
@@ -921,6 +962,9 @@ jobs:
       - name: Verify and publish beta
         if: success() && env.IS_STABLE == 'false'
         env:
+          DOMAIN: ${{ secrets.API_DOMAIN }}
+          STABLE_BUILD: ${{ needs.version.outputs.stable_build }}
+          STABLE_TAG: ${{ needs.version.outputs.stable_tag }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ steps.publish.outputs.id }}
           RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
@@ -931,9 +975,11 @@ jobs:
           expected=$(cd dist && sha256sum -- * | LC_ALL=C sort)
           actual=$(gh api "$ref" | jq -er --arg tag "$GITHUB_REF_NAME" --arg build "$RELEASE_BUILD" '
             select(.draft and .prerelease and .tag_name == $tag and .name == ($tag + " (build " + $build + ")"))
-            | .assets[] | select(.state == "uploaded")
+            | select(all(.assets[]; .state == "uploaded" and .size > 0))
+            | .assets[]
             | (.digest | ltrimstr("sha256:")) + "  " + .name' | LC_ALL=C sort)
           [[ "$expected" == "$actual" ]] || { echo '::error::Beta asset mismatch'; exit 1; }
+          bash tool/check_stable_pair.sh
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
           gh api --method PATCH "$ref" -F draft=false -F prerelease=true -f make_latest=false |
             jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .prerelease and .tag_name == $tag'

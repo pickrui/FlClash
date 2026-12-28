@@ -875,6 +875,10 @@ Future<MigrationData> _restoreTask(RestoreArchiveRequest paths) async {
   } on FormatException {
     throw const BackupException(BackupFailure.invalid);
   }
+  final network = restoreConfigMap['networkProps'];
+  if (network is Map<String, dynamic> && network.containsKey('pacMode')) {
+    network['pacMode'] = false;
+  }
   final patch = restoreConfigMap['patchClashConfig'];
   if (patch is Map<String, dynamic>) {
     final mitm = patch['mitm'];
@@ -1082,15 +1086,8 @@ class Migration {
     Future<void> Function(Config config) persistConfig,
   ) async {
     var oldVersion = await preferences.getVersion();
-    if (oldVersion == 0 && isCurrentConfigShape(configMap)) {
-      final narrowed = narrowLegacy172Bypass(configMap);
-      final config = Config.realFromJson(narrowed);
-      if (!identical(narrowed, configMap)) {
-        await persistConfig(config);
-      }
-      await preferences.setVersion(currentVersion);
-      await preferences.clearClashConfig();
-      return config;
+    if (oldVersion < 0 || oldVersion > currentVersion) {
+      throw StateError('Unsupported local settings version $oldVersion');
     }
     if (oldVersion == 1 || oldVersion == currentVersion) {
       final narrowed = oldVersion == 1
@@ -1116,23 +1113,29 @@ class Migration {
         return config;
       }
     }
-    MigrationData data = MigrationData(configMap: configMap);
-    var clearLegacyClashConfig = false;
-    if (oldVersion == 0 && configMap != null) {
-      final clashConfigMap = await preferences.getClashConfigMap();
-      if (clashConfigMap != null) {
-        configMap['patchClashConfig'] = clashConfigMap;
-        clearLegacyClashConfig = true;
-      }
-      data = await oldToNowTask(configMap);
-      data = data.copyWith(configMap: narrowLegacy172Bypass(data.configMap));
+    final separate = await preferences.getClashConfigMap();
+    final Config result;
+    if (configMap != null && !isCurrentConfigShape(configMap)) {
+      final legacy = await oldToNowTask({
+        ...configMap,
+        'patchClashConfig': ?separate,
+      });
+      result = await sync(
+        legacy.copyWith(configMap: narrowLegacy172Bypass(legacy.configMap)),
+      );
+    } else if (configMap == null && separate == null) {
+      result = await sync(const MigrationData());
+    } else {
+      final merged = separate != null && configMap?['patchClashConfig'] == null
+          ? {...?configMap, 'patchClashConfig': separate}
+          : configMap;
+      final narrowed = narrowLegacy172Bypass(merged);
+      result = Config.realFromJson(narrowed);
+      if (!identical(narrowed, configMap)) await persistConfig(result);
     }
-    final res = await sync(data);
+    if (separate != null) await preferences.clearClashConfig();
     await preferences.setVersion(currentVersion);
-    if (clearLegacyClashConfig) {
-      await preferences.clearClashConfig();
-    }
-    return res;
+    return result;
   }
 }
 
@@ -1199,9 +1202,12 @@ Config keepWindowsLocalBypass(Config config) {
 
 bool isCurrentConfigShape(Map<String, Object?>? config) {
   return config != null &&
-      config.containsKey('appSettingProps') &&
-      config.containsKey('patchClashConfig') &&
-      !config.containsKey('profiles');
+      !config.containsKey('profiles') &&
+      config['scripts'] == null &&
+      config['scriptProps'] == null &&
+      config['appSetting'] == null &&
+      config['proxiesStyle'] == null &&
+      config['dav'] == null;
 }
 
 // '172.2*' also bypassed public 172.2.x.x and 172.200-255.x.x hosts.

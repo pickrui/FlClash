@@ -93,7 +93,6 @@ class _RecentFailuresState extends ConsumerState<_RecentFailures> {
             itemBuilder: (context, i) {
               if (i == 0) {
                 return generateSection(
-                  atTop: true,
                   items: [
                     ListItem<int>.options(
                       title: Text(l.duration),
@@ -180,7 +179,7 @@ class _FailureDetails extends ConsumerWidget {
                       sliver: SliverRelatedConnections(
                         title: '${group.key.kind.label} ×${ids.length}',
                         ids: ids,
-                        atTop: true,
+
                         onOpenConnection: null,
                       ),
                     ),

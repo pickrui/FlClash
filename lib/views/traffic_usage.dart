@@ -354,7 +354,7 @@ class _TrafficUsageState extends ConsumerState<TrafficUsageView>
       ],
       body: PrismListView(
         padding: context.listInsets.page(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 24 + context.bottomInset,
         ),
         itemCount: rows.length + 1,

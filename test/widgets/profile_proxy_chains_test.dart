@@ -9,6 +9,7 @@ import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/form/form_row.dart';
 import 'package:fl_clash/features/overwrite/overwrite.dart';
 import 'package:fl_clash/features/overwrite/overwrite_sheet.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -245,6 +246,64 @@ Future<void> _deleteFromMenu(WidgetTester tester, String title) async {
 }
 
 void main() {
+  for (final listening in [false, true]) {
+    testWidgets(
+      'EasyTier dedicated rows show required keys (listeners: $listening)',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final core = _Core();
+        when(() => core.isCompleted).thenReturn(true);
+        when(() => core.validateProxies(any())).thenAnswer((_) async => {});
+        final node = ProfileProxy(
+          id: 11,
+          proxy: {
+            'name': 'Test network',
+            'type': 'easytier',
+            if (listening) 'listeners': ['tcp://127.0.0.1:11011'],
+          },
+        );
+        await _pump(
+          tester,
+          _SetupAction(),
+          _baseProfile.copyWith(profileProxies: [node]),
+          overrides: [coreHandlerProvider.overrideWithValue(core)],
+        );
+        await tester.tap(
+          find.descendant(
+            of: _tile('Test network'),
+            matching: find.byTooltip(_l10n.more),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(_l10n.edit));
+        await tester.pumpAndSettle();
+        expect(find.text(_l10n.networkName), findsOneWidget);
+        expect(
+          tester
+              .widget<FormRowTextField>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('proxy-row-network-name')),
+                  matching: find.byType(FormRowTextField),
+                ),
+              )
+              .hintText,
+          _l10n.required,
+        );
+        expect(
+          find.descendant(
+            of: find.widgetWithText(FormRow, _l10n.peers),
+            matching: find.text(
+              listening ? _l10n.itemsCount(0) : _l10n.required,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
   const savedChain = ProxyChain(
     id: 21,
     name: 'Chain',
@@ -1513,6 +1572,36 @@ void main() {
       _l10n.rawOutboundInUse('Solo', 'proxy-groups[0].proxies[0]'),
     ]);
     expect(profiles.state.single.profileProxies, hasLength(1));
+  });
+
+  testWidgets('only a live custom chain shows its unavailable hop', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _SetupAction(),
+      _baseProfile.copyWith(
+        profileType: ProfileType.custom,
+        overwriteType: OverwriteType.custom,
+        profileProxies: const [
+          ProfileProxy(id: 11, proxy: {'name': 'Solo', 'type': 'ss'}),
+        ],
+        proxyChains: const [
+          ProxyChain(id: 20, proxies: ['Solo', 'Gone']),
+          ProxyChain(id: 21, proxies: ['Solo', 'Disabled'], enable: false),
+        ],
+      ),
+      overrides: [routingSourceProvider(1).overrideWith((_) async => {})],
+    );
+    expect(
+      find.text(_l10n.overwriteIssueMissingProxies('Gone')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(_l10n.overwriteIssueMissingProxies('Disabled')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   for (final source in ['dns', 'ntp', 'overlay']) {

@@ -5,8 +5,11 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:io';
 
+import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_network.dart';
+import 'package:fl_clash/enum/enum.dart' show Language;
+import 'package:fl_clash/features/form/quick_edit.dart' show showQuickEdit;
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
@@ -86,18 +89,14 @@ class TUNItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    final enable = ref.watch(
-      patchClashConfigProvider.select((state) => state.tun.enable),
-    );
+    final enable = ref.watch(savedTunEnableProvider);
     return ListItem.toggle(
       title: Text(context.appLocalizations.tun),
       value: enable && !safeModeBuild,
       onChanged: safeModeBuild
           ? null
           : (value) {
-              ref
-                  .read(patchClashConfigProvider.notifier)
-                  .update((state) => state.copyWith.tun(enable: value));
+              ref.read(patchClashConfigProvider.notifier).setTun(value);
             },
     );
   }
@@ -369,6 +368,58 @@ class BypassDomainItem extends ConsumerWidget {
   }
 }
 
+class _VpnAddressItem extends ConsumerWidget {
+  const _VpnAddressItem({required this.ipv6});
+
+  final bool ipv6;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final family = ipv6 ? 'IPv6' : 'IPv4';
+    final title = l.vpnAddress(family);
+    final enabled =
+        !ipv6 || ref.watch(vpnSettingProvider.select((s) => s.ipv6));
+    final address = ref.watch(
+      vpnSettingProvider.select((s) => ipv6 ? s.inet6Address : s.inet4Address),
+    );
+    final subtitle = Text(address.isEmpty ? l.defaultText : address);
+    if (!enabled) {
+      return Opacity(
+        opacity: 0.38,
+        child: ListItem(title: Text(title), subtitle: subtitle),
+      );
+    }
+    return ListItem.input(
+      title: Text(title),
+      subtitle: subtitle,
+      dialogTitle: title,
+      value: address,
+      resetValue: '',
+      hintText: l.defaultText,
+      keyboardType: TextInputType.url,
+      validator: (text) =>
+          switch (vpnAddressError(text?.trim() ?? '', ipv6: ipv6)) {
+            VpnAddressError.invalid => l.invalidVpnAddress(family),
+            VpnAddressError.noRoom =>
+              ipv6 ? l.vpnAddressSpace6 : l.vpnAddressSpace4,
+            null => null,
+          },
+      onChanged: (text) {
+        final value = text?.trim();
+        if (!context.mounted || value == null || value == address) return;
+        ref
+            .read(vpnSettingProvider.notifier)
+            .update(
+              (s) => ipv6
+                  ? s.copyWith(inet6Address: value)
+                  : s.copyWith(inet4Address: value),
+            );
+      },
+    );
+  }
+}
+
 class DNSHijackingItem extends ConsumerWidget {
   const DNSHijackingItem({super.key});
 
@@ -415,12 +466,14 @@ class RouteAddressItem extends ConsumerWidget {
 }
 
 class RouteExcludeAddressItem extends StatelessWidget {
-  const RouteExcludeAddressItem({super.key});
+  const RouteExcludeAddressItem({super.key, this.module});
+  final String? module;
 
   @override
   Widget build(BuildContext context) {
     return ConfigListEditItem(
       title: (l) => l.routeExcludeAddress,
+      subtitle: module == null ? null : (l) => l.mitmChangeReplacedBy(module!),
       itemMaxLength: TextInputLimits.cidr,
       itemValidator: validateCidr,
       selector: patchClashConfigProvider.select(
@@ -490,6 +543,44 @@ class BlockWebRtcItem extends ConsumerWidget {
   }
 }
 
+class PacModeItem extends ConsumerWidget {
+  const PacModeItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return _networkToggle(
+      title: (l) => l.pacMode,
+      select: (state) => state.pacMode,
+      update: (state, value) => state.copyWith(pacMode: value),
+    );
+  }
+}
+
+class PacScriptItem extends ConsumerWidget {
+  const PacScriptItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    final title = context.appLocalizations.pacScript;
+    return ListItem(
+      title: Text(title),
+      onTap: () => showQuickEdit(
+        context,
+        title: title,
+        content: ref.read(networkSettingProvider).pacScript,
+        language: Language.javaScript,
+        apply: (content) => ref
+            .read(networkSettingProvider.notifier)
+            .update(
+              (state) => state.copyWith(
+                pacScript: content.trim().isEmpty ? defaultPacScript : content,
+              ),
+            ),
+      ),
+    );
+  }
+}
+
 class LoopbackItem extends StatelessWidget {
   const LoopbackItem({super.key});
 
@@ -497,9 +588,9 @@ class LoopbackItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListItem(
       title: Text(context.appLocalizations.loopback),
-      onTap: () {
-        windows?.runas(
-          '"${join(dirname(Platform.resolvedExecutable), "EnableLoopback.exe")}"',
+      onTap: () async {
+        await windows?.runas(
+          join(dirname(Platform.resolvedExecutable), 'EnableLoopback.exe'),
           '',
         );
       },
@@ -581,13 +672,16 @@ class VpnSections extends ConsumerWidget {
             VpnSystemProxyItem(),
             BypassDomainItem(),
             AllowBypassItem(),
+            _VpnAddressItem(ipv6: false),
             Ipv6Item(),
+            _VpnAddressItem(ipv6: true),
             DNSHijackingItem(),
           ],
           footer: [
             if (authenticated) appLocalizations.authenticationSystemProxyDesc,
             appLocalizations.bypassDomainDesc,
             appLocalizations.ipv6InboundDesc,
+            appLocalizations.vpnAddressHint,
           ].join('\n'),
         ),
       ],
@@ -606,16 +700,20 @@ class SystemProxySection extends ConsumerWidget {
     final authenticated = ref.watch(
       networkSettingProvider.select((state) => state.authentication.enable),
     );
+    final pacMode = ref.watch(
+      networkSettingProvider.select((state) => state.pacMode),
+    );
     return generateSection(
       title: appLocalizations.system,
       items: [
         const SystemProxyItem(),
-        const BypassDomainItem(),
+        const PacModeItem(),
+        if (pacMode) const PacScriptItem() else const BypassDomainItem(),
         if (isWindows ?? system.isWindows) const LoopbackItem(),
       ],
       footer: [
         if (authenticated) appLocalizations.authenticationSystemProxyDesc,
-        appLocalizations.bypassDomainDesc,
+        if (!pacMode) appLocalizations.bypassDomainDesc,
       ].join('\n'),
     );
   }
@@ -690,6 +788,11 @@ class TunSection extends ConsumerWidget {
       final bypassPrivateRoute = ref.watch(
         networkSettingProvider.select((state) => state.bypassPrivateRoute),
       );
+      final module = ref.watch(
+        mitmTakeoverProvider.select(
+          (value) => value.value?.keys[MitmNetworkKey.routeExcludeAddress],
+        ),
+      );
       return generateSection(
         title: appLocalizations.tun,
         items: [
@@ -697,7 +800,7 @@ class TunSection extends ConsumerWidget {
           const CongestionControllerItem(),
           const BypassPrivateRouteItem(),
           if (!bypassPrivateRoute) const RouteAddressItem(),
-          const RouteExcludeAddressItem(),
+          RouteExcludeAddressItem(module: module),
         ],
         footer: [
           appLocalizations.tunMtuDesc,
@@ -764,7 +867,7 @@ class NetworkListView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       padding: context.listInsets.page().copyWith(
-        top: context.sectionsTopPadding,
+        top: context.contentTopPadding,
         bottom: 16 + context.bottomInset,
       ),
       children: [

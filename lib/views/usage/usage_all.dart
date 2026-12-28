@@ -149,53 +149,42 @@ class _List extends StatelessWidget {
     final rows = all.rows;
     final largest = usageLargest(rows);
     final total = this.total;
-    final content = SliverPadding(
-      padding: context.listInsets.page(
-        top: context.contentTopPadding,
-        bottom: 20 + context.bottomInset,
-      ),
-      sliver: SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: ListHeader(
-              atTop: true,
-              title: scope,
-              trailing: total == null
-                  ? null
-                  : Text(
-                      dashboardTraffic(total.total),
-                      style: context.listCaptionStyle.toTabular,
-                    ),
-            ),
-          ),
-          generateSliverSection<UsageRank>(
-            atTop: true,
-            items: rows,
-            itemBuilder: (row) => UsageRankRow(
-              key: ValueKey(row.name),
+    final content = SliverSections(
+      bottom: 20,
+      slivers: [
+        generateSliverSection<UsageRank>(
+          title: scope,
+          trailing: total == null
+              ? null
+              : Text(
+                  dashboardTraffic(total.total),
+                  style: context.listCaptionStyle.toTabular,
+                ),
+          items: rows,
+          itemBuilder: (row) => UsageRankRow(
+            key: ValueKey(row.name),
+            dimension: dimension,
+            rank: row,
+            largest: largest,
+            onTap: () => showUsageDetail(
+              context,
               dimension: dimension,
-              rank: row,
-              largest: largest,
-              onTap: () => showUsageDetail(
-                context,
-                dimension: dimension,
-                name: row.name,
-                scope: scope,
-                range: range,
-                from: from,
-                to: to,
-              ),
+              name: row.name,
+              scope: scope,
+              range: range,
+              from: from,
+              to: to,
             ),
           ),
-          if (all.more)
-            SliverToBoxAdapter(
-              child: ListFooter(
-                text: context.appLocalizations.usageLargestShown(usageAllLimit),
-                last: true,
-              ),
+        ),
+        if (all.more)
+          SliverToBoxAdapter(
+            child: ListFooter(
+              text: context.appLocalizations.usageLargestShown(usageAllLimit),
+              last: true,
             ),
-        ],
-      ),
+          ),
+      ],
     );
     return CustomScrollView(slivers: [content]);
   }

@@ -14,17 +14,33 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:native/native.dart' show NetworkState;
+
+enum AndroidInstallResult { success, cancelled, failed }
 
 class App {
   static App? _instance;
   late MethodChannel methodChannel;
-  final _networkSubscribers = <MultiStreamController<void>>{};
-  Stream<void> get networkChanges => Stream<void>.multi((events) {
-    _networkSubscribers.add(events);
-    events.onCancel = () {
-      _networkSubscribers.remove(events);
+  final _networkObservers = <MultiStreamController<NetworkState>>{};
+  late final networkChanges = Stream<NetworkState>.multi((listener) {
+    _networkObservers.add(listener);
+    if (_networkObservers.length == 1) unawaited(_watchNetwork(true));
+    listener.onCancel = () {
+      _networkObservers.remove(listener);
+      if (_networkObservers.isEmpty) unawaited(_watchNetwork(false));
     };
   }, isBroadcast: true);
+
+  Future<void> _watchNetwork(bool enable) async {
+    try {
+      await methodChannel.invokeMethod<bool>('watchNetwork', enable);
+    } on MissingPluginException {
+      // Previous Android hosts start the listener when attaching.
+    } on PlatformException catch (error) {
+      commonPrint.log('Network observer: ${error.code}');
+    }
+  }
+
   final _packageChanges = StreamController<void>.broadcast(sync: true);
   Stream<void> get packageChanges => _packageChanges.stream;
   final _iconChanges = StreamController<void>.broadcast(sync: true);
@@ -38,8 +54,13 @@ class App {
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'networkChanged':
-          for (final events in _networkSubscribers.toList()) {
-            events.add(null);
+          final state = call.arguments;
+          final update = NetworkState(
+            wifi: state is Map && state['wifi'] == true,
+            vpn: state is Map && state['vpn'] == true,
+          );
+          for (final observer in _networkObservers.toList()) {
+            observer.addSync(update);
           }
         case 'packagesChanged':
           clearPackageIconCache();
@@ -217,6 +238,23 @@ class App {
       return const [];
     }
     return Isolate.run(() => _parsePackageNames(packageNamesString));
+  }
+
+  Future<AndroidInstallResult> installPackage(
+    String path, {
+    required int size,
+    required String digest,
+  }) async {
+    final status = await methodChannel.invokeMethod<int>('installPackage', {
+      'path': path,
+      'size': size,
+      'digest': digest,
+    });
+    return switch (status) {
+      0 => AndroidInstallResult.success,
+      3 => AndroidInstallResult.cancelled,
+      _ => AndroidInstallResult.failed,
+    };
   }
 
   Future<bool> openFile(String path) async {

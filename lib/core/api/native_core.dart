@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart';
 
 import '../event.dart';
 import '../method.dart';
+import 'core_api.dart' show AppProfile, FallbackProfile, ComposeProfile;
 import 'core_client.dart';
 import 'dto.dart';
 import 'frame_channel.dart';
@@ -48,10 +49,17 @@ class AppCoreSession {
   bool _configured = false;
   final bool sharedEngine;
   AppCoreSession(this._channel, {this.sharedEngine = false})
-    : client = CoreClient(_channel, debug: kDebugMode, clientVersion: '0.9.6');
+    : client = CoreClient(_channel, debug: kDebugMode, clientVersion: '0.9.7');
   int get pendingCount => client.pendingCount;
   bool get initialized =>
       _initialized != null && client.readyGeneration == _initialized;
+  void _clearConfig() {
+    _configured = false;
+    _managed = false;
+    _managedProfile = null;
+    _nodes.reset();
+  }
+
   void _recordConfig(JsonMap params) {
     final host = params['host-settings'];
     _managed =
@@ -183,22 +191,51 @@ class AppCoreSession {
         final host = Map<String, Object?>.from(
           params['host-settings'] as Map? ?? const {},
         );
-        final result = _jsonObject(
-          await call('config.apply', {
-            if (raw.isNotEmpty) 'overlay': raw,
-            'options': _options(params),
-            'selection': params['selected-map'] ?? const {},
-            'host': {
-              ...host,
-              if (snapshot.isNotEmpty) 'managedSnapshot': snapshot,
-              'localTailnets': params['local-tailnets'] ?? const [],
-              'profileKey': ?params['profile-key'],
-              'memberScope': ?params['member-scope'],
-              'networkScenes': ?params['network-scenes'],
-              'suspendOnIdle': params['suspend-on-idle'] == true,
-            },
-          }),
-        );
+        final profile = switch (params['apply-profile']) {
+          final ComposeProfile profile => profile,
+          final FallbackProfile profile => profile,
+          _ => AppProfile(raw.isNotEmpty ? raw : null),
+        };
+        if (profile is ComposeProfile &&
+            (snapshot.isNotEmpty ||
+                raw.isNotEmpty ||
+                host['managed'] == true)) {
+          throw const CoreMethodException(
+            code: 'invalid_params',
+            message: 'A managed or complete profile cannot be composed',
+          );
+        }
+        final JsonMap result;
+        try {
+          result = _jsonObject(
+            await call(
+              'config.apply',
+              profile.params(
+                options: _options(params),
+                selection: Map<String, String>.from(
+                  params['selected-map'] as Map? ?? const {},
+                ),
+                host: {
+                  ...host,
+                  if (snapshot.isNotEmpty) 'managedSnapshot': snapshot,
+                  'localTailnets': params['local-tailnets'] ?? const [],
+                  'profileKey': ?params['profile-key'],
+                  'memberScope': ?params['member-scope'],
+                  'networkScenes': ?params['network-scenes'],
+                  'suspendOnIdle': params['suspend-on-idle'] == true,
+                },
+              ),
+            ),
+          );
+        } on CoreMethodException catch (error) {
+          if (error.configFellBack &&
+              initialized &&
+              client.readyGeneration == session) {
+            _clearConfig();
+            _events.warnings(const {});
+          }
+          rethrow;
+        }
         if (!initialized || client.readyGeneration != session) {
           throw const CoreMethodException(
             code: 'session_superseded',
@@ -208,7 +245,9 @@ class AppCoreSession {
         _recordConfig(params);
         _events.warnings(result);
         CoreMethodException.checkAppliedListeners(result);
-        return true;
+        return profile is ComposeProfile
+            ? ConfigApplyResult.fromJson(result)
+            : true;
       case CoreMethod.updateConfig:
         if (!_configured && !Platform.isAndroid) return true;
         if (params['revoke-managed-controller'] case final String key) {
@@ -233,6 +272,8 @@ class AppCoreSession {
       case CoreMethod.stopListener:
         await call('engine.stop');
         return true;
+      case CoreMethod.previewProfile:
+        return _jsonObject(await call('profile.preview', params));
       case CoreMethod.getConfig:
         final result = _jsonObject(
           await call('config.read', {
@@ -372,6 +413,13 @@ class AppCoreSession {
             timeout: timeout,
           ),
         );
+      case CoreMethod.probeServices:
+        return api.checkServices(
+          params['proxy'] as String,
+          (params['names'] as List).cast<String>(),
+          timeout: params['timeout'] as int,
+          guard: timeout,
+        );
       case CoreMethod.probeOutboundIp:
         final id = params['request'] as String;
         if (params['cancel'] == true) {
@@ -385,9 +433,9 @@ class AppCoreSession {
           final result = _jsonObject(
             await call('probe.outboundIp', {
               'urls': params['urls'],
-              'timeout': 8000,
+              'timeout': params['timeout'] ?? 8000,
               'reuse': ?params['ticket'],
-              'proxy': '',
+              'proxy': params['proxy'] ?? '',
             }, abort.future),
           );
           return {...result, ..._route(result), 'ticket': ?result['route']};
@@ -511,10 +559,7 @@ class AppCoreSession {
   Future<void> detach({bool stop = false}) async {
     final generation = _initialized;
     _initialized = null;
-    _configured = false;
-    _managed = false;
-    _managedProfile = null;
-    _nodes.reset();
+    _clearConfig();
     for (final p in _aborts.values) {
       if (!p.isCompleted) p.complete();
     }
@@ -670,5 +715,6 @@ JsonMap _memory(JsonMap item) {
     'rss': item['rss'] ?? 0,
     'runtime-other': values['tailscale.goBytes'] ?? 0,
     'concord': values,
+    'metrics': item,
   };
 }

@@ -10,6 +10,10 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
+import 'package:fl_clash/common/recipe.dart';
+
+import 'api/core_api.dart' show ComposeProfile;
+import 'api/dto.dart' show ConfigApplyResult, CoreStats, ProfilePreview;
 import 'method.dart';
 
 mixin CoreInterface {
@@ -60,6 +64,11 @@ mixin CoreInterface {
 
   Future<List<bool>> managedServers(List<String> servers);
 
+  Future<ProfilePreview> previewProfile(
+    Recipe recipe, {
+    bool scriptInput = false,
+  });
+
   Future<Map<String, dynamic>> getConfig(String path);
 
   Future<Delay> asyncTestDelay(
@@ -73,6 +82,8 @@ mixin CoreInterface {
   Future<void> updateConfig(UpdateParams updateParams);
 
   Future<void> setupConfig(SetupParams setupParams);
+
+  Future<ConfigApplyResult> applyRecipe(SetupParams setupParams, Recipe recipe);
 
   Future<ChangeProxyResult> changeProxy(ChangeProxyParams changeProxyParams);
 
@@ -666,6 +677,23 @@ abstract class CoreHandlerInterface with CoreInterface {
   }
 
   @override
+  Future<ProfilePreview> previewProfile(
+    Recipe recipe, {
+    bool scriptInput = false,
+  }) async => ProfilePreview.fromJson(
+    Map<String, Object?>.from(
+      await _invokeRequiredMethod<Map>(
+        method: CoreMethod.previewProfile,
+        arguments: {
+          'compose': recipe.toJson(),
+          'document': true,
+          if (scriptInput) 'scriptInput': true,
+        },
+      ),
+    ),
+  );
+
+  @override
   Future<Map<String, dynamic>> getConfig(String path) {
     return _getConfig(CoreMethod.getConfig, path);
   }
@@ -674,6 +702,18 @@ abstract class CoreHandlerInterface with CoreInterface {
   Future<void> updateConfig(UpdateParams updateParams) async {
     await _command(CoreMethod.updateConfig, arguments: updateParams.toJson());
   }
+
+  @override
+  Future<ConfigApplyResult> applyRecipe(
+    SetupParams setupParams,
+    Recipe recipe,
+  ) => _invokeRequiredMethod<ConfigApplyResult>(
+    method: CoreMethod.setupConfig,
+    arguments: {
+      ...setupParams.toJson(),
+      'apply-profile': ComposeProfile(recipe),
+    },
+  );
 
   @override
   Future<void> setupConfig(SetupParams setupParams) async {
@@ -964,11 +1004,54 @@ abstract class CoreHandlerInterface with CoreInterface {
   );
 
   @override
-  Future<CoreMemoryStats> getMemoryStats({bool detail = false}) async =>
-      CoreMemoryStats.fromJson(
-        await _invokeRequiredMethod<Map<String, dynamic>>(
-          method: CoreMethod.getMemoryStats,
-          arguments: detail ? {'detail': true} : null,
-        ),
-      );
+  Future<CoreMemoryStats> getMemoryStats({bool detail = false}) async {
+    final response = await _invokeRequiredMethod<Map<String, dynamic>>(
+      method: CoreMethod.getMemoryStats,
+      arguments: detail ? {'detail': true} : null,
+    );
+    final memory = CoreMemoryStats.fromJson(response);
+    final metrics = response['metrics'];
+    if (metrics is! Map<String, Object?>) return memory;
+    final stats = CoreStats.fromJson(metrics);
+    return memory.copyWith(
+      rss: stats.rss,
+      sharedIdleBytes: stats.sharedIdleBytes,
+      bodyBytes: stats.bodyBytes,
+      captureBytes: stats.captureBytes,
+      quickJsBytes: stats.quickJsBytes,
+      quickJsSlots: stats.quickJsSlots,
+      jqTreeBytes: stats.jqTreeBytes,
+      jqSlots: stats.jqSlots,
+      connections: stats.connections,
+      mainCache: stats.mainCache,
+      mainCount: stats.mainCount,
+      mainTableBytes: stats.mainTableBytes,
+      programEstimatedBytes: stats.programEstimatedBytes,
+      providerCount: stats.providerCount,
+      providerEstimatedBytes: stats.providerEstimatedBytes,
+      cachedLeafCount: stats.cachedLeafCount,
+      cachedLeafDerBytes: stats.cachedLeafDerBytes,
+      recordEstimatedBytes: stats.recordEstimatedBytes,
+      udpStateEstimatedBytes: stats.udpStateEstimatedBytes,
+      cacheEntries: stats.cacheEntries,
+      cacheStorageEstimatedBytes: stats.cacheStorageEstimatedBytes,
+      fakeIpV4: stats.fakeIpV4,
+      fakeIpV6: stats.fakeIpV6,
+      fakeIpStorageEstimatedBytes: stats.fakeIpStorageEstimatedBytes,
+      ipSourceBytes: stats.ipSourceBytes,
+      asnSourceBytes: stats.asnSourceBytes,
+      siteEstimatedBytes: stats.siteEstimatedBytes,
+      siteCount: stats.siteCount,
+      rssAnonBytes: stats.rssAnonBytes,
+      rssFileBytes: stats.rssFileBytes,
+      rssShmemBytes: stats.rssShmemBytes,
+      physicalFootprintBytes: stats.physicalFootprintBytes,
+      privateCommitBytes: stats.privateCommitBytes,
+      nativeHeapInUseBytes: stats.nativeHeapInUseBytes,
+      nativeHeapReservedBytes: stats.nativeHeapReservedBytes,
+      goBytes: stats.goBytes,
+      runtime: stats.runtime,
+      tun: stats.tun,
+    );
+  }
 }

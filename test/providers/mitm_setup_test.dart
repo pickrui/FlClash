@@ -8,6 +8,8 @@ import 'dart:io';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/clash_providers.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -69,7 +71,19 @@ void main() {
       for (final item in modules.where((item) => item.id != 4)) {
         await write(item, 'content ${item.id}');
       }
-      expect(await mitmModuleSources(modules), [
+      final c = ProviderContainer(
+        overrides: [
+          mitmModulesProvider.overrideWithBuild(
+            (_, _) => Stream.value(modules),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      final subscription = c.listen(
+        mitmModuleSourcesProvider.future,
+        (_, _) {},
+      );
+      expect(await subscription.read(), [
         const MitmModuleSource(
           content: 'content 3',
           arguments: {'id': '3'},
@@ -84,6 +98,44 @@ void main() {
     },
   );
 
+  test(
+    'enabled module recovery changes setup once, disabled modules stay absent',
+    () async {
+      mitmFeature = true;
+      final items = [module(1), module(2, enabled: false)];
+      final c = ProviderContainer(
+        overrides: [
+          profileProvider(null).overrideWith((_) => null),
+          scriptProvider(null).overrideWith((_) async => null),
+          clashProvidersProvider.overrideWith((_) => Stream.value([])),
+          customProxiesProvider.overrideWithBuild((_, _) => Stream.value([])),
+          coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
+          mitmModulesProvider.overrideWithBuild((_, _) => Stream.value(items)),
+        ],
+      );
+      addTearDown(c.dispose);
+      c
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.mitm(enable: true));
+      final applied = <String>[];
+      c.listen(setupStateProvider(null), (_, next) {
+        if (!next.isLoading && next.hasValue) {
+          applied.addAll(next.requireValue.mitmModules.map((m) => m.content));
+        }
+      });
+      final before = await c.read(setupStateProvider(null).future);
+      expect(before.mitmModules, isEmpty);
+      for (final item in items) {
+        await write(item, '[MITM]\nhostname = host${item.id}.test');
+      }
+      for (var i = 0; i < 60 && applied.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      final after = await c.read(setupStateProvider(null).future);
+      expect(after.needSetup(before), isTrue);
+      expect(applied, ['[MITM]\nhostname = host1.test']);
+    },
+  );
   for (final enabled in [false, true]) {
     test(
       'setup observes modules only when MITM is enabled, feature=$enabled',

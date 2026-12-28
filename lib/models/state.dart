@@ -64,6 +64,7 @@ abstract class TrayState with _$TrayState {
     required bool autoLaunch,
     required bool systemProxy,
     required bool tunEnable,
+    @Default(false) bool tunActive,
     required bool isStart,
     @Default(false) bool suspended,
     required String? locale,
@@ -144,6 +145,7 @@ abstract class ProxyState with _$ProxyState {
     required bool isStart,
     required bool systemProxy,
     required List<String> bassDomain,
+    String? pacScript,
     required int port,
   }) = _ProxyState;
 }

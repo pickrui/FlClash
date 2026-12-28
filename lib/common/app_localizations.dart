@@ -20,9 +20,19 @@ AppLocalizations get currentAppLocalizations =>
 
 AppLocalizations get appLocalizations => currentAppLocalizations;
 
-String coreSessionLostMessage(Object? cause, AppLocalizations l) {
+String coreSessionLostMessage(
+  Object? cause,
+  AppLocalizations l, {
+  String? code,
+}) {
   final reason = cause?.toString().trim() ?? '';
-  return reason.isEmpty ? l.coreStoppedDesc : l.coreStoppedWithReason(reason);
+  final message = reason.isEmpty
+      ? l.coreStoppedDesc
+      : l.coreStoppedWithReason(reason);
+  return switch (code) {
+    'unexpected_disconnect' || 'transport_failed' => '$message [$code]',
+    _ => message,
+  };
 }
 
 AppLocalizations loadAppLocalizations(Locale locale) {

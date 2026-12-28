@@ -36,6 +36,11 @@ void main() {
       expect(task.reuseOnCheck(), isTrue);
       await pending;
       expect(task.reuseOnCheck(), isTrue);
+      expect(await task.recheckPackage(file, () async => 123), 123);
+      task.reportInstallPhase(AppUpdateInstallPhase.waiting);
+      task.reportInstallPhase(null);
+      expect(task.value.file, same(file));
+      expect(task.reuseOnCheck(), isTrue);
       await expectLater(
         task.recheckPackage(file, () async => throw const FormatException()),
         throwsFormatException,

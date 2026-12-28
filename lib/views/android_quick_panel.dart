@@ -310,7 +310,6 @@ class _QuickPanelState extends ConsumerState<AndroidQuickPanel>
         ),
         children: [
           generateSection(
-            atTop: true,
             items: [
               ListItem(title: Text(l.status), subtitle: Text(status)),
               if (exit != null)

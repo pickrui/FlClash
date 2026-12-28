@@ -103,6 +103,18 @@ void main() {
     expect(await service.shutdown(), isFalse);
   });
 
+  test('only known session loss codes appear after the safe reason', () {
+    final l = currentAppLocalizations;
+    expect(
+      coreSessionLostMessage(null, l, code: 'unknown/private'),
+      l.coreStoppedDesc,
+    );
+    expect(
+      coreSessionLostMessage('timeout', l, code: 'transport_failed'),
+      '${l.coreStoppedWithReason('timeout')} [transport_failed]',
+    );
+  });
+
   test('forwards lifecycle crash events once', () async {
     final listener = _CrashListener();
     coreEventManager.addListener(listener);
@@ -116,7 +128,9 @@ void main() {
     crashes.add(failure);
     await pumpEventQueue();
 
-    expect(listener.messages, ['The app lost its connection to the core']);
+    expect(listener.messages, [
+      'The app lost its connection to the core [unexpected_disconnect]',
+    ]);
     coreEventManager.removeListener(listener);
   });
 
@@ -181,14 +195,18 @@ void main() {
       await pumpEventQueue();
 
       if (replacement == 'same-session-failed') {
-        expect(listener.messages, ['The app lost its connection to the core']);
+        expect(listener.messages, [
+          'The app lost its connection to the core [unexpected_disconnect]',
+        ]);
         return;
       }
       expect(listener.messages, isEmpty);
       if (state case DesktopCoreFailed(:final failure)) {
         crashes.add(failure);
         await pumpEventQueue();
-        expect(listener.messages, ['The app lost its connection to the core']);
+        expect(listener.messages, [
+          'The app lost its connection to the core [unexpected_disconnect]',
+        ]);
       }
     });
   }

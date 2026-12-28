@@ -15,6 +15,20 @@ import 'package:flutter/widgets.dart';
 class Navigation {
   static Navigation? _instance;
   Widget Function(BuildContext, PageLabel)? pageBuilder;
+  late Widget Function({
+    required GeoResource resource,
+    required String url,
+    required String error,
+    required Future<String?> Function(String) download,
+    required bool Function() shouldContinue,
+  })
+  geoRecoveryDialog;
+  late Widget Function({
+    required int port,
+    required int? suggestedPort,
+    required Iterable<int> otherPorts,
+  })
+  portConflictDialog;
   Future<void> Function(BuildContext)? cloudLoginPresenter;
   void Function(BuildContext)? networkDiagnosticsPresenter;
   void Function(BuildContext)? failedConnectionsPresenter;

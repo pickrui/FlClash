@@ -12,13 +12,14 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/views/profiles/batch_update.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:async';
 
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 typedef HotKeyRegistrar = Future<List<HotKeyFailure>> Function({
   required List<HotKeySpec> specs,
@@ -129,7 +130,10 @@ class _HotKeyManagerState extends ConsumerState<HotKeyManager> {
               .read(proxiesActionProvider.notifier)
               .delayTestGroups(ref.read(currentGroupsStateProvider).value);
         case HotAction.updateProfiles:
-          await ref.read(profileActionProvider.notifier).updateProfiles();
+          final root = globalState.navigatorKey.currentContext;
+          if (root != null && root.mounted) {
+            await ref.read(batchProfileUpdateProvider.notifier).run(root);
+          }
         case HotAction.copyEnv:
           await tray?.copyEnv(ref.read(patchClashConfigProvider).mixedPort);
         case HotAction.exit:

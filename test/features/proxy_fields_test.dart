@@ -10,6 +10,18 @@ import 'package:fl_clash/models/core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('EasyTier requires peers only without listeners', () {
+    const node = ProxyDefinition({'type': 'easytier'});
+    expect(node.requiredKeys, {'network-name', 'peers'});
+    const listener = ['tcp://127.0.0.1:11011'];
+    final listening = node.withValueAt(['listeners'], listener);
+    expect(listening.requiredKeys, {'network-name'});
+    expect(
+      listening.withValueAt(['network-name'], 'local').definition['listeners'],
+      listener,
+    );
+  });
+
   test('AnyTLS only offers supported WebSocket options', () {
     const node = ProxyDefinition({'type': 'anytls', 'network': 'ws'});
     expect(node.choicesOf(ProxyField.network), ['tcp', 'ws']);
@@ -192,7 +204,8 @@ void main() {
   });
 
   test('the form always shows every key a type requires', () {
-    const notInForm = {
+    const dedicatedRows = {
+      'easytier': {'network-name', 'peers'},
       'zerotier': {'network'},
     };
     for (final type in customProxyTypes) {
@@ -203,7 +216,7 @@ void main() {
           proxy.requiredKeys.difference({
             'server',
             'port',
-            ...?notInForm[type],
+            ...?dedicatedRows[type],
           }),
         ),
         reason: type,

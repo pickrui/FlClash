@@ -6,4 +6,7 @@
     <string name="quick_paused">Paused</string>
     <string name="quick_stopped">Stopped</string>
     <string name="vpn_unexpected_stop">VPN disconnected unexpectedly</string>
+    <string name="vpn_device_read_failed">VPN disconnected because the network interface could not be read</string>
+    <string name="vpn_device_poll_failed">VPN disconnected because network monitoring failed</string>
+    <string name="vpn_device_start_failed">VPN could not start the network interface</string>
 </resources>

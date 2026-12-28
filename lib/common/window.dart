@@ -12,7 +12,7 @@ import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/window.dart';
 
 class Window implements WindowPort {
   static const _blurTintOpacity = 0.5;

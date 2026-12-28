@@ -1453,7 +1453,7 @@ class _ProfileProxiesContentState extends ConsumerState<ProfileProxiesContent> {
           SliverToBoxAdapter(
             child: InfoHeader(
               info: Info(label: appLocalizations.proxyChainCustomNodes),
-              actions: [
+              actionWidgets: [
                 IconButton(
                   tooltip: appLocalizations.quickEdit,
                   onPressed: _quickEditing ? null : _quickEdit,

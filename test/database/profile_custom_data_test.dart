@@ -83,7 +83,6 @@ void main() {
     final source = Database(
       NativeDatabase(File('${tempDir.path}/source.sqlite')),
     );
-    addTearDown(source.close);
     const profile = Profile(
       id: 1,
       label: 'Snapshot',
@@ -99,10 +98,13 @@ void main() {
       ],
       customRules: [Rule(id: 1, value: 'DOMAIN-SUFFIX,example.com,Japan')],
     );
-    await source.profiles.put(profile.toCompanion());
-
     final snapshotPath = '${tempDir.path}/snapshot.sqlite';
-    await source.createSnapshot(snapshotPath);
+    try {
+      await source.profiles.put(profile.toCompanion());
+      await source.createSnapshot(snapshotPath);
+    } finally {
+      await source.close();
+    }
     final snapshot = Database(NativeDatabase(File(snapshotPath)));
     addTearDown(snapshot.close);
 

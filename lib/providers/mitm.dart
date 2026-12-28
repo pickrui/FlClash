@@ -7,12 +7,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_body.dart';
 import 'package:fl_clash/common/mitm_protobuf.dart';
 import 'package:fl_clash/common/mitm_module.dart';
-import 'package:collection/collection.dart';
-import 'package:path/path.dart' show join;
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/common/mitm_trust.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -20,22 +19,57 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:rust_api/rust_api.dart' show transcodeCharset;
+import 'package:native/native.dart' show transcodeCharset;
 
 import 'app.dart';
 import 'config.dart';
 import 'database.dart';
 import 'state.dart';
+import 'mitm_modules.dart';
+
+export 'mitm_modules.dart';
 
 part 'generated/mitm.g.dart';
 
 const _exchangesRefreshInterval = Duration(seconds: 2);
 
-@Riverpod(keepAlive: true)
+@Riverpod(keepAlive: true, retry: _noRetry)
 class MitmCa extends _$MitmCa {
   @override
   Future<MitmCertificate?> build() {
     return ref.read(coreHandlerProvider).getMitmCertificate();
+  }
+
+  Future<MitmCertificate?> current() {
+    if (state.hasError && !state.isLoading) {
+      ref.invalidateSelf();
+    }
+    return future;
+  }
+
+  Future<MitmCertificate> ensure() async {
+    await current();
+    if (state.isLoading) {
+      return ensure();
+    }
+    if (state.value case final certificate?) {
+      return certificate;
+    }
+    state = const AsyncLoading();
+    try {
+      final certificate = await ref
+          .read(coreHandlerProvider)
+          .generateMitmCertificate();
+      if (ref.mounted) {
+        state = AsyncData(certificate);
+      }
+      return certificate;
+    } catch (error, stackTrace) {
+      if (ref.mounted) {
+        state = AsyncError(error, stackTrace);
+      }
+      rethrow;
+    }
   }
 
   Future<void> generate() async {
@@ -311,37 +345,6 @@ Future<_MitmLineCheck> _checkOf(Ref ref, MitmRules mitm) async {
   );
 }
 
-/// A module that fails to read adds nothing, so the VPN can still start.
-@riverpod
-Future<List<({String name, MitmModuleContent content})>> enabledMitmModules(
-  Ref ref,
-) async {
-  if (!(mitmFeature &&
-      ref.watch(
-        patchClashConfigProvider.select((state) => state.mitm.enable),
-      ))) {
-    return const [];
-  }
-  final modules = await ref.watch(mitmModulesProvider.future);
-  final contents = <({String name, MitmModuleContent content})>[];
-  for (final module in modules.where((module) => module.enabled)) {
-    try {
-      final content = await ref.watch(
-        mitmModuleContentProvider(module.id).future,
-      );
-      if (content != null) {
-        contents.add((name: module.name, content: content));
-      }
-    } catch (e) {
-      commonPrint.log(
-        'MITM module ${module.name}: ${compactError(e)}',
-        logLevel: LogLevel.warning,
-      );
-    }
-  }
-  return contents;
-}
-
 @riverpod
 Future<Map<String, List<String>>> mitmModuleExits(Ref ref) async {
   final exits = <String, List<String>>{};
@@ -360,12 +363,12 @@ typedef MitmNetworkChangeState = ({
 });
 
 /// A list goes over the user's only when it replaces it whole, a per-domain
-/// entry only where the user wrote that domain. Android's VPN reads its own
-/// route rows, never the TUN overrides, and only adds a module's routes.
+/// entry only where the user wrote that domain.
 bool mitmChangeOverridesUser(
   MitmNetworkChange change, {
   required ProfileOverrides overrides,
   required Map<String, String> hosts,
+  required List<String>? androidExclusions,
 }) {
   bool dnsKey(DnsOverrideKey key) => overrides.dnsOverrideKeys.contains(key);
   return switch (change.key) {
@@ -381,10 +384,10 @@ bool mitmChangeOverridesUser(
     MitmNetworkKey.hosts => hosts.containsKey(change.entry),
     MitmNetworkKey.routeExcludeAddress =>
       change.replaces &&
-          !system.isAndroid &&
-          overrides.tunOverrideKeys.contains(
-            TunOverrideKey.routeExcludeAddress,
-          ),
+          (androidExclusions?.isNotEmpty ??
+              overrides.tunOverrideKeys.contains(
+                TunOverrideKey.routeExcludeAddress,
+              )),
     MitmNetworkKey.bypassDomain => change.replaces,
     MitmNetworkKey.routeAddress => false,
   };
@@ -401,6 +404,13 @@ Future<List<MitmNetworkChangeState>> mitmModuleNetworkChanges(
   final hosts = ref.watch(
     patchClashConfigProvider.select((state) => state.hosts),
   );
+  final androidExclusions = system.isAndroid
+      ? ref.watch(
+          patchClashConfigProvider.select(
+            (state) => state.tun.routeExcludeAddress,
+          ),
+        )
+      : null;
   final changes =
       (await ref.watch(mitmModuleContentProvider(id).future))
           ?.network
@@ -430,6 +440,7 @@ Future<List<MitmNetworkChangeState>> mitmModuleNetworkChanges(
           change,
           overrides: overrides,
           hosts: hosts,
+          androidExclusions: androidExclusions,
         ),
         replacedBy: later
             .lastWhereOrNull((module) => change.replacedBy(module.$2))
@@ -458,8 +469,6 @@ Future<MitmTakeover> mitmTakeover(Ref ref) async {
           hosts[change.entry!] = module.name;
         case MitmNetworkKey.nameserverPolicy:
           nameserverPolicy[change.entry!] = module.name;
-        case MitmNetworkKey.routeExcludeAddress when system.isAndroid:
-          break;
         case final key when change.replaces:
           keys[key] = module.name;
         default:
@@ -470,27 +479,14 @@ Future<MitmTakeover> mitmTakeover(Ref ref) async {
   return (keys: keys, hosts: hosts, nameserverPolicy: nameserverPolicy);
 }
 
-@riverpod
-Future<MitmNetwork> mitmModuleNetwork(Ref ref) async => MitmNetwork.merge(
-  (await ref.watch(enabledMitmModulesProvider.future))
-      .map((module) => module.content.network),
-);
-
 typedef MitmModuleDetails = ({
   MitmModuleContent content,
   Map<MitmList, Map<String, String>> issues,
   Map<MitmList, Map<String, MitmLineView>> views,
 });
 
-MitmModuleContent _parseModuleSource(MitmModuleSource source) =>
-    parseMitmModule(
-      source.content,
-      values: source.arguments,
-      resources: source.resources,
-    );
-
 /// Null while the module's content is not on disk.
-@riverpod
+@Riverpod(retry: _noRetry)
 Future<MitmModuleDetails?> mitmModuleDetails(Ref ref, int id) async {
   final content = await ref.watch(mitmModuleContentProvider(id).future);
   if (content == null) {
@@ -501,29 +497,3 @@ Future<MitmModuleDetails?> mitmModuleDetails(Ref ref, int id) async {
 }
 
 Duration? _noRetry(int retryCount, Object error) => null;
-
-/// A file that fails to parse fails again until it changes, which rebuilds
-/// this anyway.
-@Riverpod(retry: _noRetry)
-Future<MitmModuleContent?> mitmModuleContent(Ref ref, int id) async {
-  final module = ref.watch(
-    mitmModulesProvider.select(
-      (state) => state.value?.firstWhereOrNull((item) => item.id == id),
-    ),
-  );
-  if (module == null) {
-    return null;
-  }
-  final file = File(join(await appPath.mitmModulesDirPath, module.fileName));
-  if (!await file.exists()) {
-    return null;
-  }
-  return compute(
-    _parseModuleSource,
-    MitmModuleSource(
-      content: await file.readAsString(),
-      arguments: module.arguments,
-      resources: module.resources,
-    ),
-  );
-}

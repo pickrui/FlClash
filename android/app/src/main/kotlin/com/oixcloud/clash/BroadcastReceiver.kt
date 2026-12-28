@@ -72,6 +72,7 @@ class BroadcastReceiver : SystemReceiver() {
         if (quickAction == null &&
             action != BroadcastAction.SERVICE_CREATED.action &&
             action != BroadcastAction.SERVICE_DESTROYED.action &&
+            action != BroadcastAction.SERVICE_STATE_CHANGED.action &&
             action != BroadcastAction.VPN_START_REQUESTED.action
         ) return
 
@@ -79,7 +80,9 @@ class BroadcastReceiver : SystemReceiver() {
         // as state notifications; replaying START here can loop after a failure.
         handleAsync(action) {
             when {
-                quickAction != null -> TempActivity.runQuickAction(quickAction)
+                quickAction != null -> TempActivity.runQuickAction(
+                    quickAction, intent?.getStringExtra(TempActivity.EXTRA_TILE_GRANT),
+                )
                 action == BroadcastAction.VPN_START_REQUESTED.action -> State.handleSystemVpnStart()
                 else -> State.handleSyncState()
             }

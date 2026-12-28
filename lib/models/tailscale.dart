@@ -29,6 +29,9 @@ abstract class TailscaleNetwork with _$TailscaleNetwork {
     @Default('') String hostname,
     @Default(TailscaleLoginMethod.interactive) TailscaleLoginMethod loginMethod,
     @Default('') String controlUrl,
+    @Default(true) bool enabled,
+    @Default(false) bool ephemeral,
+    @Default(true) bool acceptRoutes,
     @Default(true) bool autoRoute,
     @Default(false) bool magicDnsShortName,
     @Default(false) bool derpOnly,
@@ -77,6 +80,14 @@ extension TailscaleNetworkExt on TailscaleNetwork {
     return url.isEmpty ? tailscaleDefaultControlUrl : url;
   }
 
+  String effectiveHostname(String fallback) =>
+      hostname.trim().isEmpty ? fallback : hostname.trim().toLowerCase();
+
+  bool sameRegistration(TailscaleNetwork other) =>
+      stateId == other.stateId &&
+      effectiveControlUrl == other.effectiveControlUrl &&
+      ephemeral == other.ephemeral;
+
   String get routeRule => 'TAILNET,$name,$name';
 
   Map<String, String> get coreScope => {
@@ -86,7 +97,7 @@ extension TailscaleNetworkExt on TailscaleNetwork {
   };
 
   Map<String, dynamic> toProxy({required String defaultHostname}) {
-    final host = hostname.trim().isEmpty ? defaultHostname : hostname.trim();
+    final host = effectiveHostname(defaultHostname);
     final exit = exitNode.trim();
     return {
       'name': name,
@@ -95,7 +106,8 @@ extension TailscaleNetworkExt on TailscaleNetwork {
       if (host.isNotEmpty) 'hostname': host,
       if (controlUrl.trim().isNotEmpty) 'control-url': controlUrl.trim(),
       'udp': true,
-      'accept-routes': true,
+      'accept-routes': acceptRoutes,
+      if (ephemeral) 'ephemeral': true,
       if (bindInterface.trim().isNotEmpty) ...{
         'interface': bindInterface.trim(),
         if (allowOtherInterface) 'allow-other-interface': true,
@@ -152,6 +164,8 @@ abstract class TailscaleDevice with _$TailscaleDevice {
     @Default(0) int tx,
     int? lastTcp,
     int? lastHandshake,
+    int? lastSeen,
+    int? keyExpiry,
     @Default([]) List<String> primaryRoutes,
     @Default(false) bool expired,
     @Default(false) bool peerRelay,
@@ -190,11 +204,15 @@ extension TailscaleDeviceExt on TailscaleDevice {
   }
 }
 
-List<int>? tailscaleServicePorts(String input, {bool passthrough = false}) {
+List<int>? tailscaleServicePorts(
+  String input, {
+  bool passthrough = false,
+  void Function(int port)? onReserved,
+}) {
   if (input.length > 1024) return null;
   final ports = <int>{};
   final range = RegExp(r'^([0-9]+)(?:-([0-9]+))?$');
-  for (final item in input.trim().split(RegExp(r'[\s,，]+'))) {
+  for (final item in input.trim().split(RegExp(r'[\s,，、]+'))) {
     final match = range.firstMatch(item);
     if (match == null) return null;
     final start = int.tryParse(match[1]!) ?? 0;
@@ -206,10 +224,16 @@ List<int>? tailscaleServicePorts(String input, {bool passthrough = false}) {
       return null;
     }
     for (var port = start; port <= end; port++) {
-      if (port == 46152 || passthrough && port == 53 || !ports.add(port)) {
-        return null;
-      }
+      if (!ports.add(port)) return null;
     }
+  }
+  if (ports.contains(46152)) {
+    onReserved?.call(46152);
+    return null;
+  }
+  if (passthrough && ports.contains(53)) {
+    onReserved?.call(53);
+    return null;
   }
   return ports.toList();
 }
@@ -219,6 +243,8 @@ abstract class TailscaleAccess with _$TailscaleAccess {
   const factory TailscaleAccess({
     @Default([]) List<String> sources,
     @Default([]) List<int> ports,
+    @Default([]) List<int> tcpPorts,
+    @Default([]) List<int> udpPorts,
     @Default(false) bool echo,
     @JsonKey(name: 'peer-passthrough') @Default(false) bool passthrough,
     @JsonKey(name: 'peer-passthrough-ports')
@@ -295,6 +321,30 @@ extension TailscaleStatusExt on TailscaleStatus {
         : dns;
   }
 
+  String? get activeExitName {
+    if (!isRunning || error.isNotEmpty) return null;
+    final exits = peers.where(
+      (peer) => peer.exitNode && peer.online && !peer.expired,
+    );
+    if (exits.length != 1) return null;
+    final exit = exits.single;
+    final label = deviceName(exit);
+    return label.isEmpty ? exit.addresses.firstOrNull : label;
+  }
+
+  String? exitTicket(String address) {
+    if (!isRunning || keyExpired || error.isNotEmpty) return null;
+    final matches = peers.where((p) => p.addresses.contains(address));
+    if (matches.length != 1) return null;
+    final peer = matches.single;
+    return peer.exitNodeOption &&
+            peer.online &&
+            !peer.expired &&
+            peer.ticket.isNotEmpty
+        ? peer.ticket
+        : null;
+  }
+
   List<({String label, String value})> get exitChoices {
     final targets = <String, String>{};
     final labels = <String>{};
@@ -340,7 +390,9 @@ bool isValidTailscaleNetworkName(String name) {
 
 List<String> tailscaleRoutingTargets(Iterable<TailscaleNetwork> networks) => [
   for (final network in networks)
-    if (network.hasValidStateId && isValidTailscaleNetworkName(network.name))
+    if (network.enabled &&
+        network.hasValidStateId &&
+        isValidTailscaleNetworkName(network.name))
       network.name,
 ];
 

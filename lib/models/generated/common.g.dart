@@ -299,6 +299,8 @@ _Group _$GroupFromJson(Map<String, dynamic> json) => _Group(
   fixed: json['fixed'] as String?,
   sceneBase: json['sceneBase'] as String?,
   hasSelection: json['hasSelection'] as bool? ?? false,
+  selectionPending: json['selectionPending'] as bool? ?? false,
+  selectionCleared: json['selectionCleared'] as bool? ?? false,
   avoided:
       (json['avoided'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(k, (e as num).toInt()),
@@ -323,6 +325,8 @@ Map<String, dynamic> _$GroupToJson(_Group instance) => <String, dynamic>{
   'fixed': instance.fixed,
   'sceneBase': instance.sceneBase,
   'hasSelection': instance.hasSelection,
+  'selectionPending': instance.selectionPending,
+  'selectionCleared': instance.selectionCleared,
   'avoided': instance.avoided,
   'hidden': instance.hidden,
   'testUrl': instance.testUrl,

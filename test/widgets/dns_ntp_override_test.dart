@@ -11,6 +11,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/routing_issues.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/dns.dart';
 import 'package:fl_clash/views/config/general.dart';
@@ -239,6 +240,52 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final dns in [true, false]) {
+    testWidgets(
+      'a missing profile outbound appears next to the active field: DNS=$dns',
+      (tester) async {
+        final profile = Profile.custom(label: 'Local').copyWith(
+          id: 2,
+          overrides: const ProfileOverrides(
+            dns: Dns(nameserver: ['https://dns.example/query#Gone']),
+            dnsOverrideKeys: {DnsOverrideKey.nameserver},
+            ntp: Ntp(enable: true, dialerProxy: 'Clock'),
+            ntpOverrideKeys: {
+              NtpOverrideKey.enable,
+              NtpOverrideKey.dialerProxy,
+            },
+          ),
+        );
+        var source = <String, dynamic>{};
+        final scope = await _pumpOverrides(
+          tester,
+          dns ? const DnsView.profile(2) : const NtpView.profile(2),
+          (app) => app,
+          overrides: [
+            profilesProvider.overrideWith(() => TestProfiles([profile])),
+            routingSourceProvider(2).overrideWith((_) async => source),
+          ],
+        );
+        final warning = find.text(
+          dns
+              ? 'These proxies or policies do not exist: Gone'
+              : 'Clock is an invalid policy',
+        );
+        expect(warning, findsOneWidget);
+        source = {
+          'proxies': [
+            {'name': 'Gone'},
+            {'name': 'Clock'},
+          ],
+        };
+        scope.invalidate(routingSourceProvider(2));
+        await tester.pumpAndSettle();
+        expect(warning, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('emptying a custom profile key takes it off the list', (

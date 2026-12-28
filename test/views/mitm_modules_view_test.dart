@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/routing_issues.dart';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_module.dart';
@@ -207,6 +208,7 @@ void main() {
     _DelayedCreate? saving,
     MitmModuleContent? remoteContent,
     MitmModuleContent? localContent,
+    Profile? current,
   }) async {
     tester.view.physicalSize = const Size(1000, 2000);
     tester.view.devicePixelRatio = 1;
@@ -217,6 +219,11 @@ void main() {
     container = ProviderContainer(
       overrides: [
         mitmModulesProvider.overrideWith(_Modules.new),
+        if (current != null) ...[
+          currentProfileIdProvider.overrideWithBuild((_, _) => current.id),
+          profilesProvider.overrideWithBuild((_, _) => [current]),
+          routingSourceProvider(current.id).overrideWith((_) async => {}),
+        ],
         mitmModulesActionProvider.overrideWith(() => saving ?? _Actions()),
         if (saving != null)
           commonActionProvider.overrideWith(_EditorCommonAction.new),
@@ -287,7 +294,11 @@ void main() {
   );
 
   testWidgets('the list shows each module and turns one off', (tester) async {
-    await pump(tester, const MitmModulesView());
+    await pump(
+      tester,
+      const MitmModulesView(),
+      localContent: MitmModuleContent(),
+    );
 
     expect(find.text('Ads'), findsOneWidget);
     expect(find.text(appLocalizations.remote), findsOneWidget);
@@ -329,6 +340,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, const MitmModulesView());
+    expect(find.text(appLocalizations.mitmModuleFileMissing), findsOneWidget);
     await container
         .read(mitmModulesActionProvider.notifier)
         .putModule(_local.copyWith(scripts: 0));
@@ -345,6 +357,49 @@ void main() {
     expect((await stored()).last.enabled, isFalse);
   });
 
+  testWidgets('module exit choices belong to the current profile only', (
+    tester,
+  ) async {
+    const profile = Profile(
+      id: 19,
+      label: 'Local news',
+      autoUpdateDuration: Duration.zero,
+      exitTargets: {'Media': 'DIRECT', 'Unrelated': 'REJECT'},
+    );
+    await pump(
+      tester,
+      MitmModuleView(id: _remote.id),
+      current: profile,
+      remoteContent: MitmModuleContent(exits: const {'Media'}),
+    );
+    expect(find.byKey(const ValueKey('exit-Media')), findsOneWidget);
+    expect(
+      find.text(currentAppLocalizations.mitmExitProfileNote(profile.realLabel)),
+      findsOneWidget,
+    );
+    expect(find.text('DIRECT'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exit-Unrelated')), findsNothing);
+    container.read(currentProfileIdProvider.notifier).value = null;
+    expect(container.read(currentProfileIdProvider), isNull);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exit-Media')), findsNothing);
+    expect(find.text('Media'), findsOneWidget);
+    expect(find.text('DIRECT'), findsNothing);
+    expect(
+      find.text(currentAppLocalizations.tailnetProxyNoProfile),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Media'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(currentAppLocalizations.tailnetProxyNoProfile),
+      findsOneWidget,
+    );
+    expect(
+      container.read(profilesProvider).single.exitTargets,
+      profile.exitTargets,
+    );
+  });
   testWidgets('the details show what the module adds and leaves out', (
     tester,
   ) async {

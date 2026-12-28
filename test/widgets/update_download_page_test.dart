@@ -11,7 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/update_download_task.dart';
 import 'package:fl_clash/common/update_download.dart'
-    show AppUpdateInstallPhase;
+    show AppUpdateInstallPhase, MacOSUpdateBlock;
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/widgets/app_update.dart';
 import 'package:material_ui/material_ui.dart'
@@ -31,6 +31,22 @@ const _release = AppUpdateInfo(
 String get _installLabel => currentAppLocalizations.updateInstall;
 
 void main() {
+  testWidgets('remote opens on Download without starting the transfer', (
+    tester,
+  ) async {
+    final task = await openUpdatePage(
+      tester,
+      (_, _) async => throw StateError('unexpected auto download'),
+      (_) {},
+      remote: true,
+    );
+    final label = tester.element(
+      find.text(currentAppLocalizations.updateDownloadConfirm),
+    );
+    expect(Focus.of(label).hasPrimaryFocus, isTrue);
+    expect(task.hasDownload, isFalse);
+  });
+
   testWidgets(
     'a complete transfer shows verification until the package is ready',
     (tester) async {
@@ -169,6 +185,15 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(find.text(_installLabel), findsOneWidget);
+      final l = currentAppLocalizations;
+      task.value = const AppUpdateDownloadState(
+        AppUpdateDownloadPhase.failed,
+        error: MacOSUpdateBlock.installed,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l.updateMacInstalledRejected), findsOneWidget);
+      expect(find.text(l.close).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
       expect(downloads, 1);
       expect(token.isCancelled, isFalse);
     },
@@ -238,6 +263,72 @@ void main() {
       expect(result, UpdateDownloadAction.browser);
     },
   );
+  testWidgets(
+    'a rejected macOS manifest cannot be retried or opened in a browser',
+    (tester) async {
+      var attempts = 0;
+      final task = await openUpdatePage(tester, (_, _) async {
+        attempts++;
+        throw MacOSUpdateBlock.verification;
+      }, (_) {});
+      await startDownload(tester);
+      final l = currentAppLocalizations;
+      expect(find.text(l.updateMacVerificationFailed), findsOneWidget);
+      expect(find.text(l.updateDownloadBrowser), findsNothing);
+      expect(find.text(l.configRecoveryRetry), findsNothing);
+      expect(task.downloadUrl, isNull);
+      await task.retry();
+      expect(attempts, 1);
+    },
+  );
+
+  for (final reason in MacOSUpdateBlock.values) {
+    testWidgets('macOS blocks $reason without offering a manual fallback', (
+      tester,
+    ) async {
+      var attempts = 0;
+      final file = _DownloadedFile();
+      late AppUpdateDownloadTask task;
+      task = await openUpdatePage(
+        tester,
+        (_, _) async {
+          attempts++;
+          return file;
+        },
+        (result) => expect(result, isNull),
+        onInstall: () => task.rejectPackage(file, reason),
+      );
+      await startDownload(tester);
+      await tester.tap(find.text(_installLabel));
+      await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
+      expect(
+        find.text(switch (reason) {
+          MacOSUpdateBlock.installed => l.updateMacInstalledRejected,
+          MacOSUpdateBlock.candidate => l.updateMacCandidateRejected,
+          MacOSUpdateBlock.verification => l.updateMacVerificationFailed,
+          MacOSUpdateBlock.stopped => l.updateMacStopped,
+        }),
+        findsOneWidget,
+      );
+      for (final label in [
+        l.updateDownloadFailed,
+        l.updateDownloadBrowser,
+        l.configRecoveryRetry,
+        _installLabel,
+      ]) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(file.deleted, isTrue);
+      expect(task.downloadUrl, isNull);
+      await task.retry();
+      expect(attempts, 1);
+      await tester.tap(find.text(l.close));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppUpdatePage), findsNothing);
+      expect(task.reuseOnCheck(), isFalse);
+    });
+  }
   for (final locale in AppLocalizations.supportedLocales) {
     testWidgets('download and install actions fit 320 dp in $locale', (
       tester,
@@ -318,6 +409,7 @@ Future<AppUpdateDownloadTask> openUpdatePage(
   WidgetTester tester,
   AppUpdateDownloader download,
   void Function(UpdateDownloadAction?) onResult, {
+  bool remote = false,
   Locale locale = const Locale('en'),
   bool Function(File file)? appliesInPlace,
   Future<void> Function()? onInstall,
@@ -335,16 +427,19 @@ Future<AppUpdateDownloadTask> openUpdatePage(
             onPressed: () async => onResult(
               await Navigator.of(context).push<UpdateDownloadAction>(
                 MaterialPageRoute(
-                  builder: (_) => AppUpdatePage(
-                    info: _release,
-                    task: task,
-                    loadReleaseNotes: () async =>
-                        throw StateError('cached notes fetched again'),
-                    onDownload: () async => unawaited(
-                      task.start(download, url: 'https://fixture/update.exe'),
+                  builder: (_) => RemoteFocusAdapter(
+                    enabled: remote,
+                    child: AppUpdatePage(
+                      info: _release,
+                      task: task,
+                      loadReleaseNotes: () async =>
+                          throw StateError('cached notes fetched again'),
+                      onDownload: () async => unawaited(
+                        task.start(download, url: 'https://fixture/update.exe'),
+                      ),
+                      onInstall: onInstall ?? () async {},
+                      appliesInPlace: appliesInPlace ?? (_) => false,
                     ),
-                    onInstall: onInstall ?? () async {},
-                    appliesInPlace: appliesInPlace ?? (_) => false,
                   ),
                 ),
               ),

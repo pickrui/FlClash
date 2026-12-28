@@ -17,9 +17,38 @@ internal class StartPreparation {
     private val requests = RunIntentArbiter()
     private val initial = requests.current()
     private var pending: (() -> Unit)? = null
+    private var tileRequest: String? = null
+    private var tileGrant: String? = null
+
+    fun waitForTileConsent(saved: String?, cancel: () -> Unit): String? = synchronized(lock) {
+        if (saved != null) {
+            if (tileRequest != saved) return null
+        } else {
+            if (pending != null || tileGrant != null) return null
+            requests.request(true)
+            tileRequest = java.util.UUID.randomUUID().toString()
+        }
+        pending = cancel
+        tileRequest
+    }
+
+    fun finishTileConsent(id: String, granted: Boolean): Boolean = synchronized(lock) {
+        if (tileRequest != id) return false
+        pending = null
+        tileRequest = null
+        if (granted) tileGrant = id else requests.request(false)
+        true
+    }
+
+    // Android 14 may deliver the permission grant after a later STOP.
+    fun claimTileGrant(id: String): Boolean = synchronized(lock) {
+        if (tileGrant != id) return false
+        tileGrant = null
+        true
+    }
 
     val isWaiting: Boolean
-        get() = synchronized(lock) { pending != null }
+        get() = synchronized(lock) { pending != null || tileGrant != null }
 
     fun begin(): RunIntentArbiter.Token = request(true)
 
@@ -34,6 +63,8 @@ internal class StartPreparation {
         val (token, cancel) = synchronized(lock) {
             val token = requests.request(running)
             val cancel = pending
+            tileRequest = null
+            tileGrant = null
             pending = null
             token to cancel
         }

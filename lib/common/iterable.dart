@@ -34,6 +34,13 @@ extension ListExt<T> on List<T> {
     return newList;
   }
 
+  List<T> copyAndReorder(int oldIndex, int newIndex) {
+    final newList = List<T>.from(this);
+    final item = newList.removeAt(oldIndex);
+    newList.insert(newIndex, item);
+    return newList;
+  }
+
   T? safeGet(int index, {T? defaultValue}) {
     if (index < 0 || index >= length) {
       return defaultValue;

@@ -58,7 +58,7 @@ class _FailureDetails extends StatelessWidget {
       body: SelectionArea(
         child: PrismListView(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 20 + context.bottomInset,
           ),
           itemCount: groups.length,

@@ -160,6 +160,40 @@ void main() {
     });
   }
 
+  testWidgets('an incompatible Mac stable build only changes the channel', (
+    tester,
+  ) async {
+    await tester.runAsync(() => mockPreferences());
+    await preferences.setUpdateChannel(UpdateChannel.beta);
+    final choices = <UpdateChannel>[];
+    await tester.pumpWidget(
+      TestApp(
+        locale: const Locale('zh'),
+        child: material.Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: UpdateChannelPicker(
+              installedBeta: true,
+              supportsReturn: false,
+              onChanged: (value) async {
+                choices.add(value);
+                return true;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    expect(find.text(l.returnToStable), findsNothing);
+    expect(find.text(l.macOSStableChannelHint), findsOneWidget);
+    await tester.tap(find.text(l.updateChannelStable).hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(choices, [UpdateChannel.stable]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('beta details distinguish the tag suffix from the build', (
     tester,
   ) async {

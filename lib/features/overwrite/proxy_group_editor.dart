@@ -1459,7 +1459,7 @@ class _ProxyGroupDialogState extends State<ProxyGroupDialog> {
             slivers: [
               SliverPadding(
                 padding: context.listInsets.page(
-                  top: context.sectionsTopPadding,
+                  top: context.contentTopPadding,
                 ),
                 sliver: SliverToBoxAdapter(
                   child: Column(
@@ -1699,7 +1699,7 @@ class _MemberPickerState extends State<_MemberPicker> {
               slivers: [
                 SliverPadding(
                   padding: context.listInsets.page(
-                    top: context.sectionsTopPadding,
+                    top: context.contentTopPadding,
                     bottom: 16 + context.bottomInset,
                   ),
                   sliver: SliverMainAxisGroup(

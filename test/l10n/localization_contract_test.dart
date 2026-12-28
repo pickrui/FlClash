@@ -15,6 +15,27 @@ import 'package:intl/intl.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  test('Chinese UI separates Han and Latin text with one space', () {
+    final messages = jsonDecode(
+      File('arb/intl_zh.arb').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final boundary = RegExp(
+      r'(?<=\p{Script=Han})[^\S\r\n]*(?=[A-Za-z])|'
+      r'(?<=[A-Za-z])[^\S\r\n]*(?=\p{Script=Han})',
+      unicode: true,
+    );
+    bool invalid(String text) =>
+        boundary.allMatches(text).any((match) => match[0] != ' ');
+    expect(invalid('通过WebDAV或者文件同步数据'), isTrue);
+    expect(invalid('通过 WebDAV或者文件同步数据'), isTrue);
+    expect(invalid('通过  WebDAV 或文件同步数据'), isTrue);
+    expect(invalid('通过 WebDAV 或文件同步数据'), isFalse);
+    expect([
+      for (final MapEntry(:key, :value) in messages.entries)
+        if (!key.startsWith('@') && value is String && invalid(value)) key,
+    ], isEmpty);
+  });
+
   test('every locale preserves the placeholders of every message', () {
     final arbByLocale = {
       for (final file in Directory('arb').listSync().whereType<File>())

@@ -29,8 +29,8 @@ import com.oixcloud.clash.core.SESSION_REOPEN_DELAY_MILLIS
 import com.oixcloud.clash.service.models.tunOptions
 import com.oixcloud.clash.service.models.normalizeTunMtu
 import com.oixcloud.clash.service.models.VpnOptions
-import com.oixcloud.clash.service.models.addRoutes
-import com.oixcloud.clash.service.models.toCIDR
+import com.oixcloud.clash.service.models.TunAddresses
+import com.oixcloud.clash.service.models.configureTun
 import com.oixcloud.clash.service.modules.serviceModules
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -42,12 +42,22 @@ import kotlinx.coroutines.sync.withLock
 import java.net.InetSocketAddress
 import android.net.VpnService as SystemVpnService
 
-internal suspend fun awaitTunFault(watch: (() -> Unit, () -> Unit) -> AutoCloseable) {
+internal fun tunFaultMessage(message: String): Int = when {
+    message.startsWith("tun device read failed:") -> R.string.vpn_device_read_failed
+    message.startsWith("tun poller failed:") -> R.string.vpn_device_poll_failed
+    message.startsWith("Start TUN listening error:") -> R.string.vpn_device_start_failed
+    else -> R.string.vpn_unexpected_stop
+}
+
+internal suspend fun awaitTunFault(
+    watch: (() -> Unit, (String) -> Unit) -> AutoCloseable,
+): Int {
     while (true) {
         currentCoroutineContext().ensureActive()
-        val fault = CompletableDeferred<Boolean>()
-        val failed = watch({ fault.complete(false) }, { fault.complete(true) }).use { fault.await() }
-        if (failed) return
+        val fault = CompletableDeferred<Int?>()
+        val message = watch({ fault.complete(null) }, { fault.complete(tunFaultMessage(it)) })
+            .use { fault.await() }
+        if (message != null) return message
         delay(SESSION_REOPEN_DELAY_MILLIS)
     }
 }
@@ -135,30 +145,6 @@ class VpnService : SystemVpnService(), IBaseService {
         }
     }
 
-    val VpnOptions.address
-        get(): String = buildString {
-            append(IPV4_ADDRESS)
-            if (ipv6) {
-                append(",")
-                append(IPV6_ADDRESS)
-            }
-        }
-
-    val VpnOptions.dns
-        get(): String {
-            if (dnsHijacking) {
-                return NET_ANY
-            }
-            return buildString {
-                append(DNS)
-                if (ipv6) {
-                    append(",")
-                    append(DNS6)
-                }
-            }
-        }
-
-
     override fun onLowMemory() {
         lowCoreMemory()
         super.onLowMemory()
@@ -183,39 +169,18 @@ class VpnService : SystemVpnService(), IBaseService {
         var options = requested.copy(
             systemProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && requested.systemProxy,
         )
-        val peerRoutes = mutableListOf<String>()
         checkAuthorization()
+        lateinit var tun: TunAddresses
         val fd = with(Builder()) {
-            val cidr = IPV4_ADDRESS.toCIDR()
-            addAddress(cidr.address, cidr.prefixLength)
-            Log.d(
-                "addAddress", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
-            )
-            if (options.ipv6) {
-                try {
-                    val cidr = IPV6_ADDRESS.toCIDR()
-                    Log.d(
-                        "addAddress6", "address: ${cidr.address} prefixLength:${cidr.prefixLength}"
-                    )
-                    addAddress(cidr.address, cidr.prefixLength)
-                } catch (_: Exception) {
+            tun = options.configureTun(
+                addAddress = { address, prefix -> addAddress(address, prefix) },
+                addRoute = { address, prefix -> addRoute(address, prefix) },
+                addDns = { addDnsServer(it) },
+                onIpv6Failure = {
                     options = options.copy(ipv6 = false)
-                    Log.d(
-                        "addAddress6", "IPv6 is not supported."
-                    )
-                }
-            }
-            val exactRoutes = options.addRoutes { address, prefix ->
-                addRoute(address, prefix)
-                if (address.address.size == 4 || options.ipv6) {
-                    peerRoutes.add("${address.hostAddress}/$prefix")
-                }
-            }
-            if (!exactRoutes) peerRoutes.clear()
-            addDnsServer(DNS)
-            if (options.ipv6) {
-                addDnsServer(DNS6)
-            }
+                    Log.d("addAddress6", "IPv6 is not supported.")
+                },
+            )
             setMtu(normalizeTunMtu(options.mtu))
             options.accessControlProps.let { accessControl ->
                 if (accessControl.enable) {
@@ -265,7 +230,7 @@ class VpnService : SystemVpnService(), IBaseService {
             protect = this::protect,
             resolveUid = this::resolveUid,
             resolvePackage = uidPackages::resolve,
-            options = options.tunOptions(options.address.split(","), options.dns.split(","), peerRoutes),
+            options = options.tunOptions(tun.address, tun.dns, tun.peerRoutes),
         )) { "Core TUN initialization failed" }
         tunStarted = true
         if (revoked) {
@@ -275,8 +240,8 @@ class VpnService : SystemVpnService(), IBaseService {
         }
         activeTunnel = token
         tunWatch = GlobalState.launch {
-            awaitTunFault(Core::watchTunFault)
-            endTunnel(token)
+            val message = awaitTunFault(Core::watchTunFault)
+            endTunnel(token, message)
         }
     }
 
@@ -350,7 +315,7 @@ class VpnService : SystemVpnService(), IBaseService {
         !revoked && started && tunStarted && activeTunnel === token
     }
 
-    private fun endTunnel(token: Any?) {
+    private fun endTunnel(token: Any?, message: Int = R.string.vpn_unexpected_stop) {
         GlobalState.launch {
             State.runLock.withLock {
                 synchronized(lifecycleLock) {
@@ -358,7 +323,7 @@ class VpnService : SystemVpnService(), IBaseService {
                         if (!isCurrentTunnel(token)) return@withLock
                         GlobalState.log("VPN tunnel stopped unexpectedly")
                         startupHandler.post {
-                            Toast.makeText(applicationContext, R.string.vpn_unexpected_stop, Toast.LENGTH_LONG).show()
+                            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
                         }
                     }
                     runCatching { stop() }.onFailure { GlobalState.log("VPN cleanup failed") }
@@ -375,15 +340,5 @@ class VpnService : SystemVpnService(), IBaseService {
                 }
             }
         }
-    }
-
-    companion object {
-        // mihomo's own TUN default: 198.18.0.0/15 is benchmarking space no LAN
-        // uses, and its fake-ip pool starts at .4, past this /30.
-        private const val IPV4_ADDRESS = "198.18.0.1/30"
-        private const val IPV6_ADDRESS = "fdfe:dcba:9876::1/126"
-        private const val DNS = "198.18.0.2"
-        private const val DNS6 = "fdfe:dcba:9876::2"
-        private const val NET_ANY = "0.0.0.0"
     }
 }

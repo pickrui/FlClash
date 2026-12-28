@@ -25,15 +25,15 @@ from tool.check_compile_protections import check_distribution, check_elf_headers
 class CompileProtectionTests(unittest.TestCase):
     def test_macos_signatures_cover_all_native_components(self):
         app = Path("FlClash.app")
-        signature = ("CodeDirectory v=20500 flags=0x10000(runtime) hashes=2\n"
-                     "Authority=Developer ID Application: Example\n"
-                     "Timestamp=Jan 2, 2026 at 3:04:05 PM\nTeamIdentifier=ABCDE12345\n")
+        signature = ("CodeDirectory v=20500 flags=0x2(adhoc) hashes=2\n"
+                     "Signature=adhoc\nTeamIdentifier=not set\n")
+        helper = signature.replace("0x2(adhoc)", "0x10002(adhoc,runtime)")
         def sign_info(cmd, **kwargs):
             if "--display" not in cmd:
                 return subprocess.CompletedProcess(cmd, 0)
             self.assertEqual(cmd[cmd.index("--entitlements") + 1], "-")
             self.assertIn("--xml", cmd)
-            output, permissions = reports.get(cmd[-1].name, (signature, b""))
+            output, permissions = reports.get(cmd[-1].name, (helper if cmd[-1].name == "FlClashHelperService" else signature, b""))
             return subprocess.CompletedProcess(cmd, 0, permissions, output.encode())
 
         reports = {"FlClash.app": (signature, plistlib.dumps({"com.apple.security.personal-information.location": True}))}
@@ -44,29 +44,29 @@ class CompileProtectionTests(unittest.TestCase):
             )
             self.assertEqual({call.args[0][-1].name for call in run.call_args_list if "--display" in call.args[0]}, {
                 "FlClash.app", "FlClashCore", "FlClashHelperService", "libconcord_tsnet.dylib",
-                "App.framework", "rust_api.framework",
+                "App.framework", "native.framework",
             })
-            for item, old, replacement in (
-                ("FlClash.app", "Developer ID Application", "Apple Development"),
-                ("FlClashCore", "(runtime)", "(none)"),
-                ("FlClashHelperService", "(runtime)", "(none)"),
-                ("libconcord_tsnet.dylib", "ABCDE12345", "ABCDE54321"),
-                ("App.framework", "Timestamp=", "Signed Time="),
-                ("rust_api.framework", "Timestamp=", "Signed Time="),
-            ):
+            for item in ("FlClash.app", "FlClashCore", "FlClashHelperService", "libconcord_tsnet.dylib",
+                         "App.framework", "native.framework"):
                 with self.subTest(item=item), self.assertRaisesRegex(ValueError, item):
-                    reports = {item: (signature.replace(old, replacement), b"")}
+                    reports = {item: ("Authority=Developer ID Application: Example\n", b"")}
                     checks.check_macos_signatures(app)
+            with self.assertRaisesRegex(ValueError, "FlClashHelperService"):
+                reports = {"FlClashHelperService": (signature, b"")}
+                checks.check_macos_signatures(app)
             for item in ("FlClash.app", "FlClashCore", "FlClashHelperService"):
-                with self.subTest(debuggable=item), self.assertRaisesRegex(ValueError, "debugger entitlement"):
-                    reports = {item: (signature, plistlib.dumps({"com.apple.security.get-task-allow": True}))}
+                with self.subTest(debuggable=item), self.assertRaisesRegex(ValueError, "entitlement"):
+                    reports = {item: (helper if item == "FlClashHelperService" else signature,
+                                      plistlib.dumps({"com.apple.security.get-task-allow": True}))}
                     checks.check_macos_signatures(app)
 
     @unittest.skipUnless(os.name == "posix", "Xcode build phases use sh")
     def test_repeated_release_signing_pins_fresh_core_without_resigning_tsnet(self):
         project = Path("macos/Runner.xcodeproj/project.pbxproj").read_text()
         script, = re.findall(r'^\s*shellScript = (".*pin_core_hash\.py.*");$', project, re.M)
-        self.assertIn('OTHER_CODE_SIGN_FLAGS = "$(inherited) --timestamp";', project)
+        self.assertIn('OTHER_CODE_SIGN_FLAGS = "$(inherited) --timestamp=none";', project)
+        self.assertNotIn("FLCLASH_PLATFORM_", project)
+        self.assertNotIn("Developer ID Application", project)
         self.assertEqual(project.count("CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;"), 1)
         self.assertRegex(project, r"CODE_SIGN_ENTITLEMENTS = Runner/Release\.entitlements;\s+"
                                   r"CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;")
@@ -79,6 +79,21 @@ class CompileProtectionTests(unittest.TestCase):
             for directory in (path, app.parent, manifest.parent):
                 directory.mkdir(parents=True)
             library.write_bytes(b"signed companion")
+            runner = path / "FlClash for oixCloud"
+            runner.write_bytes(b"test runner")
+            resource = app.parent / "Resources/icons/sample.svg"
+            resource.parent.mkdir(parents=True)
+            resource.write_bytes(b"icon")
+            native = root / "Contents/Frameworks/native.framework/Versions/A/native"
+            native.parent.mkdir(parents=True)
+            native.write_bytes(b"native")
+            linked = root / "symlink-target"
+            shared = root / "hardlink-target"
+            for cached in (linked, shared):
+                cached.write_bytes(b"unchanged")
+                cached.chmod(0o600)
+            (app.parent / "link").symlink_to(linked)
+            os.link(shared, app.parent / "hardlink")
             old = hashlib.sha256(b"core").hexdigest()
             pins = {"coreSha256": old, "librarySha256": hashlib.sha256(library.read_bytes()).hexdigest()}
             (root / "manifest.json").write_text(json.dumps(pins))
@@ -91,14 +106,29 @@ class CompileProtectionTests(unittest.TestCase):
                             'if [ "${target##*/}" = FlClashCore ]; then printf "%s" "$ROUND" >> "$target"; fi\n')
             sign.chmod(0o700)
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", CONFIGURATION="Release",
-                       EXPANDED_CODE_SIGN_IDENTITY="test", CODE_SIGNING_ALLOWED="YES",
-                       OTHER_CODE_SIGN_FLAGS="--timestamp", SRCROOT=str(Path("macos").resolve()),
+                       EXECUTABLE_PATH=str(runner.relative_to(root)),
+                       EXPANDED_CODE_SIGN_IDENTITY="-", CODE_SIGNING_ALLOWED="YES",
+                       OTHER_CODE_SIGN_FLAGS="--timestamp=none", SRCROOT=str(Path("macos").resolve()),
                        TARGET_BUILD_DIR=scratch, BUILT_PRODUCTS_DIR=scratch, EXECUTABLE_FOLDER_PATH="Contents/MacOS",
                        UNLOCALIZED_RESOURCES_FOLDER_PATH="Contents/Resources", FRAMEWORKS_FOLDER_PATH="Contents/Frameworks",
                        DART_DEFINES=base64.b64encode(f"CORE_SHA256={old}".encode()).decode())
             for turn in ("first", "second"):
                 app.write_text(old)
-                subprocess.run(["sh", "-c", json.loads(script)], env=dict(env, ROUND=turn), check=True)
+                runner.chmod(0o700)
+                library.chmod(0o600)
+                resource.parent.chmod(0o700)
+                resource.chmod(0o600)
+                native.chmod(0o700)
+                subprocess.run(["sh", "-c", json.loads(script)], env=dict(env, ROUND=turn), check=True,
+                               umask=0o077)
+                for executable in (runner, path / "FlClashCore", path / "FlClashHelperService"):
+                    self.assertEqual(executable.stat().st_mode & 0o7777, 0o755)
+                for item in (library, manifest, resource):
+                    self.assertEqual(item.stat().st_mode & 0o7777, 0o644)
+                for item in (native, resource.parent):
+                    self.assertEqual(item.stat().st_mode & 0o7777, 0o755)
+                for cached in (linked, shared):
+                    self.assertEqual(cached.stat().st_mode & 0o7777, 0o600)
                 digest = hashlib.sha256(f"core{turn}".encode()).hexdigest()
                 self.assertEqual((path / "FlClashHelperService").read_text(), digest)
                 self.assertEqual(app.read_text(), digest)
@@ -107,8 +137,9 @@ class CompileProtectionTests(unittest.TestCase):
                 calls = (root / "calls").read_text().splitlines()
                 self.assertEqual([line.rsplit("/", 1)[-1] for line in calls],
                                  ["FlClashCore", "FlClashHelperService", "App.framework"])
-                self.assertTrue(all("--options runtime" in line for line in calls[:2]))
-                self.assertTrue(all("--timestamp " in line and "--timestamp=none" not in line for line in calls))
+                self.assertNotIn("--options runtime", calls[0])
+                self.assertIn("--options runtime", calls[1])
+                self.assertTrue(all("--sign - " in line and "--timestamp=none" in line for line in calls))
                 (root / "calls").unlink()
 
     def test_distribution_excludes_unexpected_files_and_detached_metadata(self):
@@ -135,6 +166,37 @@ class CompileProtectionTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 check_package_files([name])
 
+    def test_linux_runner_and_native_library_have_matching_architectures(self):
+        for suffix in ("deb", "rpm", "AppImage"):
+            prefix = "" if suffix == "AppImage" else "usr/share/flclash-oixcloud/"
+            library = "lib/libnative.so"
+            for arch, machine in (("amd64", 62), ("arm64", 183)):
+                package = Path(f"flclash-linux-{arch}.{suffix}")
+                header = bytearray(64)
+                header[:6] = b"\x7fELF\x02\x01"
+                struct.pack_into("<H", header, 18, machine)
+                files = [prefix + library]
+                with self.subTest(package=package), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+
+                    def read(name):
+                        self.assertEqual(name, library)
+                        return bytes(header)
+
+                    target = checks.linux_package_arch(package)
+                    with patch.object(checks, "check_elf") as check:
+                        checks.check_linux_native(files, read, prefix, root, target)
+                        check.assert_called_once_with(root / "libnative.so")
+                        self.assertEqual((root / "libnative.so").read_bytes(), header)
+                        for wrong in ([], files * 2, ["libnative.so"], files + ["hidden/LIBNATIVE.SO"]):
+                            with self.assertRaisesRegex(ValueError, "exactly one"):
+                                checks.check_linux_native(wrong, read, prefix, root, target)
+                        struct.pack_into("<H", header, 18, 183 if machine == 62 else 62)
+                        with self.assertRaisesRegex(ValueError, "ELF architecture"):
+                            checks.check_linux_native(files, read, prefix, root, target)
+        with self.assertRaises(ValueError):
+            checks.linux_package_arch(Path("flclash-linux.deb"))
+
     def test_elf_requires_full_relro_and_non_executable_stack(self):
         headers = """Type: DYN (Position-Independent Executable file)
   INTERP 0x00
@@ -148,33 +210,105 @@ class CompileProtectionTests(unittest.TestCase):
             with self.subTest(removed=removed), self.assertRaises(ValueError):
                 check_elf_headers(headers.replace(removed, "RWE"), True)
 
-    def test_pe_flags_alone_do_not_prove_control_flow_guard(self):
-        exe = bytearray(1024)
+    @staticmethod
+    def windows_image(machine=0x8664, *, dll=False, cfg=True):
+        exe = bytearray(1536)
         exe[:2] = b"MZ"
         struct.pack_into("<I", exe, 60, 64)
         exe[64:68] = b"PE\0\0"
-        struct.pack_into("<H", exe, 70, 1)
-        struct.pack_into("<H", exe, 84, 240)
+        struct.pack_into("<HH", exe, 68, machine, 2)
+        struct.pack_into("<HH", exe, 84, 240, 0x2002 if dll else 2)
         optional = 88
         struct.pack_into("<H", exe, optional, 0x20b)
         struct.pack_into("<Q", exe, optional + 24, 0x140000000)
-        struct.pack_into("<H", exe, optional + 70, 0x4160)
-        with self.assertRaisesRegex(ValueError, "Missing PE load configuration"):
-            check_windows(exe)
+        struct.pack_into("<H", exe, optional + 70, 0x4160 if cfg else 0x160)
         struct.pack_into("<I", exe, optional + 108, 16)
+        sections = optional + 240
+        struct.pack_into("<IIII", exe, sections + 8, 512, 0x1000, 512, 512)
+        struct.pack_into("<IIII", exe, sections + 40 + 8, 512, 0x2000, 512, 1024)
+        struct.pack_into("<I", exe, sections + 40 + 36, 0x60000020)
+        if not cfg:
+            return exe
         struct.pack_into("<II", exe, optional + 192, 0x1000, 148)
-        struct.pack_into("<III", exe, optional + 240 + 12, 0x1000, 512, 512)
         struct.pack_into("<I", exe, 512, 148)
         struct.pack_into("<QQI", exe, 512 + 128, 0x140001100, 4, 0x10000500)
-        check_windows(exe)
+        for index in range(4):
+            struct.pack_into("<I", exe, 768 + index * 5, 0x2000 + index * 16)
+        return exe
+
+    def test_pe_flags_alone_do_not_prove_control_flow_guard(self):
+        exe = self.windows_image()
+        optional = 88
+        check_windows(exe, "FlClash.exe", "x86_64")
+        broken = exe.copy()
+        struct.pack_into("<I", broken, optional + 108, 0)
+        with self.assertRaisesRegex(ValueError, "Missing PE load configuration"):
+            check_windows(broken, "FlClash.exe", "x86_64")
         for offset in (optional + 71, 512 + 136, 512 + 145):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 broken = exe.copy()
                 broken[offset] = 0
-                check_windows(broken)
+                check_windows(broken, "FlClash.exe", "x86_64")
         struct.pack_into("<Q", exe, 512 + 136, 200)
         with self.assertRaisesRegex(ValueError, "Missing CFG data"):
-            check_windows(exe)
+            check_windows(exe, "FlClash.exe", "x86_64")
+
+    def test_cfg_targets_are_sorted_and_in_executable_sections(self):
+        for target in (0, 0x1100, 0x2001, 0x2200):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "CFG target"):
+                exe = self.windows_image()
+                struct.pack_into("<I", exe, 768 + 3 * 5, target)
+                check_windows(exe, "FlClash.exe", "x86_64")
+        exe = self.windows_image()
+        exe[768:788] = bytes(20)
+        with self.assertRaisesRegex(ValueError, "CFG target"):
+            check_windows(exe, "FlClash.exe", "x86_64")
+
+    def test_windows_packages_require_cfg_for_runner_core_helper_and_native(self):
+        core, helper, go = checks.desktop_names("windows")
+        guarded = ("FlClash.exe", core, helper, "native.dll")
+        with tempfile.TemporaryDirectory() as directory:
+            for arch, machine in (("amd64", 0x8664), ("arm64", 0xaa64)):
+                package = Path(directory) / f"flclash-windows-{arch}.zip"
+                images = {name: self.windows_image(machine, dll=name.endswith(".dll"), cfg=name != go)
+                          for name in (*guarded, go)}
+
+                def verify(**changes):
+                    files = {**images, **changes}
+                    manifest = {
+                        "coreSha256": hashlib.sha256(files[core]).hexdigest(),
+                        "librarySha256": hashlib.sha256(files[go]).hexdigest(),
+                        "files": [core, helper, go, "manifest.json"],
+                    }
+                    with zipfile.ZipFile(package, "w") as archive:
+                        for name, data in files.items():
+                            if data is not None:
+                                archive.writestr(name, data)
+                        archive.writestr("manifest.json", json.dumps(manifest))
+                    checks.verify(package)
+
+                verify()
+                for name in guarded:
+                    for offset in (88 + 71, 512 + 136, 512 + 145):
+                        broken = images[name].copy()
+                        broken[offset] = 0
+                        with self.subTest(arch=arch, name=name, offset=offset), self.assertRaisesRegex(ValueError, name):
+                            verify(**{name: broken})
+                for name in images:
+                    for offset in (68, 87):
+                        broken = images[name].copy()
+                        broken[offset] ^= 0x20
+                        with self.subTest(arch=arch, name=name, offset=offset), self.assertRaisesRegex(ValueError, name):
+                            verify(**{name: broken})
+                for flag in (0x20, 0x40, 0x100):
+                    broken = images[go].copy()
+                    struct.pack_into("<H", broken, 88 + 70, 0x160 ^ flag)
+                    with self.subTest(arch=arch, flag=flag), self.assertRaisesRegex(ValueError, go):
+                        verify(**{go: broken})
+                with self.assertRaisesRegex(ValueError, "native.dll"):
+                    verify(**{"native.dll": None})
+                with self.assertRaisesRegex(ValueError, "native.dll"):
+                    verify(**{"other/NATIVE.DLL": images["native.dll"]})
 
     def test_owned_release_binary_rejects_embedded_debug_sections(self):
         for section in (".debug_info", ".zdebug_line", ".gnu_debugdata"):

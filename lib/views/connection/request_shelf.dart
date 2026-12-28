@@ -141,7 +141,6 @@ class _RequestShelfViewState extends ConsumerState<RequestShelfView> {
         ),
         children: [
           generateSection(
-            atTop: true,
             items: [
               ListItem(
                 leading: const GlyphIcon(AppGlyphs.star),

@@ -63,6 +63,23 @@ class Proxy extends ProxyPlatform {
     };
   }
 
+  static final _localPac = RegExp(
+    r'^http://127\.0\.0\.1:([1-9]\d{0,4})/flclash\.pac\?v=\d{1,20}$',
+  );
+
+  @override
+  Future<bool?> startPac(String url) async {
+    final match = _localPac.firstMatch(url);
+    if (match == null || int.parse(match[1]!) > 65535) return false;
+    final applied = switch (Platform.operatingSystem) {
+      'macos' => await _startProxyWithMacos(0, const [], pacUrl: url),
+      'linux' => await _startProxyWithLinux(0, const [], pacUrl: url),
+      'windows' => await ProxyPlatform.instance.startPac(url),
+      _ => false,
+    };
+    return applied == false && _pendingCommands != null ? null : applied;
+  }
+
   @override
   Future<bool?> stopProxy() async {
     return switch (Platform.operatingSystem) {
@@ -104,10 +121,12 @@ class Proxy extends ProxyPlatform {
     required String? desktop,
     required String homeDir,
     String? configHome,
+    String? pacUrl,
   }) {
     return _startProxyWithLinuxEnvironment(
       port,
       bypassDomain,
+      pacUrl: pacUrl,
       desktop: desktop,
       homeDir: homeDir,
       configHome: configHome,
@@ -117,9 +136,10 @@ class Proxy extends ProxyPlatform {
   @visibleForTesting
   Future<bool> startMacosProxyForTest(
     int port,
-    List<String> bypassDomain,
-  ) {
-    return _startProxyWithMacos(port, bypassDomain);
+    List<String> bypassDomain, {
+    String? pacUrl,
+  }) {
+    return _startProxyWithMacos(port, bypassDomain, pacUrl: pacUrl);
   }
 
   @visibleForTesting

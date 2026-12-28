@@ -11,10 +11,7 @@ ARG FLCLASH_AMD64_SHA256
 ARG FLCLASH_ARM64_SHA256
 ARG TARGETARCH
 
-ENV LANG=zh_CN.UTF-8 \
-    LANGUAGE=zh_CN:zh \
-    LC_ALL=zh_CN.UTF-8 \
-  TZ=Asia/Shanghai \
+ENV TZ=Asia/Shanghai \
   TITLE=FlClash \
   FLCLASH_DOCKER=true \
   FLCLASH_SELKIES_CLIENT_FILE=/run/flclash-selkies/client-connected \
@@ -60,6 +57,10 @@ RUN apt-get update && \
     rm -f /tmp/flclash.deb && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+ENV LANG=zh_CN.UTF-8 \
+    LANGUAGE=zh_CN:zh \
+    LC_ALL=zh_CN.UTF-8
 
 COPY --chmod=755 root/defaults/autostart /defaults/autostart
 COPY --chmod=755 root/defaults/autostart /defaults/autostart_wayland

@@ -13,7 +13,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/logs.dart';
-import 'package:fl_clash/widgets/record.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Chip, TextField;
@@ -252,7 +251,7 @@ void main() {
     final card = tester.getRect(
       find
           .descendant(
-            of: find.byType(RecordListItem).first,
+            of: find.byType(LogItem).first,
             matching: find.byType(PressSurface),
           )
           .first,

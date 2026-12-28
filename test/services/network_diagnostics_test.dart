@@ -64,9 +64,11 @@ class FakeBackend implements NetworkDiagnosticBackend {
   ]);
   final webPorts = <int?>[];
   Completer<Map<String, dynamic>>? pendingCore;
+  String? lastGroup;
   int calls = 0;
   @override
-  Future<Map<String, dynamic>> core(CancelToken token) async {
+  Future<Map<String, dynamic>> core(CancelToken token, {String? group}) async {
+    lastGroup = group;
     calls++;
     if (throwCore) throw StateError('secret raw IPC error');
     return pendingCore?.future ?? state;
@@ -103,6 +105,29 @@ class FakeBackend implements NetworkDiagnosticBackend {
 }
 
 void main() {
+  test(
+    'path samples keep only known paths, fixed outcomes and bounded delays',
+    () {
+      final data = managedDNSReportData({
+        'paths': {
+          'named_encrypted': {
+            'status': 'tls',
+            'elapsed_ms': 271,
+            'host': 'private',
+          },
+          'recovered_encrypted': {'status': 'timeout', 'elapsed_ms': 5000},
+          'domestic_tcp': {'status': 'private', 'elapsed_ms': 203},
+          'private': {'status': 'ok', 'elapsed_ms': 10},
+          'recovery': {'status': 'ok', 'elapsed_ms': -1},
+        },
+      });
+      expect(jsonDecode(data!)['managed_dns']['paths'], {
+        'named_encrypted': {'status': 'tls', 'elapsed_ms': 271},
+        'recovered_encrypted': {'status': 'timeout', 'elapsed_ms': 5000},
+      });
+    },
+  );
+
   test('managed DNS report exports only fixed counters and paths', () {
     final report = managedDNSReportData({
       'lookups': 3,
@@ -137,6 +162,21 @@ void main() {
         .run(input, CancelToken(), onResult: (_) {});
     return {for (final check in checks) check.id: check};
   }
+
+  test('a recovered address does not imply that DNS succeeded', () async {
+    final backend = FakeBackend();
+    backend.state['oixDns'] = {'status': 'timeout'};
+    backend.state['managed_dns'] = {
+      'paths': {
+        'recovery': {'status': 'ok', 'elapsed_ms': 2},
+        'domestic_tcp': {'status': 'timeout', 'elapsed_ms': 3000},
+      },
+    };
+    final check = (await run(backend))['oixDns']!;
+    expect(check.status, DiagnosticStatus.failed);
+    expect(check.detail, contains(currentAppLocalizations.probeSuccess));
+    expect(check.detail, isNot(contains(currentAppLocalizations.diagDnsReady)));
+  });
 
   test('priority uses dependency order, not completion order', () {
     const checks = [
@@ -190,6 +230,8 @@ void main() {
   });
 
   NetworkDiagnosticSnapshot snap({
+    String? group,
+    String? selection,
     bool profileApplied = true,
     bool profileSelected = true,
     bool running = true,
@@ -199,6 +241,8 @@ void main() {
     bool authenticated = false,
   }) => NetworkDiagnosticSnapshot(
     profileApplied: profileApplied,
+    group: group,
+    selection: selection,
     profileSelected: profileSelected,
     running: running,
     suspended: suspended,
@@ -207,6 +251,54 @@ void main() {
     oixCloud: true,
     port: 7890,
     authenticated: authenticated,
+  );
+
+  test(
+    'selected node stages stay independent from samples and omit raw values',
+    () async {
+      final backend = FakeBackend();
+      backend.state['node'] = {
+        'dns': {'status': 'ok', 'elapsed_ms': 3, 'host': 'private'},
+        'connection': {
+          'status': 'timeout',
+          'elapsed_ms': 4740,
+          'error': 'private',
+        },
+      };
+      final input = snap(group: 'private group', selection: 'private choice');
+      expect(input, isNot(snap(group: 'private group', selection: 'changed')));
+      final result = await run(backend, input: input);
+      expect(backend.lastGroup, 'private group');
+      expect(result['nodeDns']!.status, DiagnosticStatus.passed);
+      expect(result['nodeConnection']!.status, DiagnosticStatus.failed);
+      expect(result['nodeConnection']!.stage, DiagnosticLayer.connection);
+      for (final id in ['nodeDns', 'nodeConnection']) {
+        expect(result[id]!.detail, isNot(contains('private')));
+        expect(result[id]!.reportData, isNot(contains('private')));
+      }
+      backend.state['node']['dns']['status'] = 'timeout';
+      final failed = await run(backend, input: input);
+      expect(failed['nodeDns']!.stage, DiagnosticLayer.resolution);
+      expect(failed.containsKey('nodeConnection'), isFalse);
+      backend.state['stale'] = true;
+      expect(
+        (await run(backend, input: input)).containsKey('nodeDns'),
+        isFalse,
+      );
+      backend.state['stale'] = false;
+      for (final skipped in [
+        snap(group: 'x', suspended: true),
+        snap(group: 'x', profileApplied: false),
+        snap(group: 'x', running: false),
+        snap(),
+      ]) {
+        expect(
+          (await run(backend, input: skipped)).containsKey('nodeDns'),
+          isFalse,
+        );
+        expect(backend.lastGroup, isNull);
+      }
+    },
   );
 
   test(

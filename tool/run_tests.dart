@@ -62,7 +62,7 @@ Future<void> main(List<String> args) async {
       pubspec.writeAsBytesSync(original);
     } else {
       var restored = current;
-      for (final package in ['setup', 'rust_api']) {
+      for (final package in ['setup', 'native']) {
         final setting = RegExp('$package:\r?\n      build_assets: (true|false)')
             .firstMatch(source)!
             .group(1);

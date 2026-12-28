@@ -29,6 +29,45 @@ MakeRealProfileState state(Map<String, dynamic> raw, ClashConfig patch) =>
     );
 
 void main() {
+  test('append respects omitted, cleared and chosen name servers', () async {
+    Future<dynamic> servers(
+      Map<String, Object?> dns, {
+      bool managed = false,
+      ClashConfig patch = const ClashConfig(),
+    }) async {
+      final result = await makeRealProfileTask(
+        state({
+          'dns': {'enable': true, ...dns},
+        }, patch).copyWith(appendSystemDns: true, managedProfile: managed),
+      );
+      return result['dns']['nameserver'];
+    }
+
+    expect(await servers({}), [
+      'https://doh.pub/dns-query',
+      'tls://223.5.5.5:853',
+      'system://',
+    ]);
+    for (final value in [
+      null,
+      <String>[],
+      ['system://'],
+    ]) {
+      expect(await servers({'nameserver': value}), ['system://']);
+    }
+    expect(await servers({}, managed: true), ['system://']);
+    expect(
+      await servers(
+        {},
+        patch: const ClashConfig(
+          dns: Dns(nameserver: ['192.0.2.53']),
+          dnsOverrideKeys: {DnsOverrideKey.nameserver},
+        ),
+      ),
+      ['192.0.2.53', 'system://'],
+    );
+  });
+
   test('general overrides preserve unpicked subscription values and nullable updates', () async {
     const raw = <String, dynamic>{
       'ipv6': true,

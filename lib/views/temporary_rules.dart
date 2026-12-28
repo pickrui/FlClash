@@ -82,11 +82,10 @@ class _TemporaryRulesState extends ConsumerState<TemporaryRulesView> {
   Future<void> _add(Profile profile) async {
     final l = context.appLocalizations;
     final id = profile.id;
-    final groups = ref
-        .read(groupsProvider)
-        .map((g) => g.name)
-        .where((name) => !name.contains(','))
-        .toSet();
+    final groups = {
+      for (final g in ref.read(groupsProvider))
+        if (!g.name.contains(',')) g.name: g.type.name,
+    };
     final rule = await showOverwriteSheet<Rule>(
       context: context,
       builder: (_) => AddedRuleForm(
@@ -97,8 +96,8 @@ class _TemporaryRulesState extends ConsumerState<TemporaryRulesView> {
           null,
           followCurrent: true,
         ),
-        targets: groups.toList(),
-        groupNames: groups,
+        targets: groups.keys.toList(),
+        groupTypes: groups,
         destination: '${profile.realLabel} · ${l.temporaryRules}',
         presets: widget.initial == null
             ? const {}

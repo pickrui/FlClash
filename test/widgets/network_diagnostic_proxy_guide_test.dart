@@ -223,6 +223,10 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
+  const copyPlatforms = TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.macOS,
+  });
   testWidgets('copy follows the current port and leaves out credentials', (
     tester,
   ) async {
@@ -249,12 +253,26 @@ void main() {
     expect(find.text(l.diagOpenSystemSettings), findsNothing);
     await _pump(tester, authenticated: true, port: 23456);
     expect(find.text(l.diagProxyGuideValues(17890)), findsNothing);
+    final values = l.diagProxyGuideValues(23456);
+    final address = find.text(values);
+    await tester.ensureVisible(address);
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel(values).evaluate(), [
+      isSemantics(isTextField: false),
+    ]);
+    final focus = Focus.of(tester.element(address), createDependency: false);
+    expect(focus.skipTraversal, isTrue);
+    expect(focus.canRequestFocus, isTrue);
+    expect(
+      find.ancestor(of: address, matching: find.byType(SelectableRegion)),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.text(l.diagCopyProxyAddress));
     await tester.tap(find.text(l.diagCopyProxyAddress));
     await tester.pumpAndSettle();
     expect(clipboard, '127.0.0.1:23456');
     expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: copyPlatforms);
 
   testWidgets('launch failures retain the manual path and show a fallback', (
     tester,

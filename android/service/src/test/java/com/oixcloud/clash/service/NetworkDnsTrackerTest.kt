@@ -104,7 +104,9 @@ class NetworkDnsTrackerTest {
         f.failNext = true
         f.advance(200)
         assertEquals(0, f.resets)
-        f.advance(200)
+        f.advance(999)
+        assertEquals(0, f.resets)
+        f.advance(1)
         assertEquals(2, f.publications)
         assertEquals(1, f.resets)
         assertEquals(listOf(listOf("old"), listOf("new")), f.updates)

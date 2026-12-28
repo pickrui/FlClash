@@ -11,9 +11,9 @@ void main(List<String> args) {
   if (args.isEmpty ||
       args.length > 2 ||
       !['true', 'false'].contains(args.first) ||
-      (args.length == 2 && !['setup', 'rust_api'].contains(args[1]))) {
+      (args.length == 2 && !['setup', 'native'].contains(args[1]))) {
     stderr.writeln(
-      'Usage: dart tool/set_native_build_assets.dart true|false [setup|rust_api]',
+      'Usage: dart tool/set_native_build_assets.dart true|false [setup|native]',
     );
     exitCode = 64;
     return;
@@ -31,7 +31,7 @@ void main(List<String> args) {
 
 String configureBuildAssets(String source, bool enabled, {String? package}) {
   final pattern = RegExp(
-    r'^(    (?:setup|rust_api):\r?\n      build_assets: )(true|false)(\r?)$',
+    r'^(    (?:setup|native):\r?\n      build_assets: )(true|false)(\r?)$',
     multiLine: true,
   );
   if (pattern.allMatches(source).length != 2) {

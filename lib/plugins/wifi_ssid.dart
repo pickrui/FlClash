@@ -6,7 +6,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' as rust;
+import 'package:native/native.dart' as rust;
 
 /// The platform permission state required to read the current Wi-Fi SSID.
 /// Only Android reports [foregroundOnly], when background location is off.
@@ -82,7 +82,7 @@ class _RustWifiSsidHost implements WifiSsidHost {
 }
 
 /// Android answers from the app's `WifiSsidPlugin`, the desktop from
-/// rust_api's `wifi` module.
+/// native's `wifi` module.
 class WifiSsidManager {
   WifiSsidManager._();
 

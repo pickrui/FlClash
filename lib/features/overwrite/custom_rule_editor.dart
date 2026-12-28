@@ -29,9 +29,11 @@ import 'package:fl_clash/features/form/input_lock.dart';
 class CustomRuleEditorDialog extends StatefulWidget {
   final Rule? rule;
   final List<String> targets;
+  final String? retainedTarget;
   final List<String> ruleProviders;
   final List<String> subRules;
-  final Set<String> groupNames;
+  final Map<String, String> groupTypes;
+  final Map<String, String> proxyTypes;
   final Future<String> Function(Rule)? validate;
   final void Function(BuildContext, Rule)? preview;
 
@@ -42,9 +44,11 @@ class CustomRuleEditorDialog extends StatefulWidget {
     super.key,
     this.rule,
     required this.targets,
+    this.retainedTarget,
     this.ruleProviders = const [],
     this.subRules = const [],
-    this.groupNames = const {},
+    this.groupTypes = const {},
+    this.proxyTypes = const {},
     this.validate,
     this.preview,
     this.onDelete,
@@ -344,6 +348,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
       return l10n.customRuleInvalidSyntax;
     }
     final isSubRule = subRule ?? _action == RuleAction.SUB_RULE;
+    if (!isSubRule && value == widget.retainedTarget) return null;
     return (isSubRule ? widget.subRules : widget.targets).contains(value)
         ? null
         : isSubRule
@@ -551,7 +556,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
     };
     final groups = {
       for (final name in targets)
-        if (!subRule && widget.groupNames.contains(name)) name,
+        if (!subRule && widget.groupTypes.containsKey(name)) name,
     };
     final target = await pushNestedPage<String>(
       context,
@@ -564,9 +569,16 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
               items: builtIns.toList(),
             ),
           if (groups.isNotEmpty)
-            SelectionSection(label: l10n.proxyGroup, items: groups.toList()),
+            SelectionSection(
+              label: l10n.proxyGroup,
+              items: groups.toList(),
+              subtitleBuilder: (_, name) => widget.groupTypes[name] ?? '',
+            ),
           SelectionSection(
             label: subRule ? null : l10n.proxies,
+            subtitleBuilder: subRule
+                ? null
+                : (_, name) => widget.proxyTypes[name] ?? '',
             items: [
               for (final name in targets)
                 if (!builtIns.contains(name) && !groups.contains(name)) name,
@@ -815,7 +827,7 @@ class _CustomRuleEditorDialogState extends State<CustomRuleEditorDialog> {
             builder: (context) => ListView(
               controller: _scrollController,
               padding: context.listInsets.page().copyWith(
-                top: context.sectionsTopPadding,
+                top: context.contentTopPadding,
                 bottom: 20 + context.bottomInset,
               ),
               children: [

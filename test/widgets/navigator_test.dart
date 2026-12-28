@@ -26,6 +26,8 @@ void main() {
     tearDown(() => container.dispose());
 
     Future<BuildContext> pumpHome(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       container.read(viewSizeProvider.notifier).value = const Size(400, 900);
       late BuildContext home;
       await tester.pumpWidget(

@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:async';
 
-import 'package:rust_api/tray.dart' as native;
+import 'package:native/tray.dart' as native;
 
 class TrayManager extends ConsumerStatefulWidget {
   final Widget child;

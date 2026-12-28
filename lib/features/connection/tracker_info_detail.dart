@@ -13,6 +13,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core_session_builder.dart';
 import 'detail_tabs.dart';
 import 'mitm_exchanges.dart';
 import 'tracker_detail_parts.dart';
@@ -26,13 +27,8 @@ final _proxyTypes = Expando<Map<String, String>>();
 /// by, each hop with what it is.
 class TrackerPathSection extends ConsumerWidget {
   final TrackerInfo trackerInfo;
-  final bool atTop;
 
-  const TrackerPathSection({
-    super.key,
-    required this.trackerInfo,
-    this.atTop = false,
-  });
+  const TrackerPathSection({super.key, required this.trackerInfo});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +41,6 @@ class TrackerPathSection extends ConsumerWidget {
     };
     final hops = trackerInfo.chains.indexed.toList().reversed.toList();
     return generateSection(
-      atTop: atTop,
       title: appLocalizations.connectionPath,
       items: [
         if (metadata.process.isNotEmpty || metadata.uid != 0)
@@ -129,7 +124,7 @@ class _ProxyNodeHop extends ConsumerWidget {
 
 const _infoColumnsMinWidth = 760.0;
 
-class TrackerInfoDetailView extends ConsumerWidget {
+class TrackerInfoDetailView extends StatelessWidget {
   final TrackerInfo trackerInfo;
   final bool opensRequests;
   final Widget? header;
@@ -159,23 +154,19 @@ class TrackerInfoDetailView extends ConsumerWidget {
       builder: (context, width) {
         final columns = width >= _infoColumnsMinWidth;
         final route = [
-          TrackerPathSection(trackerInfo: trackerInfo, atTop: failure == null),
+          TrackerPathSection(trackerInfo: trackerInfo),
           ListHeader(title: appLocalizations.traffic),
           TrackerTrafficSummary(trackerInfo: trackerInfo),
           if (mitmFeature)
             MitmHostSection(metadata: trackerInfo.metadata, last: columns),
         ];
-        final address = _buildAddress(
-          context,
-          atTop: columns && failure == null,
-        );
-        return ListView(
-          padding: detailTabPaddingOf(context),
+        final address = _buildAddress(context);
+        return SectionsView(
+          bottom: context.listInsets.margin,
           children: [
             if (failure != null)
               generateSection(
                 title: appLocalizations.connectionsFailed,
-                atTop: true,
                 items: [
                   DetailRow.stacked(
                     leading: GlyphIcon(
@@ -193,7 +184,7 @@ class TrackerInfoDetailView extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: infoSectionSpacing,
                 children: [
-                  Expanded(child: Column(children: route)),
+                  Expanded(child: SectionColumn(children: route)),
                   Expanded(child: address),
                 ],
               )
@@ -207,13 +198,12 @@ class TrackerInfoDetailView extends ConsumerWidget {
     );
   }
 
-  Widget _buildAddress(BuildContext context, {required bool atTop}) {
+  Widget _buildAddress(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final metadata = trackerInfo.metadata;
     final endedAt = trackerInfo.endedAt;
     return generateSection(
       title: appLocalizations.address,
-      atTop: atTop,
       items: [
         ..._buildRows(copyable: true, [
           (
@@ -248,8 +238,8 @@ class TrackerInfoDetailView extends ConsumerWidget {
   }
 
   Widget _buildTimeline(BuildContext context, {required bool capturing}) {
-    return ListView(
-      padding: detailTabPaddingOf(context),
+    return SectionsView(
+      bottom: context.listInsets.margin,
       children: [
         TrackerTimeline(
           trackerInfo: trackerInfo,
@@ -262,7 +252,9 @@ class TrackerInfoDetailView extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => CoreSessionBuilder(builder: _build);
+
+  Widget _build(BuildContext context, WidgetRef ref, bool ended) {
     final appLocalizations = context.appLocalizations;
     final capturing =
         mitmFeature &&
@@ -272,7 +264,7 @@ class TrackerInfoDetailView extends ConsumerWidget {
             (state) => state.mitm.enable && state.mitm.capture,
           ),
         );
-    final exchanges = capturing
+    final exchanges = capturing && !ended
         ? ref.watch(
             mitmExchangesProvider(trackerInfo.id)
                 .select((value) => value.value?.exchanges.length ?? 0),
@@ -286,14 +278,15 @@ class TrackerInfoDetailView extends ConsumerWidget {
         tabs: [
           (
             appLocalizations.timeline,
-            (context) => _buildTimeline(context, capturing: capturing),
+            (context) =>
+                _buildTimeline(context, capturing: capturing && !ended),
           ),
           if (capturing)
             (
               exchanges == 0
                   ? appLocalizations.httpRequests
                   : '${appLocalizations.httpRequests} $exchanges',
-              (_) => MitmExchangesView(trackerInfo: trackerInfo),
+              (_) => MitmExchangesView(trackerInfo: trackerInfo, ended: ended),
             ),
           (appLocalizations.connectionInfo, _buildOverview),
         ],

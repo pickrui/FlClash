@@ -91,6 +91,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the Chinese backup row preserves spaces around WebDAV', (
+    tester,
+  ) async {
+    await pump(tester, lang: 'zh');
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    await search(tester, 'WebDAV');
+    expect(find.text('备份与恢复'), findsOneWidget);
+    expect(find.text('通过 WebDAV 或文件同步数据'), findsOneWidget);
+  });
+
   Finder row(String id) => find.byKey(ValueKey(id));
   testWidgets(
     'search opens a visible More entry using the supplied navigation builder',

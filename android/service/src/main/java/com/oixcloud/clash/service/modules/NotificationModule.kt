@@ -20,16 +20,18 @@ import com.oixcloud.clash.common.quickIntent
 import com.oixcloud.clash.common.quickPanelIntent
 import com.oixcloud.clash.common.receiveBroadcastFlow
 import com.oixcloud.clash.common.startForeground
-import com.oixcloud.clash.common.tickerFlow
 import com.oixcloud.clash.common.ensureNotificationChannel
 import com.oixcloud.clash.common.toPendingIntent
 import com.oixcloud.clash.service.R
-import com.oixcloud.clash.service.SpeedTextReader
+import com.oixcloud.clash.service.idleSpeedText
+import com.oixcloud.clash.service.speedTexts
 import com.oixcloud.clash.service.State
 import com.oixcloud.clash.service.models.NotificationParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -46,14 +48,9 @@ class NotificationModule(private val service: Service) : Module() {
     private val scope = CoroutineScope(Dispatchers.Default)
     private val lock = Any()
     private var installed = false
-    private val speedTexts = SpeedTextReader()
-
-    private val NotificationParams.extended: ExtendedNotificationParams
-        get() = ExtendedNotificationParams(
-            title, stopText, onlyStatisticsProxy,
-            if (State.networkExcluded) service.getString(R.string.quick_paused) else speedTexts.read(onlyStatisticsProxy),
-            showStopAction,
-        )
+    private fun NotificationParams.extended(text: String) = ExtendedNotificationParams(
+        title, stopText, onlyStatisticsProxy, text, showStopAction,
+    )
 
     override fun onInstall() {
         synchronized(lock) {
@@ -61,7 +58,8 @@ class NotificationModule(private val service: Service) : Module() {
             service.ensureNotificationChannel()
             // Foreground promotion is part of startup, including while the
             // screen is off, and a failure must reach service rollback.
-            update((State.notificationParamsFlow.value ?: NotificationParams()).extended)
+            val initialText = if (State.networkExcluded) service.getString(R.string.quick_paused) else idleSpeedText
+            update((State.notificationParamsFlow.value ?: NotificationParams()).extended(initialText))
         }
         scope.launch {
             // Some ROMs, vivo's among them, drop updates posted behind the
@@ -79,12 +77,14 @@ class NotificationModule(private val service: Service) : Module() {
             }
 
             notificationSamples(
-                State.notificationParamsFlow,
+                combine(State.notificationParamsFlow, State.networkExcludedFlow) { params, excluded ->
+                    params?.let { it to excluded }
+                },
                 screenFlow,
-                ticks = { tickerFlow(2000, 0) },
-                sample = { it.extended },
-            ).collect { params ->
-                // A failed refresh must not take the VPN process down with it.
+            ) { (params, excluded) ->
+                if (excluded) flowOf(params.extended(service.getString(R.string.quick_paused)))
+                else speedTexts(params.onlyStatisticsProxy).map { params.extended(it) }
+            }.collect { params ->
                 try {
                     update(params)
                 } catch (error: Exception) {

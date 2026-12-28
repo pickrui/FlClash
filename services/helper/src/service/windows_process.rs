@@ -336,6 +336,41 @@ mod native {
         Ok(wide)
     }
 
+    #[cfg(feature = "windows-service")]
+    fn owner_environment(
+        sid: &str,
+        inherited: impl IntoIterator<Item = (OsString, OsString)>,
+    ) -> Result<Vec<u16>> {
+        use windows_sys::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
+
+        if !super::super::owner::is_valid_owner_sid(sid) {
+            return Err(Error::new(ErrorKind::InvalidInput, "invalid Core owner"));
+        }
+        let compare = |a: &[u16], b: &[u16]| {
+            let result = unsafe {
+                CompareStringOrdinal(a.as_ptr(), a.len() as i32, b.as_ptr(), b.len() as i32, 1)
+            };
+            result.cmp(&CSTR_EQUAL)
+        };
+        let key: Vec<_> = "CONCORD_HOME_OWNER_SID".encode_utf16().collect();
+        let mut entries: Vec<_> = inherited
+            .into_iter()
+            .map(|(name, value)| (name.encode_wide().collect::<Vec<_>>(), value))
+            .filter(|(name, _)| !compare(name, &key).is_eq())
+            .collect();
+        entries.push((key, sid.into()));
+        entries.sort_unstable_by(|a, b| compare(&a.0, &b.0));
+        let mut block = Vec::new();
+        for (name, value) in entries {
+            block.extend(name);
+            block.push(b'=' as u16);
+            block.extend(value.encode_wide());
+            block.push(0);
+        }
+        block.push(0);
+        Ok(block)
+    }
+
     pub(crate) struct CoreChild {
         process: OwnedHandle,
         pid: u32,
@@ -346,12 +381,30 @@ mod native {
     }
 
     impl CoreChild {
+        #[cfg(feature = "windows-service")]
+        pub(crate) fn spawn_for_owner(
+            program: &Path,
+            directory: &Path,
+            arguments: &[OsString],
+            sid: &str,
+        ) -> Result<Self> {
+            let environment = owner_environment(sid, std::env::vars_os())?;
+            Self::spawn_in_job(
+                program,
+                directory,
+                arguments,
+                Job::new()?,
+                Some(&environment),
+            )
+        }
+
+        #[cfg(any(test, not(feature = "windows-service")))]
         pub(crate) fn spawn(
             program: &Path,
             directory: &Path,
             arguments: &[OsString],
         ) -> Result<Self> {
-            Self::spawn_in_job(program, directory, arguments, Job::new()?)
+            Self::spawn_in_job(program, directory, arguments, Job::new()?, None)
         }
 
         fn spawn_in_job(
@@ -359,6 +412,7 @@ mod native {
             directory: &Path,
             arguments: &[OsString],
             job: Job,
+            environment: Option<&[u16]>,
         ) -> Result<Self> {
             let application = terminated(program.as_os_str())?;
             let directory = terminated(directory.as_os_str())?;
@@ -397,7 +451,7 @@ mod native {
                     std::ptr::null(),
                     1,
                     EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                    std::ptr::null(),
+                    environment.map_or(std::ptr::null(), |block| block.as_ptr().cast()),
                     directory.as_ptr(),
                     &startup.StartupInfo,
                     &mut process,
@@ -551,6 +605,7 @@ mod native {
         };
 
         const RUNNING: &str = "service::windows_process::native::tests::running_core_fixture";
+        const TEST_SID: &str = "S-1-5-21-100-200-300-1001";
         const EXITING: &str = "service::windows_process::native::tests::exiting_core_fixture";
         const FAILURE: &str = "service::windows_process::native::tests::failed_creation_fixture";
         const STDERR: &str = "service::windows_process::native::tests::stderr_core_fixture";
@@ -648,6 +703,8 @@ mod native {
             }
             if !std::env::args_os().any(|value| value == "quiet") {
                 let message = serde_json::json!({
+                    "owner_matches": std::env::var("CONCORD_HOME_OWNER_SID").as_deref() == Ok(TEST_SID),
+                    "system_root": std::env::var_os("SystemRoot").is_some(),
                     "args": std::env::args_os().map(|value| value.encode_wide().collect::<Vec<_>>()).collect::<Vec<_>>(),
                     "directory": std::env::current_dir().unwrap().as_os_str().encode_wide().collect::<Vec<_>>(),
                 });
@@ -1098,6 +1155,46 @@ mod native {
                 .is_none());
         }
 
+        #[cfg(feature = "windows-service")]
+        #[test]
+        fn owner_environment_replaces_stale_keys_without_losing_unicode() {
+            let variables = [
+                ("Zulu".into(), "雪=值".into()),
+                ("Concord_Home_Owner_Sid".into(), "old".into()),
+                ("CONCORD_HOME_OWNER_SID".into(), "older".into()),
+                ("alpha".into(), "a".into()),
+            ];
+            let block = owner_environment(TEST_SID, variables).unwrap();
+            let expected = format!("alpha=a\0CONCORD_HOME_OWNER_SID={TEST_SID}\0Zulu=雪=值\0\0");
+            assert_eq!(block, expected.encode_utf16().collect::<Vec<_>>());
+            for invalid in ["", "S-1-5-18", "S-1-5-21-1-2-3-4\0A=B"] {
+                assert_eq!(
+                    owner_environment(invalid, []).unwrap_err().kind(),
+                    ErrorKind::InvalidInput
+                );
+            }
+        }
+
+        #[cfg(feature = "windows-service")]
+        #[test]
+        fn child_receives_only_its_service_owner_without_changing_parent() {
+            let old = std::env::var_os("CONCORD_HOME_OWNER_SID");
+            let executable = std::env::current_exe().unwrap();
+            let mut child = CoreChild::spawn_for_owner(
+                &executable,
+                executable.parent().unwrap(),
+                &fixture_arguments(RUNNING),
+                TEST_SID,
+            )
+            .unwrap();
+            let (message, _stderr) = read_message(&mut child);
+            child.close_job();
+            child.wait().unwrap();
+            assert_eq!(message["owner_matches"], true);
+            assert_eq!(message["system_root"], true);
+            assert!(std::env::var_os("CONCORD_HOME_OWNER_SID") == old);
+        }
+
         #[test]
         fn creation_preserves_arguments_directory_stderr_and_job_membership() {
             struct Directory(std::path::PathBuf);
@@ -1191,6 +1288,7 @@ mod native {
                     executable.parent().unwrap(),
                     &fixture_arguments(RUNNING),
                     job,
+                    None,
                 );
                 match result {
                     Err(error) => assert!(error.raw_os_error().is_some(), "{error}"),

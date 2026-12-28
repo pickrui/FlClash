@@ -43,6 +43,30 @@ void main() {
     );
   });
 
+  testWidgets('desktop PAC and manual bypass editors are mutually exclusive', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          locale: Locale('en'),
+          child: material.Scaffold(body: SystemProxySection(isWindows: false)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(networkSettingProvider).pacMode, isFalse);
+    expect(find.byType(BypassDomainItem), findsOneWidget);
+    await tester.tap(find.text('PAC mode'));
+    await tester.pumpAndSettle();
+    expect(container.read(networkSettingProvider).pacMode, isTrue);
+    expect(find.byType(BypassDomainItem), findsNothing);
+    expect(find.text('PAC script'), findsOneWidget);
+  });
+
   testWidgets('the interface picker follows, clears or names the interface', (
     tester,
   ) async {

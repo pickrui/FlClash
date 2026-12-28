@@ -152,7 +152,12 @@ final class CoreClient {
   /// The last hello of the live session, null while there is none.
   HelloResult? get session => _session;
 
-  Future<HelloResult> ready([Duration? timeout]) async {
+  Future<HelloResult> ready([Duration? timeout]) async =>
+      (await _ready(timeout)).hello;
+
+  Future<({int generation, HelloResult hello})> _ready(
+    Duration? timeout,
+  ) async {
     if (_closed) {
       throw _unavailable('Core client is closed', 'transport_disconnected');
     }
@@ -177,10 +182,11 @@ final class CoreClient {
       _helloGeneration = generation;
       _hello = _sayHello(generation);
     }
-    return _hello!;
+    return (generation: generation, hello: await _hello!);
   }
 
   Future<HelloResult> _sayHello(int generation) async {
+    final timer = Stopwatch()..start();
     try {
       final call = _begin<HelloResult>(
         'core.hello',
@@ -202,6 +208,8 @@ final class CoreClient {
         _hello = null;
       }
       rethrow;
+    } finally {
+      commonPrint.log('Core RPC core.hello ${timer.elapsedMicroseconds} us');
     }
   }
 
@@ -301,16 +309,33 @@ final class CoreClient {
     Duration? timeout,
   }) async {
     final wait = timeout ?? _defaultTimeout;
-    await ready(wait < connectTimeout ? wait : connectTimeout);
-    final call = _begin<_Opened<S>>(method, params, (result) {
-      final body = result as JsonMap;
-      return (sub: body['sub'] as int, snapshot: decode(body['snapshot']));
-    }, wait);
+    final (:generation, hello: _) = await _ready(
+      wait < connectTimeout ? wait : connectTimeout,
+    );
+    final send = _targetedWriter(generation);
+    Stopwatch? timer;
+    final call = _begin<_Opened<S>>(
+      method,
+      params,
+      (result) {
+        final body = result as JsonMap;
+        return (sub: body['sub'] as int, snapshot: decode(body['snapshot']));
+      },
+      wait,
+      write: (frame) {
+        send(frame);
+        timer = Stopwatch()..start();
+      },
+    );
     try {
       final opened = await call.result;
       return opened.snapshot as S;
     } finally {
+      final elapsed = timer?.elapsedMicroseconds;
       _notify('\$/cancel', {'id': call.id});
+      if (elapsed != null) {
+        commonPrint.log('Core RPC $method $elapsed us');
+      }
     }
   }
 
@@ -660,15 +685,15 @@ final class CoreClient {
         if (generation != _helloGeneration) {
           return;
         }
-        _retire(
-          error == null
-              ? _unavailable('Core transport disconnected')
-              : CoreMethodException(
-                  code: 'transport_error',
-                  message: 'Core transport failed',
-                  details: error.toString(),
-                ),
-        );
+        _retire(switch (error) {
+          null => _unavailable('Core transport disconnected'),
+          CoreMethodException() => error,
+          _ => CoreMethodException(
+            code: 'transport_error',
+            message: 'Core transport failed',
+            details: error.toString(),
+          ),
+        });
     }
   }
 

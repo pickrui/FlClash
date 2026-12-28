@@ -13,7 +13,7 @@ import 'package:fl_clash/models/common.dart'
     show restoreInheritedDnsRuleProviders;
 
 import 'package:flutter/foundation.dart';
-import 'package:rust_api/rust_api.dart';
+import 'package:native/native.dart';
 
 typedef ScriptEvaluator = Future<ScriptEvaluation> Function({
   required String script,
@@ -27,7 +27,19 @@ final _scriptOptionsCache = ScriptOptionsCache(_extractScriptOptions);
 
 Map<String, dynamic> profileScriptInput(Map<String, dynamic> config) => {
   ...config,
-  'proxy-providers': config['proxy-providers'] ?? <String, dynamic>{},
+  for (final key in const ['proxies', 'proxy-groups', 'rules'])
+    if (config[key] == null) key: <dynamic>[],
+  for (final key in const [
+    'proxy-providers',
+    'rule-providers',
+    'dns',
+    'tun',
+    'sniffer',
+    'ntp',
+    'hosts',
+    'profile',
+  ])
+    if (config[key] == null) key: <String, dynamic>{},
 };
 
 Future<Map<String, dynamic>> evaluateProfileScript(

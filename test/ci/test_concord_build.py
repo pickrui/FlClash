@@ -75,9 +75,13 @@ class ConcordBuildTests(unittest.TestCase):
         workflow = (concord.ROOT / ".github/workflows/build.yaml").read_text()
         self.assertIn("-p concord-tsnet", target)
         self.assertIn("test --locked -p xtask", target)
-        self.assertIn("github.com/metacubex/tailscale/wgengine/magicsock", makefile)
         windows = (concord.ROOT / ".github/workflows/windows-tests.yaml").read_text()
-        self.assertIn("github.com/metacubex/tailscale/wgengine/magicsock", windows)
+        module = "github.com/sagernet/tailscale"
+        go_mod = (concord.SOURCE / "crates/tsnet/go/go.mod").read_text()
+        self.assertIn(f"replace {module} => ../../../vendor/tailscale", go_mod)
+        for package in ("wgengine/magicsock", "net/portmapper", "net/dns/resolver"):
+            self.assertIn(f"{module}/{package}", makefile)
+            self.assertIn(f"{module}/{package}", windows)
         self.assertIn("-p xtask -- check-go", target)
         self.assertIn("-p xtask -- schema --check", target)
         for module in ("app", "core", "service", "common"):
@@ -110,6 +114,13 @@ class ConcordBuildTests(unittest.TestCase):
                 concord.verify_binary(archive, bundle)
             archive.write_bytes(b"before" + bundle + b"after")
             concord.verify_binary(archive, bundle)
+
+    def test_public_notices_include_the_pinned_concord_notices(self):
+        notices = (concord.ROOT / "tool/concord/THIRD_PARTY_NOTICES.md").read_text()
+        upstream = (concord.SOURCE / "THIRD_PARTY_NOTICES.md").read_text()
+        self.assertTrue(notices.startswith(upstream))
+        self.assertIn("sagernet/tailscale", upstream)
+        self.assertIn("sagernet/wireguard-go", upstream)
 
     def test_private_source_matches_pin_without_a_build_overlay(self):
         self.assertEqual(concord.SOURCE, concord.ROOT / ".private-build/concord")

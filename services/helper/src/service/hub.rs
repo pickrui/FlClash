@@ -48,7 +48,7 @@ pub(super) const LISTEN_PORT: u16 = 47890;
 const CORE_PIPE_PREFIX: &str = r"\\.\pipe\FlClashCore_";
 const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 #[cfg(windows)]
-const PROTOCOL_VERSION: &str = "9";
+const PROTOCOL_VERSION: &str = "10";
 #[cfg(not(windows))]
 const PROTOCOL_VERSION: &str = "7";
 pub(super) const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
@@ -264,6 +264,14 @@ impl VerifiedCore {
     }
     #[cfg(windows)]
     fn spawn(&self, address: &str) -> Result<CoreChild, Error> {
+        #[cfg(feature = "windows-service")]
+        return CoreChild::spawn_for_owner(
+            &self.path,
+            &self.directory,
+            &[address.into()],
+            super::windows::core_owner_sid()?,
+        );
+        #[cfg(not(feature = "windows-service"))]
         CoreChild::spawn(&self.path, &self.directory, &[address.into()])
     }
     #[cfg(unix_helper)]
@@ -2081,7 +2089,7 @@ mod tests {
 
     #[test]
     fn protocol_uses_lowercase_session_ownership() {
-        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "9" } else { "7" });
+        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "10" } else { "7" });
         assert!(is_valid_session_id("0123456789abcdef0123456789abcdef"));
         assert!(!is_valid_session_id("ABCDEF0123456789abcdef0123456789"));
         assert!(!is_valid_session_id("0123456789abcdef"));

@@ -70,17 +70,27 @@ Dependencies that need a note:
   the `wintun.h` API, which is all tun-rs does; the licence text has to ship with the core.
 - **The Tailscale library** (`crates/tsnet/go`, built into `libconcord_tsnet` and shipped beside the core) links Go
   modules under their own licences, read from the module cache for the versions `go.sum` pins:
-  - BSD-3-Clause: the Go standard library, metacubex/tailscale (Tailscale Inc & contributors),
-    go4.org/netipx (The Inet.af AUTHORS), klauspost/compress, and the
-    Go Authors' golang.org/x/{crypto,exp,net,sync,sys,term,text,time} and metacubex/{cpu,edwards25519,hkdf,hpke,http,jsonv2,mlkem,tls};
-  - MIT: metacubex/tailscale-wireguard-go (WireGuard LLC), metacubex/bart, fxamacker/cbor, x448/float16,
-    josharian/native, jsimonetti/rtnetlink, mdlayher/netlink, mdlayher/socket, tailscale/certstore,
-    tailscale/go-winio;
+  - BSD-3-Clause: the Go standard library, sagernet/tailscale (Tailscale Inc & contributors), filippo.io/edwards25519,
+    alexbrainman/sspi, dblohm7/wingoes, go-json-experiment/json, hdevalence/ed25519consensus,
+    tailscale/web-client-prebuilt, go4.org/netipx (The Inet.af AUTHORS), klauspost/compress, and the
+    Go Authors' golang.org/x/{crypto,exp,net,oauth2,sync,sys,term,text,time};
+  - BSD-2-Clause: godbus/dbus, huin/goupnp;
+  - ISC: coder/websocket;
+  - MIT: sagernet/wireguard-go (WireGuard LLC), gaissmai/bart, fxamacker/cbor, x448/float16, jsimonetti/rtnetlink,
+    mdlayher/netlink, mdlayher/socket, tailscale/certstore, tailscale/go-winio, golang.zx2c4.com/wintun,
+    golang.zx2c4.com/wireguard/windows;
   - Apache-2.0: golang/groupcache, pires/go-proxyproto, safchain/ethtool, go4.org/mem;
-  - GPL-3.0: metacubex/randv2.
-- **`assets/ca-certificates.crt`** contains Mozilla's root certificates from
-  [curl's 2026-09-25 CA extract](https://curl.se/ca/cacert-2026-09-25.pem), under MPL-2.0.
-  FlClash embeds the same pinned bundle in Concord, the Go adapter and the app.
+  - GPL-3.0: sagernet/sing.
+- **The EasyTier library** (`plugins/easytier`, built into `libconcord_easytier` and put beside the core only by
+  `cargo xtask dist --easytier`) links
+  `easytier-core` and `easytier-proto` from https://github.com/EasyTier/EasyTier at
+  `2abb1676b475947e46c527b57acc5f296cb48482`, LGPL-3.0, Copyright (c) the EasyTier authors. `easytier-proto` is built
+  from the changed copy in `plugins/easytier/vendor/`, described in `plugins/easytier/vendor/PATCHES.md`. Its other
+  Rust dependencies are under the licences `plugins/easytier/deny.toml` allows; `cargo deny list` in that directory
+  prints them.
+- **`assets/ca-certificates.crt`** is embedded into the core as the CA bundle. The file in this repository is empty;
+  CI fills it before building (Concord's `Check` job, and FlClash's build jobs for the copy they check out). If it is
+  filled from Mozilla's root store, that data is MPL-2.0.
 
 ## Vendored crates
 
@@ -171,3 +181,9 @@ https://www.mozilla.org/MPL/2.0/ and in the `LICENSE` file of https://github.com
 ### GPL-3.0-or-later
 
 Applies to Concord itself and to the sing-tun-derived code. The text is in [LICENSE](LICENSE).
+
+## FlClash distribution
+
+The notice above describes the upstream Concord source tree. This build uses the Mozilla CA bundle
+from [curl](https://curl.se/docs/caextract.html) under MPL-2.0, pinned with the Core sources.
+The optional EasyTier library is not bundled.

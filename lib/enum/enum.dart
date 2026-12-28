@@ -11,7 +11,7 @@ import 'package:fl_clash/common/system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:rust_api/rust_api.dart' show HotKeyModifier;
+import 'package:native/native.dart' show HotKeyModifier;
 
 export 'package:prism_ui/item_position.dart';
 export 'package:prism_ui/sheet.dart' show SheetType;
@@ -407,6 +407,7 @@ enum AuthorizeCode {
   helperCorrupt,
   adminAccountRequired,
   helperInstallFailed,
+  insecureInstallDir,
 }
 
 enum FunctionTag {
@@ -429,6 +430,29 @@ enum FunctionTag {
   clearDnsCache,
 }
 
+enum StatusCardStyle { classic, bloom }
+
+enum IpType { residential, mobile, business, hosting }
+
+enum IpQualityLevel { good, normal, risky }
+
+enum IpFlag { vpn, proxy, tor, abuser }
+
+enum IpQualitySource {
+  identMe('ident.me'),
+  ipApiCom('ip-api.com'),
+  ipQuery('ipquery.io'),
+  ipLocate('iplocate.io'),
+  proxyCheck('proxycheck.io'),
+  ipApiIs('ipapi.is');
+
+  const IpQualitySource(this.label);
+
+  final String label;
+}
+
+enum IpQualitySourceStatus { noType, timeout, rateLimited, failed, ipMismatch }
+
 enum UsagePeriod { day, week, month }
 
 enum DashboardWidget {
@@ -437,6 +461,7 @@ enum DashboardWidget {
   outboundMode,
   vpnButton(platforms: [SupportPlatform.Android]),
   networkTakeover(platforms: desktopPlatforms),
+  serviceStatus,
   profiles,
   proxyGroups,
   connectionStats,
@@ -444,7 +469,6 @@ enum DashboardWidget {
   memoryInfo,
   usageToday,
   trafficRanking,
-  nodeQuality,
   previousRun;
 
   final List<SupportPlatform> platforms;

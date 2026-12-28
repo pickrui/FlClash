@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'usage.dart';
+import 'usage_bars.dart';
 import 'usage_summary.dart';
 
 void showUsageDetail(

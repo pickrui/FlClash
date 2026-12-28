@@ -722,6 +722,12 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
           );
       final result = await makeRealProfileTask(state);
       final definition = (result['proxy-providers'] as Map)['Local'] as Map;
+      final preview = await makeRealProfileTask(state, previewOnly: true);
+      expect(preview, result);
+      expect(preview.keys, [
+        ...result.keys.where((key) => key != 'rules'),
+        'rules',
+      ]);
       final file = File(definition['path'] as String);
       expect(await file.readAsBytes(), provider.content);
       expect(
@@ -2719,9 +2725,21 @@ RULE-SET,https://example.com/ai.list,AI,no-resolve
       'DOMAIN,d.com,Media',
       'MATCH,Proxy',
     ]);
+    for (final exit in ['Media', 'AI']) {
+      await expectLater(
+        makeRealProfileTask(original.copyWith(exitTargets: {exit: 'Gone'})),
+        throwsA(
+          isA<MissingRuleTarget>().having((e) => e.target, 'target', 'Gone'),
+        ),
+      );
+    }
     final picked = await makeRealProfileTask(
       original.copyWith(
-        exitTargets: const {'MATCH': 'REJECT', 'Media': 'Gone', 'AI': 'DIRECT'},
+        exitTargets: const {
+          'MATCH': 'REJECT',
+          'Media': 'Media',
+          'AI': 'DIRECT',
+        },
       ),
     );
     expect(picked['rules'], [

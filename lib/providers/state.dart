@@ -5,10 +5,8 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 import 'dart:async';
 import 'dart:collection';
-import 'dart:io';
 
 import 'package:collection/collection.dart';
-import 'package:path/path.dart' as p;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -24,7 +22,7 @@ import 'clash_providers.dart';
 import 'app.dart';
 import 'config.dart';
 import 'database.dart';
-import 'mitm.dart';
+import 'mitm_modules.dart';
 
 part 'generated/state.g.dart';
 part 'state/navigation.dart';

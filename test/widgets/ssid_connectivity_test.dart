@@ -16,8 +16,36 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/wifi_ssid_host.dart';
 
 import 'package:flutter/services.dart';
+import 'package:native/native.dart' show NetworkState;
 
 void main() {
+  testWidgets('native wake on the same path refreshes once', (tester) async {
+    final stream = StreamController<NetworkState>.broadcast();
+    addTearDown(stream.close);
+    var resets = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: ConnectivityManager(
+          networkStates: stream.stream,
+          connectivityStream: const Stream.empty(),
+          checkConnectivity: () async => [ConnectivityResult.wifi],
+          onDesktopNetworkChange: () => resets++,
+          child: const SizedBox(),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (final generation in [0, 0, 1, 1]) {
+      stream.add(
+        NetworkState(wifi: true, vpn: false, uplink: '$generation en0'),
+      );
+      await tester.pump();
+      expect(resets, generation);
+    }
+    await tester.pumpWidget(const SizedBox());
+    expect(stream.hasListener, isFalse);
+  });
+
   test('Teredo and temporary IPv6 suffixes do not trigger a route reset', () {
     String? key(String ip) => desktopAddressKey(2, InternetAddress(ip));
     expect(key('2001:0::cafe'), isNull);
@@ -120,6 +148,59 @@ void main() {
     expect(changes, 1);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Windows roaming with the same IP skips unavailable and stale network samples',
+    (tester) async {
+      final events = StreamController<List<ConnectivityResult>>.broadcast();
+      addTearDown(events.close);
+      final delayed = Completer<Map<String, String>?>();
+      Map<String, String>? networks = {'wifi': 'first', 'ethernet': 'fixed'};
+      var pending = false;
+      var changes = 0, clears = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: ConnectivityManager(
+            readPaths: () async => {'address'},
+            readNetworkIds: () =>
+                pending ? delayed.future : Future.value(networks),
+            connectivityStream: events.stream,
+            checkConnectivity: () async => [ConnectivityResult.wifi],
+            onConnectivityChanged: (_) => changes++,
+            onDesktopNetworkChange: () => clears++,
+            child: const SizedBox(),
+          ),
+        ),
+      );
+      await tester.pump();
+      Future<void> tick() => tester.pump(const Duration(seconds: 10));
+      networks = {'wifi': 'first'};
+      await tick();
+      expect(clears, 0);
+      networks = null;
+      await tick();
+      pending = true;
+      await tick();
+      pending = false;
+      networks = {'wifi': 'second'};
+      events.add([ConnectivityResult.wifi]);
+      await tester.pump();
+      expect(changes, 1);
+      delayed.complete({'wifi': 'first'});
+      await tester.pump();
+      await tick();
+      expect(changes, 1);
+      expect(clears, 1);
+      events.add([ConnectivityResult.wifi, ConnectivityResult.vpn]);
+      await tester.pump();
+      expect(clears, 1);
+      networks = {'wifi': 'third', 'ethernet': 'fixed'};
+      events.add([ConnectivityResult.wifi]);
+      await tester.pump();
+      expect(clears, 2);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   test('VPN alone does not imply a mobile transport', () {
     expect(networkTransportOf({ConnectivityResult.vpn}), '');

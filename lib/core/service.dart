@@ -34,13 +34,15 @@ class CoreService extends CoreHandlerInterface {
   late final StreamSubscription<DesktopCoreFailure> _crashSubscription;
   Future<CoreLifecycleResult>? _closeOperation;
 
-  factory CoreService() => _instance ??= CoreService._create();
+  factory CoreService({bool Function()? windowsTunWanted}) =>
+      _instance ??= CoreService._create(windowsTunWanted);
 
-  factory CoreService._create() {
+  factory CoreService._create(bool Function()? windowsTunWanted) {
     final address = system.isWindows ? windowsPipeName : unixSocketPath;
     final directLauncher = DirectCoreLauncher();
     final helper = system.isWindows ? windowsHelperClient : unixHelperClient;
-    final lifecycle = DesktopCoreLifecycle(
+    late final DesktopCoreLifecycle lifecycle;
+    lifecycle = DesktopCoreLifecycle(
       transport: IpcCoreTransport(address: address),
       launcherResolver: HelperLauncherResolver(
         isWindows: system.isWindows && !safeModeBuild,
@@ -48,8 +50,21 @@ class CoreService extends CoreHandlerInterface {
         isLinuxRoot: isLinuxRoot,
         directLauncher: directLauncher,
         helperLauncher: HelperLauncher(helper),
-        // A Unix Helper exists only after TUN was authorized once.
         helperReady: () async {
+          if (system.isWindows &&
+              windowsTunWanted != null &&
+              windowsTunWanted() &&
+              helper.registeredOnWindows) {
+            final starting = lifecycle.state;
+            final started = await waitForHelperReady(
+              (timeout, log) =>
+                  helper.readiness(timeout: timeout, logFailure: log),
+              const Duration(seconds: 6),
+              shouldContinue: () =>
+                  identical(lifecycle.state, starting) && windowsTunWanted(),
+            );
+            return started ? HelperReadiness.ready : HelperReadiness.notReady;
+          }
           final ready = await helper.readiness(logFailure: system.isWindows);
           final unix = helper.unix;
           if (ready != HelperReadiness.notReady ||
@@ -96,6 +111,7 @@ class CoreService extends CoreHandlerInterface {
                     currentAppLocalizations,
                   ),
             currentAppLocalizations,
+            code: failure.code,
           ),
         ),
         isCurrent: () => switch (_lifecycle.state) {

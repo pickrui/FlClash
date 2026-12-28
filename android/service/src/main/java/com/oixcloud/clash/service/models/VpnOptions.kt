@@ -28,6 +28,8 @@ data class VpnOptions(
     @field:SerializedName("port") val port: Int = 7890,
     @field:SerializedName("ipv6") val ipv6: Boolean = false,
     @field:SerializedName("dnsHijacking") val dnsHijacking: Boolean = false,
+    @field:SerializedName("inet4Address") val inet4Address: String? = null,
+    @field:SerializedName("inet6Address") val inet6Address: String? = null,
     @field:SerializedName("accessControlProps") val accessControlProps: AccessControlProps = AccessControlProps(),
     @field:SerializedName("allowBypass") val allowBypass: Boolean = true,
     @field:SerializedName("systemProxy") val systemProxy: Boolean = true,

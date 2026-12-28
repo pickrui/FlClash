@@ -5,7 +5,7 @@
 // 详见仓库 NOTICE；第三方许可权利不受影响。
 part of '../action.dart';
 
-enum _ProfileApplyResult { succeeded, failed, incomplete, superseded }
+enum _ProfileApplyResult { succeeded, failed, incomplete, retained, superseded }
 
 class RuntimeConfigDigests {
   final String loaded;
@@ -67,6 +67,17 @@ class AndroidSetupPersistence {
     _controllerPending = false;
     _pendingDigest = null;
     _needsRuntimeSetup = false;
+  }
+
+  Future<bool> saveAndStart({
+    required bool Function() isCurrent,
+    required FutureOr<void> Function() start,
+  }) async {
+    if (!isPending || !await save(isCurrent: isCurrent) || !isCurrent()) {
+      return false;
+    }
+    await start();
+    return true;
   }
 
   Future<bool> save({required bool Function() isCurrent}) async {

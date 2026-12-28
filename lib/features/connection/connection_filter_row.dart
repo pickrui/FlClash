@@ -21,11 +21,15 @@ class ConditionFilterRow<T extends Object, S extends Enum>
   final ConditionFilterController<T, S> controller;
 
   final List<IconButtonData> Function()? actions;
+  final bool statusTabs;
+  final bool addsConditions;
   final Widget? Function(BuildContext context)? order;
   const ConditionFilterRow({
     super.key,
     required this.controller,
     this.actions,
+    this.statusTabs = false,
+    this.addsConditions = true,
     this.order,
   });
 
@@ -46,7 +50,9 @@ class ConditionFilterRow<T extends Object, S extends Enum>
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: _StatusMenuButton(controller: controller),
+                    child: statusTabs
+                        ? _StatusTabs(controller: controller)
+                        : _StatusMenuButton(controller: controller),
                   ),
                 ),
                 if (order?.call(context) case final picker?)
@@ -56,22 +62,23 @@ class ConditionFilterRow<T extends Object, S extends Enum>
                     size: TonalButtonSize.section,
                     child: AppBarActionButton(data: item),
                   ),
-                TonalButtonTheme(
-                  size: TonalButtonSize.section,
-                  child: AppBarActionButton(
-                    data: IconButtonData(
-                      glyph: AppGlyphs.add,
-                      tooltip: context.appLocalizations.addCondition,
-                      onPressed: () => showConditionDialog<T>(
-                        context,
-                        controller: controller,
+                if (addsConditions)
+                  TonalButtonTheme(
+                    size: TonalButtonSize.section,
+                    child: AppBarActionButton(
+                      data: IconButtonData(
+                        glyph: AppGlyphs.add,
+                        tooltip: context.appLocalizations.addCondition,
+                        onPressed: () => showConditionDialog<T>(
+                          context,
+                          controller: controller,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
-            if (ConditionBlock.showsFor(controller))
+            if (addsConditions && ConditionBlock.showsFor(controller))
               ConditionBlock<T>(controller: controller),
           ],
         ),
@@ -201,6 +208,38 @@ class _PickerButton extends StatelessWidget {
       popupBuilder: (_) => ListenableBuilder(
         listenable: menu,
         builder: (_, _) => PopupMenu(items: items()),
+      ),
+    );
+  }
+}
+
+class _StatusTabs<T extends Object, S extends Enum> extends StatelessWidget {
+  static const _tabWidth = 104.0;
+
+  final ConditionFilterController<T, S> controller;
+
+  const _StatusTabs({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: controller.statuses.length * _tabWidth,
+      ),
+      child: ListenableBuilder(
+        listenable: controller.counted,
+        builder: (context, _) => SegmentedControl<S>(
+          segments: [
+            for (final status in controller.statuses)
+              (
+                status,
+                '${controller.labelOf(status)} '
+                    '${_grouped.format(controller.countOf(status))}',
+              ),
+          ],
+          value: controller.status,
+          onChanged: (status) => controller.status = status,
+        ),
       ),
     );
   }

@@ -29,6 +29,7 @@ mixin ActivePollingMixin<T extends StatefulWidget>
     on State<T>, WidgetsBindingObserver {
   late final _pollRunner = PeriodicTaskRunner(
     interval: pollInterval,
+    nextRunDelay: () => nextPollDelay,
     runImmediately: pollOnStart,
     onError: (error, _) => commonPrint.log(
       '$runtimeType poll error: $error',
@@ -41,6 +42,7 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   int _pollGeneration = 0;
 
   Duration get pollInterval;
+  Duration? get nextPollDelay => null;
 
   bool get pollOnStart => true;
 
@@ -120,6 +122,10 @@ mixin ActivePollingMixin<T extends StatefulWidget>
     _isPolling = false;
     _pollGeneration++;
     _pollRunner.stop();
+  }
+
+  void reschedulePoll() {
+    if (_isPolling) _pollRunner.interval = pollInterval;
   }
 
   void restartPolling() {

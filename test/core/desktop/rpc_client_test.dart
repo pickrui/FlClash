@@ -97,7 +97,11 @@ void main() {
           'host-settings': {'externalController': ''},
         },
       );
-      final apply = channel.lastCall('config.apply')['params'] as Map;
+      final params = channel.lastCall('config.apply')['params'] as Map;
+      expect(params.keys, ['source']);
+      final source = params['source'] as Map;
+      expect(source.keys, ['app']);
+      final apply = source['app'] as Map;
       expect(apply['selection'], {'g': 'n'});
       expect(apply['overlay'], 'rules: []');
       final host = apply['host'] as Map;

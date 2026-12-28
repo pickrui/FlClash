@@ -16,10 +16,12 @@ import 'update_signature.dart';
 class SignedUpdateVerifier implements AppUpdateVerifier {
   SignedUpdateVerifier({
     this.publicKey = appUpdatePublicKey,
+    this.macOSProjectKey = macOSProjectPublicKey,
     this.manifestTimeout = const Duration(seconds: 15),
   });
 
   final String publicKey;
+  final String macOSProjectKey;
   final Duration manifestTimeout;
 
   @override
@@ -31,6 +33,8 @@ class SignedUpdateVerifier implements AppUpdateVerifier {
     required CancelToken cancelToken,
     String? betaTag,
   }) async {
+    final macOS = name.toLowerCase().endsWith('.dmg');
+    var invalidManifest = false;
     for (var i = 0; i < sources.length; i++) {
       try {
         final uri = Uri.parse(sources[i]);
@@ -58,25 +62,40 @@ class SignedUpdateVerifier implements AppUpdateVerifier {
           name: name,
           build: build,
           publicKey: publicKey,
+          macOSProjectKey: macOSProjectKey,
           betaTag: betaTag,
         );
         return (file) async {
-          await update.verifyFile(file);
+          try {
+            await update.verifyFile(file);
+          } on FormatException {
+            if (macOS) throw MacOSUpdateBlock.verification;
+            rethrow;
+          }
           if (cancelToken.isCancelled) throw cancelToken.cancelError!;
           await File('${file.path}.update.json')
               .writeAsString(source, flush: true);
         };
-      } catch (_) {
+      } catch (error) {
         if (cancelToken.isCancelled) throw cancelToken.cancelError!;
-        if (i == sources.length - 1) rethrow;
+        if (macOS && error is FormatException) invalidManifest = true;
+        if (i == sources.length - 1) {
+          if (invalidManifest) throw MacOSUpdateBlock.verification;
+          rethrow;
+        }
       }
     }
     throw const FormatException('No signed update source');
   }
 
   @override
-  Future<void> verifyPackage(File file, int build, {String? betaTag}) async {
-    await _verifiedPackage(file, build, betaTag: betaTag);
+  Future<({int size, String digest})> verifyPackage(
+    File file,
+    int build, {
+    String? betaTag,
+  }) async {
+    final update = await _verifiedPackage(file, build, betaTag: betaTag);
+    return (size: update.size, digest: update.digest);
   }
 
   Future<SignedAppUpdate> _verifiedPackage(
@@ -89,6 +108,7 @@ class SignedUpdateVerifier implements AppUpdateVerifier {
       name: p.basename(file.path),
       build: build,
       publicKey: publicKey,
+      macOSProjectKey: macOSProjectKey,
       betaTag: betaTag,
     );
     await update.verifyFile(file);
@@ -102,12 +122,14 @@ class DesktopUpdater extends SignedUpdateVerifier
     required this.loadScript,
     required this.directory,
     super.publicKey,
+    super.macOSProjectKey,
     super.manifestTimeout,
     this.workerReadyTimeout = const Duration(minutes: 2),
+    this.securityCheckTimeout = const Duration(minutes: 1),
     Future<ProcessResult> Function(String, List<String>)? run,
     String? executable,
     Map<String, String>? environment,
-  }) : _run = run ?? Process.run,
+  }) : _runOverride = run,
        executable = executable ?? Platform.resolvedExecutable,
        _environment = environment ?? Platform.environment;
 
@@ -117,8 +139,9 @@ class DesktopUpdater extends SignedUpdateVerifier
   /// A cold PowerShell start or a hash of a large package can take a while
   /// on a slow disk; the worker installs nothing until the app has exited.
   final Duration workerReadyTimeout;
+  final Duration securityCheckTimeout;
   final String executable;
-  final Future<ProcessResult> Function(String, List<String>) _run;
+  final Future<ProcessResult> Function(String, List<String>)? _runOverride;
   final Map<String, String> _environment;
   late final bool _installed = _detectInstalled();
 
@@ -126,15 +149,36 @@ class DesktopUpdater extends SignedUpdateVerifier
       File(p.join((await directory()).path, 'ota-result'));
 
   @override
-  Future<bool> takeFailure() async {
+  Future<DesktopUpdateFailure?> takeFailure() async {
     try {
       final file = await _result;
-      if (!await file.exists()) return false;
-      final failed = (await file.readAsString()).trim() == 'failed';
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      final status = (await file.readAsString()).trim();
       await file.delete();
-      return failed;
+      return DesktopUpdateFailure.values
+          .where((e) => e.name == status)
+          .firstOrNull;
     } on FileSystemException {
-      return false;
+      return null;
+    }
+  }
+
+  @override
+  Future<void> preflightMacOS() async {
+    try {
+      final target = macOSUpdateTarget(
+        await File(executable).resolveSymbolicLinks(),
+      );
+      await _macOSSeal(target);
+    } on UnsupportedError {
+      throw MacOSUpdateBlock.stopped;
+    } on FileSystemException {
+      throw MacOSUpdateBlock.stopped;
+    } on FormatException {
+      throw MacOSUpdateBlock.verification;
     }
   }
 
@@ -171,7 +215,7 @@ class DesktopUpdater extends SignedUpdateVerifier
   }
 
   @override
-  Future<void> sweepStages() async {
+  Future<void> sweepStages({String? runningBuild}) async {
     final bundle = Platform.isMacOS ? _bundle : null;
     final image = _appImage;
     final parents = {
@@ -184,31 +228,128 @@ class DesktopUpdater extends SignedUpdateVerifier
           .list(followLinks: false)
           .handleError((Object _) {});
       await for (final entry in entries) {
-        if (entry is Directory &&
-            p.basename(entry.path).startsWith(_stagePrefix) &&
-            !await _holdsRecovery(entry)) {
+        if (entry is! Directory ||
+            !p.basename(entry.path).startsWith(_stagePrefix)) {
+          continue;
+        }
+        if (bundle != null &&
+            runningBuild != null &&
+            parent == p.dirname(bundle)) {
+          await _confirmMacOSStart(entry, bundle, runningBuild);
+        }
+        if (await _failedStage(entry) && !await _holdsRecovery(entry)) {
           await _discard(entry);
         }
       }
     }
   }
 
+  Future<void> _confirmMacOSStart(
+    Directory stage,
+    String bundle,
+    String build,
+  ) async {
+    final request = File(p.join(stage.path, 'launch'));
+    try {
+      if (await FileSystemEntity.type(request.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await request.length() > 4096 ||
+          !await File(p.join(stage.path, 'ready')).exists() ||
+          await File(p.join(stage.path, 'error')).exists() ||
+          !await Directory(p.join(stage.path, 'previous')).exists()) {
+        return;
+      }
+      final message = await request.readAsString();
+      if (message != '${await _macOSSeal(bundle)}\n$build\n$bundle') {
+        return;
+      }
+      final receipt = File(p.join(stage.path, 'startup-receipt'));
+      await receipt.create(exclusive: true);
+      await receipt.writeAsString(message, flush: true);
+      await receipt.rename(p.join(stage.path, 'started'));
+    } on Exception {
+      // The worker retains the previous version if startup cannot be confirmed.
+    }
+  }
+
+  String _stageOwner(Directory stage) =>
+      '$macOSBundleID\n${p.basename(stage.path)}';
+
+  Future<bool> _failedStage(Directory stage) async {
+    final owner = File(p.join(stage.path, 'owner'));
+    try {
+      for (final path in [owner.path, p.join(stage.path, 'error')]) {
+        if (await FileSystemEntity.type(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          return false;
+        }
+      }
+      final expected = _stageOwner(stage);
+      return await owner.length() == expected.length &&
+          await owner.readAsString() == expected;
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// A failed restore keeps the previous app here, and an image that would not
   /// detach must never be removed recursively.
   Future<bool> _holdsRecovery(Directory stage) async {
-    if (await File(p.join(stage.path, 'ready')).exists() &&
-        !await File(p.join(stage.path, 'error')).exists()) {
-      return true;
-    }
     final previous = p.join(stage.path, 'previous');
     if (await FileSystemEntity.type(previous, followLinks: false) !=
         FileSystemEntityType.notFound) {
       return true;
     }
+    if (Platform.isMacOS && await _pendingMount(stage)) return true;
     final mount = Directory(p.join(stage.path, 'mount'));
     return await FileSystemEntity.type(mount.path, followLinks: false) ==
             FileSystemEntityType.directory &&
         !await mount.list().isEmpty.catchError((Object _) => false);
+  }
+
+  String _mountPrefix(Directory stage) =>
+      'flclash-dmg-${p.basename(stage.path).substring(_stagePrefix.length)}-';
+
+  Future<bool> _pendingMount(Directory stage) async {
+    final pending = File(p.join(stage.path, 'pending-mount'));
+    try {
+      final type = await FileSystemEntity.type(
+        pending.path,
+        followLinks: false,
+      );
+      if (type != FileSystemEntityType.file) {
+        return type != FileSystemEntityType.notFound;
+      }
+      if (await pending.length() > 255) return true;
+      final name = await pending.readAsString();
+      if (!name.startsWith(_mountPrefix(stage)) || p.basename(name) != name) {
+        return true;
+      }
+      return !await _removeEmptyMount(
+        Directory(p.join(Directory.systemTemp.path, name)),
+      );
+    } on FormatException {
+      return true;
+    } on FileSystemException {
+      return true;
+    }
+  }
+
+  Future<bool> _removeEmptyMount(Directory root) async {
+    try {
+      final type = await FileSystemEntity.type(root.path, followLinks: false);
+      if (type == FileSystemEntityType.notFound) return true;
+      if (type != FileSystemEntityType.directory) return false;
+      final mount = Directory(p.join(root.path, 'mount'));
+      if (await Link(mount.path).exists()) return false;
+      if (await mount.exists()) await mount.delete();
+      await root.delete();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   @override
@@ -220,7 +361,13 @@ class DesktopUpdater extends SignedUpdateVerifier
     void Function(AppUpdateInstallPhase phase)? onProgress,
   }) async {
     onProgress?.call(AppUpdateInstallPhase.verifying);
-    final update = await _verifiedPackage(file, build, betaTag: betaTag);
+    final SignedAppUpdate update;
+    try {
+      update = await _verifiedPackage(file, build, betaTag: betaTag);
+    } on FileSystemException {
+      if (Platform.isMacOS) throw MacOSUpdateBlock.verification;
+      rethrow;
+    }
     final result = await _result;
     await result.parent.create(recursive: true);
     if (await result.exists()) await result.delete();
@@ -256,7 +403,17 @@ class DesktopUpdater extends SignedUpdateVerifier
         await _discard(stage);
         throw StateError('Update worker failed');
       }
-      if (await ready.exists()) {
+      final isReady = await ready.exists();
+      if (workerExitCode case final code?) {
+        await _discard(stage);
+        throw ProcessException(
+          command,
+          arguments,
+          'Update worker exited before handoff',
+          code,
+        );
+      }
+      if (isReady) {
         try {
           onProgress?.call(AppUpdateInstallPhase.restarting);
           await exit();
@@ -265,15 +422,6 @@ class DesktopUpdater extends SignedUpdateVerifier
           rethrow;
         }
         return;
-      }
-      if (workerExitCode case final code?) {
-        await _discard(stage);
-        throw ProcessException(
-          command,
-          arguments,
-          'Update worker exited before becoming ready',
-          code,
-        );
       }
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
@@ -362,19 +510,31 @@ class DesktopUpdater extends SignedUpdateVerifier
     final target = macOSUpdateTarget(
       await File(executable).resolveSymbolicLinks(),
     );
-    final identity = await _identity(target);
+    if (!update.name.endsWith('.dmg')) {
+      throw const FormatException('Expected a signed macOS disk image');
+    }
+    final installed = await _macOSSeal(target);
     final stage = await _privateStage(Directory(p.dirname(target)));
-    final mount = Directory(p.join(stage.path, 'mount'));
+    Directory? mountRoot;
     var mounted = false;
     try {
+      final image = File(p.join(stage.path, 'verified.dmg'));
+      await _checked('/usr/bin/ditto', ['--qtn', file.path, image.path]);
+      await update.verifyFile(image);
+      // A writable external installation volume can still reject mount points.
+      mountRoot = await Directory.systemTemp.createTemp(_mountPrefix(stage));
+      final mount = Directory(p.join(mountRoot.path, 'mount'));
+      final pending = File(p.join(stage.path, 'pending-mount'));
+      await pending.writeAsString(p.basename(mountRoot.path), flush: true);
       await mount.create();
       await _checked('/usr/bin/hdiutil', [
         'attach',
         '-readonly',
         '-nobrowse',
+        '-noautoopen',
         '-mountpoint',
         mount.path,
-        file.path,
+        image.path,
       ]);
       mounted = true;
       final apps = await mount
@@ -387,38 +547,41 @@ class DesktopUpdater extends SignedUpdateVerifier
         throw const FormatException('Expected one app in update image');
       }
       final source = apps.single.path;
-      final next = p.join(stage.path, 'next');
-      await _checked('/usr/bin/ditto', ['--noqtn', source, next]);
+      final next = p.join(stage.path, 'next.app');
+      await _checked('/usr/bin/ditto', ['--qtn', source, next]);
       await _checked('/usr/bin/hdiutil', ['detach', mount.path]);
       mounted = false;
-      try {
-        await _checked('/usr/bin/codesign', [
-          '--verify',
-          '--deep',
-          '--strict',
-          '-R',
-          '=$identity',
-          next,
-        ]);
-        if (await _plist(next, 'CFBundleVersion') != '${update.build}') {
-          throw const FormatException(
-            'App bundle build does not match signed release',
-          );
-        }
-      } on ProcessException {
-        throw const FormatException(
-          'Cannot verify the macOS update identity or build',
-        );
+      if (!await _removeEmptyMount(mountRoot)) {
+        throw const FileSystemException('Update mount is still in use');
       }
-      return await _unixWorker('macos', target, stage, result, identity);
+      mountRoot = null;
+      await pending.delete();
+      await image.delete();
+      final candidate = await _macOSSeal(next, build: update.build);
+      return await _unixWorker(
+        'macos',
+        target,
+        stage,
+        result,
+        _macOSRequirement,
+        [installed, candidate, '${update.build}'],
+      );
     } catch (_) {
-      if (mounted) {
-        mounted =
-            (await _run('/usr/bin/hdiutil', ['detach', mount.path])).exitCode !=
-            0;
+      try {
+        if (mounted && mountRoot != null) {
+          await _run('/usr/bin/hdiutil', [
+            'detach',
+            p.join(mountRoot.path, 'mount'),
+          ]);
+        }
+      } finally {
+        // An attach error can still leave a live mount behind.
+        if (mountRoot == null || await _removeEmptyMount(mountRoot)) {
+          await _discard(stage);
+        } else {
+          await File(p.join(stage.path, 'error')).create();
+        }
       }
-      // Never recursively remove a directory containing a still-mounted image.
-      if (!mounted) await _discard(stage);
       rethrow;
     }
   }
@@ -428,27 +591,63 @@ class DesktopUpdater extends SignedUpdateVerifier
     ['-c', 'Print :$key', p.join(bundle, 'Contents', 'Info.plist')],
   )).stdout.toString().trim();
 
-  Future<String> _identity(String bundle) async {
-    await _checked('/usr/bin/codesign', [
-      '--verify',
-      '--deep',
-      '--strict',
-      bundle,
-    ]);
-    final details = await _checked('/usr/bin/codesign', [
-      '-dv',
-      '--verbose=4',
-      bundle,
-    ]);
-    final team = RegExp(
-      r'^TeamIdentifier=([A-Z0-9]{10})$',
-      multiLine: true,
-    ).firstMatch(details.stderr.toString())?.group(1);
-    final identifier = await _plist(bundle, 'CFBundleIdentifier');
-    if (team == null || !RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(identifier)) {
-      throw UnsupportedError('Automatic update requires a signed macOS app');
+  static const _macOSRequirement = 'identifier "$macOSBundleID"';
+
+  Future<String> _macOSSeal(String bundle, {int? build}) async {
+    final origin = macOSProjectID(macOSProjectKey, publicKey);
+    try {
+      final info = (await _checked('/usr/bin/codesign', [
+        '-dv',
+        '--verbose=4',
+        bundle,
+      ])).stderr.toString();
+      final seal = RegExp(
+        r'^CandidateCDHashFull sha256=([a-f0-9]{64})$',
+        multiLine: true,
+      ).firstMatch(info)?.group(1);
+      if (seal == null ||
+          !const LineSplitter().convert(info).contains('Signature=adhoc')) {
+        throw const FormatException('Expected an ad-hoc macOS signature');
+      }
+      await _checked('/usr/bin/codesign', [
+        '--verify',
+        '--deep',
+        '--strict',
+        '--all-architectures',
+        '-R',
+        '=$_macOSRequirement',
+        bundle,
+      ]);
+      final status = await _checked('/usr/sbin/spctl', ['--status']);
+      if (status.stdout.toString().trim() != 'assessments enabled') {
+        throw MacOSUpdateBlock.verification;
+      }
+      final assessment = await _run('/usr/sbin/spctl', [
+        '--assess',
+        '--type',
+        'execute',
+        bundle,
+      ]);
+      if (assessment.exitCode == 3) {
+        throw build == null
+            ? MacOSUpdateBlock.installed
+            : MacOSUpdateBlock.candidate;
+      }
+      if (assessment.exitCode != 0) throw MacOSUpdateBlock.verification;
+      if (await _plist(bundle, 'CFBundleIdentifier') != macOSBundleID ||
+          await _plist(bundle, 'FlClashOriginID') != origin ||
+          (build != null &&
+              await _plist(bundle, 'CFBundleVersion') != '$build')) {
+        throw const FormatException(
+          'macOS application origin or version mismatch',
+        );
+      }
+      return seal;
+    } on ProcessException {
+      throw MacOSUpdateBlock.verification;
+    } on TimeoutException {
+      throw MacOSUpdateBlock.verification;
     }
-    return 'anchor apple generic and identifier "$identifier" and certificate leaf[subject.OU] = "$team"';
   }
 
   Future<(String, List<String>, Directory)> _prepareAppImage(
@@ -485,8 +684,17 @@ class DesktopUpdater extends SignedUpdateVerifier
 
   Future<Directory> _privateStage(Directory parent) async {
     final stage = await parent.createTemp(_stagePrefix);
-    if (!Platform.isWindows) await _checked('/bin/chmod', ['700', stage.path]);
-    return stage;
+    try {
+      if (!Platform.isWindows) {
+        await _checked('/bin/chmod', ['700', stage.path]);
+      }
+      await File(p.join(stage.path, 'owner'))
+          .writeAsString(_stageOwner(stage), flush: true);
+      return stage;
+    } catch (_) {
+      await _discard(stage);
+      rethrow;
+    }
   }
 
   Future<(String, List<String>, Directory)> _unixWorker(
@@ -494,8 +702,9 @@ class DesktopUpdater extends SignedUpdateVerifier
     String target,
     Directory stage,
     File result,
-    String verification,
-  ) async {
+    String verification, [
+    List<String> macOSArguments = const [],
+  ]) async {
     final worker = File(p.join(stage.path, 'apply.sh'));
     await worker.writeAsString(await loadScript('apply_unix.sh'));
     return (
@@ -508,9 +717,40 @@ class DesktopUpdater extends SignedUpdateVerifier
         stage.path,
         result.path,
         verification,
+        ...macOSArguments,
       ],
       stage,
     );
+  }
+
+  Future<ProcessResult> _run(String command, List<String> arguments) async {
+    final run = _runOverride;
+    if (command != '/usr/bin/codesign' &&
+        command != '/usr/sbin/spctl' &&
+        command != '/usr/libexec/PlistBuddy') {
+      return (run ?? Process.run)(command, arguments);
+    }
+    if (run != null) {
+      return run(command, arguments).timeout(securityCheckTimeout);
+    }
+    final child = await Process.start(
+      command,
+      arguments,
+      environment: const {'LC_ALL': 'C'},
+    );
+    unawaited(child.stdin.close());
+    final output = child.stdout.transform(utf8.decoder).join();
+    final errors = child.stderr.transform(utf8.decoder).join();
+    final exit = child.exitCode.timeout(
+      securityCheckTimeout,
+      onTimeout: () async {
+        child.kill(ProcessSignal.sigkill);
+        await child.exitCode;
+        throw TimeoutException('macOS security check timed out');
+      },
+    );
+    final results = await Future.wait<Object>([exit, output, errors]);
+    return ProcessResult(child.pid, results[0] as int, results[1], results[2]);
   }
 
   Future<ProcessResult> _checked(

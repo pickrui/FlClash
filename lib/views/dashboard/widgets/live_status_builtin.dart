@@ -138,11 +138,17 @@ extension StatusPresentation on LiveStatus {
     final showList = scope.listOpen
         ? appLocalizations.showLess
         : appLocalizations.viewAll;
-    void openNetwork(String id) {
+    void openNetwork(String id, {String? signInStateId}) {
       if (!live) return;
       final nav = Navigator.of(context);
       nav.pop();
-      unawaited(openTailscaleNetwork(nav.overlay!.context, networkId: id));
+      unawaited(
+        openTailscaleNetwork(
+          nav.overlay!.context,
+          networkId: id,
+          signInStateId: signInStateId,
+        ),
+      );
     }
 
     final task = ref.read(appUpdateDownloadProvider);
@@ -180,12 +186,16 @@ extension StatusPresentation on LiveStatus {
       onAction,
       actionColors,
     ) = switch (status) {
-      CoreLiveStatus(phase: CoreStatus.disconnected) => (
+      CoreLiveStatus(phase: CoreStatus.disconnected, :final serviceRunning) => (
         colorScheme.errorContainer,
         const _CoreHero(CoreStatus.disconnected),
-        appLocalizations.coreStopped,
-        (live ? watchCoreStopReason(ref) : null) ??
-            appLocalizations.coreStoppedDesc,
+        serviceRunning
+            ? appLocalizations.coreDisconnected
+            : appLocalizations.coreStopped,
+        serviceRunning
+            ? appLocalizations.serviceStillRunning
+            : (live ? watchCoreStopReason(ref) : null) ??
+                  appLocalizations.coreStoppedDesc,
         appLocalizations.restartCore,
         effects.restartCore,
         (colorScheme.errorFill, colorScheme.onErrorFill),
@@ -320,7 +330,12 @@ extension StatusPresentation on LiveStatus {
         tailnet.summary.phase == TailnetPhase.needsLogin
             ? appLocalizations.signIn
             : appLocalizations.view,
-        () => openNetwork(tailnet.summary.id),
+        () => openNetwork(
+          tailnet.summary.id,
+          signInStateId: tailnet.summary.phase == TailnetPhase.needsLogin
+              ? tailnet.summary.stateId
+              : null,
+        ),
         (neutral, colorScheme.onSurface),
       ),
       MitmConsentStatus(:final names) => (

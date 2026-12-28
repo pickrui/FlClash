@@ -27,6 +27,8 @@ class _DioCore extends Fake implements CoreController {
   @override
   Future<Map<String, dynamic>?> probeOutboundIp(
     List<String> urls, {
+    String proxy = '',
+    Duration timeout = const Duration(seconds: 8),
     Future<void>? cancelled,
     String? ticket,
   }) async => {'supported': false};
