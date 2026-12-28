@@ -63,8 +63,13 @@ finish_emulator() {
 trap finish_emulator EXIT
 devices=$(adb devices)
 [[ -z "$(tail -n +2 <<< "$devices")" ]] || { echo 'Expected an empty test runner'; exit 1; }
-emulator -avd release_test -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
-  -gpu swiftshader -accel on -memory 2048 -cores 2 >"$ANDROID_AVD_HOME/emulator.log" 2>&1 &
+options=(-no-window -no-snapshot -no-boot-anim -no-audio)
+if (( api >= 35 )); then
+  # Android 15 can finish provisioning wlan0 after reporting boot completion.
+  options+=(-feature -Wifi -feature -VirtioWifi)
+fi
+emulator -avd release_test -port 5554 "${options[@]}" \
+  -gpu swiftshader -accel on -memory 3072 -cores 4 >"$ANDROID_AVD_HOME/emulator.log" 2>&1 &
 pid=$!
 device() { timeout 75 adb -s emulator-5554 "$@"; }
 deadline=$((SECONDS + 240))
@@ -94,7 +99,7 @@ guest_routes() {
   routes=$(device shell ip "-$1" route show table all) || { echo "Cannot read IPv$1 routes"; exit 1; }
   # Android netd installs discard-only defaults on dummy0 even in airplane mode.
   awk '
-    $1 == "nexthop" { if (discard) exit 1; next }
+    $1 == "nexthop" { if (discard) exit 42; next }
     {
       i = ($1 == "unicast" ? 2 : 1)
       discard = ($i == "default" || $i == "0.0.0.0/0" || $i == "::/0")
@@ -106,10 +111,14 @@ guest_routes() {
           if ($j == "proto" && $(j+1) ~ /^(ra|dhcp|kernel|static|boot)$/) proto = $(j+1)
         }
         print "Unexpected default on", link, "protocol", proto
-        exit 1
+        exit 42
       }
-      for (i += 3; i <= NF; i++) if ($i ~ /^(dev|via|nexthop|encap)$/) exit 1
-    }' <<< "$routes" || { echo "IPv$1 still has an outbound default route"; return 1; }
+      for (i += 3; i <= NF; i++) if ($i ~ /^(dev|via|nexthop|encap)$/) exit 42
+    }' <<< "$routes" || {
+      [[ $? == 42 ]] || { echo "Cannot parse IPv$1 routes"; exit 1; }
+      echo "IPv$1 still has an outbound default route"
+      return 1
+    }
 }
 guest_uid() {
   local actual
@@ -120,7 +129,7 @@ offline() {
   guest_uid 2000 || { echo 'Expected unprivileged emulator shell'; exit 1; }
   loopback_only || { echo 'Lost emulator network isolation'; exit 1; }
   airplane=$(device shell settings get global airplane_mode_on) || { echo 'Cannot read airplane mode'; exit 1; }
-  [[ "$airplane" == 1 ]] || { echo 'Airplane mode is off'; return 1; }
+  [[ "$airplane" == 1 ]] || { echo 'Airplane mode is off'; exit 1; }
   guest_routes 4 && guest_routes 6
 }
 wait_for_uid() {
@@ -130,7 +139,15 @@ wait_for_uid() {
     sleep 1
   done
 }
-if ! offline; then
+offline_window() {
+  local i
+  offline || return 1
+  for ((i = 0; i < $1; i++)); do
+    sleep 1 || exit 1
+    offline || return 1
+  done
+}
+if ! offline_window 15; then
   # Airplane mode can leave the emulator's virtual Ethernet or radio link up.
   kill -0 "$pid"
   [[ "$(device shell getprop ro.debuggable)" == 1 ]]
@@ -147,14 +164,15 @@ done
 ANDROID
   device unroot
   wait_for_uid 2000
+  deadline=$((SECONDS + 30))
+  until offline_window 15; do
+    (( SECONDS < deadline )) || exit 1
+    sleep 1
+  done
 fi
-deadline=$((SECONDS + 30))
-until offline; do
-  (( SECONDS < deadline )) || exit 1
-  sleep 1
-done
 echo 'Verified unprivileged Android shell and offline IPv4 and IPv6'
 device install --abi "$abi" "$apk"
+offline_window 5
 details=$(device shell dumpsys package "$package")
 grep -Fq "primaryCpuAbi=$abi" <<< "$details" || { echo 'Installed ABI mismatch'; exit 1; }
 echo "Verified installed ABI $abi"
@@ -191,7 +209,12 @@ cold_start() {
   device logcat -b events -b main -b system -b crash -c
   report=1
   launch=$(device shell am start -W -n "$package/.MainActivity")
-  grep -Fq 'Status: ok' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
+  if grep -Eq '^Status: timeout[[:space:]]*$' <<< "$launch"; then
+    echo 'Android activity wait timed out'
+    exit 1
+  fi
+  grep -Eq '^Status: ok[[:space:]]*$' <<< "$launch" || { echo 'Android startup failed'; exit 1; }
+  awk '/^TotalTime: [0-9]+$/ {print "Android activity total ms", $2}' <<< "$launch"
   echo 'Android activity started'
   deadline=$((SECONDS + 90))
   while (( SECONDS < deadline )); do

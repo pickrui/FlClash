@@ -76,6 +76,12 @@ items are retained for retry, and cleanup still returns the original failure.
 The in-app destructive phase displays that failure and waits for acknowledgement
 before exiting; preflight errors leave the app open and use its usual error UI.
 
+The installed app uses its bundled worker. After the worker signals readiness,
+the app creates a handoff request in the private staging directory. The worker
+renames the request to confirm it is waiting for the app to quit. The app
+requires that confirmation before exiting. The worker requires the handoff
+and an uncanceled parent exit before replacing any files.
+
 Only an attempt that closed the app is reported on the next launch. A worker
 that fails before the app exits reports the error immediately, and the app
 keeps running. On macOS an unsuccessful staging or system assessment stops

@@ -713,10 +713,65 @@ void main() {
     skip: Platform.isWindows,
   );
 
+  const readyWorker =
+      'printf ready >"\$4/ready"\n'
+      'while [ -d "\$4" ] && [ ! -e "\$4/handoff-request" ]; do\n'
+      '  [ ! -e "\$4/cancel" ] || exit 1\n'
+      '  sleep 0.02\n'
+      'done\n';
+  const acceptingWorker =
+      '${readyWorker}mv "\$4/handoff-request" "\$4/handoff-accepted"\n'
+      'while [ -d "\$4" ] && [ ! -e "\$4/cancel" ]; do sleep 0.02; done\n';
+
+  test('exit after reading the request is not a handoff', () async {
+    final (installer, package) = await installable(
+      '${readyWorker}exit 7\n',
+      workerReadyTimeout: const Duration(seconds: 3),
+    );
+    final phases = <AppUpdateInstallPhase>[];
+    await expectLater(
+      installer.install(
+        package,
+        build,
+        () async => fail('Must not exit'),
+        onProgress: phases.add,
+      ),
+      throwsA(isA<ProcessException>().having((e) => e.errorCode, 'code', 7)),
+    );
+    expect(phases, isNot(contains(AppUpdateInstallPhase.restarting)));
+    expect(await stages(), isEmpty);
+  }, skip: Platform.isWindows);
+
+  test('a ready worker must acknowledge this request in time', () async {
+    final (installer, package) = await installable(
+      'touch "\$4/handoff-accepted" "\$4/ready"\n'
+      'while [ -d "\$4" ] && [ ! -e "\$4/cancel" ]; do sleep 0.02; done\n',
+      workerReadyTimeout: const Duration(seconds: 1),
+    );
+    await expectLater(
+      installer.install(package, build, () async => fail('Must not exit')),
+      throwsA(isA<TimeoutException>()),
+    );
+    final stage = (await stages()).single;
+    expect(await File(p.join(stage.path, 'handoff-request')).exists(), isTrue);
+    expect(await File(p.join(stage.path, 'cancel')).exists(), isTrue);
+  }, skip: Platform.isWindows);
+
+  test('a failed app exit cancels an acknowledged worker', () async {
+    final (installer, package) = await installable(acceptingWorker);
+    final failure = StateError('App is busy');
+    await expectLater(
+      installer.install(package, build, () async => throw failure),
+      throwsA(same(failure)),
+    );
+    final stage = (await stages()).single;
+    expect(await File(p.join(stage.path, 'handoff-accepted')).exists(), isTrue);
+    expect(await File(p.join(stage.path, 'cancel')).exists(), isTrue);
+  }, skip: Platform.isWindows);
+
   test('the worker runs outside the stage it removes', () async {
     final (installer, package) = await installable(
-      'pwd -P >"\$4/cwd"\nprintf ready >"\$4/ready"\n'
-      'while [ -d "\$4" ]; do sleep .05; done\n',
+      'pwd -P >"\$4/cwd"\n$acceptingWorker',
     );
     var exited = false;
     final phases = <AppUpdateInstallPhase>[];

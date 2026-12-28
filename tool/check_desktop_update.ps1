@@ -19,6 +19,18 @@ function Get-Process {
         param([int]$Milliseconds)
         $this.Checks++
         Assert-Update (Test-Path (Join-Path $global:FlClashUpdateTest_stagePath 'ready')) 'Worker did not report readiness before waiting'
+        if ($global:FlClashUpdateTest_scenario -eq 'early-exit') { return $true }
+        $request = Join-Path $global:FlClashUpdateTest_stagePath 'handoff-request'
+        $accepted = Join-Path $global:FlClashUpdateTest_stagePath 'handoff-accepted'
+        if ($this.Checks -eq 1) {
+            Assert-Update (-not [IO.File]::Exists($accepted)) 'Premature handoff'
+            [IO.File]::WriteAllText($request, '')
+        } else {
+            Assert-Update ([IO.File]::Exists($accepted) -and -not [IO.File]::Exists($request)) 'Missing handoff'
+            if ($global:FlClashUpdateTest_scenario -eq 'cancel-after') {
+                [IO.File]::WriteAllText((Join-Path $global:FlClashUpdateTest_stagePath 'cancel'), 'cancel')
+            }
+        }
         if ($global:FlClashUpdateTest_scenario -eq 'replace') {
             try {
                 [IO.File]::WriteAllText($global:FlClashUpdateTest_installerFile, 'changed')
@@ -55,7 +67,7 @@ function Start-Process {
 }
 
 try {
-    foreach ($global:FlClashUpdateTest_scenario in @('success', 'uac-cancel', 'replace', 'cancel', 'mismatch', 'junction')) {
+    foreach ($global:FlClashUpdateTest_scenario in @('success', 'uac-cancel', 'replace', 'cancel', 'cancel-after', 'early-exit', 'mismatch', 'junction')) {
         $scenario = $global:FlClashUpdateTest_scenario
         $stage = Join-Path $fixture $scenario
         New-Item -ItemType Directory -Path $stage | Out-Null
@@ -88,6 +100,13 @@ try {
         Assert-Update ($global:FlClashUpdateTest_installCalls -eq $expectedCalls) "Unsafe install for $scenario"
         Assert-Update ($global:FlClashUpdateTest_restartCalls -eq $expectedCalls) "Wrong restart for $scenario"
         Assert-Update (-not $global:FlClashUpdateTest_replaced) 'The verified installer could be replaced'
+        if ($scenario -eq 'early-exit') {
+            Assert-Update ($detail -eq 'Update parent exited before handoff') 'Unexpected early exit'
+        }
+        if ($scenario -in @('cancel', 'cancel-after')) {
+            Assert-Update ($detail -eq 'Update canceled') 'Wrong cancellation result'
+            Assert-Update ([IO.File]::Exists((Join-Path $stage 'handoff-accepted')) -eq ($scenario -eq 'cancel-after')) 'Wrong handoff state'
+        }
         if ($scenario -in @('mismatch', 'junction')) {
             Assert-Update (-not (Test-Path -LiteralPath (Join-Path $stage 'ready'))) "Unverified $scenario reported ready"
         }

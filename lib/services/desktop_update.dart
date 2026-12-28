@@ -394,16 +394,25 @@ class DesktopUpdater extends SignedUpdateVerifier
       rethrow;
     }
     final ready = File(p.join(stage.path, 'ready'));
+    final request = File(p.join(stage.path, 'handoff-request'));
+    final accepted = File(p.join(stage.path, 'handoff-accepted'));
     final error = File(p.join(stage.path, 'error'));
     final cancel = File(p.join(stage.path, 'cancel'));
     final waited = Stopwatch()..start();
     onProgress?.call(AppUpdateInstallPhase.waiting);
+    var requested = false;
     while (waited.elapsed < workerReadyTimeout) {
+      // A ready marker can outlive the worker. Require it to move our request.
+      if (!requested && await ready.exists()) {
+        await request.create(exclusive: true);
+        requested = true;
+      }
+      final confirmed =
+          requested && await accepted.exists() && !await request.exists();
       if (await error.exists()) {
         await _discard(stage);
         throw StateError('Update worker failed');
       }
-      final isReady = await ready.exists();
       if (workerExitCode case final code?) {
         await _discard(stage);
         throw ProcessException(
@@ -413,7 +422,7 @@ class DesktopUpdater extends SignedUpdateVerifier
           code,
         );
       }
-      if (isReady) {
+      if (confirmed && waited.elapsed < workerReadyTimeout) {
         try {
           onProgress?.call(AppUpdateInstallPhase.restarting);
           await exit();

@@ -110,17 +110,23 @@ verify() {
 if [ "$mode" != macos ]; then verify; fi
 if [ ! -e "$target" ] || [ -L "$target" ] || [ -e "$backup" ]; then exit 1; fi
 printf ready >"$stage/ready"
+handoff=0
 attempt=0
 while kill -0 "$parent" 2>/dev/null; do
   [ ! -e "$stage/cancel" ] || exit 1
   attempt=$((attempt + 1))
   if [ "$attempt" -gt 90 ]; then
-    report=1
+    report=$handoff
     exit 1
+  fi
+  if [ "$handoff" = 0 ] && [ -f "$stage/handoff-request" ]; then
+    [ ! -L "$stage/handoff-request" ] && [ ! -e "$stage/handoff-accepted" ] || exit 1
+    /bin/mv "$stage/handoff-request" "$stage/handoff-accepted"
+    handoff=1
   fi
   sleep 1
 done
-[ ! -e "$stage/cancel" ] || exit 1
+[ "$handoff" = 1 ] && [ ! -e "$stage/cancel" ] || exit 1
 exited=1
 report=1
 verify

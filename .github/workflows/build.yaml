@@ -556,6 +556,11 @@ jobs:
         shell: pwsh
         run: ./tool/ensure_inno_setup.ps1
 
+      - name: Verify Windows update worker handoff
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: ./tool/check_desktop_update.ps1
+
       - name: Verify Windows DPAPI and installer upgrades
         if: matrix.platform == 'windows'
         shell: bash

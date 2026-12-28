@@ -37,14 +37,21 @@ try {
     }
     if ($hash -ne $Digest) { throw 'Update verification failed' }
     [IO.File]::WriteAllText((Join-Path $Stage 'ready'), 'ready')
+    $request = Join-Path $Stage 'handoff-request'
+    $handoff = $false
     $deadline = [DateTime]::UtcNow.AddSeconds(90)
     while (-not $parentProcess.WaitForExit(200)) {
         if (Test-Path -LiteralPath (Join-Path $Stage 'cancel')) { throw 'Update canceled' }
         if ([DateTime]::UtcNow -ge $deadline) {
-            $report = $true
+            $report = $handoff
             throw 'App did not exit for update'
         }
+        if (-not $handoff -and [IO.File]::Exists($request)) {
+            [IO.File]::Move($request, (Join-Path $Stage 'handoff-accepted'))
+            $handoff = $true
+        }
     }
+    if (-not $handoff) { throw 'Update parent exited before handoff' }
     if (Test-Path -LiteralPath (Join-Path $Stage 'cancel')) { throw 'Update canceled' }
     $exited = $true
     $report = $true
