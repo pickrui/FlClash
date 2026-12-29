@@ -32,8 +32,8 @@ Future<void> main(List<String> args) async {
       tag,
       number,
     ]);
+    stderr.write(result.stderr);
     if (result.exitCode != 0) {
-      stderr.write(result.stderr);
       throw StateError('macOS release candidate was not accepted');
     }
     if (sha256.convert(payload) !=

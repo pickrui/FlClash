@@ -103,6 +103,9 @@ void main() {
       );
       expect(needsPreviewNetwork(legacy), isFalse);
       for (final network in [
+        legacy.copyWith(enabled: false),
+        legacy.copyWith(ephemeral: true),
+        legacy.copyWith(acceptRoutes: false),
         legacy.copyWith(magicDnsShortName: false),
         legacy.copyWith(derpOnly: true),
         legacy.copyWith(listenPort: 55000),

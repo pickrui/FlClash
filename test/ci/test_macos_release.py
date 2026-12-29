@@ -20,6 +20,12 @@ from unittest.mock import patch
 from tool import check_macos_release as check
 
 
+TICKET = {"SyspolicyCheckShortError": "Notary Ticket Missing", "SyspolicyCheckErrorLevel": "Fatal"}
+ADHOC = {"SyspolicyCheckShortError": "Adhoc Signed App", "SyspolicyCheckErrorLevel": "Warning"}
+REJECTED = {"assessment:verdict": False, "assessment:remote": True,
+            "assessment:authority": {"assessment:authority:flags": 0}}
+
+
 class MacReleaseTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="flclash-policy-")
@@ -363,6 +369,114 @@ class MacReleaseTests(unittest.TestCase):
             self.assertEqual(data["integrity"], "failed")
             for key in ("application", "imageApplication"):
                 self.assertEqual(data[key]["status"], "not_run")
+
+    def test_beta_ticket_warning_is_scoped_to_verified_release_candidates(self):
+        self.prepare(True)
+        image = self.root / "flclash-macos-arm64.dmg"
+        image.write_bytes(b"local fixture")
+        disk = self.root / "mount"
+        mirror = disk / self.app.name
+        report = self.root / "assessment.json"
+        rejected = subprocess.CalledProcessError(3, "spctl", output=plistlib.dumps(REJECTED))
+        changed = False
+
+        def commands(command, **kwargs):
+            if "--assess" in command:
+                self.assertIn("--raw", command)
+                if command[-1] == mirror:
+                    if changed:
+                        image.write_bytes(b"changed")
+                    if isinstance(decision, Exception):
+                        raise decision
+                    return subprocess.CompletedProcess(command, 0)
+                raise rejected
+            if command[0] == "/usr/bin/syspolicy_check":
+                notice = f"Only one signature found in {command[2].as_uri()}, skipping dual signature check\n"
+                return subprocess.CompletedProcess(command, 70, json.dumps({"output": issues}), notice.encode())
+            return self.system(command, **kwargs)
+
+        def candidate(tag, *, request=False):
+            args = ["--candidate", str(self.app), str(image), tag, "42"]
+            if not request:
+                report.unlink(missing_ok=True)
+                args += ["--report", str(report)]
+            check.main(args)
+
+        def set_version(version):
+            self.info.write_bytes(plistlib.dumps({**self.metadata, "CFBundleShortVersionString": version}))
+            shutil.copytree(self.app, mirror, dirs_exist_ok=True)
+
+        with patch.object(check, "policy", return_value=self.approved), \
+                patch.object(check, "mounted_image", side_effect=lambda _: nullcontext(disk)), \
+                patch.object(subprocess, "run", side_effect=commands), \
+                patch.object(subprocess, "check_output", return_value="arm64\n"), \
+                patch.object(sys, "stderr", io.StringIO()) as log:
+            set_version("0.9.7")
+            for decision, issues in ((rejected, [ADHOC, TICKET]), (None, [TICKET])):
+                candidate("v0.9.7-pre.2")
+                data = json.loads(report.read_text())
+                self.assertEqual(data["result"], "warning")
+                self.assertEqual(data["integrity"], "passed")
+                self.assertEqual(data["application"]["status"], "rejected")
+                self.assertEqual(data["application"]["exitCode"], 3)
+                self.assertEqual(data["application"]["distributionExitCode"], 70)
+                self.assertEqual(data["imageApplication"]["status"], "rejected" if decision else "passed")
+                candidate("v0.9.7-pre.2+1", request=True)
+            self.assertIn("warning", log.getvalue())
+            with self.assertRaises(subprocess.CalledProcessError):
+                check.main(["--assess", str(self.app)])
+            for decision in (subprocess.TimeoutExpired("spctl", 60), FileNotFoundError(),
+                             subprocess.CalledProcessError(1, "spctl")):
+                with self.assertRaises(type(decision)):
+                    candidate("v0.9.7-pre.2")
+                self.assertEqual(json.loads(report.read_text())["result"], "failed")
+            decision = rejected
+            changed = True
+            with self.assertRaisesRegex(ValueError, "changed"):
+                candidate("v0.9.7-pre.2")
+            self.assertEqual(json.loads(report.read_text())["integrity"], "failed")
+            changed = False
+            set_version("0.9.8")
+            for tag in ("v0.9.8", "v0.9.8-pre.1"):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    candidate(tag)
+
+    def test_beta_warning_requires_complete_distribution_diagnostics(self):
+        raw = plistlib.dumps(REJECTED)
+        rejection = subprocess.CalledProcessError(3, "spctl", output=raw)
+        ticket = subprocess.CompletedProcess([], 70, json.dumps({"output": [TICKET]}))
+
+        def blocked(*, error=rejection, diagnostic=ticket, tag="v0.9.7-pre.2"):
+            with patch.object(subprocess, "run", side_effect=[error, diagnostic]), \
+                    patch.object(sys, "stderr", io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+                check.assess(self.app, candidate_tag=tag)
+
+        for issues in ([], [ADHOC], [TICKET, TICKET], [dict(TICKET, SyspolicyCheckErrorLevel="Warning")],
+                       [TICKET, dict(ADHOC, SyspolicyCheckErrorLevel="Fatal")],
+                       [TICKET, None], [TICKET, {}], [TICKET, dict(ADHOC, SyspolicyCheckShortError="unknown")],
+                       [TICKET, dict(TICKET, SyspolicyCheckShortError="Executable Error")],
+                       [TICKET, dict(TICKET, SyspolicyCheckShortError="Malware")]):
+            with self.subTest(issues=issues):
+                blocked(diagnostic=subprocess.CompletedProcess([], 70, json.dumps({"output": issues})))
+        for diagnostic in (subprocess.CompletedProcess([], 70, "invalid"),
+                           subprocess.CompletedProcess([], 1, ticket.stdout),
+                           subprocess.CompletedProcess([], 70, ticket.stdout, b"certificate revoked"),
+                           subprocess.CompletedProcess([], 70, ticket.stdout,
+                                                       b"Only one signature found in other, skipping dual signature check"),
+                           subprocess.TimeoutExpired("syspolicy_check", 60), FileNotFoundError()):
+            with self.subTest(diagnostic=diagnostic):
+                blocked(diagnostic=diagnostic)
+        for verdict in (b"invalid", b"<plist>", plistlib.dumps({**REJECTED, "assessment:verdict": True}),
+                        plistlib.dumps({**REJECTED, "assessment:remote": "unknown"}),
+                        plistlib.dumps({**REJECTED, "assessment:authority": {"assessment:authority:flags": False}}),
+                        plistlib.dumps({**REJECTED, "assessment:authority": {"assessment:authority:source": "revoked"}}),
+                        plistlib.dumps({**REJECTED, "assessment:reason": "other"})):
+            with self.subTest(verdict=verdict):
+                blocked(error=subprocess.CalledProcessError(3, "spctl", output=verdict))
+        blocked(error=subprocess.CalledProcessError(3, "spctl", output=raw, stderr=b"certificate revoked"))
+        for tag in ("v0.9.7-pre.", "v0.9.7-pre.x", "v0.9.7-pre.2+1-extra"):
+            with self.subTest(tag=tag):
+                blocked(tag=tag)
 
     def test_unprovisioned_local_xcode_build_cannot_pass_release_preflight(self):
         self.dart.write_text("const macOSProjectPublicKey = '';\n")

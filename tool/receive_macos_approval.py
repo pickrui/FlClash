@@ -49,8 +49,18 @@ def response(request):
 def receive(request, arch, directory):
     if not re.fullmatch(r"[0-9a-f]{64}", request) or arch not in ("arm64", "amd64"):
         raise ValueError("Invalid approval request")
+    read_failed = False
     for _ in range(60):
-        proof = response(request)
+        try:
+            proof = response(request)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if read_failed:
+                raise
+            read_failed = True
+            print("GitHub approval read failed, retrying on the next poll", flush=True)
+            time.sleep(15)
+            continue
+        read_failed = False
         if proof is not None:
             directory.mkdir(exist_ok=True)
             with (directory / f"flclash-macos-{arch}.dmg.sig").open("xb") as out:

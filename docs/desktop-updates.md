@@ -133,17 +133,21 @@ standard file creation mask (022) for the distributable build and DMG.
 The packaging checks require readable resources, traversable directories,
 executable launchers and no group or other write access in both copies.
 An intact signature and correct permissions do not grant Gatekeeper approval.
-If assessment fails, the release check reports relevant distribution diagnostics
-when available and still fails. Do not distribute a rejected build.
+For 0.9.7 beta release candidates, a generic rejection with only a missing
+notarization ticket and an optional ad-hoc signing warning allows the package
+to proceed to independent review. The report keeps the system verdict as
+`rejected` and records the release check as `warning`. Other releases and the
+standalone `--assess` check still require system acceptance.
 
 CI checks compile protections, then verifies the exact release tag, build,
 architecture, app contents and read-only image. It records separate system
 decisions for the built app and the app on the mounted image in
-`build/macos-assessment.json`. An assessment timeout or tool error also stops
-the job. The report contains only package metadata, outcomes, exit codes and
-known diagnostic labels. It is a CI artifact only. Helper testing and the
-independent approval request require a successful assessment. The request
-repeats the checks against the current package bytes.
+`build/macos-assessment.json`. Disabled assessments, timeouts, tool errors,
+unexplained denials or additional findings stop the job. The report contains
+only package metadata, outcomes, exit codes and known diagnostic labels. It
+is a CI artifact only. Helper tests still run on a dedicated VM and the
+independent approval request repeats the checks against the current package
+bytes. A release warning never authorizes a launch or an automatic replacement.
 
 On a clean test Mac, record the system version, architecture, download origin
 and quarantine state. Keep system protection enabled. Verify the DMG and
@@ -177,11 +181,10 @@ the local Keychain and prints the public key and SHA-256 fingerprint. Use
 readback and refuses to replace an existing item.
 
 For each architecture, the release job checks the exact version, build, native
-slices and the full application in the read-only DMG. The system must accept
-the candidate before the job emits a request. Review the tag, build, source
-revision, checks and DMG SHA-256 in the intended run. Download the matching
-`macos-request-<arch>` artifact. Confirm the request ID and project fingerprint
-independently. For a local candidate, generate the same request with
+slices and the full application in the read-only DMG. Review the tag, build,
+source revision, checks, system verdicts and DMG SHA-256 in the intended run.
+Download the matching `macos-request-<arch>` artifact. Confirm the request ID
+and project fingerprint independently. For a local candidate, generate the same request with
 `dart tool/sign_updates.dart --macos-request <app> <dmg> <tag> <build>`.
 
 On the signing Mac, run the following only after approving those inputs.

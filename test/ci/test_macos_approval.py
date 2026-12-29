@@ -7,6 +7,7 @@ import base64
 import hashlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -59,6 +60,26 @@ class ApprovalTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 relay.receive(self.request, "amd64", self.out)
         self.assertFalse(list(self.out.iterdir()))
+
+    def test_one_failed_read_retries_without_trusting_a_partial_response(self):
+        for failure in (subprocess.TimeoutExpired("gh", 45), subprocess.CalledProcessError(1, "gh")):
+            with self.subTest(failure=failure), patch.object(relay.time, "sleep") as sleep, \
+                    patch.object(relay, "response", side_effect=[failure, self.proof]) as response:
+                relay.receive(self.request, "arm64", self.out)
+                self.assertEqual(response.call_count, 2)
+                sleep.assert_called_once_with(15)
+                file = self.out / "flclash-macos-arm64.dmg.sig"
+                self.assertEqual(file.read_bytes(), self.proof)
+                file.unlink()
+
+    def test_repeated_read_failure_or_invalid_content_stops_approval(self):
+        for error, calls in ((subprocess.CalledProcessError(1, "gh"), 2), (ValueError("bad archive"), 1)):
+            with self.subTest(error=error), patch.object(relay.time, "sleep"), \
+                    patch.object(relay, "response", side_effect=error) as response:
+                with self.assertRaises(type(error)):
+                    relay.receive(self.request, "amd64", self.out)
+                self.assertEqual(response.call_count, calls)
+                self.assertFalse(list(self.out.iterdir()))
 
     def test_tampering_extra_paths_and_bad_proofs_are_rejected(self):
         with patch.object(relay, "api", side_effect=self.api):

@@ -91,6 +91,9 @@ List<String> appUpdateSources(
 }
 
 bool needsPreviewNetwork(TailscaleNetwork network) =>
+    !network.enabled ||
+    network.ephemeral ||
+    !network.acceptRoutes ||
     !network.magicDnsShortName ||
     network.derpOnly ||
     network.listenPort != 0 ||
