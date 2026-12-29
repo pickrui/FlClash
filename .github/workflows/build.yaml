@@ -37,13 +37,26 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     steps:
+      - name: Refresh XProtect on the temporary runner
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          sw_vers
+          /usr/bin/xprotect version || echo 'Initial XProtect version unavailable'
+          sudo -n /usr/bin/xprotect update
+          /usr/bin/xprotect version
+
       - name: Inspect an empty locally signed sample
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           LC_ALL: C
         run: |
           set -euo pipefail
-          sw_vers
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          /usr/bin/xprotect version
           [[ "$(/usr/sbin/spctl --status)" == 'assessments enabled' ]]
           cd "$(mktemp -d "$RUNNER_TEMP/assessment-fixture.XXXXXX")"
           app="Assessment Fixture.app"
@@ -56,19 +69,36 @@ jobs:
           printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o "$app/Contents/MacOS/Fixture"
           codesign --sign - --timestamp=none "$app"
           codesign --verify --deep --strict "$app"
-          failed=0
-          for path in "$app" "$PWD/$app"; do
-            status=0
-            /usr/sbin/spctl --assess --type execute --raw "$path" > verdict.plist || status=$?
-            echo "spctl exit $status"
-            plutil -p verdict.plist || failed=1
-            [[ "$status" == 0 || "$status" == 3 ]] || failed=1
-          done
-          status=0
-          /usr/bin/syspolicy_check distribution "$PWD/$app" --json || status=$?
-          echo "syspolicy_check exit $status"
-          [[ "$status" == 0 || "$status" == 70 ]] || failed=1
-          exit "$failed"
+          python3 - "$app" <<'PY'
+          import json, os, plistlib, subprocess, sys
+          from pathlib import Path
+          app = Path(sys.argv[1])
+          valid = True
+          for path in (app, app.absolute()):
+              result = subprocess.run(["/usr/sbin/spctl", "--assess", "--type", "execute", "--raw", path],
+                                      timeout=45, capture_output=True)
+              verdict = plistlib.loads(result.stdout)
+              print("spctl exit", result.returncode, verdict, result.stderr)
+              authority = verdict.get("assessment:authority", {})
+              valid &= (result.returncode == 3 and result.stderr.strip() in (b"", os.fsencode(path) + b": rejected")
+                        and verdict.get("assessment:verdict") is False
+                        and isinstance(verdict.get("assessment:remote", True), bool)
+                        and authority == {"assessment:authority:flags": 0}
+                        and type(authority["assessment:authority:flags"]) is int
+                        and not verdict.keys() - {"assessment:verdict", "assessment:authority", "assessment:remote"})
+          report = subprocess.run(["/usr/bin/syspolicy_check", "distribution", app.absolute(), "--json"],
+                                  timeout=45, capture_output=True)
+          print("syspolicy_check exit", report.returncode, report.stderr)
+          notice = f"Only one signature found in {app.absolute().as_uri()}, skipping dual signature check"
+          valid &= report.returncode == 70 and report.stderr.strip() in (b"", notice.encode())
+          issues = json.loads(report.stdout)["output"]
+          labels = sorted((item["SyspolicyCheckShortError"], item["SyspolicyCheckErrorLevel"])
+                          for item in issues)
+          print("Distribution diagnostics:", labels)
+          ticket = ("Notary Ticket Missing", "Fatal")
+          if not valid or labels not in ([ticket], [("Adhoc Signed App", "Warning"), ticket]):
+              raise SystemExit("Unexpected distribution diagnostics for the Ad-hoc sample")
+          PY
 
   version:
     name: Generate Version

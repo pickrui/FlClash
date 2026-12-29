@@ -27,6 +27,19 @@ void main() {
     for (final step in probe['steps'] as YamlList) {
       expect(step['uses'], isNull);
     }
+    final steps = (probe['steps'] as YamlList).cast<YamlMap>();
+    final prepare = steps.first['run'] as String;
+    expect(prepare, contains('RUNNER_ENVIRONMENT'));
+    expect(prepare, contains('github-hosted'));
+    expect(prepare, contains('sudo -n /usr/bin/xprotect update\n'));
+    expect(prepare, isNot(contains('--prerelease')));
+    final sample = steps.last['run'] as String;
+    expect(sample, contains('"/usr/bin/syspolicy_check", "distribution"'));
+    expect(sample, contains('verdict.keys()'));
+    expect(sample, contains('report.stderr.strip()'));
+    expect(sample, contains('SyspolicyCheckErrorLevel'));
+    expect(sample, contains('Notary Ticket Missing'));
+    expect(steps.last['continue-on-error'], isNull);
     for (final entry in jobs.entries) {
       if (entry.key == 'macos-diagnostics' || entry.value['needs'] != null) {
         continue;
