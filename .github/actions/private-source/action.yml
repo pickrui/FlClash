@@ -37,7 +37,7 @@ runs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: ${{ inputs.source-repository }}
-        ref: f325f46d3e5cbf1c6a44ef01f6e68d16b5ffa258
+        ref: 06f97141ba2a60e2dcd39ff711ae5346d7cee661
         path: .private-build
         ssh-key: ${{ inputs.source-key }}
         persist-credentials: false
