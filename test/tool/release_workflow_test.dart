@@ -18,6 +18,25 @@ void main() {
             as YamlMap;
   });
 
+  test('manual macOS diagnostics cannot start packaging or publication', () {
+    final probe = jobs['macos-diagnostics'] as YamlMap;
+    expect(probe['if'], contains("github.event_name == 'workflow_dispatch'"));
+    expect(probe['if'], contains('github.event.repository.default_branch'));
+    expect(probe['permissions'], isEmpty);
+    expect(probe.toString(), isNot(contains('secrets.')));
+    for (final step in probe['steps'] as YamlList) {
+      expect(step['uses'], isNull);
+    }
+    for (final entry in jobs.entries) {
+      if (entry.key == 'macos-diagnostics' || entry.value['needs'] != null) {
+        continue;
+      }
+      expect(entry.value['if'], contains("github.event_name == 'push'"));
+    }
+    expect(jobs['build']['needs'], contains('version'));
+    expect(jobs['upload']['if'], contains("needs.version.result == 'success'"));
+  });
+
   test('macOS requests an independent approval before OTA signing', () {
     final build = jobs['build'] as YamlMap;
     expect(build['permissions'], {'actions': 'read', 'contents': 'read'});
