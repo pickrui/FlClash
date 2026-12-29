@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        os: [macos-15, macos-26-intel]
     steps:
       - name: Refresh XProtect on the temporary runner
         timeout-minutes: 3
@@ -44,9 +44,18 @@ jobs:
           set -euo pipefail
           [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
           sw_vers
+          /usr/bin/csrutil status
+          for item in XProtect.app XProtect.bundle; do
+            path="/Library/Apple/System/Library/CoreServices/$item/Contents/Info.plist"
+            echo "$item"
+            plutil -extract CFBundleVersion raw -o - "$path" || echo 'Component version unavailable'
+          done
           /usr/bin/xprotect version || echo 'Initial XProtect version unavailable'
           sudo -n /usr/bin/xprotect update
           /usr/bin/xprotect version
+          if /usr/bin/xprotect help status >/dev/null 2>&1; then
+            /usr/bin/xprotect status --json
+          fi
 
       - name: Inspect an empty locally signed sample
         if: ${{ !cancelled() }}
@@ -98,6 +107,30 @@ jobs:
           ticket = ("Notary Ticket Missing", "Fatal")
           if not valid or labels not in ([ticket], [("Adhoc Signed App", "Warning"), ticket]):
               raise SystemExit("Unexpected distribution diagnostics for the Ad-hoc sample")
+          PY
+
+      - name: Summarize scan failures
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          python3 - <<'PY'
+          import collections, json, re, subprocess
+          predicate = ('process == "XprotectService" OR process == "syspolicy_check" OR '
+                       '(process == "syspolicyd" AND eventMessage CONTAINS[c] "xprotect")')
+          result = subprocess.run(["/usr/bin/log", "show", "--last", "2m", "--info", "--style", "ndjson",
+                                   "--predicate", predicate], timeout=30, check=True, capture_output=True)
+          counts = collections.Counter()
+          for line in result.stdout.splitlines():
+              try:
+                  message = json.loads(line).get("eventMessage", "").lower()
+              except ValueError:
+                  continue
+              counts.update(re.findall(r"xprotect assessment result \(\d+\)|\bcode=-?\d+\b|permission denied|"
+                                       r"operation not permitted|not found|disabled|timed out|invalidated|"
+                                       r"interrupted|connection invalid|unable to connect|service unavailable", message))
+          print("Scan diagnostics:", dict(counts.most_common(20)))
           PY
 
   version:

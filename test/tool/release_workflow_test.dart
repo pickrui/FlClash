@@ -33,13 +33,15 @@ void main() {
     expect(prepare, contains('github-hosted'));
     expect(prepare, contains('sudo -n /usr/bin/xprotect update\n'));
     expect(prepare, isNot(contains('--prerelease')));
-    final sample = steps.last['run'] as String;
+    final sample = steps[1]['run'] as String;
     expect(sample, contains('"/usr/bin/syspolicy_check", "distribution"'));
     expect(sample, contains('verdict.keys()'));
     expect(sample, contains('report.stderr.strip()'));
     expect(sample, contains('SyspolicyCheckErrorLevel'));
     expect(sample, contains('Notary Ticket Missing'));
-    expect(steps.last['continue-on-error'], isNull);
+    expect(steps[1]['continue-on-error'], isNull);
+    expect(steps.last['if'], 'failure()');
+    expect(steps.last['run'], contains('counts.most_common'));
     for (final entry in jobs.entries) {
       if (entry.key == 'macos-diagnostics' || entry.value['needs'] != null) {
         continue;
