@@ -20,8 +20,8 @@ from pathlib import Path
 from tool import check_macos_release as release
 from tool.receive_macos_approval import wait_for
 
-TAG = "v0.9.7-pre.2+1"
-ASSESSMENT_KEY = "s+K+24Yg50CSr2D4O9y3yhkE/SLsPFJ+ljTFks0yCRQ="
+TAG = "v0.9.7-pre.2+2"
+ASSESSMENT_KEY = "TZ02iSRSXuAYXeio5GoaYCPsT+uD45YnCO6SnF4Ou+w="
 REPO = "pickrui/FlClash"
 OUT = Path("build/macos-review")
 PROOF = Path("build/macos-review.sig")

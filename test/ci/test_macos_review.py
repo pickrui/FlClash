@@ -29,7 +29,7 @@ class MacReviewTests(unittest.TestCase):
 
     def test_requires_this_tag_repository_and_push(self):
         with patch.object(review.release, "policy", return_value=b"fixture"):
-            for tag in ("v0.9.7", "v0.9.7-pre.2", "v0.9.7-pre.2+2", review.TAG + "\n"):
+            for tag in ("v0.9.7", "v0.9.7-pre.2", "v0.9.7-pre.2+1", "v0.9.7-pre.2+3", review.TAG + "\n"):
                 with self.assertRaises(ValueError):
                     review.context(self.env, tag, "42", "arm64")
             for key, value in [("GITHUB_REF", "refs/heads/main"), ("GITHUB_EVENT_NAME", "pull_request"),

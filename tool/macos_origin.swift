@@ -94,7 +94,7 @@ enum Assessment {
                 throw OriginError.invalidRequest
             }
         }
-        return Data("FlClash/macOS/assessment/v1\nv0.9.7-pre.2+1\n\(request)\n\(report)".utf8)
+        return Data("FlClash/macOS/assessment/v1\nv0.9.7-pre.2+2\n\(request)\n\(report)".utf8)
     }
 
     static func verify(request: String, report: String, signature: String, assessmentKey: String) throws {

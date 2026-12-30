@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       assessment:
-        description: Base64 system report for the pre.2+1 assessment only
+        description: Base64 system report for the pre.2+2 assessment only
         type: string
         default: ''
 

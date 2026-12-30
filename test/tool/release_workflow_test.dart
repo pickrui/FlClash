@@ -91,7 +91,7 @@ void main() {
     expect(relay, isNot(contains('secrets.')));
   });
 
-  test('only pre.2+1 requests a signed assessment from the review Mac', () {
+  test('only pre.2+2 requests a signed assessment from the review Mac', () {
     final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
     int index(String name) => steps.indexWhere((s) => s['name'] == name);
     final seal = index('Seal macOS review inputs');
@@ -107,7 +107,7 @@ void main() {
     for (final step in [steps[seal], steps[share]]) {
       expect(
         step['if'],
-        "matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+1'",
+        "matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+2'",
       );
       expect(step['continue-on-error'], isNull);
       expect(step.toString(), isNot(contains('secrets.')));
@@ -126,7 +126,7 @@ void main() {
     for (final step in [steps[check], steps[request]]) {
       expect(
         step['run'],
-        contains('if [[ "\$GITHUB_REF_NAME" == \'v0.9.7-pre.2+1\' ]]'),
+        contains('if [[ "\$GITHUB_REF_NAME" == \'v0.9.7-pre.2+2\' ]]'),
       );
     }
     expect(steps[check]['run'], contains('tool.macos_review receive'));

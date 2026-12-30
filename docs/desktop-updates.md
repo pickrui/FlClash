@@ -149,7 +149,7 @@ is a CI artifact only. Helper tests still run on a dedicated VM and the
 independent approval request repeats the checks against the current package
 bytes. A release warning never authorizes a launch or an automatic replacement.
 
-For `v0.9.7-pre.2+1` only, the hosted Macs could not complete an XProtect
+For `v0.9.7-pre.2+2` only, the hosted Macs could not complete an XProtect
 scan of an empty control app. A separate Mac performs both system checks.
 The build verifies the original app and DMG, then uses a one-time age
 recipient to encrypt both originals in a read-only transport image. Only the

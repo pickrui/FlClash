@@ -14,7 +14,7 @@ import (
 	"github.com/metacubex/age"
 )
 
-const recipient = "age1qg2xzzhz23zlwdwnj830amke6sr0hp5th6hegg03kl5nleeqr4jsye8rye"
+const recipient = "age1m8gnsc9s7qqvmztavzaaxrm25jga7w4hm25fpl5lylylnv3ff5uscut4t7"
 
 func transfer(args []string) error {
 	target, err := age.ParseX25519Recipient(recipient)
