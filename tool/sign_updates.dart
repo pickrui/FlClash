@@ -14,7 +14,7 @@ import 'package:fl_clash/services/update_signature.dart';
 
 Future<void> main(List<String> args) async {
   if (args case [
-    '--macos-request',
+    '--macos-request' || '--macos-reviewed-request',
     final app,
     final image,
     final tag,
@@ -25,8 +25,14 @@ Future<void> main(List<String> args) async {
     final beta = tag.contains('-pre.') ? tag : '';
     final payload = await updatePayload(file, build, beta);
     final result = await Process.run('python3', [
-      'tool/check_macos_release.py',
-      '--candidate',
+      if (args.first == '--macos-reviewed-request') ...[
+        '-m',
+        'tool.macos_review',
+        'verify',
+      ] else ...[
+        'tool/check_macos_release.py',
+        '--candidate',
+      ],
       app,
       image,
       tag,

@@ -149,6 +149,26 @@ is a CI artifact only. Helper tests still run on a dedicated VM and the
 independent approval request repeats the checks against the current package
 bytes. A release warning never authorizes a launch or an automatic replacement.
 
+For `v0.9.7-pre.2+1` only, the hosted Macs could not complete an XProtect
+scan of an empty control app. A separate Mac performs both system checks.
+The build verifies the original app and DMG, then uses a one-time age
+recipient to encrypt both originals in a read-only transport image. Only the
+ciphertext and its review manifest go to the one-day review artifact.
+The reviewer checks the workflow, source and artifact digests before
+decryption. The review Mac requires SIP, Gatekeeper and XProtect scans.
+It mounts both images read-only and runs the normal candidate check without
+launching the app. Any additional diagnostic or change to either input stops
+approval.
+
+The first signature uses a dedicated, one-time assessment key. Its public
+key is pinned for this rebuild only. It cannot sign an app update. The
+signature binds the system report to the source revision, run,
+attempt, architecture, app tree, DMG and ciphertext. CI verifies the report
+and repeats the integrity checks before the Helper test and again before the
+update request. The reviewer checks the original files again before issuing
+the separate update approval. Neither signature can substitute for the other.
+The app's automatic update policy is unchanged.
+
 On a clean test Mac, record the system version, architecture, download origin
 and quarantine state. Keep system protection enabled. Verify the DMG and
 installed copy, then test first launch and replacement with an eligible earlier

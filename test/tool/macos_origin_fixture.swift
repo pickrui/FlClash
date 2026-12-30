@@ -29,6 +29,28 @@ struct OriginFixture {
                                   digest: fingerprint(Data("fixture".utf8))) { .init() }) == nil else {
             throw OriginError.invalidRequest
         }
+        let first = fingerprint(payload)
+        let second = fingerprint(stable)
+        let assessmentKey = Curve25519.Signing.PrivateKey()
+        let reviewBytes = assessmentKey.publicKey.rawRepresentation
+        let message = try Assessment.message(request: first, report: second)
+        let approval = try assessmentKey.signature(for: message).base64EncodedString()
+        func verify(_ a: String, _ b: String, _ proof: String, _ pub: Data) -> Bool {
+            do {
+                try Assessment.verify(request: a, report: b, signature: proof, assessmentKey: pub.base64EncodedString())
+                return true
+            } catch { return false }
+        }
+        guard verify(first, second, approval, reviewBytes),
+              !verify(first, second, approval, bytes),
+              !verify(first, first, approval, reviewBytes),
+              !verify(second, second, approval, reviewBytes),
+              !verify(first, second, try sign(payload), bytes),
+              !verify(first, second, approval, Curve25519.Signing.PrivateKey().publicKey.rawRepresentation),
+              (try? Assessment.message(request: first + "\n", report: second)) == nil,
+              (try? Assessment.message(request: first, report: second.uppercased())) == nil else {
+            throw OriginError.invalidRequest
+        }
         print(bytes.base64EncodedString())
         print(try sign(payload))
         print(try sign(stable, tag: "v0.9.8"))

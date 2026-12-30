@@ -49,6 +49,21 @@ class ApprovalTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 relay.receive(self.request, "arm64", self.out)
 
+    def test_assessment_and_origin_require_distinct_types_of_proof(self):
+        with patch.object(relay, "api", side_effect=self.api):
+            with self.assertRaises(ValueError):
+                relay.response(self.request, assessment=True)
+            report = b'{"result":"passed"}'
+            self.archive([("approval.sig", self.proof + b"\n" + base64.b64encode(report))])
+            self.assertEqual(relay.wait_for(self.request, assessment=True), (self.proof, report))
+            with self.assertRaises(ValueError):
+                relay.receive(self.request, "arm64", self.out)
+            for tail in (b"", b"---", b" " * 200, b"AAAA" * 513, b"AAAA\nAAAA"):
+                self.archive([("approval.sig", self.proof + b"\n" + tail)])
+                with self.assertRaises(ValueError):
+                    relay.response(self.request, assessment=True)
+            self.assertFalse(list(self.out.iterdir()))
+
     def test_expired_wrong_run_wrong_request_and_failed_run_do_not_count(self):
         with patch.object(relay, "api", side_effect=self.api), patch.object(relay.time, "sleep"):
             for data, changes in [(self.item, {"name": "other"}), (self.item, {"expired": True}),

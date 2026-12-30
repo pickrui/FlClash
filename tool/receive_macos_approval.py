@@ -21,7 +21,7 @@ def api(path):
     return subprocess.check_output(["gh", "api", f"repos/{repo}/actions/{path}"], timeout=45)
 
 
-def response(request):
+def response(request, *, assessment=False):
     name = f"macos-origin-{request}"
     candidates = json.loads(api(f"artifacts?name={name}"))["artifacts"]
     for item in candidates:
@@ -36,23 +36,30 @@ def response(request):
             raise ValueError("Unexpected approval archive")
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entry, = archive.infolist()
-            if entry.filename != "approval.sig" or entry.file_size != 88:
+            if (entry.filename != "approval.sig" or
+                    not (89 < entry.file_size <= 2137 if assessment else entry.file_size == 88)):
                 raise ValueError("Unexpected approval content")
-            signature = archive.read(entry)
+            data = archive.read(entry)
+        signature, separator, report = data.partition(b"\n")
         raw = base64.b64decode(signature, validate=True)
-        if len(raw) != 64 or base64.b64encode(raw) != signature:
+        if len(raw) != 64 or base64.b64encode(raw) != signature or bool(separator) != assessment:
             raise ValueError("Invalid approval encoding")
+        if assessment:
+            decoded = base64.b64decode(report, validate=True)
+            if not decoded or base64.b64encode(decoded) != report:
+                raise ValueError("Invalid assessment encoding")
+            return signature, decoded
         return signature
     return None
 
 
-def receive(request, arch, directory):
-    if not re.fullmatch(r"[0-9a-f]{64}", request) or arch not in ("arm64", "amd64"):
+def wait_for(request, *, assessment=False):
+    if not re.fullmatch(r"[0-9a-f]{64}", request):
         raise ValueError("Invalid approval request")
     read_failed = False
     for _ in range(60):
         try:
-            proof = response(request)
+            proof = response(request, assessment=assessment)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             if read_failed:
                 raise
@@ -62,12 +69,18 @@ def receive(request, arch, directory):
             continue
         read_failed = False
         if proof is not None:
-            directory.mkdir(exist_ok=True)
-            with (directory / f"flclash-macos-{arch}.dmg.sig").open("xb") as out:
-                out.write(proof)
-            return
+            return proof
         time.sleep(15)
     raise TimeoutError("Missing macOS project signature")
+
+
+def receive(request, arch, directory):
+    if arch not in ("arm64", "amd64"):
+        raise ValueError("Invalid approval architecture")
+    proof = wait_for(request)
+    directory.mkdir(exist_ok=True)
+    with (directory / f"flclash-macos-{arch}.dmg.sig").open("xb") as out:
+        out.write(proof)
 
 
 if __name__ == "__main__":

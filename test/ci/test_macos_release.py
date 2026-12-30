@@ -452,6 +452,8 @@ class MacReleaseTests(unittest.TestCase):
                 check.assess(self.app, candidate_tag=tag)
 
         for issues in ([], [ADHOC], [TICKET, TICKET], [dict(TICKET, SyspolicyCheckErrorLevel="Warning")],
+                       [TICKET, dict(TICKET, SyspolicyCheckShortError="Internal Xprotect Error")],
+                       [TICKET, ADHOC, dict(TICKET, SyspolicyCheckShortError="Internal Xprotect Error")],
                        [TICKET, dict(ADHOC, SyspolicyCheckErrorLevel="Fatal")],
                        [TICKET, None], [TICKET, {}], [TICKET, dict(ADHOC, SyspolicyCheckShortError="unknown")],
                        [TICKET, dict(TICKET, SyspolicyCheckShortError="Executable Error")],

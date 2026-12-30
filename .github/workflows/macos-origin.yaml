@@ -11,6 +11,10 @@ on:
         description: Base64 approval signature only
         type: string
         required: true
+      assessment:
+        description: Base64 system report for the pre.2+1 assessment only
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -24,6 +28,7 @@ jobs:
         env:
           REQUEST: ${{ inputs.request }}
           PROOF: ${{ inputs.proof }}
+          ASSESSMENT: ${{ inputs.assessment }}
         run: |
           python3 - <<'PY'
           import base64, os, re
@@ -34,6 +39,11 @@ jobs:
           raw = base64.b64decode(value, validate=True)
           if len(raw) != 64 or base64.b64encode(raw).decode() != value:
               raise SystemExit("Invalid signature")
+          report = os.environ["ASSESSMENT"]
+          if report:
+              if len(report) > 2048 or base64.b64encode(base64.b64decode(report, validate=True)).decode() != report:
+                  raise SystemExit("Invalid assessment encoding")
+              value += "\n" + report
           Path("approval.sig").write_text(value)
           PY
       - name: Return approval

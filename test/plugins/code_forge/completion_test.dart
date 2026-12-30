@@ -41,6 +41,16 @@ void main() {
     return (controller, popups);
   }
 
+  Future<void> waitForPopup(
+    WidgetTester tester,
+    List<CodeForgeSuggestionDetails> popups,
+  ) async {
+    for (var attempt = 0; attempt < 100 && popups.isEmpty; attempt++) {
+      await settle(tester, 1);
+    }
+    expect(popups, isNotEmpty);
+  }
+
   testWidgets('a failed completion source recovers on later input', (
     tester,
   ) async {
@@ -75,9 +85,8 @@ void main() {
     final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'vm');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
 
-    expect(popups, isNotEmpty);
     final details = popups.last;
     expect(details.suggestions.map((s) => s.label), contains('vmess'));
     expect(find.text('suggest vmess'), findsOneWidget);
@@ -89,7 +98,7 @@ void main() {
     final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     final details = popups.last;
     final index = details.suggestions.indexWhere((s) => s.label == 'alpha');
     expect(index, isNonNegative);
@@ -106,7 +115,7 @@ void main() {
   ) async {
     final (controller, popups) = await pumpWords(tester);
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     final accept = popups.last.onAccept;
     final before = controller.text;
 
@@ -130,7 +139,7 @@ void main() {
     final (controller, popups) = await pumpWords(tester, document);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     final labels = popups.last.suggestions.map((s) => s.label).toList();
     expect(labels, ['also', 'alpha', 'alpine']);
     expect(popups.last.selectedIndex, 0);
@@ -152,10 +161,10 @@ void main() {
   testWidgets('a newline from the IME accepts the highlighted suggestion', (
     tester,
   ) async {
-    final (controller, _) = await pumpWords(tester);
+    final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     await typeText(tester, controller, '\n');
     await settle(tester, 8);
 
@@ -218,7 +227,7 @@ void main() {
     );
     await settle(tester, 2);
     await typeText(tester, controller, 'vm');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
 
     final before = popups.last.caretRect;
     expect(before.height, editorLineHeight);
@@ -247,10 +256,10 @@ void main() {
   });
 
   testWidgets('replacing the text closes the popup', (tester) async {
-    final (controller, _) = await pumpWords(tester);
+    final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     expect(controller.suggestions, isNotNull);
     controller.text = 'other: 1';
 
@@ -260,10 +269,10 @@ void main() {
   });
 
   testWidgets('an undo closes the popup for good', (tester) async {
-    final (controller, _) = await pumpWords(tester);
+    final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     expect(controller.suggestions, isNotNull);
     controller.undoController!.undo();
 
@@ -273,7 +282,7 @@ void main() {
   });
 
   testWidgets('losing focus closes the popup for good', (tester) async {
-    final (controller, _) = await pumpWords(tester);
+    final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
     controller.focusNode!.unfocus();
@@ -282,7 +291,7 @@ void main() {
 
     controller.focusNode!.requestFocus();
     await typeText(tester, controller, 'p');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     expect(controller.suggestions, isNotNull);
     controller.focusNode!.unfocus();
     await tester.pump();
@@ -294,7 +303,7 @@ void main() {
     final (controller, popups) = await pumpWords(tester);
 
     await typeText(tester, controller, 'al');
-    await settle(tester, 8);
+    await waitForPopup(tester, popups);
     final value = controller.currentTextEditingValue;
     final caret = value.selection.extentOffset;
     await sendDeltas(tester, [

@@ -87,12 +87,35 @@ struct Approval: Decodable {
     }
 }
 
+enum Assessment {
+    static func message(request: String, report: String) throws -> Data {
+        for digest in [request, report] {
+            guard digest.range(of: #"^[a-f0-9]{64}\z"#, options: .regularExpression) != nil else {
+                throw OriginError.invalidRequest
+            }
+        }
+        return Data("FlClash/macOS/assessment/v1\nv0.9.7-pre.2+1\n\(request)\n\(report)".utf8)
+    }
+
+    static func verify(request: String, report: String, signature: String, assessmentKey: String) throws {
+        let data = try message(request: request, report: report)
+        guard let bytes = Data(base64Encoded: assessmentKey), let proof = Data(base64Encoded: signature),
+              proof.base64EncodedString() == signature,
+              try Curve25519.Signing.PublicKey(rawRepresentation: bytes).isValidSignature(proof, for: data)
+        else { throw OriginError.invalidRequest }
+    }
+}
+
 #if !ORIGIN_TESTS
 @main
 struct OriginCommand {
     static func main() {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
+            if args.count == 5 && args[0] == "verify-assessment" {
+                try Assessment.verify(request: args[1], report: args[2], signature: args[3], assessmentKey: args[4])
+                return
+            }
             if args == ["create"] || args == ["public"] {
                 let bytes = try projectKey(create: args == ["create"]).publicKey.rawRepresentation
                 print(bytes.base64EncodedString())

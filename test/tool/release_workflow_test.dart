@@ -18,40 +18,6 @@ void main() {
             as YamlMap;
   });
 
-  test('manual macOS diagnostics cannot start packaging or publication', () {
-    final probe = jobs['macos-diagnostics'] as YamlMap;
-    expect(probe['if'], contains("github.event_name == 'workflow_dispatch'"));
-    expect(probe['if'], contains('github.event.repository.default_branch'));
-    expect(probe['permissions'], isEmpty);
-    expect(probe.toString(), isNot(contains('secrets.')));
-    for (final step in probe['steps'] as YamlList) {
-      expect(step['uses'], isNull);
-    }
-    final steps = (probe['steps'] as YamlList).cast<YamlMap>();
-    final prepare = steps.first['run'] as String;
-    expect(prepare, contains('RUNNER_ENVIRONMENT'));
-    expect(prepare, contains('github-hosted'));
-    expect(prepare, contains('sudo -n /usr/bin/xprotect update\n'));
-    expect(prepare, isNot(contains('--prerelease')));
-    final sample = steps[1]['run'] as String;
-    expect(sample, contains('"/usr/bin/syspolicy_check", "distribution"'));
-    expect(sample, contains('verdict.keys()'));
-    expect(sample, contains('report.stderr.strip()'));
-    expect(sample, contains('SyspolicyCheckErrorLevel'));
-    expect(sample, contains('Notary Ticket Missing'));
-    expect(steps[1]['continue-on-error'], isNull);
-    expect(steps.last['if'], 'failure()');
-    expect(steps.last['run'], contains('counts.most_common'));
-    for (final entry in jobs.entries) {
-      if (entry.key == 'macos-diagnostics' || entry.value['needs'] != null) {
-        continue;
-      }
-      expect(entry.value['if'], contains("github.event_name == 'push'"));
-    }
-    expect(jobs['build']['needs'], contains('version'));
-    expect(jobs['upload']['if'], contains("needs.version.result == 'success'"));
-  });
-
   test('macOS requests an independent approval before OTA signing', () {
     final build = jobs['build'] as YamlMap;
     expect(build['permissions'], {'actions': 'read', 'contents': 'read'});
@@ -123,6 +89,50 @@ void main() {
     expect(relay, contains('path: approval.sig'));
     expect(relay, isNot(contains('actions/checkout')));
     expect(relay, isNot(contains('secrets.')));
+  });
+
+  test('only pre.2+1 requests a signed assessment from the review Mac', () {
+    final steps = (jobs['build']['steps'] as YamlList).cast<YamlMap>();
+    int index(String name) => steps.indexWhere((s) => s['name'] == name);
+    final seal = index('Seal macOS review inputs');
+    final share = index('Share macOS review inputs');
+    final check = index('Assess macOS application and disk image');
+    final helper = index('Test macOS Helper installation');
+    final request = index('Request independent macOS approval');
+    expect(seal, greaterThan(index('Verify macOS compile protections')));
+    expect(seal, lessThan(share));
+    expect(share, lessThan(check));
+    expect(check, lessThan(helper));
+    expect(helper, lessThan(request));
+    for (final step in [steps[seal], steps[share]]) {
+      expect(
+        step['if'],
+        "matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+1'",
+      );
+      expect(step['continue-on-error'], isNull);
+      expect(step.toString(), isNot(contains('secrets.')));
+    }
+    final files = steps[share]['with'] as YamlMap;
+    expect(
+      files['name'],
+      r'macos-review-${{ matrix.arch }}-${{ github.run_attempt }}',
+    );
+    expect(
+      files['path'],
+      'build/macos-review/originals.age\nbuild/macos-review/review.json\n',
+    );
+    expect(files['retention-days'], 1);
+    expect(files['if-no-files-found'], 'error');
+    for (final step in [steps[check], steps[request]]) {
+      expect(
+        step['run'],
+        contains('if [[ "\$GITHUB_REF_NAME" == \'v0.9.7-pre.2+1\' ]]'),
+      );
+    }
+    expect(steps[check]['run'], contains('tool.macos_review receive'));
+    expect(steps[request]['run'], contains('--macos-reviewed-request'));
+    expect(steps[helper]['continue-on-error'], isNull);
+    expect(jobs.containsKey('macos-diagnostics'), isFalse);
   });
 
   test('native attestation and a fresh Windows install precede signing', () {

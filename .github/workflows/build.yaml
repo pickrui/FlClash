@@ -1,7 +1,6 @@
 name: build
 
 on:
-  workflow_dispatch:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
@@ -26,116 +25,9 @@ permissions:
   contents: read
 
 jobs:
-  macos-diagnostics:
-    name: Inspect macOS assessment on ${{ matrix.os }}
-    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    permissions: {}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26-intel]
-    steps:
-      - name: Refresh XProtect on the temporary runner
-        timeout-minutes: 3
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-          sw_vers
-          /usr/bin/csrutil status
-          for item in XProtect.app XProtect.bundle; do
-            path="/Library/Apple/System/Library/CoreServices/$item/Contents/Info.plist"
-            echo "$item"
-            plutil -extract CFBundleVersion raw -o - "$path" || echo 'Component version unavailable'
-          done
-          /usr/bin/xprotect version || echo 'Initial XProtect version unavailable'
-          sudo -n /usr/bin/xprotect update
-          /usr/bin/xprotect version
-          if /usr/bin/xprotect help status >/dev/null 2>&1; then
-            /usr/bin/xprotect status --json
-          fi
-
-      - name: Inspect an empty locally signed sample
-        if: ${{ !cancelled() }}
-        shell: bash
-        env:
-          LC_ALL: C
-        run: |
-          set -euo pipefail
-          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-          /usr/bin/xprotect version
-          [[ "$(/usr/sbin/spctl --status)" == 'assessments enabled' ]]
-          cd "$(mktemp -d "$RUNNER_TEMP/assessment-fixture.XXXXXX")"
-          app="Assessment Fixture.app"
-          mkdir -p "$app/Contents/MacOS"
-          plist="$app/Contents/Info.plist"
-          plutil -create xml1 "$plist"
-          plutil -insert CFBundleIdentifier -string org.example.assessment "$plist"
-          plutil -insert CFBundlePackageType -string APPL "$plist"
-          plutil -insert CFBundleExecutable -string Fixture "$plist"
-          printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o "$app/Contents/MacOS/Fixture"
-          codesign --sign - --timestamp=none "$app"
-          codesign --verify --deep --strict "$app"
-          python3 - "$app" <<'PY'
-          import json, os, plistlib, subprocess, sys
-          from pathlib import Path
-          app = Path(sys.argv[1])
-          valid = True
-          for path in (app, app.absolute()):
-              result = subprocess.run(["/usr/sbin/spctl", "--assess", "--type", "execute", "--raw", path],
-                                      timeout=45, capture_output=True)
-              verdict = plistlib.loads(result.stdout)
-              print("spctl exit", result.returncode, verdict, result.stderr)
-              authority = verdict.get("assessment:authority", {})
-              valid &= (result.returncode == 3 and result.stderr.strip() in (b"", os.fsencode(path) + b": rejected")
-                        and verdict.get("assessment:verdict") is False
-                        and isinstance(verdict.get("assessment:remote", True), bool)
-                        and authority == {"assessment:authority:flags": 0}
-                        and type(authority["assessment:authority:flags"]) is int
-                        and not verdict.keys() - {"assessment:verdict", "assessment:authority", "assessment:remote"})
-          report = subprocess.run(["/usr/bin/syspolicy_check", "distribution", app.absolute(), "--json"],
-                                  timeout=45, capture_output=True)
-          print("syspolicy_check exit", report.returncode, report.stderr)
-          notice = f"Only one signature found in {app.absolute().as_uri()}, skipping dual signature check"
-          valid &= report.returncode == 70 and report.stderr.strip() in (b"", notice.encode())
-          issues = json.loads(report.stdout)["output"]
-          labels = sorted((item["SyspolicyCheckShortError"], item["SyspolicyCheckErrorLevel"])
-                          for item in issues)
-          print("Distribution diagnostics:", labels)
-          ticket = ("Notary Ticket Missing", "Fatal")
-          if not valid or labels not in ([ticket], [("Adhoc Signed App", "Warning"), ticket]):
-              raise SystemExit("Unexpected distribution diagnostics for the Ad-hoc sample")
-          PY
-
-      - name: Summarize scan failures
-        if: failure()
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-          python3 - <<'PY'
-          import collections, json, re, subprocess
-          predicate = ('process == "XprotectService" OR process == "syspolicy_check" OR '
-                       '(process == "syspolicyd" AND eventMessage CONTAINS[c] "xprotect")')
-          result = subprocess.run(["/usr/bin/log", "show", "--last", "2m", "--info", "--style", "ndjson",
-                                   "--predicate", predicate], timeout=30, check=True, capture_output=True)
-          counts = collections.Counter()
-          for line in result.stdout.splitlines():
-              try:
-                  message = json.loads(line).get("eventMessage", "").lower()
-              except ValueError:
-                  continue
-              counts.update(re.findall(r"xprotect assessment result \(\d+\)|\bcode=-?\d+\b|permission denied|"
-                                       r"operation not permitted|not found|disabled|timed out|invalidated|"
-                                       r"interrupted|connection invalid|unable to connect|service unavailable", message))
-          print("Scan diagnostics:", dict(counts.most_common(20)))
-          PY
-
   version:
     name: Generate Version
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    if: github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -219,7 +111,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" | python3 tool/release_pair.py "$RELEASE_BUILD" >> "$GITHUB_OUTPUT"
 
   test:
-    if: github.event_name == 'push'
     name: Dart, Rust analyze and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -324,7 +215,6 @@ jobs:
         run: make test-safe
 
   go-test:
-    if: github.event_name == 'push'
     name: Tailscale library tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -353,7 +243,6 @@ jobs:
           go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags "$(tr '\n' ' ' < omit-tags.txt)" ./...
 
   android-core-test:
-    if: github.event_name == 'push'
     name: Android core
     runs-on: ubuntu-24.04
     timeout-minutes: 65
@@ -392,7 +281,6 @@ jobs:
           bash tool/check_android_core.sh arm64
 
   android-test:
-    if: github.event_name == 'push'
     name: Android unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -504,7 +392,7 @@ jobs:
     env:
       RELEASE_BUILD: ${{ needs.version.outputs.build_number }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    timeout-minutes: ${{ matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+1' && 120 || 100 }}
     strategy:
       fail-fast: false
       matrix:
@@ -701,7 +589,7 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           python3 -m unittest discover -s test/ci -p test_desktop_update_worker.py -v
-          python3 -m unittest discover -s test/ci -p test_macos_release.py -v
+          python3 -m unittest discover -s test/ci -p 'test_macos_*.py' -v
           dart tool/run_tests.dart --plain --no-pub test/services/desktop_update_test.dart
 
       - name: Test macOS Helper
@@ -803,15 +691,47 @@ jobs:
           app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
           python3 tool/check_compile_protections.py --macos "$app" dist/*.dmg
 
+      - name: Seal macOS review inputs
+        if: matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+1'
+        env:
+          ARCH: ${{ matrix.arch }}
+          GOWORK: 'off'
+          MACOSX_DEPLOYMENT_TARGET: '13.0'
+        run: |
+          set -euo pipefail
+          (cd core && go build -mod=readonly -o ../build/review-age ../tool/macos_review_age.go)
+          swiftc -O -parse-as-library tool/macos_origin.swift -o build/review-origin
+          app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
+          python3 -m tool.macos_review seal "$app" "dist/flclash-macos-$ARCH.dmg" "$GITHUB_REF_NAME" "$RELEASE_BUILD"
+
+      - name: Share macOS review inputs
+        if: matrix.platform == 'macos' && github.ref_name == 'v0.9.7-pre.2+1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-review-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: |
+            build/macos-review/originals.age
+            build/macos-review/review.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
       - name: Assess macOS application and disk image
         if: matrix.platform == 'macos'
         id: macos_assessment
+        timeout-minutes: 18
         env:
           ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
-          python3 tool/check_macos_release.py --candidate "$app" "dist/flclash-macos-$ARCH.dmg" \
-            "$GITHUB_REF_NAME" "$RELEASE_BUILD" --report build/macos-assessment.json
+          if [[ "$GITHUB_REF_NAME" == 'v0.9.7-pre.2+1' ]]; then
+            python3 -m tool.macos_review receive "$app" "dist/flclash-macos-$ARCH.dmg" "$GITHUB_REF_NAME" "$RELEASE_BUILD"
+          else
+            python3 tool/check_macos_release.py --candidate "$app" "dist/flclash-macos-$ARCH.dmg" \
+              "$GITHUB_REF_NAME" "$RELEASE_BUILD" --report build/macos-assessment.json
+          fi
 
       - name: Record macOS assessment
         if: ${{ !cancelled() && matrix.platform == 'macos' && steps.macos_assessment.outcome != 'skipped' }}
@@ -902,7 +822,11 @@ jobs:
           set -euo pipefail
           app="build/macos/Build/Products/Release/FlClash for oixCloud.app"
           image="dist/flclash-macos-$ARCH.dmg"
-          id=$(dart tool/sign_updates.dart --macos-request "$app" "$image" "$GITHUB_REF_NAME" "$RELEASE_BUILD")
+          mode=--macos-request
+          if [[ "$GITHUB_REF_NAME" == 'v0.9.7-pre.2+1' ]]; then
+            mode=--macos-reviewed-request
+          fi
+          id=$(dart tool/sign_updates.dart "$mode" "$app" "$image" "$GITHUB_REF_NAME" "$RELEASE_BUILD")
           [[ "$id" =~ ^[0-9a-f]{64}$ ]]
           echo "request=$id" >> "$GITHUB_OUTPUT"
           echo "Review $id.json for $GITHUB_REF_NAME"
