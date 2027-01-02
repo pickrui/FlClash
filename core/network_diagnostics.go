@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -19,42 +20,63 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/resolver"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
 var networkDiagnosticBusy atomic.Bool
 
+type diagnosticPath struct {
+	Status    string `json:"status"`
+	ElapsedMs int64  `json:"elapsed_ms"`
+}
+
 type managedDNSDiagnosticCounters struct {
-	Lookups                  uint64 `json:"lookups"`
-	Failures                 uint64 `json:"failures"`
-	Timeouts                 uint64 `json:"timeouts"`
-	TotalElapsedMs           int64  `json:"total_elapsed_ms"`
-	MaxElapsedMs             int64  `json:"max_elapsed_ms"`
-	LastElapsedMs            int64  `json:"last_elapsed_ms"`
-	LastPath                 string `json:"last_path"`
-	FreshCacheHits           uint64 `json:"fresh_cache_hits"`
-	StaleCacheHits           uint64 `json:"stale_cache_hits"`
-	RecoveryRemainingSeconds int64  `json:"recovery_remaining_seconds"`
+	Paths                    map[string]diagnosticPath `json:"paths,omitempty"`
+	Lookups                  uint64                    `json:"lookups"`
+	Failures                 uint64                    `json:"failures"`
+	Timeouts                 uint64                    `json:"timeouts"`
+	TotalElapsedMs           int64                     `json:"total_elapsed_ms"`
+	MaxElapsedMs             int64                     `json:"max_elapsed_ms"`
+	LastElapsedMs            int64                     `json:"last_elapsed_ms"`
+	LastPath                 string                    `json:"last_path"`
+	FreshCacheHits           uint64                    `json:"fresh_cache_hits"`
+	StaleCacheHits           uint64                    `json:"stale_cache_hits"`
+	RecoveryRemainingSeconds int64                     `json:"recovery_remaining_seconds"`
 }
 
 type managedDNSDiagnosticStore struct {
 	sync.Mutex
-	value managedDNSDiagnosticCounters
+	value   managedDNSDiagnosticCounters
+	cleared time.Time
 }
 
 var managedDNSDiagnostics managedDNSDiagnosticStore
+var diagnosticDNSRevision atomic.Uint64
 
-func (store *managedDNSDiagnosticStore) record(started time.Time, path string, failed bool, cause error) {
+func (store *managedDNSDiagnosticStore) clearPaths() {
+	store.Lock()
+	store.cleared = time.Now()
+	store.value.Paths = nil
+	store.Unlock()
+}
+
+func (store *managedDNSDiagnosticStore) record(started time.Time, path string, failed bool, cause error, paths map[string]diagnosticPath) {
 	store.Lock()
 	defer store.Unlock()
+	if started.Before(store.cleared) {
+		return
+	}
 	v := &store.value
 	v.Lookups++
 	v.LastElapsedMs = max(0, time.Since(started).Milliseconds())
 	v.TotalElapsedMs += v.LastElapsedMs
 	v.MaxElapsedMs = max(v.MaxElapsedMs, v.LastElapsedMs)
 	v.LastPath = path
+	v.Paths = paths
 	if failed && cause != context.Canceled {
 		v.Failures++
 		if cause == context.DeadlineExceeded {
@@ -125,6 +147,9 @@ func probeDiagnosticDNSQuery(ctx context.Context, name string, lookup diagnostic
 	started := time.Now()
 	ips, err := lookup.Lookup(ctx, name)
 	query := diagnosticDNSQuery{Type: lookup.Type, Status: diagnosticDNSError(ips, err), ElapsedMs: time.Since(started).Milliseconds()}
+	if query.Status == "no_answer" && ctx.Err() == context.DeadlineExceeded {
+		query.Status = "timeout"
+	}
 	var code syscall.Errno
 	if errors.As(err, &code) {
 		query.SystemCode = int(code)
@@ -149,6 +174,10 @@ func probeDiagnosticDNS(ctx context.Context, names []string, lookups ...diagnost
 			queries := result.Samples[i].Queries
 			// Match the real lookup before supplementary probes can warm its cache.
 			queries[0] = probeDiagnosticDNSQuery(ctx, name, lookups[0])
+			if ctx.Err() != nil || queries[0].Status == "timeout" {
+				result.Samples[i].Queries = queries[:1]
+				return
+			}
 			var details sync.WaitGroup
 			for j := 1; j < len(lookups); j++ {
 				details.Add(1)
@@ -311,12 +340,102 @@ func diagnosticNetworkState() liveDiagnosticState {
 	return state
 }
 
+func selectedDiagnosticProxy(group string) C.Proxy {
+	if group == "" {
+		return nil
+	}
+	selectionLock.Lock()
+	defer selectionLock.Unlock()
+	proxy := proxySnapshot[group]
+	for depth := 0; proxy != nil && depth <= len(proxySnapshot); depth++ {
+		holder, ok := proxy.Adapter().(outboundgroup.ProxyGroup)
+		if !ok {
+			if depth == 0 || proxy.Addr() == "" || proxy.Type() == C.Direct || proxy.ProxyInfo().DialerProxy != "" {
+				return nil
+			}
+			return proxy
+		}
+		choice, ok := outboundgroup.InspectChoice(holder, holder.Proxies())
+		if !ok {
+			return nil
+		}
+		proxy = choice.Selected
+	}
+	return nil
+}
+
+func diagnosticNodeTLS(ctx context.Context, proxy C.Proxy) string {
+	const target = "www.gstatic.com"
+	conn, err := proxy.DialContext(ctx, &C.Metadata{NetWork: C.TCP, Host: target, DstPort: 443, Type: C.INNER})
+	if err != nil {
+		if diagnosticDNSError(nil, err) == "timeout" || ctx.Err() == context.DeadlineExceeded {
+			return "timeout"
+		}
+		return "connect"
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	client := tls.Client(conn, &tls.Config{ServerName: target})
+	if err := client.HandshakeContext(ctx); err != nil {
+		if diagnosticDNSError(nil, err) == "timeout" || ctx.Err() == context.DeadlineExceeded {
+			return "timeout"
+		}
+		return "tls"
+	}
+	return "ok"
+}
+
+func diagnosticNodeLookups(r resolver.Resolver, prefer C.DNSPrefer) []diagnosticDNSLookup {
+	if r == nil {
+		return nil
+	}
+	switch prefer {
+	case C.IPv4Only:
+		return []diagnosticDNSLookup{{Type: "A", Lookup: r.LookupIPv4}}
+	case C.IPv6Only:
+		if resolver.DisableIPv6.Load() {
+			return []diagnosticDNSLookup{{Type: "AAAA", Lookup: func(context.Context, string) ([]netip.Addr, error) { return nil, resolver.ErrIPv6Disabled }}}
+		}
+		return []diagnosticDNSLookup{{Type: "AAAA", Lookup: r.LookupIPv6}}
+	default:
+		return diagnosticResolverLookups(r)
+	}
+}
+func probeDiagnosticNode(ctx context.Context, host string, lookups []diagnosticDNSLookup, connect func(context.Context) string) map[string]diagnosticPath {
+	result := make(map[string]diagnosticPath, 2)
+	if host != "" {
+		if len(lookups) == 0 {
+			result["dns"] = diagnosticPath{Status: "auth_unavailable"}
+			return result
+		}
+		q := probeDiagnosticDNSQuery(ctx, host, lookups[0])
+		result["dns"] = diagnosticPath{q.Status, q.ElapsedMs}
+		if q.Status != "ok" {
+			return result
+		}
+	}
+	if ctx.Err() != nil {
+		return result
+	}
+	started := time.Now()
+	status := connect(ctx)
+	result["connection"] = diagnosticPath{status, time.Since(started).Milliseconds()}
+	return result
+}
+
 func handleNetworkDiagnostics() map[string]any {
+	return handleNetworkDiagnosticsForGroup("")
+}
+
+func handleNetworkDiagnosticsForGroup(group string) map[string]any {
 	if !networkDiagnosticBusy.CompareAndSwap(false, true) {
 		return map[string]any{"busy": true}
 	}
 	defer networkDiagnosticBusy.Store(false)
 	runLock.Lock()
+	revision := diagnosticDNSRevision.Load()
 	configSnapshot := currentConfig
 	running := isRunning && !networkExcluded
 	state := diagnosticNetworkState()
@@ -376,11 +495,33 @@ func handleNetworkDiagnostics() map[string]any {
 			}
 		}
 	}
+	var selected C.Proxy
+	if running && configSnapshot != nil {
+		selected = selectedDiagnosticProxy(group)
+	}
 	runLock.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var general, managed diagnosticDNS
+	var node map[string]diagnosticPath
 	var wg sync.WaitGroup
+	if selected != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var lookups []diagnosticDNSLookup
+			if auth != nil && wrapped {
+				var prefer C.DNSPrefer
+				if a, ok := selected.Adapter().(interface{ DNSPreference() C.DNSPrefer }); ok {
+					prefer = a.DNSPreference()
+				}
+				lookups = diagnosticNodeLookups(proxyResolver, prefer)
+			}
+			node = probeDiagnosticNode(ctx, diagnosticManagedHost(selected.Addr(), suffixes), lookups, func(ctx context.Context) string {
+				return diagnosticNodeTLS(ctx, selected)
+			})
+		}()
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -398,7 +539,10 @@ func handleNetworkDiagnostics() map[string]any {
 	result["oixDns"] = managed
 	result["managed_dns"] = managedDNSDiagnosticSnapshot()
 	runLock.Lock()
-	result["stale"] = currentConfig != configSnapshot || running != (isRunning && !networkExcluded) || currentDNSAuth() != auth
+	if node != nil {
+		result["node"] = node
+	}
+	result["stale"] = diagnosticDNSRevision.Load() != revision || (selected != nil && selectedDiagnosticProxy(group) != selected) || currentConfig != configSnapshot || running != (isRunning && !networkExcluded) || currentDNSAuth() != auth
 	runLock.Unlock()
 	return result
 }
