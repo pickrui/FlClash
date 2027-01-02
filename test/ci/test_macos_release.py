@@ -441,6 +441,28 @@ class MacReleaseTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     candidate(tag)
 
+    def test_assessment_failure_logs_only_the_matching_reason(self):
+        decision = subprocess.CalledProcessError(3, "spctl", output=plistlib.dumps(REJECTED),
+                                                 stderr=b"a private diagnostic")
+        report = subprocess.CompletedProcess([], 70, json.dumps({"output": [TICKET]}))
+        with patch.object(sys, "stderr", io.StringIO()) as log:
+            self.assertFalse(check.missing_ticket_only(self.app, decision, report, [TICKET]))
+        self.assertEqual(log.getvalue().strip(), "macOS distribution check: unexpected assessment stderr")
+
+    def test_scanner_failure_remains_blocking_and_preserves_privacy(self):
+        issues = [TICKET, ADHOC, dict(TICKET, SyspolicyCheckShortError="Internal Xprotect Error"),
+                  dict(TICKET, SyspolicyCheckShortError="private path")]
+        rejected = subprocess.CalledProcessError(3, "spctl", output=plistlib.dumps(REJECTED))
+        diagnostic = subprocess.CompletedProcess([], 70, json.dumps({"output": issues}))
+        record, log = {}, io.StringIO()
+        with patch.object(subprocess, "run", side_effect=[rejected, diagnostic]), \
+                patch.object(sys, "stderr", log), self.assertRaises(subprocess.CalledProcessError):
+            check.assess(self.app, record, candidate_tag="v0.9.7-pre.3+1")
+        self.assertEqual(record["status"], "rejected")
+        self.assertIn("Internal Xprotect Error", record["diagnostics"])
+        self.assertIn("unrecognized diagnostic", log.getvalue())
+        self.assertNotIn("private path", log.getvalue() + json.dumps(record))
+
     def test_beta_warning_requires_complete_distribution_diagnostics(self):
         raw = plistlib.dumps(REJECTED)
         rejection = subprocess.CalledProcessError(3, "spctl", output=raw)

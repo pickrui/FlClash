@@ -214,11 +214,14 @@ def verify_image(app, image, approved, *, concord, assessment=None):
 
 def missing_ticket_only(app, error, report, issues):
     if error.returncode != 3 or report.returncode != 70 or not error.stdout:
+        print("macOS distribution check: incomplete tool output", file=sys.stderr)
         return False
     if error.stderr and error.stderr.strip() != os.fsencode(app) + b": rejected":
+        print("macOS distribution check: unexpected assessment stderr", file=sys.stderr)
         return False
     notice = f"Only one signature found in {Path(app).absolute().as_uri()}, skipping dual signature check"
     if report.stderr and report.stderr.strip() not in (b"", notice.encode()):
+        print("macOS distribution check: unexpected distribution stderr", file=sys.stderr)
         return False
     verdict = plistlib.loads(error.stdout)
     authority = verdict.get("assessment:authority", {})
@@ -227,6 +230,7 @@ def missing_ticket_only(app, error, report, issues):
             or authority != {"assessment:authority:flags": 0}
             or type(authority["assessment:authority:flags"]) is not int
             or verdict.keys() - {"assessment:verdict", "assessment:authority", "assessment:remote"}):
+        print("macOS distribution check: unexpected system verdict", file=sys.stderr)
         return False
     ticket = ("Notary Ticket Missing", "Fatal")
     adhoc = ("Adhoc Signed App", "Warning")
@@ -256,9 +260,13 @@ def assess(app, record=None, *, candidate_tag=""):
             issues = json.loads(report.stdout)["output"]
             for item in issues:
                 name = item.get("SyspolicyCheckShortError")
-                if name in ("Notary Ticket Missing", "Executable Error", "Adhoc Signed App"):
+                # Report scanner failures without exposing paths or raw diagnostic text.
+                if name in ("Notary Ticket Missing", "Executable Error", "Adhoc Signed App",
+                            "Internal Xprotect Error", "Internal XProtect Error"):
                     record.setdefault("diagnostics", []).append(name)
                     print(f"macOS distribution check: {name}", file=sys.stderr)
+                else:
+                    print("macOS distribution check: unrecognized diagnostic", file=sys.stderr)
             tag = RELEASE_TAG.fullmatch(candidate_tag)
             if tag and tag[1] == "0.9.7" and tag[2] and missing_ticket_only(app, error, report, issues):
                 return
