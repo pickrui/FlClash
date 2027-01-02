@@ -6102,6 +6102,48 @@ abstract class AppLocalizations {
   /// **'Check DNS overrides and try another network. If system DNS works but core DNS fails, inspect the configuration DNS settings.'**
   String get diagDnsHint;
 
+  /// No description provided for @diagNodeDns.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected node DNS'**
+  String get diagNodeDns;
+
+  /// No description provided for @diagNodeConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected node HTTPS'**
+  String get diagNodeConnection;
+
+  /// No description provided for @diagNodeTlsReady.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS handshake succeeded'**
+  String get diagNodeTlsReady;
+
+  /// No description provided for @diagLastDnsPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Last managed DNS query'**
+  String get diagLastDnsPaths;
+
+  /// No description provided for @diagNamedDns.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary encrypted DNS'**
+  String get diagNamedDns;
+
+  /// No description provided for @diagDnsRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery address lookup'**
+  String get diagDnsRecovery;
+
+  /// No description provided for @diagRecoveredDns.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup encrypted DNS'**
+  String get diagRecoveredDns;
+
   /// No description provided for @diagOixDnsHint.
   ///
   /// In en, this message translates to:

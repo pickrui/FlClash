@@ -3424,6 +3424,27 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vérifiez les remplacements DNS et essayez un autre réseau. Si le DNS système fonctionne mais pas celui du cœur, examinez les paramètres DNS de la configuration.';
 
   @override
+  String get diagNodeDns => 'DNS du nœud sélectionné';
+
+  @override
+  String get diagNodeConnection => 'HTTPS du nœud sélectionné';
+
+  @override
+  String get diagNodeTlsReady => 'Négociation TLS réussie';
+
+  @override
+  String get diagLastDnsPaths => 'Dernière requête DNS gérée';
+
+  @override
+  String get diagNamedDns => 'DNS chiffré principal';
+
+  @override
+  String get diagDnsRecovery => 'Recherche des adresses de secours';
+
+  @override
+  String get diagRecoveredDns => 'DNS chiffré de secours';
+
+  @override
   String get diagOixDnsHint =>
       'Vérifiez la version du client et l’heure système, puis actualisez l’abonnement. Si la résolution échoue encore, transmettez ce rapport à l’assistance.';
 

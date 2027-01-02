@@ -138,6 +138,59 @@ Future<ProviderContainer> _pump(
 }
 
 void main() {
+  test('node diagnostics follow the recent choice across groups and skip ambiguity', () async {
+    await mockPreferences();
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileProvider.overrideWith(
+          (_) => const Profile(
+            id: 123,
+            currentGroupName: 'Old tab',
+            autoUpdateDuration: Duration.zero,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final groups = container.read(groupsProvider.notifier);
+    const old = Group(name: 'Old tab', type: GroupType.Selector, now: 'A');
+    const current = Group(
+      name: 'List choice',
+      type: GroupType.Selector,
+      now: 'B',
+    );
+    groups.value = [old, current];
+    final settings = container.read(appSettingProvider.notifier);
+    NetworkDiagnosticSnapshot read() =>
+        container.read(networkDiagnosticSnapshotProvider);
+    settings.update((s) => s.rememberNode(124, 'B'));
+    expect(read().group, isNull);
+    settings.update((s) => s.rememberNode(123, 'B'));
+    final before = read();
+    expect(before.group, 'List choice');
+    expect(before.selection, 'B');
+    groups.value = [old.copyWith(now: 'B'), current];
+    expect(read().group, isNull);
+    groups.value = [old, current.copyWith(now: 'C')];
+    expect(read(), isNot(before));
+    settings.update((s) => s.rememberNode(123, 'C'));
+    expect(read().selection, 'C');
+    groups.value = [old, current.copyWith(now: 'C', hidden: true)];
+    expect(read().group, 'Old tab');
+    final config = container.read(patchClashConfigProvider.notifier);
+    config.update((value) => value.copyWith(mode: Mode.direct));
+    expect(read().group, isNull);
+    config.update((value) => value.copyWith(mode: Mode.global));
+    expect(read().group, isNull);
+    groups.value = [
+      old,
+      current,
+      const Group(name: 'GLOBAL', type: GroupType.Selector, now: 'Old tab'),
+    ];
+    expect(read().group, 'GLOBAL');
+    expect(read().selection, 'A');
+  });
+
   test('a pending revision is not the applied configuration', () async {
     await mockPreferences();
     final container = ProviderContainer(

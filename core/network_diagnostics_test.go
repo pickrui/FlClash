@@ -18,11 +18,113 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/component/resolver"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/hub/executor"
 	D "github.com/miekg/dns"
 )
+
+func TestNetworkDiagnosticSelectionRequiresAGroupAndFollowsItsChoice(t *testing.T) {
+	selectNode := probeRouteFixture(t, "  - MATCH,ProbeA", "select")
+	before := proxySnapshot
+	proxySnapshot = currentConfig.Proxies
+	defer func() { proxySnapshot = before }()
+	if selectedDiagnosticProxy("node-a") != nil || selectedDiagnosticProxy("missing") != nil {
+		t.Fatal("not a group")
+	}
+	first := selectedDiagnosticProxy("ProbeA")
+	if first == nil || first.Name() != "node-a" {
+		t.Fatal("missing initial selection")
+	}
+	selectNode("ProbeA", "node-b")
+	if next := selectedDiagnosticProxy("ProbeA"); next == nil || next.Name() != "node-b" || next == first {
+		t.Fatal("missed new selection")
+	}
+}
+
+func TestNetworkDiagnosticNodeSeparatesManagedLookupAndConnection(t *testing.T) {
+	const name = "private.managed.example"
+	for _, tc := range []struct {
+		lookup     string
+		connection string
+	}{
+		{"auth_unavailable", ""}, {"timeout", ""}, {"failed", ""}, {"ok", "timeout"}, {"ok", "tls"}, {"ok", "ok"},
+	} {
+		var lookups []diagnosticDNSLookup
+		if tc.lookup != "auth_unavailable" {
+			lookups = []diagnosticDNSLookup{{Type: "IP", Lookup: func(_ context.Context, host string) ([]netip.Addr, error) {
+				if host != name {
+					t.Fatal("wrong host")
+				}
+				switch tc.lookup {
+				case "timeout":
+					return nil, context.DeadlineExceeded
+				case "failed":
+					return nil, errors.New(name)
+				default:
+					return []netip.Addr{netip.MustParseAddr("192.0.2.8")}, nil
+				}
+			}}}
+		}
+		dialed := false
+		result := probeDiagnosticNode(context.Background(), name, lookups, func(context.Context) string { dialed = true; return tc.connection })
+		if result["dns"].Status != tc.lookup || result["connection"].Status != tc.connection || dialed != (tc.connection != "") {
+			t.Fatalf("wrong stages %v", result)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "192.0.2.") {
+			t.Fatal("private data in report")
+		}
+	}
+}
+
+func TestNetworkDiagnosticSkipsChainedNodes(t *testing.T) {
+	selectNode := probeRouteFixture(t, "  - MATCH,ProbeA", "select", true)
+	before := proxySnapshot
+	proxySnapshot = currentConfig.Proxies
+	defer func() { proxySnapshot = before }()
+	if selectedDiagnosticProxy("ProbeA") != nil {
+		t.Fatal("dialing this node could mutate an upstream group")
+	}
+	selectNode("ProbeA", "node-b")
+	if selectedDiagnosticProxy("ProbeA") == nil {
+		t.Fatal("independent member should remain available")
+	}
+}
+
+func TestNetworkDiagnosticDeadlineWinsOverEmptyDualStackLookup(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	lookup := diagnosticDNSLookup{Type: "IP", Lookup: func(context.Context, string) ([]netip.Addr, error) { return nil, resolver.ErrIPNotFound }}
+	for _, tc := range []struct {
+		ctx  context.Context
+		want string
+	}{{ctx, "timeout"}, {context.Background(), "no_answer"}} {
+		report := probeDiagnosticNode(tc.ctx, "private.example", []diagnosticDNSLookup{lookup}, func(context.Context) string { t.Fatal("dial after failed lookup"); return "failed" })
+		if report["dns"].Status != tc.want || len(report) != 1 {
+			t.Fatalf("unexpected result: %+v", report)
+		}
+	}
+}
+
+func TestManagedPathDiagnosticsIgnoreLatePreviousNetwork(t *testing.T) {
+	var store managedDNSDiagnosticStore
+	before := time.Now().Add(-time.Second)
+	first := map[string]diagnosticPath{"named_encrypted": {Status: "timeout"}}
+	store.record(before, "none", true, context.DeadlineExceeded, first)
+	store.clearPaths()
+	if store.value.Paths != nil || store.value.Timeouts != 1 {
+		t.Fatal("clear should drop only the old trace")
+	}
+	next := map[string]diagnosticPath{"recovered_encrypted": {Status: "ok"}}
+	store.record(time.Now(), "recovered_encrypted", false, nil, next)
+	store.record(before, "none", true, context.DeadlineExceeded, first)
+	if store.value.Paths["recovered_encrypted"].Status != "ok" || store.value.Lookups != 2 {
+		t.Fatal("an old completion replaced the new trace")
+	}
+}
 
 func TestNetworkDiagnosticManagedHost(t *testing.T) {
 	cases := map[string]string{
@@ -49,7 +151,7 @@ func TestManagedDNSDiagnosticsClassifyOutcomesWithoutIdentifiers(t *testing.T) {
 		{"domestic_tcp", false, nil}, {"none", true, context.DeadlineExceeded},
 		{"none", true, context.Canceled}, {"named_encrypted", false, context.DeadlineExceeded},
 	} {
-		store.record(time.Now().Add(-20*time.Millisecond), sample.path, sample.failed, sample.cause)
+		store.record(time.Now().Add(-20*time.Millisecond), sample.path, sample.failed, sample.cause, nil)
 	}
 	value := store.value
 	if value.Lookups != 6 || value.Failures != 1 || value.Timeouts != 1 || value.TotalElapsedMs < 120 || value.MaxElapsedMs < 20 || value.LastPath != "named_encrypted" {
@@ -333,5 +435,28 @@ func TestNetworkDiagnosticManagedReadTimeout(t *testing.T) {
 	got := probeDiagnosticDNS(ctx, []string{"timeout.review.test"}, diagnosticDNSLookup{Type: "A", Lookup: r.LookupIPv4})
 	if got.Status != "timeout" || fixture.queries.Load() != 1 {
 		t.Fatalf("managed read timeout lost: status=%q, questions=%d", got.Status, fixture.queries.Load())
+	}
+}
+
+func TestNodeDiagnosticSingleStack(t *testing.T) {
+	for family, want := range map[C.DNSPrefer]string{C.IPv4Only: "A", C.IPv6Only: "AAAA"} {
+		p, err := adapter.ParseProxy(map[string]any{"name": "test", "type": "socks5", "server": "example.invalid", "port": 443, "ip-version": family.String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		prefer, ok := p.Adapter().(interface{ DNSPreference() C.DNSPrefer })
+		if !ok || prefer.DNSPreference() != family {
+			t.Fatal("proxy wrapper lost IP preference")
+		}
+		got := diagnosticNodeLookups(new(dns.Resolver), prefer.DNSPreference())
+		if len(got) != 1 || got[0].Type != want {
+			t.Fatalf("wrong family: %v", got)
+		}
+	}
+	defer resolver.DisableIPv6.Store(resolver.DisableIPv6.Load())
+	resolver.DisableIPv6.Store(true)
+	test := diagnosticNodeLookups(new(dns.Resolver), C.IPv6Only)
+	if _, err := test[0].Lookup(context.Background(), "example.invalid"); !errors.Is(err, resolver.ErrIPv6Disabled) {
+		t.Fatal("IPv6 disabled")
 	}
 }

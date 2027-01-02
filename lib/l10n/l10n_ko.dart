@@ -3259,6 +3259,27 @@ class AppLocalizationsKo extends AppLocalizations {
       'DNS 덮어쓰기 설정을 확인하고 다른 네트워크를 사용하세요. 시스템 DNS는 작동하지만 코어 DNS가 실패하면 프로필의 DNS 설정을 확인하세요.';
 
   @override
+  String get diagNodeDns => '선택한 노드 DNS';
+
+  @override
+  String get diagNodeConnection => '선택한 노드 HTTPS';
+
+  @override
+  String get diagNodeTlsReady => 'TLS 핸드셰이크 성공';
+
+  @override
+  String get diagLastDnsPaths => '최근 관리형 DNS 쿼리';
+
+  @override
+  String get diagNamedDns => '기본 암호화 DNS';
+
+  @override
+  String get diagDnsRecovery => '복구 주소 조회';
+
+  @override
+  String get diagRecoveredDns => '보조 암호화 DNS';
+
+  @override
   String get diagOixDnsHint =>
       '클라이언트 버전과 시스템 시간을 확인한 후 구독을 새로 고치세요. 계속 실패하면 이 진단 보고서를 고객 지원에 전달하세요.';
 

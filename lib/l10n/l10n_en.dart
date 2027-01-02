@@ -3384,6 +3384,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check DNS overrides and try another network. If system DNS works but core DNS fails, inspect the configuration DNS settings.';
 
   @override
+  String get diagNodeDns => 'Selected node DNS';
+
+  @override
+  String get diagNodeConnection => 'Selected node HTTPS';
+
+  @override
+  String get diagNodeTlsReady => 'TLS handshake succeeded';
+
+  @override
+  String get diagLastDnsPaths => 'Last managed DNS query';
+
+  @override
+  String get diagNamedDns => 'Primary encrypted DNS';
+
+  @override
+  String get diagDnsRecovery => 'Recovery address lookup';
+
+  @override
+  String get diagRecoveredDns => 'Backup encrypted DNS';
+
+  @override
   String get diagOixDnsHint =>
       'Check the client version and system time, then refresh the subscription. If resolution still fails, share this diagnostic report with support.';
 

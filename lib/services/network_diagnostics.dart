@@ -67,6 +67,8 @@ NetworkDiagnosticCheck? priorityCheck(Iterable<NetworkDiagnosticCheck> checks) {
     'clock',
     'dnsSigning',
     'coreDns',
+    'nodeDns',
+    'nodeConnection',
     'oixDns',
     'systemDns',
     'systemPath',
@@ -111,6 +113,7 @@ class NetworkDiagnosticCheck {
     'tun' ||
     'systemProxy' ||
     'capture' => DiagnosticLayer.capture,
+    'nodeDns' ||
     'coreDns' ||
     'oixDns' ||
     'systemDns' ||
@@ -119,7 +122,7 @@ class NetworkDiagnosticCheck {
       unexpectedResponse
           ? DiagnosticLayer.response
           : DiagnosticLayer.connection,
-    'udp' => DiagnosticLayer.connection,
+    'nodeConnection' || 'udp' => DiagnosticLayer.connection,
     'clock' => DiagnosticLayer.clock,
     _ => null,
   };
@@ -134,6 +137,48 @@ class NetworkDiagnosticCheck {
     this.reportData,
     this.unexpectedResponse = false,
   ]);
+}
+
+typedef _Probe = ({String status, int elapsed});
+
+_Probe? _diagnosticProbe(Object? raw) {
+  if (raw case {'status': final String status, 'elapsed_ms': final int elapsed}
+      when elapsed >= 0 &&
+          elapsed <= 60000 &&
+          const {
+            'ok',
+            'failed',
+            'connect',
+            'timeout',
+            'canceled',
+            'no_answer',
+            'tls',
+            'certificate',
+            'refused',
+            'server_failure',
+            'reset',
+            'unreachable',
+            'unavailable',
+            'auth_unavailable',
+          }.contains(status)) {
+    return (status: status, elapsed: elapsed);
+  }
+  return null;
+}
+
+Map<String, _Probe> _managedPaths(Object? raw) {
+  if (raw case {'paths': final Map paths}) {
+    return {
+      for (final key in const [
+        'named_encrypted',
+        'recovery',
+        'recovered_encrypted',
+        'domestic_tcp',
+      ])
+        key: ?_diagnosticProbe(paths[key]),
+    };
+  }
+  return {};
 }
 
 String? managedDNSReportData(Object? raw) {
@@ -163,6 +208,16 @@ String? managedDNSReportData(Object? raw) {
       }.contains(path)) {
     values['last_path'] = path;
   }
+  final paths = _managedPaths(raw);
+  if (paths.isNotEmpty) {
+    values['paths'] = {
+      for (final entry in paths.entries)
+        entry.key: {
+          'status': entry.value.status,
+          'elapsed_ms': entry.value.elapsed,
+        },
+    };
+  }
   if (values.isEmpty) return null;
   return jsonEncode({
     'managed_dns': {'lookup_unit': 'dns_question', ...values},
@@ -173,6 +228,7 @@ class NetworkDiagnosticSnapshot {
   final bool profileApplied, running, suspended, systemProxy, tun, oixCloud;
   final int port;
   final int? profileId, profileRevision, appliedId, appliedRevision;
+  final String? group, selection;
 
   /// Whether a profile is selected at all. Applying a profile can only be
   /// offered as a fix when one exists.
@@ -195,12 +251,16 @@ class NetworkDiagnosticSnapshot {
     this.appliedId,
     this.profileRevision,
     this.appliedRevision,
+    this.group,
+    this.selection,
   });
 
   // Unrelated profile writes recompute an equal snapshot; runs must survive.
   @override
   bool operator ==(Object other) =>
       other is NetworkDiagnosticSnapshot &&
+      other.group == group &&
+      other.selection == selection &&
       other.profileId == profileId &&
       other.profileRevision == profileRevision &&
       other.appliedId == appliedId &&
@@ -217,6 +277,8 @@ class NetworkDiagnosticSnapshot {
 
   @override
   int get hashCode => Object.hash(
+    group,
+    selection,
     profileId,
     profileRevision,
     appliedId,
@@ -282,7 +344,7 @@ class DiagnosticDnsResult {
 }
 
 abstract class NetworkDiagnosticBackend {
-  Future<Map<String, dynamic>> core(CancelToken token);
+  Future<Map<String, dynamic>> core(CancelToken token, {String? group});
   Future<Map<String, dynamic>> udp(CancelToken token);
   Future<List<DiagnosticEvent>> timeline(CancelToken token);
   Future<bool> listener(int port, CancelToken token);
@@ -306,8 +368,8 @@ class LiveNetworkDiagnosticBackend implements NetworkDiagnosticBackend {
   Future<List<DiagnosticEvent>> timeline(CancelToken token) =>
       diagnosticTimeline.read();
   @override
-  Future<Map<String, dynamic>> core(CancelToken token) =>
-      coreController.getNetworkDiagnostics();
+  Future<Map<String, dynamic>> core(CancelToken token, {String? group}) =>
+      coreController.getNetworkDiagnostics(group: group);
   @override
   Future<DiagnosticSystemState> system(
     int port,
@@ -497,10 +559,13 @@ class NetworkDiagnosticService {
             : null,
       ),
     );
+    final group = state.profileApplied && state.running && !state.suspended
+        ? state.group
+        : null;
     Map<String, dynamic>? core;
     try {
       core = await Future.any<Map<String, dynamic>>([
-        backend.core(token).timeout(const Duration(seconds: 9)),
+        backend.core(token, group: group).timeout(const Duration(seconds: 9)),
         token.whenCancel.then((_) => <String, dynamic>{}),
       ]);
     } catch (_) {}
@@ -690,6 +755,19 @@ class NetworkDiagnosticService {
       'failed' => l.cloudApiDnsFailed,
       _ => l.diagUnknown,
     };
+    String describeProbe(_Probe probe, {bool connection = false}) {
+      final reason = switch (probe.status) {
+        'ok' when connection => l.diagNodeTlsReady,
+        'ok' => l.probeSuccess,
+        'connect' => l.cloudApiConnectionFailed,
+        'refused' when connection => l.cloudApiConnectionRefused,
+        'canceled' => l.diagEventCanceled,
+        'unavailable' => l.diagUnknown,
+        _ => dnsMessage(probe.status),
+      };
+      return '$reason · ${probe.elapsed} ms';
+    }
+
     NetworkDiagnosticCheck dnsCheck(
       String id,
       String title,
@@ -699,6 +777,19 @@ class NetworkDiagnosticService {
       final status = data is Map ? data['status'] : null;
       final hint = managed ? l.diagOixDnsHint : l.diagDnsHint;
       final details = [dnsMessage(status)];
+      if (managed && validCore) {
+        final paths = _managedPaths(core?['managed_dns']);
+        if (paths.isNotEmpty) details.add(l.diagLastDnsPaths);
+        for (final entry in paths.entries) {
+          final label = switch (entry.key) {
+            'named_encrypted' => l.diagNamedDns,
+            'recovery' => l.diagDnsRecovery,
+            'recovered_encrypted' => l.diagRecoveredDns,
+            _ => 'TCP',
+          };
+          details.add('$label · ${describeProbe(entry.value)}');
+        }
+      }
       if (data
           case {'checked': final int checked, 'succeeded': final int succeeded}
           when checked > 0 &&
@@ -786,6 +877,40 @@ class NetworkDiagnosticService {
             l.diagOixDnsHint,
           ),
         );
+      }
+    }
+    if (group != null &&
+        validCore &&
+        core['running'] == true &&
+        core['node'] is Map) {
+      final node = core['node'] as Map;
+      for (final phase in ['dns', 'connection']) {
+        final probe = _diagnosticProbe(node[phase]);
+        if (probe == null) {
+          if (node.containsKey(phase)) break;
+          continue;
+        }
+        final connection = phase == 'connection';
+        emit(
+          NetworkDiagnosticCheck(
+            connection ? 'nodeConnection' : 'nodeDns',
+            connection ? l.diagNodeConnection : l.diagNodeDns,
+            switch (probe.status) {
+              'ok' => DiagnosticStatus.passed,
+              'unavailable' || 'canceled' => DiagnosticStatus.unknown,
+              _ => DiagnosticStatus.failed,
+            },
+            describeProbe(probe, connection: connection),
+            null,
+            null,
+            jsonEncode({
+              'node': {
+                phase: {'status': probe.status, 'elapsed_ms': probe.elapsed},
+              },
+            }),
+          ),
+        );
+        if (probe.status != 'ok') break;
       }
     }
     DiagnosticWebResult? systemWeb, proxyWeb;

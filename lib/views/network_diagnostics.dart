@@ -12,6 +12,7 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/network_diagnostic_fix.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/models/profile.dart';
 import 'package:fl_clash/services/network_diagnostics.dart';
 import 'package:fl_clash/state.dart';
@@ -44,7 +45,29 @@ final networkDiagnosticSnapshotProvider = Provider<NetworkDiagnosticSnapshot>((
   final patch = ref.watch(patchClashConfigProvider);
   final applied = ref.watch(appliedSetupStateProvider);
   final revision = profile?.lastUpdateDate?.millisecondsSinceEpoch;
+  final groups = ref.watch(groupsProvider);
+  final recent = ref.watch(
+    appSettingProvider.select(
+      (s) => s.recentNodes['${profile?.id}']?.firstOrNull,
+    ),
+  );
+  final visible = groups.where((g) => g.hidden != true);
+  // The last tab the user opened can differ from the group they changed in list view.
+  final selected = switch (patch.mode) {
+    Mode.global => groups.getGroup('GLOBAL'),
+    Mode.rule =>
+      visible.singleOrNull ??
+          visible
+              .where((g) => g.realNow == recent && g.realNow.isNotEmpty)
+              .singleOrNull,
+    Mode.direct => null,
+  };
+  final selection = selected == null || selected.realNow.isEmpty
+      ? null
+      : computeRealSelectedProxyState(selected.name, groups: groups).proxyName;
   return NetworkDiagnosticSnapshot(
+    group: selection == null || selection.isEmpty ? null : selected?.name,
+    selection: selection,
     profileId: profile?.id,
     profileRevision: revision,
     appliedId: applied?.profileId,

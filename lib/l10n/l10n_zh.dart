@@ -3174,6 +3174,27 @@ class AppLocalizationsZh extends AppLocalizations {
       '检查 DNS 覆写设置并尝试其他网络；系统 DNS 正常而内核 DNS 失败时，优先检查配置中的 DNS 设置';
 
   @override
+  String get diagNodeDns => '当前节点 DNS';
+
+  @override
+  String get diagNodeConnection => '当前节点 HTTPS';
+
+  @override
+  String get diagNodeTlsReady => 'TLS 握手成功';
+
+  @override
+  String get diagLastDnsPaths => '最近一次托管 DNS 查询';
+
+  @override
+  String get diagNamedDns => '主加密解析';
+
+  @override
+  String get diagDnsRecovery => '恢复地址获取';
+
+  @override
+  String get diagRecoveredDns => '备用加密解析';
+
+  @override
   String get diagOixDnsHint => '核对客户端版本与系统时间后刷新订阅；仍解析失败时，将诊断报告提供给客服';
 
   @override

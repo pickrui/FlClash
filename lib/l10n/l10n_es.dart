@@ -3417,6 +3417,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'Revise las sobrescrituras DNS y pruebe otra red. Si el DNS del sistema funciona pero el del núcleo falla, examine los ajustes DNS de la configuración.';
 
   @override
+  String get diagNodeDns => 'DNS del nodo seleccionado';
+
+  @override
+  String get diagNodeConnection => 'HTTPS del nodo seleccionado';
+
+  @override
+  String get diagNodeTlsReady => 'Negociación TLS correcta';
+
+  @override
+  String get diagLastDnsPaths => 'Última consulta DNS gestionada';
+
+  @override
+  String get diagNamedDns => 'DNS cifrado principal';
+
+  @override
+  String get diagDnsRecovery => 'Búsqueda de direcciones de recuperación';
+
+  @override
+  String get diagRecoveredDns => 'DNS cifrado alternativo';
+
+  @override
   String get diagOixDnsHint =>
       'Compruebe la versión del cliente y la hora del sistema y actualice la suscripción. Si la resolución sigue fallando, comparta este informe con soporte.';
 

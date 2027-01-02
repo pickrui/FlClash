@@ -3223,6 +3223,27 @@ class AppLocalizationsJa extends AppLocalizations {
       'DNS の上書き設定を確認し、別のネットワークでも試してください。システム DNS のみ成功する場合は設定内の DNS を確認してください';
 
   @override
+  String get diagNodeDns => '選択中のノードの DNS';
+
+  @override
+  String get diagNodeConnection => '選択中のノードの HTTPS';
+
+  @override
+  String get diagNodeTlsReady => 'TLS ハンドシェイク成功';
+
+  @override
+  String get diagLastDnsPaths => '直近の管理対象 DNS クエリ';
+
+  @override
+  String get diagNamedDns => '優先暗号化 DNS';
+
+  @override
+  String get diagDnsRecovery => '復旧用アドレス取得';
+
+  @override
+  String get diagRecoveredDns => '予備暗号化 DNS';
+
+  @override
   String get diagOixDnsHint =>
       'クライアントのバージョンとシステム時刻を確認し、サブスクリプションを更新してください。解決しない場合は診断レポートをサポートへ共有してください';
 

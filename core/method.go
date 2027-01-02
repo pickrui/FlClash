@@ -178,7 +178,13 @@ func handleMethodCall(call *MethodCall, response MethodResponse) {
 	case udpDiagnosticsMethod:
 		response.success(handleUDPDiagnostics())
 	case networkDiagnosticsMethod:
-		response.success(handleNetworkDiagnostics())
+		var params struct {
+			Group string
+		}
+		if len(call.Arguments) != 0 && string(call.Arguments) != "null" && !decodeMethodArguments(call, response, &params) {
+			return
+		}
+		response.success(handleNetworkDiagnosticsForGroup(params.Group))
 	case getIsInitMethod:
 		response.success(handleGetIsInit())
 	case forceGcMethod:

@@ -3399,6 +3399,27 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверьте переопределения DNS и попробуйте другую сеть. Если системный DNS работает, а DNS ядра нет, проверьте DNS в конфигурации.';
 
   @override
+  String get diagNodeDns => 'DNS выбранного узла';
+
+  @override
+  String get diagNodeConnection => 'HTTPS выбранного узла';
+
+  @override
+  String get diagNodeTlsReady => 'Соединение TLS установлено';
+
+  @override
+  String get diagLastDnsPaths => 'Последний запрос управляемого DNS';
+
+  @override
+  String get diagNamedDns => 'Основной зашифрованный DNS';
+
+  @override
+  String get diagDnsRecovery => 'Поиск резервных адресов';
+
+  @override
+  String get diagRecoveredDns => 'Резервный зашифрованный DNS';
+
+  @override
   String get diagOixDnsHint =>
       'Проверьте версию клиента и системное время, обновите подписку. Если ошибка остаётся, передайте отчёт поддержке.';
 
